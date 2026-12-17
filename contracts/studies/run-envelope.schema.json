@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:studies:run-envelope",
+  "title": "StudyRunEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "study_case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "engine": {
+      "type": "string",
+      "minLength": 1
+    },
+    "engine_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lifecycle": {
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "convergence": {
+      "enum": [
+        "not_evaluated",
+        "converged",
+        "not_converged"
+      ]
+    },
+    "limit_assessment": {
+      "enum": [
+        "not_evaluated",
+        "passed",
+        "violated"
+      ]
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "trace_ref": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "valid_result": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "project_id",
+    "model_revision",
+    "study_case_id",
+    "command_id",
+    "input_hash",
+    "engine",
+    "engine_version",
+    "lifecycle",
+    "convergence",
+    "limit_assessment",
+    "diagnostics",
+    "trace_ref",
+    "valid_result"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "valid_result": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lifecycle": {
+            "const": "completed"
+          },
+          "convergence": {
+            "const": "converged"
+          },
+          "trace_ref": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
+}
