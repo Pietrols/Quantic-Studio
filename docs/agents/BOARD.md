@@ -6,6 +6,19 @@ Edited only by the product manager (ChatGPT). This version is Claude's handover 
 
 Roles: Claude product owner, ChatGPT product manager, DeepSeek workers in OpenCode (`AGENTS.md` section 0).
 
+## Recovery candidates (2026-12-18)
+
+| WP | Branch | Evidence / remaining acceptance |
+| --- | --- | --- |
+| 3.4 | wp-3.4-network-v1 | Schema, reference validation, TypeScript candidate; Python generated types and complete contract semantics outstanding |
+| 3.5 | wp-3.5-study-contracts | Study and run contracts candidate; complete option/default and round-trip verification outstanding |
+| 3.6 | wp-3.6-network-migration | Six network examples convert and project at data level; solver-equivalence tests and example migration outstanding |
+| 3.1 | wp-3.1-native-power-core | Direct equipment sparse stamps and switch test; typed equipment, three-winding, factors, traces and benchmark acceptance outstanding |
+| 3.2 | wp-3.2-benchmark-harness | Comparator, timings and private fixture loader; reference corpus and registrations outstanding |
+| 3.10 | wp-3.10-native-newton | Constant-power sparse NR candidate; Q limits, trace, full benchmarks and result qualification outstanding |
+
+Local integration of the six candidate branches: 720 Python tests and 22 Web unit tests passed; contract generation and build passed. One original 14-bus case matched independent pandapower voltage magnitudes and angles at numerical precision. This does not establish general engineering validity or CI acceptance.
+
 ## First worker batch: M3.0, M3.1, M3.U
 
 Take the first WP in your track whose dependencies are merged (stacking rule: `AGENTS.md` section 3.1).
