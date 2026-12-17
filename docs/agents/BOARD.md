@@ -1,8 +1,8 @@
 # Board
 
-Edited only by the product manager (ChatGPT). This version is Claude's handover for plan v3. Updated: 2026-11-04.
+Edited only by the product manager (ChatGPT). This version is Claude's handover for plan v3. Updated: 2026-12-18.
 
-**Status:** plan v3.0 is proposed in the PR "Plan v3: power suite game plan and agentic workflow". Until Peter merges it, no worker starts. After merge, the first item is WP-3.0 (workflow dry run), then the tracks below run in parallel.
+**Status:** plan v3.0 was adopted in PR #86. Peter authorized Phase 3 implementation on 2026-12-18. WP-3.0 (#87) and WP-3.3 (#88) were recovered; neither is merged. CI and Web reactivation is authorized but pending authenticated workflow administration. OpenCode remains disabled. Candidate branches below are not complete or merge-ready; all acceptance and dependency gates remain in effect.
 
 Roles: Claude product owner, ChatGPT product manager, DeepSeek workers in OpenCode (`AGENTS.md` section 0).
 
@@ -17,7 +17,7 @@ Roles: Claude product owner, ChatGPT product manager, DeepSeek workers in OpenCo
 | 3.2 | wp-3.2-benchmark-harness | Comparator, timings and private fixture loader; reference corpus and registrations outstanding |
 | 3.10 | wp-3.10-native-newton | Constant-power sparse NR candidate; Q limits, trace, full benchmarks and result qualification outstanding |
 
-Local integration of the six candidate branches: 720 Python tests and 22 Web unit tests passed; contract generation and build passed. One original 14-bus case matched independent pandapower voltage magnitudes and angles at numerical precision. This does not establish general engineering validity or CI acceptance.
+Local integration of the six candidate branches: 720 Python tests and 22 Web unit tests passed; contract generation and build passed. One original 14-bus case matched independent pandapower voltage magnitudes and angles at numerical precision. This does not establish general engineering validity or CI acceptance. Browser E2E could not launch because Chromium was missing and the browser download returned HTTP 403.
 
 ## First worker batch: M3.0, M3.1, M3.U
 
