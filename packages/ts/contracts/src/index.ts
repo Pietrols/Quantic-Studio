@@ -24,3 +24,6 @@ export type {PlcScanRequest} from './time/PlcScanRequest';
 export {plcScanRequestSchema} from './time/PlcScanRequest';
 export type {PlcScanResult} from './time/PlcScanResult';
 export {plcScanResultSchema} from './time/PlcScanResult';
+
+export {powerNetworkV1Schema} from './network-v1';
+export type {PowerNetworkV1} from './network-v1';

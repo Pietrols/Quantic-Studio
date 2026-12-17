@@ -81,3 +81,11 @@ console.log(
 
 // New independently versioned time contracts keep public power types unchanged.
 await import('./generate-time.mjs');
+
+const networkV1 = JSON.parse(await readFile(root + "/power/network-v1.schema.json", "utf8"));
+const networkV1Text = await compile(networkV1, "PowerNetworkV1", {bannerComment: "// Generated from network-v1.schema.json. Do not edit.", additionalProperties: false})
+  + "\nexport const powerNetworkV1Schema = " + JSON.stringify(networkV1, null, 2) + " as const;\n";
+const networkV1Path = output.replace("generated.ts", "network-v1.ts");
+if (process.argv.includes("--check")) {
+  if (await readFile(networkV1Path, "utf8") !== networkV1Text) throw new Error("Stale network v1 type");
+} else await writeFile(networkV1Path, networkV1Text);
