@@ -166,7 +166,9 @@ def render_short_circuit(result, diagnostics=()):
     return "\n".join(lines + _provenance(result))
 
 
-PLANT_TITLES = {"motor_starting": "Motor starting report", "harmonic": "Harmonic report", "protection": "Protection coordination report", "arc_flash": "Arc flash report"}
+PLANT_TITLES = {"motor_starting": "Motor starting report", "harmonic": "Harmonic report", "protection": "Protection coordination report", "arc_flash": "Arc flash report",
+                "ansi_duty": "ANSI fault duty report", "voltage_stability": "Voltage stability report", "unbalanced_load_flow": "Unbalanced load flow report",
+                "transient_stability": "Transient stability report", "optimal_power_flow": "Optimal power flow report"}
 
 
 def _cell(value, digits):

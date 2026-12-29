@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "study": "ansi_duty",
+  "id": "ansi-duty",
+  "voltage_pu": 1,
+  "case": "max",
+  "terminal_ids": null,
+  "breaker_cycles": 5,
+  "motor_classes": [
+    {
+      "motor_id": "pump-motors",
+      "size": "medium"
+    }
+  ],
+  "breakers": [
+    {
+      "name": "Incomer A",
+      "terminal_id": "main-A",
+      "interrupting_ka": 25,
+      "close_latch_peak_ka": 65,
+      "low_voltage_kind": null
+    }
+  ]
+}

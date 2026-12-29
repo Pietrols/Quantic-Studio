@@ -123,15 +123,22 @@ class ProjectStore:
             raise fail(404, "PROJECT_NOT_FOUND", "No power v1 project with this name", name)
         return path
 
-    def create(self, name, frequency_hz):
+    def check_free(self, name):
         if not NAME.fullmatch(name):
             raise fail(422, "PROJECT_NAME", "Use letters, digits, dot, dash and underscore", name, "name")
-        path = self.root / name
+        if (self.root / name).exists():
+            raise fail(409, "PROJECT_EXISTS", "A folder with this name already exists", name, "name")
+
+    def create(self, name, frequency_hz, network=None):
+        self.check_free(name)
+        path, text = self.root / name, self._encode(network or empty_network(name, frequency_hz))
+        if len(text) > self.max_bytes:
+            raise fail(413, "INPUT_LIMIT", "The network exceeds the configured size", name, "network")
         try:
             path.mkdir()
         except FileExistsError as exc:
             raise fail(409, "PROJECT_EXISTS", "A folder with this name already exists", name, "name") from exc
-        self._write(path / FILES["network"], self._encode(empty_network(name, frequency_hz)))
+        self._write(path / FILES["network"], text)
 
     def read(self, name):
         """All three documents, each with the etag of the bytes on disk ('' when not saved yet)."""

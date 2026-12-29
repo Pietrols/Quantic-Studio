@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { Diagnostic } from "../api";
 import { ElementDialog } from "../dialogs/ElementDialog";
 import { Modal } from "../dialogs/Modal";
 import { PlantDialog } from "../plant/PlantDialog";
@@ -23,6 +24,8 @@ export function Dialogs() {
     case "plant": return <PlantDialog key={d.study} study={d.study} />;
     case "boxes": return <BoxesDialog />;
     case "newproject": return <NewProject />;
+    case "import": return <ImportNetwork />;
+    case "imported": return <Imported project={d.project} report={d.report} />;
     case "shortcuts": return <Modal title="Keyboard shortcuts" onClose={close} actions={<button className="primary" onClick={close}>Close</button>}><table><tbody>{SHORTCUTS.map(([k, t]) => <tr key={k}><th scope="row"><kbd>{k}</kbd></th><td>{t}</td></tr>)}</tbody></table></Modal>;
     case "delete": return <Modal title="Delete" onClose={close} actions={<><button onClick={close}>Cancel</button><button disabled={!d.symbols.length} onClick={() => bench.deleteSymbols(d.symbols)}>Remove from diagram only</button><button className="primary" onClick={() => bench.deleteElements(d.ids)}>Delete from the network</button></>}>
       <p>{d.ids.join(", ")}</p><p className="note">Removing from the diagram keeps the element, its data and its other symbols. Deleting a terminal from the network also deletes everything connected to it. Undo restores both.</p></Modal>;
@@ -46,4 +49,24 @@ function NewProject() {
   return <Modal title="New project" onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!name} onClick={() => bench.create(name, Number(frequency)).catch((e: Error) => setError(e.message))}>Create</button></>}>
     <div className="option"><label htmlFor="project-name">Name</label><input id="project-name" value={name} onChange={(e) => setName(e.target.value)} /><small>Letters, digits, dot, dash and underscore. It becomes a folder in the project root.</small></div>
     <div className="option"><label htmlFor="frequency">Grid frequency</label><select id="frequency" value={frequency} onChange={(e) => setFrequency(e.target.value)}><option value="50">50 Hz</option><option value="60">60 Hz</option></select></div>{error && <p className="error" role="alert">Error: {error}</p>}</Modal>;
+}
+const MEANING: Record<string, string> = { NOT_IMPORTED: "Left out", SIMPLIFIED: "Changed form", ASSUMED: "Assumed", SOLUTION: "Check" };
+function ImportNetwork() {
+  const [file, setFile] = useState<File | null>(null), [name, setName] = useState(""), [frequency, setFrequency] = useState("50"), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const take = (next: File | null) => { setFile(next); setError(""); if (next) setName(next.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9._-]+/g, "-")); };
+  const go = async () => {
+    setBusy(true);
+    try { await bench.importFile(name, file!.name, await file!.text(), Number(frequency)); } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  return <Modal title="Import network" onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!file || !name || busy} onClick={() => void go()}>{busy ? "Importing" : "Import"}</button></>}>
+    <div className="option"><label htmlFor="import-file">File</label><input id="import-file" type="file" accept=".m,.raw,.RAW" onChange={(e) => take(e.target.files?.[0] ?? null)} /><small>A MATPOWER case (.m) or PSS/E raw data of version 33 (.raw). The file is read, never run.</small></div>
+    <div className="option"><label htmlFor="import-name">Project name</label><input id="import-name" value={name} onChange={(e) => setName(e.target.value)} /><small>Letters, digits, dot, dash and underscore. The import always makes a new project.</small></div>
+    <div className="option"><label htmlFor="import-frequency">Grid frequency</label><select id="import-frequency" value={frequency} onChange={(e) => setFrequency(e.target.value)}><option value="50">50 Hz</option><option value="60">60 Hz</option></select><small>Used only when the file does not state one.</small></div>
+    {error && <p className="error" role="alert">Error: {error}</p>}</Modal>;
+}
+function Imported({ project, report }: { project: string; report: Diagnostic[] }) {
+  return <Modal wide title={`Imported ${project}`} onClose={close} actions={<button className="primary" onClick={close}>Close</button>}>
+    <p>Everything that is not listed here was taken over as it is in the file.</p>
+    <table aria-label="Import report"><thead><tr><th>Kind</th><th>What</th></tr></thead><tbody>{report.map((d) => <tr key={d.message}><td>{MEANING[d.code] ?? d.code}</td><td>{d.message}</td></tr>)}</tbody></table>
+    <p className="note">The same lines are in the output window.</p></Modal>;
 }

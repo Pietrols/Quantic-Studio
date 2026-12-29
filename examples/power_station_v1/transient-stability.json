@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "study": "transient_stability",
+  "id": "line-fault",
+  "fault_terminal_id": "yard",
+  "fault_r_ohm": 0,
+  "clearing_s": 0.12,
+  "opened_element_ids": [
+    "line-2"
+  ],
+  "machines": [
+    {
+      "machine_id": "G1",
+      "inertia_h_s": 4,
+      "xd_transient_pu": 0.28,
+      "damping_pu": 1
+    },
+    {
+      "machine_id": "G2",
+      "inertia_h_s": 3,
+      "xd_transient_pu": 0.25,
+      "damping_pu": 1
+    }
+  ],
+  "duration_s": 3,
+  "find_critical_time": true
+}

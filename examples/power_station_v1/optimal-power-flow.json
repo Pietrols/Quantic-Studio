@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "study": "optimal_power_flow",
+  "id": "dispatch",
+  "objective": "cost",
+  "sources": [
+    {
+      "element_id": "grid",
+      "p_min_mw": -300,
+      "p_max_mw": 300,
+      "q_min_mvar": -200,
+      "q_max_mvar": 200,
+      "cost_quadratic": 0,
+      "cost_linear": 55
+    },
+    {
+      "element_id": "G1",
+      "p_min_mw": 30,
+      "p_max_mw": 130,
+      "q_min_mvar": -40,
+      "q_max_mvar": 80,
+      "cost_quadratic": 0.08,
+      "cost_linear": 35
+    },
+    {
+      "element_id": "G2",
+      "p_min_mw": 20,
+      "p_max_mw": 70,
+      "q_min_mvar": -20,
+      "q_max_mvar": 45,
+      "cost_quadratic": 0.15,
+      "cost_linear": 32
+    }
+  ],
+  "v_min_pu": 0.95,
+  "v_max_pu": 1.05,
+  "loading_percent": 100
+}

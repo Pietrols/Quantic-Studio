@@ -239,7 +239,9 @@ def test_update_model_writes_bank_steps_and_names_what_it_cannot_store(root):
 
 
 @pytest.mark.parametrize("file,judged,title", [("motor-starting", "passed", "Motor starting report"), ("harmonics", "violated", "Harmonic report"),
-                                               ("protection", None, "Protection coordination report"), ("arc-flash", "violated", "Arc flash report")])
+                                               ("protection", None, "Protection coordination report"), ("arc-flash", "violated", "Arc flash report"),
+                                               ("ansi-duty", "passed", "ANSI fault duty report"), ("voltage-stability", "passed", "Voltage stability report"),
+                                               ("unbalanced", "passed", "Unbalanced load flow report"), ("optimal-power-flow", "passed", "Optimal power flow report")])
 def test_plant_studies_run_and_report(root, file, judged, title):
     shutil.copy(PLANT / "studies.json", root / "plant")
     client = client_for(root)
@@ -290,6 +292,42 @@ def test_a_plant_command_with_a_wrong_name_is_not_saved(root):
     studies["commands"].append(command | {"motor_id": "ghost"})
     answer = save(client, "studies", studies)
     assert answer.status_code == 422 and "Unknown motor ghost" in answer.text
+
+
+@pytest.mark.parametrize("command,judged,title", [("line-fault", "passed", "Transient stability report"), ("dispatch", "passed", "Optimal power flow report"), ("load-flow", None, "Load flow report")])
+def test_power_station_example(root, command, judged, title):
+    for file in ("network.json", "studies.json"):
+        shutil.copy(Path("examples/power_station_v1") / file, root / "plant")
+    client = client_for(root)
+    run_id, seen = run(client, command, "normal")
+    assert seen[-1]["envelope"]["valid_result"] and judged in (None, seen[-1]["envelope"]["limit_assessment"])
+    assert client.get(f"{CASE}/cases/normal/runs/{run_id}/report").text.startswith(f"# {title}")
+
+
+CASE_FILE = """function mpc = two
+mpc.version = '2';
+mpc.baseMVA = 100;
+mpc.bus = [1 3 0 0 0 0 1 1 0 110 1 1.1 0.9; 2 1 50 20 0 0 1 1 0 110 1 1.1 0.9];
+mpc.gen = [1 50 0 100 -100 1.02 100 1 200 0];
+mpc.branch = [1 2 0.01 0.08 0.02 100 0 0 0 0 1 -360 360];
+mpc.gencost = [2 0 0 2 10 0];
+"""
+
+
+def test_import_makes_a_project_that_runs_and_reports_what_changed(client, root):
+    body = {"name": "two", "filename": "two.m", "text": CASE_FILE, "frequency_hz": 60}
+    answer = client.post("/api/v1/imports", json=body)
+    assert answer.status_code == 201, answer.text
+    assert any("Generator costs" in d["message"] for d in answer.json()["report"])
+    network = client.get("/api/v1/projects/two").json()["documents"]["network"]["data"]
+    assert network["grids"][0]["frequency_hz"] == 60 and len(network["lines"]) == 1
+    answer = client.post("/api/v1/projects/two/runs", json={"case_id": "base-case", "command_id": "load-flow"})
+    assert answer.status_code == 202
+    assert client.post("/api/v1/imports", json=body).status_code == 409
+    bad = client.post("/api/v1/imports", json=body | {"name": "bad", "text": CASE_FILE.replace("0.01 0.08", "0.01 x")})
+    assert bad.status_code == 422 and "line 6" in bad.text and not (root / "bad").exists()
+    assert client.post("/api/v1/imports", json=body | {"name": "../out"}).status_code == 422
+    assert client.post("/api/v1/imports", json=body | {"name": "big", "text": "%" * 2_000_001}).status_code == 413
 
 
 def test_create_project_and_refuse_bad_names(client, root):

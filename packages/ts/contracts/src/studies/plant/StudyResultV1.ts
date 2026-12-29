@@ -2,7 +2,16 @@
 
 export interface StudyResultV1 {
   schema_version: "1.0.0";
-  study: "motor_starting" | "harmonic" | "protection" | "arc_flash";
+  study:
+    | "motor_starting"
+    | "harmonic"
+    | "protection"
+    | "arc_flash"
+    | "ansi_duty"
+    | "voltage_stability"
+    | "unbalanced_load_flow"
+    | "transient_stability"
+    | "optimal_power_flow";
   network_id: string;
   command_id: string;
   scenario_id: string | null;

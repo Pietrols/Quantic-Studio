@@ -9,8 +9,9 @@ export type Shown = StoredRun & { key: string | null };
 export type DialogState =
   | { kind: "element"; key: string; row: Row; isNew: boolean; at?: { x: number; y: number } }
   | { kind: "delete"; ids: string[]; symbols: string[] }
-  | { kind: "cases" | "scenarios" | "loadflow" | "contingency" | "shortcircuit" | "boxes" | "shortcuts" | "newproject" }
+  | { kind: "cases" | "scenarios" | "loadflow" | "contingency" | "shortcircuit" | "boxes" | "shortcuts" | "newproject" | "import" }
   | { kind: "unsaved"; next: () => void }
+  | { kind: "imported"; project: string; report: Diagnostic[] }
   | { kind: "conflict"; which: Kind }
   | { kind: "plant"; study: PlantStudy }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
@@ -31,7 +32,7 @@ const EMPTY: State = {
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
-export type PlantStudy = "motor_starting" | "harmonic" | "protection" | "arc_flash";
+export type PlantStudy = "motor_starting" | "harmonic" | "protection" | "arc_flash" | "ansi_duty" | "voltage_stability" | "unbalanced_load_flow" | "transient_stability" | "optimal_power_flow";
 export type Study = "load_flow" | "contingency" | "short_circuit" | PlantStudy;
 /** Each command contract has one field that no other has, as on the server. */
 export const studyOf = (command: Record<string, any>): Study => ("study" in command ? command.study : "load_flow" in command ? "contingency" : "fault_type" in command ? "short_circuit" : "load_flow");
@@ -121,6 +122,15 @@ export class Workbench {
     await api.create(name, frequency);
     this.set({ projects: [...this.state.projects, name].sort(), dialog: null });
     await this.load(name);
+  }
+
+  /** A new project from a file of another program, then the list of what changed on the way. */
+  async importFile(name: string, filename: string, text: string, frequency: number) {
+    const { report } = await api.importFile(name, filename, text, frequency);
+    this.set({ projects: [...this.state.projects, name].sort(), dialog: null });
+    await this.load(name);
+    if (this.state.project === name) this.set({ dialog: { kind: "imported", project: name, report } });
+    for (const d of report) this.say(d.severity === "info" ? "info" : "warning", d.message);
   }
 
   // Editing ------------------------------------------------------------------

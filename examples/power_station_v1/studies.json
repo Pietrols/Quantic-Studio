@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0.0",
+  "cases": [
+    {
+      "schema_version": "1.0.0",
+      "id": "normal",
+      "name": "Normal running",
+      "grid_ids": [
+        "station"
+      ],
+      "scenario_id": null,
+      "command_ids": [
+        "load-flow",
+        "line-fault",
+        "dispatch"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "schema_version": "1.0.0",
+      "id": "load-flow",
+      "method": "ac_newton_raphson",
+      "initialization": "flat_start",
+      "consider_q_limits": true,
+      "automatic_tap_adjustment": "stepped",
+      "automatic_shunt_adjustment": false,
+      "load_voltage_dependency": true,
+      "distributed_slack": "none"
+    },
+    {
+      "schema_version": "1.0.0",
+      "study": "transient_stability",
+      "id": "line-fault",
+      "fault_terminal_id": "yard",
+      "fault_r_ohm": 0,
+      "clearing_s": 0.12,
+      "opened_element_ids": [
+        "line-2"
+      ],
+      "machines": [
+        {
+          "machine_id": "G1",
+          "inertia_h_s": 4,
+          "xd_transient_pu": 0.28,
+          "damping_pu": 1
+        },
+        {
+          "machine_id": "G2",
+          "inertia_h_s": 3,
+          "xd_transient_pu": 0.25,
+          "damping_pu": 1
+        }
+      ],
+      "duration_s": 3,
+      "find_critical_time": true
+    },
+    {
+      "schema_version": "1.0.0",
+      "study": "optimal_power_flow",
+      "id": "dispatch",
+      "objective": "cost",
+      "sources": [
+        {
+          "element_id": "grid",
+          "p_min_mw": -300,
+          "p_max_mw": 300,
+          "q_min_mvar": -200,
+          "q_max_mvar": 200,
+          "cost_quadratic": 0,
+          "cost_linear": 55
+        },
+        {
+          "element_id": "G1",
+          "p_min_mw": 30,
+          "p_max_mw": 130,
+          "q_min_mvar": -40,
+          "q_max_mvar": 80,
+          "cost_quadratic": 0.08,
+          "cost_linear": 35
+        },
+        {
+          "element_id": "G2",
+          "p_min_mw": 20,
+          "p_max_mw": 70,
+          "q_min_mvar": -20,
+          "q_max_mvar": 45,
+          "cost_quadratic": 0.15,
+          "cost_linear": 32
+        }
+      ],
+      "v_min_pu": 0.95,
+      "v_max_pu": 1.05,
+      "loading_percent": 100
+    }
+  ]
+}

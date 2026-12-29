@@ -12,14 +12,18 @@ import { bench, type PlantStudy } from "../../../src/power/store";
 
 const root = resolve(import.meta.dirname, "../../../../..");
 const read = (path: string) => JSON.parse(readFileSync(resolve(root, path), "utf8"));
-const network = read("examples/power_v1/network.json") as Network, studies = read("examples/power_v1/studies.json");
-const EXAMPLES: Record<PlantStudy, string> = { motor_starting: "motor-starting", harmonic: "harmonics", protection: "protection", arc_flash: "arc-flash" };
+const plant = read("examples/power_v1/network.json") as Network, studies = read("examples/power_v1/studies.json");
+const station = read("examples/power_station_v1/network.json") as Network;
+const EXAMPLES: Record<PlantStudy, string> = {
+  motor_starting: "power_v1/motor-starting", harmonic: "power_v1/harmonics", protection: "power_v1/protection", arc_flash: "power_v1/arc-flash", ansi_duty: "power_v1/ansi-duty", voltage_stability: "power_v1/voltage-stability",
+  unbalanced_load_flow: "power_v1/unbalanced", transient_stability: "power_station_v1/transient-stability", optimal_power_flow: "power_station_v1/optimal-power-flow",
+};
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
-const start = (extra: any[] = []) => {
+const start = (extra: any[] = [], network = plant) => {
   const all = { ...studies, commands: [...studies.commands, ...extra], cases: studies.cases.map((c: any) => (c.id === "normal" ? { ...c, command_ids: [...c.command_ids, ...extra.map((e) => e.id)] } : c)) };
   const doc = { network, studies: all, diagrams: { schema_version: "1.0.0", diagrams: [autoLayout(network)] } };
   bench.set({ project: "plant", doc, saved: doc, caseId: "normal", diagramId: "main", past: [], future: [], selection: [], dialog: null, shown: null });
@@ -28,17 +32,53 @@ beforeEach(() => { vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.st
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it.each(PLANT)("%s keeps a stored command exactly as it was", (study) => {
-  const command = read(`examples/power_v1/${EXAMPLES[study]}.json`);
-  start([command]);
+  const command = read(`examples/${EXAMPLES[study]}.json`);
+  start([command], EXAMPLES[study].startsWith("power_station") ? station : plant);
   render(<PlantDialog study={study} />);
   const ok = screen.getByRole("button", { name: "OK" }) as HTMLButtonElement;
   expect(ok.disabled).toBe(false);
   fireEvent.click(ok);
   expect(bench.command(study)).toEqual(command);
 });
-it.each(PLANT)("%s starts without invented data and cannot run until it is complete", (study) => {
+/** These two need nothing but the network. */
+const READY = ["ansi_duty", "voltage_stability"];
+it.each(PLANT.filter(([s]) => !READY.includes(s)))("%s starts without invented data and cannot run until it is complete", (study) => {
+  start([], station);
   render(<PlantDialog study={study} />);
   expect((screen.getByRole("button", { name: "Execute" }) as HTMLButtonElement).disabled).toBe(true);
+});
+it.each(READY as PlantStudy[])("%s can run at once", (study) => {
+  render(<PlantDialog study={study} />);
+  expect((screen.getByRole("button", { name: "Execute" }) as HTMLButtonElement).disabled).toBe(false);
+});
+it("chooses all or some names, and keeps numbers and switches in their own type", () => {
+  render(<PlantDialog study="voltage_stability" />);
+  const loads = screen.getByRole("group", { name: "Loads that grow" }), ok = screen.getByRole("button", { name: "OK" }) as HTMLButtonElement;
+  fireEvent.click(within(loads).getByLabelText("Only these"));
+  expect(ok.disabled).toBe(true);
+  expect(screen.getByRole("status").textContent).toContain("Choose at least one load");
+  fireEvent.click(within(loads).getByLabelText(/Concentrator/i));
+  fireEvent.click(screen.getByLabelText("Respect reactive limits"));
+  fireEvent.click(ok);
+  expect(bench.command("voltage_stability")).toMatchObject({ load_ids: ["concentrator"], terminal_ids: null, consider_q_limits: false });
+  cleanup();
+  render(<PlantDialog study="ansi_duty" />);
+  expect(screen.queryByLabelText(/^Fault level/)).toBeNull();
+  fireEvent.change(screen.getByLabelText(/^Breaker time/), { target: { value: "8" } });
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  expect(bench.command("ansi_duty")).toMatchObject({ case: "max", breaker_cycles: 8, terminal_ids: null });
+});
+it("lists the machines and sources of the network, and says what does not fit", () => {
+  start([], station);
+  render(<PlantDialog study="transient_stability" />);
+  expect((screen.getByLabelText("Machine, Machine data 1") as HTMLSelectElement).value).toBe("G1");
+  expect(screen.getByLabelText(/^Fault cleared after/)).toBeTruthy();
+  cleanup();
+  render(<PlantDialog study="optimal_power_flow" />);
+  expect((screen.getByLabelText("Source, Sources to dispatch 1") as HTMLSelectElement).value).toBe("grid");
+  expect((screen.getByLabelText("Q max (Mvar), Sources to dispatch 2") as HTMLInputElement).value).toBe("84");
+  expect(conflicts({ study: "unbalanced_load_flow", phase_loads: [{ load_id: "mcc", share_a_percent: 50, share_b_percent: 20, share_c_percent: 20 }] } as any)).toEqual(["mcc: the shares add up to 90 %, not 100 %"]);
+  expect(conflicts({ study: "transient_stability", clearing_s: 3, duration_s: 3, machines: [{ machine_id: "G1" }, { machine_id: "G1" }] } as any)).toEqual(["G1 is in the list twice", "The simulated time must be longer than the fault"]);
 });
 it("asks only for what the chosen starter needs", () => {
   render(<PlantDialog study="motor_starting" />);

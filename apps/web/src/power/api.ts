@@ -41,6 +41,7 @@ export const api = {
   projects: () => call<{ projects: string[] }>("/projects"),
   capabilities: () => call<{ load_flow_methods: Method[] }>("/capabilities"),
   create: (name: string, frequency_hz: number) => call("/projects", "POST", { name, frequency_hz }),
+  importFile: (name: string, filename: string, text: string, frequency_hz: number) => call<{ project: string; report: Diagnostic[] }>("/imports", "POST", { name, filename, text, frequency_hz }),
   open: (name: string) => call<{ documents: { [K in Kind]: { etag: string; data: Documents[K] } } }>(`/projects/${p(name)}`),
   save: (name: string, kind: Kind, etag: string, data: unknown) => call<{ etag: string }>(`/projects/${p(name)}/documents/${kind}`, "PUT", { etag, data }),
   validate: (name: string, kind: Kind, data: unknown) => call<{ diagnostics: Diagnostic[] }>(`/projects/${p(name)}/validate/${kind}`, "POST", { data }),

@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from qe_core.power import apply_scenario
 from qe_core.results import ResultStore, preview_model_update, study_input_hash
+from qe_core.studies.plant import SCHEMAS
+from qe_power.io import import_network
 from qe_power.native.loadflow.register import options_from
 from qe_report import PDFRenderError, render_pdf
 from qe_report.native import (
@@ -29,7 +31,7 @@ from .store import (
     validate_document,
 )
 
-STUDIES = ("load_flow", "contingency", "short_circuit", "motor_starting", "harmonic", "protection", "arc_flash")
+STUDIES = ("load_flow", "contingency", "short_circuit", *SCHEMAS)
 METHODS = ("ac_newton_raphson", "ac_newton_raphson_current", "ac_gauss_seidel", "ac_fast_decoupled_xb", "ac_fast_decoupled_bx", "dc")
 
 
@@ -39,6 +41,13 @@ class Strict(BaseModel):
 
 class NewProject(Strict):
     name: str
+    frequency_hz: Literal[50, 60]
+
+
+class ImportFile(Strict):
+    name: str
+    filename: str
+    text: str
     frequency_hz: Literal[50, 60]
 
 
@@ -115,6 +124,19 @@ def register(app: FastAPI, root, runner, max_bytes):
         with lock:
             store.create(body.name, body.frequency_hz)
         return {"project": body.name}
+
+    @api.post("/imports", status_code=201)
+    def import_file(body: ImportFile):
+        """A new project from a MATPOWER or PSS/E file. The report names everything assumed, simplified or left out."""
+        if len(body.text.encode()) > max_bytes:
+            raise fail(413, "INPUT_LIMIT", "The file exceeds the configured size", body.filename, "text", "file")
+        store.check_free(body.name)
+        outcome = import_network(body.filename, body.text, body.frequency_hz)
+        if outcome.value is None:
+            raise StoreError(422, outcome.diagnostics)
+        with lock:
+            store.create(body.name, body.frequency_hz, outcome.value)
+        return {"project": body.name, "report": [d.to_dict() for d in outcome.diagnostics]}
 
     @api.get("/projects/{project}")
     def read(project: str):
