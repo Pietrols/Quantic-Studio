@@ -4,6 +4,7 @@ import json
 import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from functools import lru_cache
 from typing import Generic, TypeVar
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -81,12 +82,28 @@ def _reference(value, path, kind):
             "field": ".".join(map(str, path)) or "$"}
 
 
+def _load_registry(root):
+    schemas = [json.loads(p.read_text()) for p in sorted(root.rglob("*.schema.json"))]
+    return Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
+
+
+@lru_cache(maxsize=1)
+def _bundled_registry(root):
+    """Bundled contracts are fixed for a worker lifetime. Custom roots stay live."""
+    return _load_registry(root)
+
+
+@lru_cache(maxsize=96)
+def _bundled_validator(root, archive, name):
+    schema = json.loads((root / archive / f"{name}.schema.json").read_text())
+    return Draft202012Validator(schema, registry=_bundled_registry(root), format_checker=FormatChecker())
+
+
 def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
     """Validate only local Draft 2020-12 schemas; never retrieve remote references."""
     try:
+        bundled = root is None
         root = root or contract_root()
-        schemas = [json.loads(p.read_text()) for p in sorted(root.rglob("*.schema.json"))]
-        resources = [(s["$id"], Resource.from_contents(s)) for s in schemas]
         version = value.get("schema_version") if isinstance(value, dict) else None
         versions = {
             "power/network": ("0.1.0", "0.2.0"),
@@ -110,9 +127,12 @@ def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
                                  ("power/motorstart-result", "0.3.0")):
             # CC-7 archived these result versions byte for byte; old results stay valid.
             archive = "v" + version.removesuffix(".0")
-        schema = json.loads((root / archive / f"{name}.schema.json").read_text())
-        validator = Draft202012Validator(schema, registry=Registry().with_resources(resources),
-                                        format_checker=FormatChecker())
+        if bundled:
+            validator = _bundled_validator(root, archive, name)
+        else:
+            schema = json.loads((root / archive / f"{name}.schema.json").read_text())
+            validator = Draft202012Validator(schema, registry=_load_registry(root),
+                                            format_checker=FormatChecker())
         result = [Diagnostic("NONFINITE", "Numbers must be finite", _reference(value, p, name))
                   for p in _nonfinite(value)]
         for error in validator.iter_errors(value):
