@@ -22,6 +22,8 @@ cycles. ANSI imitates the fading by multiplying the motor reactance.
 | 50 hp and above | 1.2 | 3.0 |
 | below 50 hp | 1.67 | does not feed it |
 
+The factors are those of IEEE C37.010, taken from Das (2021), Table 5.1.
+
 ## The steps
 
     1. multiply the machine impedances of the network

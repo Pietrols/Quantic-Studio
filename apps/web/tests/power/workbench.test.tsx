@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { parseBlock, pasteBlock } from "../../src/power/datamanager/DataManager";
 import { autoLayout, barsOf, boundsOf, reach, routesOf } from "../../src/power/diagram/layout";
 import { ElementDialog } from "../../src/power/dialogs/ElementDialog";
-import { ALL_CLASSES, fieldsOf, parseField, putRow, removeElements, rowsOf, setOverride, whereUsed, type Network, type Row } from "../../src/power/model";
+import { ALL_CLASSES, CLASSES, fieldsOf, parseField, putRow, removeElements, rowsOf, setOverride, whereUsed, type Network, type Row } from "../../src/power/model";
 import { bench, inputKey, outcome } from "../../src/power/store";
 import { OPTIONS } from "../../src/power/studycase/StudyDialogs";
 
