@@ -11,7 +11,8 @@ class Options:
     consider_q_limits: bool = False
     max_iterations_outer: int = 20
     load_voltage_dependency: bool = True
-    automatic_tap_adjustment: str = "off"  # or "stepped"
+    automatic_tap_adjustment: str = "off"  # or "stepped", "continuous"
+    automatic_shunt_adjustment: bool = False
     distributed_slack: str = "none"  # or "by_generation", "by_load"
     automatic_reference: bool = False  # let the largest regulating machine hold an island without a slack
 
@@ -24,8 +25,8 @@ class Options:
             return "Iteration limits must be at least 1"
         if cap is not None and (not math.isfinite(cap) or cap <= 0):
             return "nr_max_voltage_step_pu must be positive"
-        if self.automatic_tap_adjustment not in ("off", "stepped"):
-            return f"Tap adjustment {self.automatic_tap_adjustment} is not supported yet"
+        if self.automatic_tap_adjustment not in ("off", "stepped", "continuous"):
+            return f"Unknown tap adjustment {self.automatic_tap_adjustment}"
         if self.distributed_slack not in ("none", "by_generation", "by_load"):
             return f"Unknown distributed slack mode {self.distributed_slack}"
         return None

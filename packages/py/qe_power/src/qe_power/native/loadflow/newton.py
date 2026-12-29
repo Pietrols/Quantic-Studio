@@ -1,4 +1,6 @@
 """Native sparse polar Newton-Raphson."""
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.sparse import bmat, csc_matrix
 from scipy.sparse.linalg import splu
@@ -32,22 +34,50 @@ def _shares(snapshot, mode):
     return weight / weight.sum() if weight.sum() > 0 else None
 
 
+@dataclass(frozen=True)
+class Unknowns:
+    """Which equations are written and which variables they are solved for."""
+
+    p_nodes: np.ndarray
+    q_nodes: np.ndarray
+    angles: np.ndarray
+    magnitudes: np.ndarray
+    share: np.ndarray | None  # slack sharing adds the power imbalance as the last variable
+
+    @classmethod
+    def of(cls, snapshot, options):
+        kinds = np.array(snapshot.kinds)
+        angles, q_nodes = np.flatnonzero(kinds != "slack"), np.flatnonzero(kinds == "pq")
+        # A remote regulator's own magnitude is free; its target's magnitude is held instead.
+        regulators = [g for g, _ in snapshot.remote]
+        held = {target for _, target in snapshot.remote}
+        magnitudes = np.array(sorted({*q_nodes.tolist(), *regulators} - held), dtype=int)
+        if options.distributed_slack == "none":
+            return cls(angles, q_nodes, angles, magnitudes, None)
+        share = _shares(snapshot, options.distributed_slack)
+        if share is None:
+            raise ValueError(f"Distributed slack {options.distributed_slack} has nothing to share by")
+        return cls(np.arange(len(kinds)), q_nodes, angles, magnitudes, share)
+
+    def jacobian(self, Y, V, demand):
+        slopes = demand.slopes(np.abs(V)) if len(demand.node) else None
+        J = jacobian(Y, V, self.p_nodes, self.q_nodes, self.angles, self.magnitudes, slopes)
+        if self.share is None:
+            return J
+        column = np.r_[-self.share[self.p_nodes], np.zeros(len(self.q_nodes))]
+        return bmat([[J, csc_matrix(column.reshape(-1, 1))]], format="csc")
+
+
 def _solve_island(snapshot, options, v0):
     Y = build_ybus(snapshot)
     demand = Demand(snapshot, options.load_voltage_dependency)
-    kinds = np.array(snapshot.kinds)
-    angle_vars = np.flatnonzero(kinds != "slack")
-    q_nodes = np.flatnonzero(kinds == "pq")
-    # A remote regulator's own magnitude is free; its target's magnitude is held instead.
-    regulators = [g for g, _ in snapshot.remote]
-    held = {target for _, target in snapshot.remote}
-    magnitude_vars = np.array(sorted({*q_nodes.tolist(), *regulators} - held), dtype=int)
-    p_nodes, share, imbalance = angle_vars, None, 0.0
-    if options.distributed_slack != "none":
-        share = _shares(snapshot, options.distributed_slack)
-        if share is None:
-            return Result("invalid_options", False, None, 0, [], [f"Distributed slack {options.distributed_slack} has nothing to share by"], {})
-        p_nodes = np.arange(len(kinds))
+    kinds, imbalance = np.array(snapshot.kinds), 0.0
+    try:
+        unknown = Unknowns.of(snapshot, options)
+    except ValueError as exc:
+        return Result("invalid_options", False, None, 0, [], [str(exc)], {})
+    p_nodes, q_nodes, share = unknown.p_nodes, unknown.q_nodes, unknown.share
+    angle_vars, magnitude_vars = unknown.angles, unknown.magnitudes
     fixed = np.setdiff1d(np.arange(len(kinds)), magnitude_vars)
     magnitudes, angles = np.abs(v0), np.angle(v0)
     magnitudes[fixed] = snapshot.vm[fixed]
@@ -73,10 +103,7 @@ def _solve_island(snapshot, options, v0):
             return Result("converged", True, V, iteration, trace, [], branch_flows(snapshot, V))
         if iteration == options.max_iterations_inner:
             break
-        slopes = demand.slopes(magnitudes) if len(demand.node) else None
-        J = jacobian(Y, V, p_nodes, q_nodes, angle_vars, magnitude_vars, slopes)
-        if share is not None:
-            J = bmat([[J, csc_matrix(np.r_[-share[p_nodes], np.zeros(len(q_nodes))].reshape(-1, 1))]], format="csc")
+        J = unknown.jacobian(Y, V, demand)
         try:
             step = splu(J).solve(delta)
         except (ValueError, RuntimeError) as exc:

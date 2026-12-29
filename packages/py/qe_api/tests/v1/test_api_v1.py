@@ -215,6 +215,29 @@ def test_update_model_previews_taps_into_the_active_scenario(client):
     assert save(client, "network", preview["network"]).status_code == 200
 
 
+def test_update_model_writes_bank_steps_and_names_what_it_cannot_store(root):
+    shutil.copy(PLANT / "studies.json", root / "plant")
+    client = client_for(root)
+    network, studies = documents(client)["network"]["data"], documents(client)["studies"]["data"]
+    regulator = next(t for t in network["transformers_2w"] if t["id"] == "T1")
+    regulator["tap_controller"]["mode"] = "continuous"
+    network["shunts"][0]["steps_on"] = 0
+    network["shunts"][0]["shunt_controller"]["lower_pu"] = 0.998  # above what the transformers alone reach at the mill
+    case = next(c for c in studies["cases"] if c["id"] == "normal")
+    network["scenarios"].append({"id": "as-run", "name": "As run", "overrides": []})
+    case["scenario_id"] = "as-run"
+    command = next(c for c in studies["commands"] if c.get("method") == "ac_newton_raphson")
+    command.update(automatic_tap_adjustment="stepped", automatic_shunt_adjustment=True)
+    assert save(client, "network", network).status_code == 200 and save(client, "studies", studies).status_code == 200
+    run_id = run(client, command["id"], "normal")[0]
+    result = stored(client, run_id, "normal")["result"]
+    preview = client.post(f"{CASE}/cases/normal/runs/{run_id}/update-model").json()
+    steps = {d["element_id"]: d["after"] for d in preview["diff"] if d["field"] == "steps_on"}
+    assert steps == {"pfc": result["controls"]["shunt_steps"]["pfc"]} and steps["pfc"] > 0
+    assert preview["not_stored"] == ["T1"]
+    assert save(client, "network", preview["network"]).status_code == 200
+
+
 def test_create_project_and_refuse_bad_names(client, root):
     assert client.post("/api/v1/projects", json={"name": "new-one", "frequency_hz": 50}).status_code == 201
     assert client.get("/api/v1/projects/new-one").json()["documents"]["network"]["data"]["terminals"] == []

@@ -536,8 +536,29 @@ export interface Shunt {
   description?: string;
   out_of_service?: boolean;
   bus: Connection;
+  /**
+   * Active power of one step at nominal voltage
+   */
   p_mw: number;
+  /**
+   * Reactive power of one step at nominal voltage; negative for a capacitor
+   */
   q_mvar: number;
+  /**
+   * Number of equal steps that can be switched on
+   */
+  steps_max?: number;
+  /**
+   * Steps switched on now; all of them when left out
+   */
+  steps_on?: number;
+  shunt_controller?: ShuntController;
+}
+export interface ShuntController {
+  enabled: boolean;
+  controlled_terminal: string;
+  lower_pu: number;
+  upper_pu: number;
 }
 export interface SeriesReactor {
   id: string;
@@ -565,6 +586,7 @@ export interface Scenario {
       v_setpoint_pu?: number;
       va_setpoint_degree?: number;
       tap_position?: number;
+      steps_on?: number;
     };
   }[];
 }
@@ -3278,6 +3300,33 @@ export const powerNetworkV1Schema = {
         "control"
       ]
     },
+    "shunt_controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "controlled_terminal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lower_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "upper_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "enabled",
+        "controlled_terminal",
+        "lower_pu",
+        "upper_pu"
+      ]
+    },
     "shunt": {
       "type": "object",
       "additionalProperties": false,
@@ -3301,10 +3350,26 @@ export const powerNetworkV1Schema = {
           "$ref": "#/$defs/connection"
         },
         "p_mw": {
-          "type": "number"
+          "type": "number",
+          "description": "Active power of one step at nominal voltage"
         },
         "q_mvar": {
-          "type": "number"
+          "type": "number",
+          "description": "Reactive power of one step at nominal voltage; negative for a capacitor"
+        },
+        "steps_max": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Number of equal steps that can be switched on"
+        },
+        "steps_on": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Steps switched on now; all of them when left out"
+        },
+        "shunt_controller": {
+          "$ref": "#/$defs/shunt_controller"
         }
       },
       "required": [
@@ -3415,6 +3480,10 @@ export const powerNetworkV1Schema = {
                   },
                   "tap_position": {
                     "type": "integer"
+                  },
+                  "steps_on": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": []

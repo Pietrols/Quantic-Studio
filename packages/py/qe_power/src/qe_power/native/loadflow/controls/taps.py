@@ -1,4 +1,4 @@
-"""Stepped transformer voltage control, one position per outer iteration."""
+"""Stepped voltage control by transformers and shunt banks, one position per outer iteration."""
 from collections import deque
 
 from ..islands import neighbours_of
@@ -6,7 +6,7 @@ from ..islands import neighbours_of
 
 def _controls_lv_side(snapshot, control):
     """True when the controlled node lies nearer the LV winding, ignoring this transformer."""
-    branch = next(b for b in snapshot.branches if b.id == control.id)
+    branch = next(b for b in snapshot.branches if b.id == control.branch)
     neighbours = neighbours_of(snapshot, skip=branch.id)
     distance = {}
     for name, start in (("hv", branch.i), ("lv", branch.j)):
@@ -25,6 +25,8 @@ def tap_moves(snapshot, magnitudes):
     """(control, new position) for every transformer outside its band, and limit notes."""
     moves, notes = [], []
     for control in snapshot.taps:
+        if control.continuous:
+            continue  # solved exactly, see continuous.py
         voltage = magnitudes[control.node]
         low, high = control.band
         if low <= voltage <= high:
@@ -42,4 +44,21 @@ def tap_moves(snapshot, magnitudes):
                          f"{snapshot.node_ids[control.node]} is {voltage:.4f} pu, outside {low:g} to {high:g}")
             continue
         moves.append((control, position))
+    return moves, notes
+
+
+def bank_moves(snapshot, magnitudes):
+    """(bank, new number of steps) for every bank outside its band, and limit notes."""
+    moves, notes = [], []
+    for bank in snapshot.banks:
+        voltage, (low, high) = magnitudes[bank.node], bank.band
+        if low <= voltage <= high:
+            continue
+        # Capacitor steps (positive susceptance) raise the voltage, reactor steps lower it.
+        position = bank.position + (1 if (voltage < low) == (bank.y.imag > 0) else -1)
+        if 0 <= position <= bank.high:
+            moves.append((bank, position))
+        else:
+            notes.append(f"{bank.id} has {bank.position} of {bank.high} steps on and can do no more; "
+                         f"{snapshot.node_ids[bank.node]} is {voltage:.4f} pu, outside {low:g} to {high:g}")
     return moves, notes

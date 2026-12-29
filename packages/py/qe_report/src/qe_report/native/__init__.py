@@ -38,9 +38,10 @@ def render_native_loadflow(result, diagnostics=(), title="Load flow report"):
     lines += _table(["Check", "Element", "Value", "Limit"], map(_violation, result["violations"])) if result["violations"] else \
         [f"None. Loading limit {_n(limits['loading_percent'], 0)} %, voltage {limits['v_min_pu']} to {limits['v_max_pu']} pu unless a terminal has its own.", ""]
     state = result["controls"]
-    if state.get("tap_positions") or state.get("at_reactive_limit"):
+    if any(state.values()):
         lines += ["## Controls", ""]
-        lines += [f"- {name}: tap {position}" for name, position in state.get("tap_positions", {}).items()]
+        lines += [f"- {name}: tap {position:.6g}" for name, position in state.get("tap_positions", {}).items()]
+        lines += [f"- {name}: {steps} steps on" for name, steps in state.get("shunt_steps", {}).items()]
         lines += [f"- {name}: machines held at Q{side}" for name, side in state.get("at_reactive_limit", {}).items()] + [""]
     lines += ["## Terminals", "", *_table(["Terminal", "V (pu)", "V (kV)", "Angle (deg)"], (
         [t["terminal_id"], _n(t["vm_pu"], 4), _n(t["vm_kv"]), _n(t["va_degree"])] if t["supplied"] else [t["terminal_id"], "no supply", "-", "-"]

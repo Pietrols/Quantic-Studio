@@ -2697,6 +2697,33 @@
         "control"
       ]
     },
+    "shunt_controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "controlled_terminal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lower_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "upper_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "enabled",
+        "controlled_terminal",
+        "lower_pu",
+        "upper_pu"
+      ]
+    },
     "shunt": {
       "type": "object",
       "additionalProperties": false,
@@ -2720,10 +2747,26 @@
           "$ref": "#/$defs/connection"
         },
         "p_mw": {
-          "type": "number"
+          "type": "number",
+          "description": "Active power of one step at nominal voltage"
         },
         "q_mvar": {
-          "type": "number"
+          "type": "number",
+          "description": "Reactive power of one step at nominal voltage; negative for a capacitor"
+        },
+        "steps_max": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Number of equal steps that can be switched on"
+        },
+        "steps_on": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Steps switched on now; all of them when left out"
+        },
+        "shunt_controller": {
+          "$ref": "#/$defs/shunt_controller"
         }
       },
       "required": [
@@ -2834,6 +2877,10 @@
                   },
                   "tap_position": {
                     "type": "integer"
+                  },
+                  "steps_on": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": []

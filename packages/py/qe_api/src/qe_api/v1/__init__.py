@@ -211,17 +211,21 @@ def register(app: FastAPI, root, runner, max_bytes):
 
     @api.post("/projects/{project}/cases/{case_id}/runs/{run_id}/update-model")
     def update_model(project: str, case_id: str, run_id: str):
-        """Preview: solved tap positions written into the active scenario. The client saves it after the user agrees."""
+        """Preview: solved tap positions and bank steps written into the active scenario. The client saves it after the user agrees."""
         documents, run = stored(project, case_id, run_id)
         studies = documents["studies"]["data"]
         case, command = pick(studies, "cases", case_id), pick(studies, "commands", run["envelope"]["command_id"])
         if study_of(command) != "load_flow" or run["result"] is None:
             raise fail(409, "NO_RESULT", "Only a solved load flow can update the model", run_id, "run_id", "run")
-        values = {name: {"tap_position": position} for name, position in run["result"]["controls"].get("tap_positions", {}).items()}
+        solved = run["result"]["controls"]
+        values = {name: {"tap_position": position} for name, position in solved.get("tap_positions", {}).items() if isinstance(position, int)}
+        values |= {name: {"steps_on": steps} for name, steps in solved.get("shunt_steps", {}).items()}
+        # The network stores whole steps, so the position of a regulator without steps has no place in it.
+        not_stored = [name for name in solved.get("tap_positions", {}) if name not in values]
         try:
             network, diff = preview_model_update(documents["network"]["data"], case, command, run["envelope"], values)
         except ValueError as exc:
             raise fail(409, "UPDATE_REFUSED", str(exc), run_id, "scenario_id", "run") from exc
-        return {"network": network, "diff": diff}
+        return {"network": network, "diff": diff, "not_stored": not_stored}
 
     app.include_router(api)

@@ -32,12 +32,11 @@ def options_from(command):
         refused.append(("method", "The current-injection formulation is not built yet"))
     if command["initialization"] != "flat_start":
         refused.append(("initialization", "Starting from a previous result is not connected yet"))
-    if command["automatic_shunt_adjustment"]:
-        refused.append(("automatic_shunt_adjustment", "Network v1 has no switched shunt steps yet"))
     options = Options(
         command.get("tolerance_mva", 1e-3), command.get("max_iterations_inner", INNER.get(command["method"], 25)),
         command.get("nr_max_voltage_step_pu"), command["consider_q_limits"], command.get("max_iterations_outer", 20),
-        command["load_voltage_dependency"], command["automatic_tap_adjustment"], command["distributed_slack"])
+        command["load_voltage_dependency"], command["automatic_tap_adjustment"],
+        command["automatic_shunt_adjustment"], command["distributed_slack"])
     if options.problem():
         refused.append(("options", options.problem()))
     return options, refused

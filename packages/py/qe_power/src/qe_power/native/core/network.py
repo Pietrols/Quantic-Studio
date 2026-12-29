@@ -57,25 +57,44 @@ def pi_branch(identifier, i, j, z, charge=0.0, ratio=1.0, shift_rad=0.0, **extra
 
 @dataclass(frozen=True)
 class TapControl:
-    """A two-winding transformer whose position an outer loop may change.
+    """A transformer whose position an outer loop may change.
 
     branch_at() rebuilds the branch for a position. With the changer on the LV
     winding the impedance, referred to that winding, follows its voltage squared;
-    physically the impedance is constant on the HV side.
+    physically the impedance is constant on the HV side. In a three-winding
+    transformer only the leg with the changer moves. Its changer side is then
+    "hv", because the winding sits on the i side of the leg and the ohms of the
+    star are kept.
     """
 
     id: str
     node: int
     band: tuple[float, float]
     changer: TapChanger
-    position: int
+    position: float  # whole steps, except for a continuous regulator
     neutral_z: complex
     neutral_ratio: float
+    setpoint: float = 1.0
+    continuous: bool = False  # a regulator without steps, controller mode "continuous"
+    branch: str = ""  # id of the branch that carries the changer
 
     def branch_at(self, branch, position):
         z, ratio = apply_tap(self.neutral_z, self.neutral_ratio, self.changer, position)
         return pi_branch(branch.id, branch.i, branch.j, z, 0.0, ratio, branch.shift_rad,
                          rated_ka=branch.rated_ka, element=branch.element, kind=branch.kind)
+
+
+@dataclass(frozen=True)
+class ShuntBank:
+    """A capacitor or reactor bank whose steps an outer loop may switch. y is the admittance of one step."""
+
+    id: str
+    bus: int
+    node: int  # controlled node
+    band: tuple[float, float]
+    y: complex
+    position: int
+    high: int
 
 
 def apply_tap(z, ratio, changer, position):
@@ -114,6 +133,7 @@ class Snapshot:
     grid_slack: tuple[bool, ...] = ()  # slack nodes held by an external grid
     remote: tuple[tuple[int, int], ...] = ()
     taps: tuple[TapControl, ...] = ()
+    banks: tuple[ShuntBank, ...] = ()
 
 
 def _select(model, grids):
@@ -220,6 +240,13 @@ def _transformer_3w(row, data, ends, star, nominal, base):
         # The star node carries the HV angle, so a lagging LV side has a negative shift here.
         yield pi_branch(f"{row['id']}#{side}", ends[k], star, z, 0.0, ratio, -math.radians(shifts[k]),
                         rated_ka=(_rated_ka(ratings[k], rated_kv[k]), None), element=row["id"], kind="transformers_3w")
+
+
+def _leg_control(row, data, branches):
+    """The changer of a three-winding transformer, seen from its own leg."""
+    changer, position = tap_changer(data)
+    leg = next(b for b in branches if b.id == f"{row['id']}#{changer.side}")
+    return leg.id, replace(changer, side="hv"), position, leg.series_z_pu, leg.tap_ratio / changer.factor(position)
 
 
 def _load_terms(row, node, base):
@@ -342,31 +369,35 @@ def compile_model(model, grid_ids=None):
                     branches.append(branch)
                     if (row.get("tap_controller") or {}).get("enabled"):
                         field = "tap_controller"
-                        controllers.append((row, changer, position, z, ratio))
+                        controllers.append((kind, row, row["id"], changer, position, z, ratio))
                 else:
-                    if (row.get("tap_controller") or {}).get("enabled"):
-                        field = "tap_controller"
-                        raise ValueError("Automatic taps on three-winding transformers are not supported yet")
                     star = len(nodes)
                     nodes.append(f"{row['id']}#star")
                     nominal.append(data.get("vn_hv_kv") or 1.0)
-                    branches.extend(_transformer_3w(row, data, ends, star, nominal, base))
+                    legs = list(_transformer_3w(row, data, ends, star, nominal, base))
+                    branches.extend(legs)
+                    if (row.get("tap_controller") or {}).get("enabled"):
+                        field = "tap_controller"
+                        controllers.append((kind, row, *_leg_control(row, data, legs)))
             except (ZeroDivisionError, ValueError) as exc:
                 fail(kind, row, field, str(exc))
     size = len(nodes)
     p, q, generation = np.zeros(size), np.zeros(size), np.zeros(size)
     vm, va, kinds = np.ones(size), np.zeros(size), ["pq"] * size
-    shunts, terms, sources = [], [], _Sources(size)
-    for row, changer, position, z, ratio in controllers:
+    shunts, terms, sources, banks = [], [], _Sources(size), []
+    for kind, row, branch, changer, position, z, ratio in controllers:
         controller = row["tap_controller"]
         try:
-            if controller["mode"] != "stepped":
-                raise ValueError("Continuous tap control is not supported yet; use stepped")
             if controller["controlled_terminal"] not in mapping:
                 raise ValueError("Controlled terminal is not in service in this study")
-            taps.append(TapControl(row["id"], mapping[controller["controlled_terminal"]], _tap_band(controller), changer, position, z, ratio))
+            continuous = controller["mode"] == "continuous"
+            setpoint = controller["v_setpoint_pu"]
+            # A regulator without steps holds its setpoint exactly, so it needs no band.
+            band = (setpoint, setpoint) if continuous else _tap_band(controller)
+            taps.append(TapControl(row["id"], mapping[controller["controlled_terminal"]], band, changer, position, z, ratio,
+                                   setpoint, continuous, branch))
         except ValueError as exc:
-            fail("transformers_2w", row, "tap_controller", str(exc))
+            fail(kind, row, "tap_controller", str(exc))
     for kind in ("loads", "asynchronous_machines", "shunts", "synchronous_machines", "static_generators", "external_grids"):
         for row in active[kind]:
             i = mapping[row["bus"]["terminal"]]
@@ -376,7 +407,16 @@ def compile_model(model, grid_ids=None):
                 p[i] -= row["p_mw"] / base
                 q[i] -= row["q_mvar"] / base
             elif kind == "shunts":
-                shunts.append((i, complex(row["p_mw"], -row["q_mvar"]) / base))
+                steps = row.get("steps_max", 1)
+                on, y = row.get("steps_on", steps), complex(row["p_mw"], -row["q_mvar"]) / base
+                shunts.append((i, on * y))
+                controller = row.get("shunt_controller") or {}
+                if controller.get("enabled"):
+                    if controller["controlled_terminal"] not in mapping:
+                        fail(kind, row, "shunt_controller", "Controlled terminal is not in service in this study")
+                    else:
+                        banks.append(ShuntBank(row["id"], i, mapping[controller["controlled_terminal"]],
+                                               (controller["lower_pu"], controller["upper_pu"]), y, on, steps))
             else:
                 injected = (row.get("p_mw") or 0) / base
                 p[i] += injected
@@ -398,17 +438,23 @@ def compile_model(model, grid_ids=None):
         array.flags.writeable = False
     snapshot = Snapshot(base, tuple(nodes), mapping, nominal, tuple(branches), tuple(shunts), p, q, vm, va, tuple(kinds),
                         tuple(w.element_ref["element_id"] for w in warnings), tuple(terms), sources.low, sources.high,
-                        generation, grid_slack, remote, tuple(taps))
+                        generation, grid_slack, remote, tuple(taps), tuple(banks))
     return Outcome(value=snapshot, diagnostics=warnings)
 
 
 def move_tap(snapshot, control, position):
     """Snapshot with one transformer at another position; nothing else changes."""
-    k = next(k for k, b in enumerate(snapshot.branches) if b.id == control.id)
+    k = next(k for k, b in enumerate(snapshot.branches) if b.id == control.branch)
     branches = list(snapshot.branches)
     branches[k] = control.branch_at(branches[k], position)
     taps = tuple(replace(t, position=position) if t.id == control.id else t for t in snapshot.taps)
     return replace(snapshot, branches=tuple(branches), taps=taps)
+
+
+def switch_bank(snapshot, bank, position):
+    """Snapshot with another number of steps of one bank switched on."""
+    banks = tuple(replace(b, position=position) if b.id == bank.id else b for b in snapshot.banks)
+    return replace(snapshot, shunts=(*snapshot.shunts, (bank.bus, (position - bank.position) * bank.y)), banks=banks)
 
 
 def build_ybus(snapshot):

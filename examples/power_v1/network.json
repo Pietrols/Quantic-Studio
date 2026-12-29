@@ -300,7 +300,15 @@
         "terminal": "mill"
       },
       "p_mw": 0,
-      "q_mvar": -2
+      "q_mvar": -0.5,
+      "steps_max": 6,
+      "steps_on": 4,
+      "shunt_controller": {
+        "enabled": true,
+        "controlled_terminal": "mill",
+        "lower_pu": 0.99,
+        "upper_pu": 1.01
+      }
     }
   ],
   "external_grids": [

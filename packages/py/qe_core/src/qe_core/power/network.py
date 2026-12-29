@@ -24,7 +24,7 @@ OPERATING_FIELDS = {
     "static_generators": {"p_mw", "q_mvar", "v_setpoint_pu"},
     "external_grids": {"p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"},
     "transformers_2w": {"tap_position"}, "transformers_3w": {"tap_position"},
-    "shunts": {"p_mw", "q_mvar"}, "earthing_transformers": set(),
+    "shunts": {"p_mw", "q_mvar", "steps_on"}, "earthing_transformers": set(),
 }
 # 1.0.0 stays valid against its own archived schema. 1.1.0 only adds optional fields (CC-12).
 SCHEMAS = {"1.0.0": "v1.0/power/network-v1.schema.json", "1.1.0": "power/network-v1.schema.json"}
@@ -108,6 +108,14 @@ def validate_network_v1(doc):
         controller = row.get("tap_controller")
         if controller and controller["controlled_terminal"] not in terminals:
             issue("UNKNOWN_TERMINAL", "tap_controller.controlled_terminal", "Unknown controlled terminal")
+        if kind == "shunts":
+            if row.get("steps_on", 0) > row.get("steps_max", 1):
+                issue("SHUNT_STEPS", "steps_on", "More steps are on than the bank has")
+            bank = row.get("shunt_controller")
+            if bank and bank["controlled_terminal"] not in terminals:
+                issue("UNKNOWN_TERMINAL", "shunt_controller.controlled_terminal", "Unknown controlled terminal")
+            if bank and bank["lower_pu"] >= bank["upper_pu"]:
+                issue("VOLTAGE_LIMITS", "shunt_controller.lower_pu", "The band needs a positive width")
         if row.get("type_id") is not None and kind in TYPE_GROUPS:
             type_kind = row.get("type_kind", TYPE_GROUPS[kind])
             if index.get(row["type_id"], (None,))[0] != "types." + type_kind:

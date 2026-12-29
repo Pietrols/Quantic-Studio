@@ -13,7 +13,7 @@ from qe_core.power import apply_scenario
 from qe_core.studies import canonical_input_hash, validate_study
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
-_FIELDS = {"transformers_2w": {"tap_position"}, "transformers_3w": {"tap_position"},
+_FIELDS = {"transformers_2w": {"tap_position"}, "transformers_3w": {"tap_position"}, "shunts": {"steps_on"},
            "synchronous_machines": {"q_mvar"}, "static_generators": {"q_mvar"}}
 
 
@@ -132,8 +132,8 @@ def preview_model_update(network, case, command, envelope, operating_values):
         for field, value in fields.items():
             if field not in _FIELDS[kind] or isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):
                 raise ValueError(f"Unsupported result update field: {element}.{field}")
-            if field == "tap_position" and not isinstance(value,int):
-                raise ValueError("Tap position must be an integer")
+            if field in ("tap_position", "steps_on") and not isinstance(value,int):
+                raise ValueError(f"{field} must be an integer")
             entry = overrides.get(element)
             if entry is None:
                 entry = {"element_id":element,"fields":{}}

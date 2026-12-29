@@ -84,7 +84,8 @@ def _subset(snapshot, island):
         q_low=pick(snapshot.q_low), q_high=pick(snapshot.q_high), generation=pick(snapshot.generation),
         grid_slack=tuple(snapshot.grid_slack[i] for i in nodes) if snapshot.grid_slack else (),
         remote=tuple((local[g], local[c]) for g, c in snapshot.remote if g in local and c in local),
-        taps=tuple(replace(t, node=local[t.node]) for t in snapshot.taps if t.id in wanted and t.node in local),
+        taps=tuple(replace(t, node=local[t.node]) for t in snapshot.taps if t.branch in wanted and t.node in local),
+        banks=tuple(replace(b, bus=local[b.bus], node=local[b.node]) for b in snapshot.banks if b.bus in local and b.node in local),
     )
     return part
 
@@ -93,7 +94,8 @@ def _crossing_controls(snapshot, island):
     """Controls whose target is no longer connected to them."""
     inside, wanted = set(island.nodes), set(island.branches)
     broken = [snapshot.node_ids[g] for g, c in snapshot.remote if g in inside and c not in inside]
-    return broken + [t.id for t in snapshot.taps if t.id in wanted and t.node not in inside]
+    broken += [t.id for t in snapshot.taps if t.branch in wanted and t.node not in inside]
+    return broken + [b.id for b in snapshot.banks if b.bus in inside and b.node not in inside]
 
 
 def solve_islands(snapshot, solve_one, automatic_reference=False, start=None):

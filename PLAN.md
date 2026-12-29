@@ -620,7 +620,7 @@ Change record: none
 
 ### WP-3.12 Control outer loop: taps, switched shunts, remote voltage, load models
 
-Status: [!] Changed design | due to network v1 having no switched shunt steps and continuous taps needing further work, while original was to solve them, as it was better for refusing them by name than for giving an approximate answer | Claude | 2026-12-29
+Status: [!] Changed design | due to continuous taps having to work with every solver, while original was a tap unknown inside the Newton Jacobian, as it was better for giving the same answer after Newton-Raphson, fast-decoupled and Gauss-Seidel from the sensitivities of the solved state; switched shunts came with proposal CC-14 | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/controls/**`, `packages/py/qe_power/tests/native/loadflow/controls/**`, `packages/py/qe_power/src/qe_power/native/loadflow/loads.py`, `packages/py/qe_power/tests/native/loadflow/test_loads*.py`
@@ -636,7 +636,7 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/controls/**`, `p
 Acceptance: tap case where one transformer must move three steps does so in three outer iterations and reaches the band; a two-transformer interaction case converges without hunting; a forced oscillation case is detected as a cycle; ZIP loads match the pandapower reference with equivalent load models to 1e-8 pu; distributed slack matches a hand-checked three-node case.
 
 Learning note: `docs/learning/load-flow-controls.md`.
-Change record: Status: [!] Changed design | due to network v1 having no switched shunt steps and continuous taps needing further work, while original was to solve them, as it was better for refusing them by name than for giving an approximate answer | Claude | 2026-12-29
+Change record: Status: [!] Changed design | due to continuous taps having to work with every solver, while original was a tap unknown inside the Newton Jacobian, as it was better for giving the same answer after Newton-Raphson, fast-decoupled and Gauss-Seidel from the sensitivities of the solved state; switched shunts came with proposal CC-14 | Claude | 2026-12-29
 
 ### WP-3.13 Topology processing and islands
 

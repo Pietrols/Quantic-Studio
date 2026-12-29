@@ -50,6 +50,9 @@ The schema stores values; these are the meanings the native engine gives them.
 | uk_percent, pcu_kw | short-circuit test at rated current; give these or r_pu and x_pu, not both |
 | vector_group, phase_shift_degree | LV lags HV by 30 degrees per clock hour; if both are given they must agree |
 | tap_side, tap_step_percent | the rated voltage of that winding changes by this percentage per position |
+| tap_controller.mode | `stepped` for a changer with whole steps, `continuous` for a regulator without steps, which holds v_setpoint_pu exactly |
+| p_mw, q_mvar of a shunt | one step at nominal voltage; steps_on counts how many are in service (default: all of steps_max, which defaults to 1) |
+| shunt_controller | keeps a terminal between lower_pu and upper_pu by switching steps (CC-14) |
 | deadband_pu | full width of the band, centred on v_setpoint_pu; lower_pu and upper_pu take priority |
 | p_zip, q_zip | fractions in the order constant impedance, constant current, constant power |
 | load, motor and shunt power | positive when drawn from the terminal |

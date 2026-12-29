@@ -27,7 +27,6 @@ def test_every_method_runs_from_its_contract_command(method):
 
 @pytest.mark.parametrize("change,field", [
     ({"method": "ac_newton_raphson_current"}, "method"), ({"initialization": "from_previous"}, "initialization"),
-    ({"automatic_shunt_adjustment": True}, "automatic_shunt_adjustment"), ({"automatic_tap_adjustment": "continuous"}, "options"),
 ])
 def test_unsupported_options_are_refused_by_name(change, field):
     result, diagnostics = run_load_flow(load_reference("case9").model, PLAIN | change)
