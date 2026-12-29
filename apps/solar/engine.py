@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
+from .optics import optics
 from .resources import digest, parse
 
 METHOD = (
@@ -99,15 +100,14 @@ def simulate(study, progress=lambda *_: None):
     cable = np.zeros(len(rows))
     detail = {}
     for s in sorted(d.strings, key=lambda x: x.id):
-        beam = np.where(
-            zenith < 90,
-            pvlib.irradiance.beam_component(s.tilt, s.azimuth, zenith, bearing, dni),
-            0.0,
+        beam, sky, ground, rear, geometry = optics(
+            s, study.optics, zenith, bearing, ghi, dni, dhi, study.albedo
         )
-        sky = pvlib.irradiance.isotropic(s.tilt, dhi)
-        ground = pvlib.irradiance.get_ground_diffuse(s.tilt, ghi, albedo=study.albedo)
-        poa = beam + sky + ground
-        optical = (beam * d.beam_modifier + sky + ground) * d.spectral_modifier
+        poa = beam + sky + ground + rear
+        optical = (beam * d.beam_modifier + sky + ground + rear) * d.spectral_modifier
+        optical *= 1 - np.divide(
+            geometry["mismatch_wm2"], poa, out=np.zeros_like(poa), where=poa > 0
+        )
         effective = optical * (1 - d.soiling)
         cell = pvlib.temperature.ross(poa, temp, noct=d.noct_c)
         end_cell = cell
@@ -124,6 +124,10 @@ def simulate(study, progress=lambda *_: None):
                 effective, cell, s.modules * d.module_w, d.gamma_per_c
             ),
         )
+        optimiser_loss = np.zeros_like(dc)
+        if study.optics and study.optics.shade_model == "optimiser":
+            optimiser_loss = dc * (1 - study.optics.optimiser_efficiency)
+            dc = dc - optimiser_loss
         amps = dc / (s.modules * d.operating_vmp_v)
         wire = amps**2 * 2 * (s.route_m + s.rise_m) * d.ohm_per_m
         if (
@@ -135,6 +139,9 @@ def simulate(study, progress=lambda *_: None):
         gross += dc / 1000
         cable += wire / 1000
         detail[s.id] = {
+            **geometry,
+            "rear_effective_wm2": rear,
+            "optimiser_loss_w": optimiser_loss,
             "beam_wm2": beam,
             "sky_wm2": sky,
             "ground_wm2": ground,
@@ -186,7 +193,7 @@ def simulate(study, progress=lambda *_: None):
     inputs = study.model_dump()
     inputs["design"]["strings"].sort(key=lambda s: s["id"])
     inputs["resource"].pop("csv_text")
-    basis = {k: v for k, v in inputs.items() if k != "design"}
+    basis = {k: v for k, v in inputs.items() if k not in ("design", "optics")}
     basis.update(meter=d.meter, series=provenance["canonical_sha256"])
     version = METHOD + " / pvlib " + pvlib.__version__
     peaks = {}
@@ -196,6 +203,8 @@ def simulate(study, progress=lambda *_: None):
             key=lambda i, k=key: output[i]["kw"][k],
             default=None,
         )
+    if study.optics:
+        version += " / " + study.optics.shade_model + " shade"
     if d.transient:
         version += " / first-order thermal lag"
     progress(len(rows), len(rows))

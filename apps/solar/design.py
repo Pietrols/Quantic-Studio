@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from .optics import Optics
 from .resources import Record, Resource
 
 Positive = Annotated[float, Field(gt=0)]
@@ -154,3 +155,4 @@ class Study(Record):
     refraction_deg: Nonnegative
     albedo: Fraction
     design: Design
+    optics: Optics | None = None
