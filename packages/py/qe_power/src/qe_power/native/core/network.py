@@ -1,10 +1,19 @@
 """Balanced direct-equipment compilation candidate; WP-3.1."""
+import math
 from dataclasses import dataclass
 
 import numpy as np
 from qe_core.power import apply_scenario
-from qe_core.validation import Outcome, diagnostic
+from qe_core.validation import Diagnostic, Outcome, diagnostic
 from scipy.sparse import coo_matrix
+
+
+CONNECTIONS = {
+    "switches": ("from", "to"), "lines": ("from", "to"), "series_reactors": ("from", "to"),
+    "transformers_2w": ("hv", "lv"), "transformers_3w": ("hv", "lv", "tv"),
+    "loads": ("bus",), "shunts": ("bus",), "synchronous_machines": ("bus",),
+    "asynchronous_machines": ("bus",), "static_generators": ("bus",), "external_grids": ("bus",),
+}
 
 
 @dataclass(frozen=True)
@@ -33,6 +42,58 @@ class Snapshot:
     vm: np.ndarray
     va: np.ndarray
     kinds: tuple[str, ...]
+    excluded: tuple[str, ...] = ()  # in-service equipment left out, each with a warning
+
+
+def _select(model, grids):
+    """Active terminals, active equipment per kind, and a warning per dropped element.
+
+    Equipment wholly inside unselected grids is not part of the study and is
+    skipped silently. Equipment that is in service but touches a terminal that is
+    out of service, or that ties to an unselected grid, is disconnected at every
+    side and named in a warning, because leaving it out can change the answer.
+    """
+    location = {r["id"]: r["grid_id"] for r in model["terminals"]}
+    terminals = {r["id"]: r for r in model["terminals"] if r["grid_id"] in grids and not r.get("out_of_service")}
+    active, warnings = {}, []
+    for kind, sides in CONNECTIONS.items():
+        active[kind] = []
+        for row in model[kind]:
+            ends = [row[side]["terminal"] for side in sides]
+            if row.get("out_of_service") or not any(location[end] in grids for end in ends):
+                continue
+            missing = [end for end in ends if end not in terminals]
+            if not missing:
+                active[kind].append(row)
+            elif kind != "switches" or row["closed"]:
+                outside = any(location[end] not in grids for end in missing)
+                reason = "a terminal in an unselected grid" if outside else "an out-of-service terminal"
+                warnings.append(Diagnostic(
+                    "ELEMENT_EXCLUDED", f"{row['id']} is left out of the study: it connects to {reason} ({', '.join(missing)})",
+                    {"element_type": kind, "element_id": row["id"], "field": "terminal"}, "warning"))
+    return terminals, active, warnings
+
+
+def _voltage_controls(controls, vm, va, kinds, fail):
+    """One control per node from any number of agreeing sources.
+
+    Machines in parallel on one busbar regulate the same voltage, so their
+    setpoints must agree; a slack source also fixes the angle. Only the total
+    reactive power of the node is determined, not its split between machines.
+    """
+    for i, sources in controls.items():
+        first = sources[0][1]
+        slacks = [(kind, row) for kind, row in sources if row["control"] == "slack"]
+        for kind, row in sources[1:]:
+            if not math.isclose(row["v_setpoint_pu"], first["v_setpoint_pu"], rel_tol=0, abs_tol=1e-9):
+                fail(kind, row, "v_setpoint_pu", f"Voltage setpoint differs from {first['id']} on the same node")
+        for kind, row in slacks[1:]:
+            if not math.isclose(row.get("va_setpoint_degree", 0), slacks[0][1].get("va_setpoint_degree", 0), rel_tol=0, abs_tol=1e-9):
+                fail(kind, row, "va_setpoint_degree", f"Slack angle differs from {slacks[0][1]['id']} on the same node")
+        vm[i] = first["v_setpoint_pu"]
+        kinds[i] = "slack" if slacks else "pv"
+        if slacks:
+            va[i] = np.deg2rad(slacks[0][1].get("va_setpoint_degree", 0))
 
 
 def prepare(network, scenario_id=None, grid_ids=None):
@@ -42,21 +103,22 @@ def prepare(network, scenario_id=None, grid_ids=None):
     base = model["base_mva"]
     def fail(kind, row, field, message):
         errors.append(diagnostic("UNSUPPORTED_NETWORK", message, kind, row["id"], field))
-    grids = set(grid_ids) if grid_ids is not None else {g["id"] for g in model["grids"]}
-    terminals = {r["id"]: r for r in model["terminals"] if r["grid_id"] in grids and not r.get("out_of_service")}
+    known = {g["id"] for g in model["grids"]}
+    grids = set(grid_ids) if grid_ids is not None else known
+    if grids - known:
+        return Outcome(diagnostics=[diagnostic("UNKNOWN_GRID", "Unknown grid", "grids", i, "id") for i in sorted(grids - known)])
+    terminals, active, warnings = _select(model, grids)
     parent = {i: i for i in terminals}
     def root(i):
         while parent[i] != i:
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
-    for row in model["switches"]:
-        if row.get("out_of_service") or not row["closed"]:
+    for row in active["switches"]:
+        if not row["closed"]:
             continue
         a, b = row["from"]["terminal"], row["to"]["terminal"]
-        if a not in terminals or b not in terminals:
-            fail("switches", row, "terminal", "Closed switch crosses inactive or absent terminal")
-        elif terminals[a]["nominal_kv"] != terminals[b]["nominal_kv"]:
+        if terminals[a]["nominal_kv"] != terminals[b]["nominal_kv"]:
             fail("switches", row, "terminal", "Ideal switch cannot join unequal voltage bases")
         else:
             parent[root(b)] = root(a)
@@ -68,23 +130,16 @@ def prepare(network, scenario_id=None, grid_ids=None):
     nominal = np.array([terminals[i]["nominal_kv"] for i in nodes])
     p, q, vm, va = np.zeros(len(nodes)), np.zeros(len(nodes)), np.ones(len(nodes)), np.zeros(len(nodes))
     kinds = ["pq"] * len(nodes)
-    branches, shunts = [], []
+    branches, shunts, controls = [], [], {}
     for kind in ("transformers_3w", "asynchronous_machines", "series_reactors"):
-        for row in model[kind]:
-            if not row.get("out_of_service"):
-                fail(kind, row, "id", "Equipment not yet implemented in native core")
-    for kind, sides in (("lines", ("from", "to")), ("transformers_2w", ("hv", "lv"))):
-        for row in model[kind]:
-            if row.get("out_of_service"):
-                continue
+        for row in active[kind]:
+            fail(kind, row, "id", "Equipment not yet implemented in native core")
+    for kind in ("lines", "transformers_2w"):
+        for row in active[kind]:
             if row.get("model") != "direct" or row.get("overrides"):
                 fail(kind, row, "model", "Type resolution not yet implemented")
                 continue
-            a, b = (row[side]["terminal"] for side in sides)
-            if a not in mapping or b not in mapping:
-                fail(kind, row, "terminal", "Inactive or absent terminal")
-                continue
-            i, j = mapping[a], mapping[b]
+            i, j = (mapping[row[side]["terminal"]] for side in CONNECTIONS[kind])
             try:
                 if kind == "lines":
                     if nominal[i] != nominal[j]:
@@ -122,13 +177,8 @@ def prepare(network, scenario_id=None, grid_ids=None):
             except (KeyError, ZeroDivisionError, ValueError) as exc:
                 fail(kind, row, "impedance", str(exc))
     for kind in ("loads", "shunts", "synchronous_machines", "static_generators", "external_grids"):
-        for row in model[kind]:
-            if row.get("out_of_service"):
-                continue
+        for row in active[kind]:
             terminal = row["bus"]["terminal"]
-            if terminal not in mapping:
-                fail(kind, row, "bus", "Inactive or absent terminal")
-                continue
             i = mapping[terminal]
             if row.get("type_id") or row.get("controlled_terminal") not in (None, terminal):
                 fail(kind, row, "control", "Typed or remote-control equipment not yet supported")
@@ -142,21 +192,18 @@ def prepare(network, scenario_id=None, grid_ids=None):
             elif kind == "shunts":
                 shunts.append((i, complex(row["p_mw"], -row["q_mvar"]) / base))
             else:
-                control = row["control"]
-                if control in ("slack", "pv", "voltage"):
-                    if kinds[i] != "pq":
-                        fail(kind, row, "control", "Multiple voltage controls on one node")
-                        continue
-                    kinds[i] = "slack" if control == "slack" else "pv"
-                    vm[i] = row["v_setpoint_pu"]
-                    va[i] = np.deg2rad(row.get("va_setpoint_degree", 0))
+                if row["control"] in ("slack", "pv", "voltage"):
+                    controls.setdefault(i, []).append((kind, row))
                 p[i] += row.get("p_mw", 0) / base
                 q[i] += row.get("q_mvar", 0) / base
+    _voltage_controls(controls, vm, va, kinds, fail)
     if errors:
-        return Outcome(diagnostics=errors)
+        return Outcome(diagnostics=errors + warnings)
     for array in (nominal, p, q, vm, va):
         array.flags.writeable = False
-    return Outcome(value=Snapshot(base, nodes, mapping, nominal, tuple(branches), tuple(shunts), p, q, vm, va, tuple(kinds)))
+    snapshot = Snapshot(base, nodes, mapping, nominal, tuple(branches), tuple(shunts), p, q, vm, va, tuple(kinds),
+                        tuple(w.element_ref["element_id"] for w in warnings))
+    return Outcome(value=snapshot, diagnostics=warnings)
 
 
 def build_ybus(snapshot):
