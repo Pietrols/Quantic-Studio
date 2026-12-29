@@ -1,0 +1,13 @@
+id: pandapower-standard-types
+title: Standard types of pandapower 3.5.6
+authors:
+  - Fraunhofer IEE and University of Kassel
+year: 2026
+type: open-data
+wp: WP-3.42
+accessed: 2026-12-30
+url: https://github.com/e2nIEE/pandapower
+licence: BSD-3-Clause, notice in libraries/power/NOTICE.md
+used_for: 67 lines, cables and transformers for 50 Hz
+conversion: Made by packages/py/qe_power/src/qe_power/adapters/pandapower/standard_types.py; no iron losses, because network v1 has no field for them
+evidence: packages/py/qe_power/tests/adapters/test_standard_type_library.py compares the load flow of every type with pandapower

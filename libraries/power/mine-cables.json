@@ -1,0 +1,2112 @@
+{
+ "schema_version": "1.0.0",
+ "library_id": "us-mine-cables",
+ "name": "Mine cables (US Bureau of Mines)",
+ "frequency_hz": 60,
+ "source": "Lloyd A. Morley, Mine Power Systems, Information Circular 9258, US Bureau of Mines, 1990",
+ "license": "Publication of the United States government",
+ "notes": [
+  "Resistance is printed at 90 degC. It is stored at 20 degC, so that the maximum fault current is right, with 90 degC as operating temperature, which gives the printed value back in the load flow.",
+  "The reactance of the 350 kcmil MP-GC cable for 8 kV is printed as 0.039, between 0.031 and 0.030. That is a misprint, so the cable is left out.",
+  "Charging and zero-sequence data are not in the source."
+ ],
+ "types": [
+  {
+   "id": "g-gc-2-kv-8",
+   "name": "G-GC 2 kV, 8 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 2.25045,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.059
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-7",
+   "name": "G-GC 2 kV, 7 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.78396,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "g-gc-2-kv-6",
+   "name": "G-GC 2 kV, 6 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.41486,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.079
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-5",
+   "name": "G-GC 2 kV, 5 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.12266,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "g-gc-2-kv-4",
+   "name": "G-GC 2 kV, 4 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.88942,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.104
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-3",
+   "name": "G-GC 2 kV, 3 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.70487,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.12
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-2",
+   "name": "G-GC 2 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.55877,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.138
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-1",
+   "name": "G-GC 2 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.44343,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.161
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-1-0",
+   "name": "G-GC 2 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.34346,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.186
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-2-0",
+   "name": "G-GC 2 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.27426,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.215
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-3-0",
+   "name": "G-GC 2 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.21787,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.249
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-4-0",
+   "name": "G-GC 2 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.17429,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.287
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-250",
+   "name": "G-GC 2 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.1461,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.32
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-300",
+   "name": "G-GC 2 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.12303,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.357
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-350",
+   "name": "G-GC 2 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.10509,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.394
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-400",
+   "name": "G-GC 2 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09227,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.43
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-500",
+   "name": "G-GC 2 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.07433,
+    "x_ohm_per_km": 0.0853,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.487
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "g-gc-2-kv-600",
+   "name": "G-GC 2 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06152,
+    "x_ohm_per_km": 0.0853,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "g-gc-2-kv-700",
+   "name": "G-GC 2 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05383,
+    "x_ohm_per_km": 0.0853,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "g-gc-2-kv-800",
+   "name": "G-GC 2 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.0487,
+    "x_ohm_per_km": 0.08202,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "g-gc-2-kv-900",
+   "name": "G-GC 2 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.08202,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "g-gc-2-kv-1000",
+   "name": "G-GC 2 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03845,
+    "x_ohm_per_km": 0.08202,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-2-kv-6",
+   "name": "SHD-GC 2 kV, 6 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.41486,
+    "x_ohm_per_km": 0.12467,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.093
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-5",
+   "name": "SHD-GC 2 kV, 5 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.12266,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-2-kv-4",
+   "name": "SHD-GC 2 kV, 4 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.88942,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.122
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-3",
+   "name": "SHD-GC 2 kV, 3 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.70487,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.14
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-2",
+   "name": "SHD-GC 2 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.55877,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.159
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-1",
+   "name": "SHD-GC 2 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.44343,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.184
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-1-0",
+   "name": "SHD-GC 2 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.34346,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.211
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-2-0",
+   "name": "SHD-GC 2 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.27426,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.243
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-3-0",
+   "name": "SHD-GC 2 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.21787,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.279
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-4-0",
+   "name": "SHD-GC 2 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.17429,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.321
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-250",
+   "name": "SHD-GC 2 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.1461,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.355
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-300",
+   "name": "SHD-GC 2 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.12303,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.398
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-350",
+   "name": "SHD-GC 2 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.10509,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.435
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-400",
+   "name": "SHD-GC 2 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09227,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.47
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-500",
+   "name": "SHD-GC 2 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.07433,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.536
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-2-kv-600",
+   "name": "SHD-GC 2 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06152,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-2-kv-700",
+   "name": "SHD-GC 2 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05383,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-2-kv-800",
+   "name": "SHD-GC 2 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.0487,
+    "x_ohm_per_km": 0.0853,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-2-kv-900",
+   "name": "SHD-GC 2 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.0853,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-2-kv-1000",
+   "name": "SHD-GC 2 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03845,
+    "x_ohm_per_km": 0.0853,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-5-kv-6",
+   "name": "SHD-GC 5 kV, 6 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.41486,
+    "x_ohm_per_km": 0.14108,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.093
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-5",
+   "name": "SHD-GC 5 kV, 5 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.12266,
+    "x_ohm_per_km": 0.1378,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-5-kv-4",
+   "name": "SHD-GC 5 kV, 4 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.88942,
+    "x_ohm_per_km": 0.13123,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.122
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-3",
+   "name": "SHD-GC 5 kV, 3 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.70487,
+    "x_ohm_per_km": 0.12795,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.14
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-2",
+   "name": "SHD-GC 5 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.55877,
+    "x_ohm_per_km": 0.12467,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.159
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-1",
+   "name": "SHD-GC 5 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.44343,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.184
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-1-0",
+   "name": "SHD-GC 5 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.34346,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.211
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-2-0",
+   "name": "SHD-GC 5 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.27426,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.243
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-3-0",
+   "name": "SHD-GC 5 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.21787,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.279
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-4-0",
+   "name": "SHD-GC 5 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.17429,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.321
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-250",
+   "name": "SHD-GC 5 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.1461,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.355
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-300",
+   "name": "SHD-GC 5 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.12303,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.398
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-350",
+   "name": "SHD-GC 5 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.10509,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.435
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-400",
+   "name": "SHD-GC 5 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09227,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.47
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-500",
+   "name": "SHD-GC 5 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.07433,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.536
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-5-kv-600",
+   "name": "SHD-GC 5 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06152,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-5-kv-700",
+   "name": "SHD-GC 5 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05383,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-5-kv-800",
+   "name": "SHD-GC 5 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.0487,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-5-kv-900",
+   "name": "SHD-GC 5 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-5-kv-1000",
+   "name": "SHD-GC 5 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03845,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-8-kv-4",
+   "name": "SHD-GC 8 kV, 4 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.88942,
+    "x_ohm_per_km": 0.14108,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.122
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-3",
+   "name": "SHD-GC 8 kV, 3 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.70487,
+    "x_ohm_per_km": 0.1378,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.14
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-2",
+   "name": "SHD-GC 8 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.55877,
+    "x_ohm_per_km": 0.13123,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.159
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-1",
+   "name": "SHD-GC 8 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.44343,
+    "x_ohm_per_km": 0.12795,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.184
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-1-0",
+   "name": "SHD-GC 8 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.34346,
+    "x_ohm_per_km": 0.12139,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.211
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-2-0",
+   "name": "SHD-GC 8 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.27426,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.243
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-3-0",
+   "name": "SHD-GC 8 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.21787,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.279
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-4-0",
+   "name": "SHD-GC 8 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.17429,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.321
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-250",
+   "name": "SHD-GC 8 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.1461,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.355
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-300",
+   "name": "SHD-GC 8 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.12303,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.398
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-350",
+   "name": "SHD-GC 8 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.10509,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.435
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-400",
+   "name": "SHD-GC 8 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09227,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.47
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-500",
+   "name": "SHD-GC 8 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.07433,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.536
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-8-kv-600",
+   "name": "SHD-GC 8 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06152,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-8-kv-700",
+   "name": "SHD-GC 8 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05383,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-8-kv-800",
+   "name": "SHD-GC 8 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.0487,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-8-kv-900",
+   "name": "SHD-GC 8 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-8-kv-1000",
+   "name": "SHD-GC 8 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03845,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-2",
+   "name": "SHD-GC 15 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.55877,
+    "x_ohm_per_km": 0.14436,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.164
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-15-kv-1",
+   "name": "SHD-GC 15 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.44343,
+    "x_ohm_per_km": 0.1378,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.187
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-15-kv-1-0",
+   "name": "SHD-GC 15 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.34346,
+    "x_ohm_per_km": 0.13123,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.215
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-15-kv-2-0",
+   "name": "SHD-GC 15 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.27426,
+    "x_ohm_per_km": 0.12795,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.246
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-15-kv-3-0",
+   "name": "SHD-GC 15 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.21787,
+    "x_ohm_per_km": 0.12467,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.283
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-15-kv-4-0",
+   "name": "SHD-GC 15 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.17429,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.325
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-15-kv-250",
+   "name": "SHD-GC 15 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.1461,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.359
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-15-kv-300",
+   "name": "SHD-GC 15 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.12303,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-350",
+   "name": "SHD-GC 15 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.10509,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-400",
+   "name": "SHD-GC 15 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09227,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-500",
+   "name": "SHD-GC 15 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.07433,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-600",
+   "name": "SHD-GC 15 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06152,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-700",
+   "name": "SHD-GC 15 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05383,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-800",
+   "name": "SHD-GC 15 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.0487,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-900",
+   "name": "SHD-GC 15 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-15-kv-1000",
+   "name": "SHD-GC 15 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03845,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-1",
+   "name": "SHD-GC 25 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.44343,
+    "x_ohm_per_km": 0.15092,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.191
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-25-kv-1-0",
+   "name": "SHD-GC 25 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.34346,
+    "x_ohm_per_km": 0.14436,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.218
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-25-kv-2-0",
+   "name": "SHD-GC 25 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.27426,
+    "x_ohm_per_km": 0.14108,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.249
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-25-kv-3-0",
+   "name": "SHD-GC 25 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.21787,
+    "x_ohm_per_km": 0.13451,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.286
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-25-kv-4-0",
+   "name": "SHD-GC 25 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.17429,
+    "x_ohm_per_km": 0.13123,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.327
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-25-kv-250",
+   "name": "SHD-GC 25 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.1461,
+    "x_ohm_per_km": 0.12795,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.36
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "shd-gc-25-kv-300",
+   "name": "SHD-GC 25 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.12303,
+    "x_ohm_per_km": 0.12467,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-350",
+   "name": "SHD-GC 25 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.10509,
+    "x_ohm_per_km": 0.12139,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-400",
+   "name": "SHD-GC 25 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09227,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-500",
+   "name": "SHD-GC 25 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.07433,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-600",
+   "name": "SHD-GC 25 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06152,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-700",
+   "name": "SHD-GC 25 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05383,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-800",
+   "name": "SHD-GC 25 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.0487,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-900",
+   "name": "SHD-GC 25 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "shd-gc-25-kv-1000",
+   "name": "SHD-GC 25 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03845,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.14 (p. 200) and table 8.7 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-5-kv-6",
+   "name": "MP-GC 5 kV, 6 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.30721,
+    "x_ohm_per_km": 0.13451,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.093
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-5",
+   "name": "MP-GC 5 kV, 5 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.03552,
+    "x_ohm_per_km": 0.13123,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-5-kv-4",
+   "name": "MP-GC 5 kV, 4 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.82277,
+    "x_ohm_per_km": 0.12467,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.122
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-3",
+   "name": "MP-GC 5 kV, 3 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.65104,
+    "x_ohm_per_km": 0.12139,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-5-kv-2",
+   "name": "MP-GC 5 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.51519,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.159
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-1",
+   "name": "MP-GC 5 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.4101,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.184
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-1-0",
+   "name": "MP-GC 5 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.32552,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.211
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-2-0",
+   "name": "MP-GC 5 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.25888,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.243
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-3-0",
+   "name": "MP-GC 5 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.20505,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.279
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-4-0",
+   "name": "MP-GC 5 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.16148,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.321
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-250",
+   "name": "MP-GC 5 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.13841,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.355
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-300",
+   "name": "MP-GC 5 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.11534,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.398
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-350",
+   "name": "MP-GC 5 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09996,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.435
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-400",
+   "name": "MP-GC 5 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.08715,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.47
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-500",
+   "name": "MP-GC 5 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06921,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.536
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-5-kv-600",
+   "name": "MP-GC 5 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05895,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-5-kv-700",
+   "name": "MP-GC 5 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05126,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-5-kv-800",
+   "name": "MP-GC 5 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-5-kv-900",
+   "name": "MP-GC 5 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04101,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-5-kv-1000",
+   "name": "MP-GC 5 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03588,
+    "x_ohm_per_km": 0.0853,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-8-kv-6",
+   "name": "MP-GC 8 kV, 6 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.30721,
+    "x_ohm_per_km": 0.14436,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.093
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-5",
+   "name": "MP-GC 8 kV, 5 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 1.03552,
+    "x_ohm_per_km": 0.1378,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-8-kv-4",
+   "name": "MP-GC 8 kV, 4 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.82277,
+    "x_ohm_per_km": 0.13451,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.122
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-3",
+   "name": "MP-GC 8 kV, 3 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.65104,
+    "x_ohm_per_km": 0.12795,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-8-kv-2",
+   "name": "MP-GC 8 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.51519,
+    "x_ohm_per_km": 0.12467,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.159
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-1",
+   "name": "MP-GC 8 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.4101,
+    "x_ohm_per_km": 0.12139,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.184
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-1-0",
+   "name": "MP-GC 8 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.32552,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.211
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-2-0",
+   "name": "MP-GC 8 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.25888,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.243
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-3-0",
+   "name": "MP-GC 8 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.20505,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.279
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-4-0",
+   "name": "MP-GC 8 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.16148,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.321
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-250",
+   "name": "MP-GC 8 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.13841,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.355
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-300",
+   "name": "MP-GC 8 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.11534,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.398
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-400",
+   "name": "MP-GC 8 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.08715,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.47
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-500",
+   "name": "MP-GC 8 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06921,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.536
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-8-kv-600",
+   "name": "MP-GC 8 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05895,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-8-kv-700",
+   "name": "MP-GC 8 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05126,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-8-kv-800",
+   "name": "MP-GC 8 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.09186,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-8-kv-900",
+   "name": "MP-GC 8 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04101,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-8-kv-1000",
+   "name": "MP-GC 8 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03588,
+    "x_ohm_per_km": 0.08858,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-15-kv-2",
+   "name": "MP-GC 15 kV, 2 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.51519,
+    "x_ohm_per_km": 0.1378,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.164
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-1",
+   "name": "MP-GC 15 kV, 1 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.4101,
+    "x_ohm_per_km": 0.13451,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.187
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-1-0",
+   "name": "MP-GC 15 kV, 1/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.32552,
+    "x_ohm_per_km": 0.12795,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.215
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-2-0",
+   "name": "MP-GC 15 kV, 2/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.25888,
+    "x_ohm_per_km": 0.12467,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.246
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-3-0",
+   "name": "MP-GC 15 kV, 3/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.20505,
+    "x_ohm_per_km": 0.11811,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.283
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-4-0",
+   "name": "MP-GC 15 kV, 4/0 AWG, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.16148,
+    "x_ohm_per_km": 0.11483,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.325
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-250",
+   "name": "MP-GC 15 kV, 250 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.13841,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.359
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-300",
+   "name": "MP-GC 15 kV, 300 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.11534,
+    "x_ohm_per_km": 0.11155,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.401
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-350",
+   "name": "MP-GC 15 kV, 350 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.09996,
+    "x_ohm_per_km": 0.10827,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.438
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-400",
+   "name": "MP-GC 15 kV, 400 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.08715,
+    "x_ohm_per_km": 0.10499,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.473
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-500",
+   "name": "MP-GC 15 kV, 500 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06921,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90,
+    "max_current_ka": 0.536
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. Ampacity at 40 degC air, 90 degC conductor, not on a reel."
+  },
+  {
+   "id": "mp-gc-15-kv-600",
+   "name": "MP-GC 15 kV, 600 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05895,
+    "x_ohm_per_km": 0.10171,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-15-kv-700",
+   "name": "MP-GC 15 kV, 700 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.05126,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-15-kv-800",
+   "name": "MP-GC 15 kV, 800 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04357,
+    "x_ohm_per_km": 0.09843,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-15-kv-900",
+   "name": "MP-GC 15 kV, 900 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.04101,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  },
+  {
+   "id": "mp-gc-15-kv-1000",
+   "name": "MP-GC 15 kV, 1000 kcmil, copper",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.03588,
+    "x_ohm_per_km": 0.09514,
+    "operating_temperature_celsius": 90
+   },
+   "source": "Table 8.15 (p. 201) and table 8.8 (p. 196)",
+   "note": "Three-conductor cable. The table gives no ampacity for this size."
+  }
+ ]
+}
