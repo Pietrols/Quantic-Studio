@@ -1003,14 +1003,14 @@ Change record: [!] Changed design | due to the result format of CC-9 needing no 
 
 ### WP-3.23 Contract Change CC-9: harmonic, protection and arc-flash contracts
 
-Status: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, waiting for approval by Peter | Claude | 2026-12-29
+Status: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, approved by Peter on 2026-12-29 | Claude | 2026-12-29
 Lane: W-D (DeepSeek worker), runs alone on the affected schemas
 Depends on: WP-3.5
 Owned paths: `contracts/studies/harmonic-*.schema.json`, `contracts/studies/protection-*.schema.json`, `contracts/studies/arcflash-*.schema.json`, `packages/py/qe_core/src/qe_core/studies/plant.py`, `packages/py/qe_core/tests/studies/test_plant*.py`
 
 Acceptance to be detailed in WP-3.60.
 Learning note: none.
-Change record: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, waiting for approval by Peter | Claude | 2026-12-29
+Change record: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, approved by Peter on 2026-12-29 | Claude | 2026-12-29
 
 ### WP-3.24 Harmonic analysis
 

@@ -1,6 +1,6 @@
 # Proposal CC-14: steps of a shunt bank
 
-Status: **built on the integration branch on 2026-12-29 with WP-3.12, waiting for Peter's approval.**
+Status: **built on the integration branch on 2026-12-29 with WP-3.12, approved by Peter the same day.**
 
 A capacitor bank is switched in steps. Network v1 only knew one fixed value, so automatic shunt adjustment had to be
 refused.

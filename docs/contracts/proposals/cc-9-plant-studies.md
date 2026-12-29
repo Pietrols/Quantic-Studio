@@ -1,6 +1,6 @@
 # Proposal CC-9: plant studies
 
-Status: **built on the integration branch on 2026-12-29 with WP-3.22, WP-3.24 and WP-3.25, waiting for Peter's approval.**
+Status: **built on the integration branch on 2026-12-29 with WP-3.22, WP-3.24 and WP-3.25, approved by Peter the same day.**
 CC-9 is in the plan as WP-3.23. It asked for harmonic, protection and arc-flash contracts; motor starting joined them.
 
 ## Four commands, one result

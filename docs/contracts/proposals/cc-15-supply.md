@@ -1,6 +1,6 @@
 # Proposal CC-15: say when part of the network has no supply
 
-Status: **built on the integration branch on 2026-12-29 after the review of PR #89, waiting for Peter's approval.**
+Status: **built on the integration branch on 2026-12-29 after the review of PR #89, approved by Peter the same day.**
 
 The review found that a load flow with 1 MW of dead load was stored as converged with its limits passed. The run envelope
 had no word for it.
