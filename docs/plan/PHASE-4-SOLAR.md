@@ -47,3 +47,43 @@ Use Quantic Aero's Vista-era blue-green glass title strips, glossy command bars,
 | M4.6 Specialist studies and release | 4.27 to 4.30 | Run bounded specialist cases and an independent clean-install release audit. |
 
 Each row below names its immediate prerequisites by suffix. Each package gets its own PR, negative tests, learning note and evidence record. A milestone also requires the preceding milestone and the demonstration above. Numbers in the last column refer to PV-R identifiers in the research. Multiple packages can contribute to one requirement.
+
+## Work packages and acceptance
+
+### M4.0 | Establish a trustworthy baseline
+
+| WP | Needs | Deliverable and acceptance test | PV-R |
+| --- | --- | --- | --- |
+| 4.00 | WP-2.5 review | Freeze the accepted commit, dependencies, fixtures and expected outputs. Run published SPA, hourly year, leap day, gaps, rejected weather, CLI, API, PDF and browser cases offline. Log discrepancies separately from unrun cases. | 022, 024 |
+| 4.01 | 00 | Contract change for versioned sites, variants, asset types, instances, resources and references. Round-trip CC-5 on a copy. Reject dangling IDs. Reorder duplicate names, clone and edit one variant, and verify identity and original bytes. Generate both language types. | 001, 023 |
+| 4.02 | 01 | Local CSV and existing series import with a column preview. Record supplier, dataset revision, dates, grid versus site, elevation, raw and transformed hashes, units and separate rights to read, cache and redistribute. Denied export blocks packaging and identifies the asset. | 002, 026 |
+| 4.03 | 02 | Normalise interval start/end, mean power versus energy, timezone and quality flags. Test equivalent UTC and Africa/Lusaka inputs, leap and partial years, duplicate/missing intervals, nonfinite values and a boundary crossing midnight. Reject ambiguous instant-to-energy conversion. | 003, 016 |
+
+### M4.1 | Deliver a useful vertical slice
+
+| WP | Needs | Deliverable and acceptance test | PV-R |
+| --- | --- | --- | --- |
+| 4.04 | 03 | Version solar position, plane-of-array components, incidence-angle modifier and spectral choices. Preserve the simple baseline. Check horizontal diffuse, normal incidence, night and a second tilt independently. Mark absent corrections explicitly and prevent double correction. | 004 |
+| 4.05 | 04 | Expose Ross or supplied cell temperature, PVWatts DC, inverter conversion, clipping and named losses. Toggle one loss at a time. At every interval close input to output, show its denominator and reject duplicate loss ownership. | 010, 011, 013, 019 |
+| 4.06 | 01, 05 | Add explicit PV job dispatch, immutable snapshots, hashes, cancellation and bounded result pages. Test an unknown command, stale weather, cancel and rerun, and two simultaneous variants. Preserve previous results and unrelated power and PLC assets. | 001, 022 |
+| 4.07 | 06 | Site wizard, weather picker, array and inverter forms, typed ports and validation links. Build, save, reopen and clone without raw JSON. Change only tilt, verify only that variant becomes stale, then undo and compare. | 001, 004, 022 |
+| 4.08 | 07 | Add interval, monthly and covered-period views, loss diagram, specific yield with explicit capacity basis, comparison and CSV/JSON/Markdown/PDF. Verify CLI/API/web values and downloaded files against the same run. Incomplete calendars cannot display annual yield. | 003, 019, 022, 023 |
+
+### M4.2 | Connect physical design to electrical behaviour
+
+| WP | Needs | Deliverable and acceptance test | PV-R |
+| --- | --- | --- | --- |
+| 4.09 | 08 | Contract change for equipment revisions, footprints, exclusion areas, racks, modules, strings, MPPT inputs, physical inverters, cable routes, transformers and meters. Reject duplicate ownership and unmapped active modules. Distinguish equipment catalogue changes from installed revisions. | 001, 009, 013, 014 |
+| 4.10 | 09 | Scaled roof and ground polygons, setbacks supplied by the designer, row fill, manual placement, string assignment and quantity schedule. Reject overlaps and forbidden areas. A drawing move preserves wiring or names exactly which connections need review. | 001, 005, 023 |
+| 4.11 | 09 | Datasheet-backed module curves and steady/transient thermal choices. Check independent current-voltage sweeps, thermal steps, timestep refinement and restart. Reject missing mass, insufficient fit data and out-of-range extrapolation. | 009, 010 |
+| 4.12 | 10, 11 | Check cold open-circuit voltage, hot tracking range and input current using supplied design conditions and sourced ratings. Group strings per tracker input and apply shared inverter limits once. Test two orientations, each binding limit and an impossible string. | 006, 013 |
+| 4.13 | 12 | Trace cable, transformer and auxiliary losses to the meter. Test a vertical run, an independently calculated resistive loss, no-load loss and a missing length. Distinguish calculated length from an entered estimate. | 011, 014, 019 |
+
+### M4.3 | Answer the mine's operating questions
+
+| WP | Needs | Deliverable and acceptance test | PV-R |
+| --- | --- | --- | --- |
+| 4.14 | 03, 13 | Align load, critical circuits, scheduled downtime and grid availability at a named meter. Shift an outage by one interval and show the corresponding change in unmet demand. Grid-following PV alone supplies no isolated load during grid loss. | 016, 027 |
+| 4.15 | 14 | Allocate site use, imports, exports and curtailment. Distinguish active and apparent limits, reactive assumptions and the enforcement point. Test zero export, reverse flow and identical inverter output with different downstream losses. | 014, 015, 019 |
+| 4.16 | 15, accepted power interfaces | Contract change for typed operating-point exchange. Preview a mapped case at peak export, peak import and a user-selected interval. Check sign, base, status, reactive mode and provenance. A failed or stale power run stays visible and cannot overwrite yield. | 023, 027 |
+| 4.17 | 16 | Mine comparison report with critical-load shortfall, imports avoided, clipped and curtailed energy and links to power findings. Reconcile a manually worked small trace and a chronological year. Unknown network suitability stays unresolved. | 016, 019, 024, 027 |
