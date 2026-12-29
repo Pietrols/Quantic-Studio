@@ -1207,7 +1207,7 @@ Kept so their branches stay valid. Parked until Peter reopens them.
 
 ### WP-2.5 Solar PV first end-to-end yield slice
 
-Status: [ ] Not started
+Status: [~] In progress | Claude | branch build/phase2-3-vista-20261229 | started 2026-12-29
 Lane: B, parked (branch `wp-2.5-pv-yield`); full text in `docs/plan/PLAN-v1.md`
 Depends on: WP-2.4 (Done, see archive)
 Owned paths: `packages/py/qe_pv/**`, `packages/py/qe_api/src/qe_api/pv/**`, `packages/py/qe_cli/src/qe_cli/pv/**`, `packages/py/qe_report/src/qe_report/pv/**`, `packages/py/qe_report/tests/pv/**`, `apps/web/src/workspaces/pv/**`, `apps/web/tests/pv/**`, `apps/web/e2e/pv/**`, `tests/fixtures/pv/**`, `tests/integration/pv/**`, `examples/pv/**`
@@ -1217,7 +1217,7 @@ Change record: none
 
 ### WP-2.6 Industrial automation first end-to-end scan slice
 
-Status: [ ] Not started
+Status: [~] In progress | Claude | branch build/phase2-3-vista-20261229 | started 2026-12-29
 Lane: A, parked; full text in `docs/plan/PLAN-v1.md`
 Depends on: WP-2.4, WP-2.9 (Done, see archive)
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/plc/**`, `packages/py/qe_cli/src/qe_cli/plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `apps/web/src/workspaces/plc/**`, `apps/web/tests/plc/**`, `apps/web/e2e/plc/**`, `tests/fixtures/plc/**`, `tests/integration/plc/**`, `examples/plc/**`

@@ -917,3 +917,7 @@ textarea, input { border-color: #9eb6c2; color: #233f50; background: #fff; }
 .event-preview .table-scroll { max-height: 240px; margin-bottom: 8px; }
 .event-preview input[type="checkbox"] { width: 17px; height: 17px; accent-color: #157495; }
 .event-preview input[type="number"] { width: 100px; }
+
+/* PV and PLC workspaces grow with their content, so results are not in a short scroll box. */
+.work-area.suite-view { height: auto; max-height: none; align-items: start; }
+.work-area.suite-view .inspector { align-self: stretch; }

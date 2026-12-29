@@ -111,6 +111,16 @@ type ResultView = {
 function number(value: unknown) {
   return typeof value === "number" ? value.toFixed(6) : "n/a";
 }
+const SUITES = [
+  { prefix: "power", name: "Power systems", planned: false,
+    view: "POWER WORKSPACE / SINGLE-LINE MODEL", scope: "Power systems | Balanced static studies" },
+  { prefix: "automation", name: "Industrial automation", planned: false,
+    view: "AUTOMATION WORKSPACE / PLC PROGRAM", scope: "Industrial automation | Simulated scans only" },
+  { prefix: "circuit", name: "Electronics & control", planned: true,
+    view: "CIRCUIT MODEL", scope: "Electronics and control | Planned" },
+  { prefix: "pv", name: "Solar PV", planned: false,
+    view: "SOLAR PV WORKSPACE / SITE MODEL", scope: "Solar PV | Offline fixed-tilt yield" },
+];
 export function App() {
   const [paths, setPaths] = useState<string[]>([]),
     [path, setPath] = useState(""),
@@ -398,6 +408,9 @@ export function App() {
       view.bus_results ??
       [])
     : [];
+  const activeSuite = model ? model.model_type.split(".")[0] : "power";
+  const current = SUITES.find((suite) => suite.prefix === activeSuite);
+  const suiteView = activeSuite === "pv" || activeSuite === "automation";
   return (
     <div className="app-shell">
       <aside className="rail">
@@ -408,18 +421,17 @@ export function App() {
           </span>
         </a>
         <div className="rail-label">ENGINEERING SUITES</div>
-        <div className="suite active">
-          <span>01</span>Power systems
-        </div>
-        <div className="suite future">
-          <span>02</span>Industrial automation<small>Planned</small>
-        </div>
-        <div className="suite future">
-          <span>03</span>Electronics & control<small>Planned</small>
-        </div>
-        <div className="suite future">
-          <span>04</span>Solar PV<small>Planned</small>
-        </div>
+        {SUITES.map((suite, i) => (
+          <div
+            key={suite.prefix}
+            className={`suite ${suite === current ? "active" : ""} ${suite.planned ? "future" : ""}`}
+            aria-current={suite === current ? "true" : undefined}
+          >
+            <span>{String(i + 1).padStart(2, "0")}</span>
+            {suite.name}
+            {suite.planned && <small>Planned</small>}
+          </div>
+        ))}
         <div className="rail-label">PROJECT</div>
         <label className="rail-field">
           Open project
@@ -461,7 +473,7 @@ export function App() {
       <main id="workspace">
         <header className="workspace-header">
           <div>
-            <div className="eyebrow">POWER WORKSPACE / SINGLE-LINE MODEL</div>
+            <div className="eyebrow">{current?.view ?? "PROJECT MODEL"}</div>
             <h1>{info?.name || "Open an engineering project"}</h1>
           </div>
           <div
@@ -586,7 +598,7 @@ export function App() {
             Drag symbols to arrange. Layout is browser-local.
           </span>
         </div>
-        <div className="work-area">
+        <div className={suiteView ? "work-area suite-view" : "work-area"}>
           <section className="canvas-area" aria-label="Engineering diagram">
             {network ? (
               <GraphCanvas
@@ -862,7 +874,7 @@ export function App() {
           </section>
         ) : null}
         <footer className="workspace-footer">
-          Quantic Studio <span>Power systems | Balanced static studies</span>
+          Quantic Studio <span>{current?.scope ?? "Project data"}</span>
           <span>
             Solver data and limitations remain visible in every report.
           </span>

@@ -8,6 +8,7 @@ test("pv yield runs through the real API and preserves inputs", async ({page}) =
  await page.goto("/");
  await page.getByLabel("Project", {exact: true}).selectOption("phase2_pv");
  await expect(page.getByRole("heading",{name: "Solar PV workspace"})).toBeVisible();
+ await expect(page.locator(".suite[aria-current]")).toContainText("Solar PV");
  await page.getByRole("button",{name: "Run suite study",exact: true}).click();
  await expect(page.getByLabel("Suite result")).toBeVisible();
  await expect(page.getByRole("button", {name: "Download suite results"})).toBeVisible();

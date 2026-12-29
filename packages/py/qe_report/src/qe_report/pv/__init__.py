@@ -29,7 +29,7 @@ def render_report(*, project_name, model, request, result):
         terms = ", ".join(f"{n}={v['value']:.6g} {v['unit']}" for n,v in check["substitutions"].items())
         lines.append(f"- {check['equation']}: {terms}; result {check['result']['value']:.6g} {check['result']['unit']}. {check['source']['citation']}, {check['source']['locator']}.")
     lines.extend(["", "## Diagnostics", ""])
-    lines.extend(f"- {d['code']}: {d['message']}" for d in execution["diagnostics"])
+    lines.extend([f"- {d['code']}: {d['message']}" for d in execution["diagnostics"]] or ["No execution diagnostics."])
     lines.extend(["", "## Provenance", ""])
     lines.extend(f"- {key}: {value}" for key,value in execution["provenance"].items())
     lines.extend(f"- {item['role']}: {item['path']} ({item['sha256']})" for item in execution["input_files"])
