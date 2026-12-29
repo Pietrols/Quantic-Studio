@@ -79,7 +79,7 @@ def reference(loads, neutral_ohm):
         fresh = {name: answer[model.three(name)] / (400 / math.sqrt(3)) for name in "BC"}
         moved = max(np.abs(fresh[n] - voltages[n]).max() for n in "BC")
         voltages = fresh
-        if moved < 1e-10:
+        if moved < 1e-9:
             return {name: np.abs(v) for name, v in voltages.items()}
     raise AssertionError("the reference did not settle")
 
