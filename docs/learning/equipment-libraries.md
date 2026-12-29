@@ -1,6 +1,6 @@
 # Equipment libraries
 
-In the workbench: the Libraries entry of the menu and of the project tree. Files: `libraries/power/*.json`. Checked and read by `qe_core.library`.
+In the workbench: Library, Shipped types in the project tree, or the button From library in the Data Manager. Files: `libraries/power/*.json`. Checked and read by `qe_core.library`.
 
 ## Why types?
 

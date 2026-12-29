@@ -65,6 +65,11 @@ The no-load current of a transformer lies between the two halves of its leakage 
 is the same to a few parts in a thousand. In the solved public cases we tried, the power balance closed within 0.6 MW of 1500 MVA and
 0.08 MW of 180 MVA. Without it, 4 Mvar were missing: a shunt you forget shows up in the check as reactive power.
 
+## Old Quantic networks
+
+A `network.json` of version 0.2 goes through the same door. Everything in it has a place in version 1; only the frequency is
+missing there, so choose it in the dialog. The old file is not touched.
+
 ## What is refused
 
 - A MATPOWER case that calculates its data by program. We read the file and never run it, so its numbers are not those of the case.
