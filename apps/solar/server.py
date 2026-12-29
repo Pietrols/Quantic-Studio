@@ -173,3 +173,8 @@ def comparison(left: str, right: str, kind: str):
         media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="comparison.{kind}"'},
     )
+
+
+@app.get("/options.js")
+def options_script():
+    return FileResponse(ROOT / "options.js", media_type="text/javascript")

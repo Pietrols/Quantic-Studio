@@ -74,3 +74,41 @@ test("empty layout, explicit inputs, invalid string and recovery", async ({
   await page.getByText("Energy by stage", { exact: false }).click();
   await expect(page.locator(".bars")).toContainText("Conversion");
 });
+
+test("optional studies run, persist and export battery state", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:8766/");
+  const status = page.locator("#status");
+  await expect(status).toContainText("Synthetic");
+  for (const name of [
+    "Shading & trackers",
+    "Battery dispatch",
+    "Tariff & costs",
+  ]) {
+    await page.getByText(name, { exact: true }).click();
+    await page.getByLabel("Enable " + name).check();
+  }
+  await page.getByLabel("Tracking", { exact: true }).check();
+  await page.getByLabel("Backup", { exact: true }).check();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  await page.getByText("Storage · kWh").click();
+  await expect(page.getByText("Opening", { exact: true })).toBeVisible();
+  await page.getByText("Bill", { exact: true }).click();
+  await expect(page.getByText("ZMW", { exact: true })).toBeVisible();
+  const job = page.waitForEvent("download");
+  await page.getByText("CSV", { exact: true }).click();
+  const { readFile } = await import("node:fs/promises");
+  expect(await readFile(await (await job).path(), "utf8")).toContain(
+    "closing_kwh",
+  );
+  await page.getByLabel("Enable Battery dispatch").uncheck();
+  await page.getByText("Standalone & pumping", { exact: true }).click();
+  await page.getByLabel("Enable Standalone & pumping").check();
+  await page.getByLabel("Pump and tank").check();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  await page.getByText("Standalone comparison", { exact: true }).click();
+  await expect(page.getByText("Pumped m3", { exact: true })).toBeVisible();
+});

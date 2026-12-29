@@ -78,12 +78,15 @@ const unit = {
 };
 function fields(parent, obj, keys) {
   for (const k of keys) {
+    if (Array.isArray(obj[k])) {
+      vectorInput(parent, obj, k);
+      continue;
+    }
     const row = text("label", unit[k] || label(k));
     row.className = "field";
     const v = obj[k],
-      input = document.createElement(k === "limit_unit" ? "select" : "input");
-    if (k === "limit_unit")
-      input.append(new Option("kW", "kW"), new Option("kVA", "kVA"));
+      input = document.createElement(choices[k] ? "select" : "input");
+    if (choices[k]) input.append(...choices[k].map((v) => new Option(v, v)));
     else
       input.type =
         typeof v === "number"
@@ -146,7 +149,8 @@ function render() {
     "Solar position",
     c,
     Object.keys(c).filter(
-      (k) => !["version", "design", "resource"].includes(k),
+      (k) =>
+        !["version", "design", "resource", ...Object.keys(presets)].includes(k),
     ),
   );
   group(
@@ -174,6 +178,7 @@ function render() {
     c.resource,
     Object.keys(c.resource).filter((k) => k !== "csv_text"),
   );
+  optionsPanel(c);
   $("series").value = c.resource.csv_text;
   $("csv").value = "";
   $("variants").replaceChildren(
@@ -374,9 +379,10 @@ function show() {
     months,
     text(
       "p",
-      "Screening only. Constant inverter efficiency and operating voltage. No shading, islanding or network validation.",
+      "Screening only. Constant inverter efficiency and operating voltage. No network validation. Backup operation requires explicit capability.",
     ),
   );
+  showAdvanced(box, s, page);
   const links = text("div", "");
   links.className = "row";
   if (current().resource.redistribute)

@@ -14,8 +14,19 @@ def export(run, kind):
     if kind == "csv":
         data = io.StringIO()
         writer = csv.writer(data)
+        extra = [
+            *run["intervals"][0]["storage"],
+            *run["intervals"][0].get("standalone", {}),
+        ]
         writer.writerow(
-            ["run_id", "start", "end", "grid", *[k + "_kw" for k in run["totals_kwh"]]]
+            [
+                "run_id",
+                "start",
+                "end",
+                "grid",
+                *[k + "_kw" for k in run["totals_kwh"]],
+                *extra,
+            ]
         )
         for r in run["intervals"]:
             writer.writerow(
@@ -25,6 +36,7 @@ def export(run, kind):
                     r["end"],
                     int(r["grid"]),
                     *(r["kw"][k] for k in run["totals_kwh"]),
+                    *((r["storage"] | r.get("standalone", {}))[k] for k in extra),
                 ]
             )
         return data.getvalue().encode()
@@ -48,9 +60,9 @@ def export(run, kind):
             run["annual_ac_kwh"] if run["annual_ac_kwh"] is not None else "unavailable"
         ),
         "Specific potential yield (kWh/kWp) " + str(run["specific_kwh_kwp"]),
-        "AC is potential before outage and delivery limits. Grid-following only.",
+        "AC is potential before outage and delivery limits. DC charging precedes inverter clipping.",
         "Fixed operating voltage, one efficiency, fixed transformer loss fraction.",
-        "Scalar optical factors. No shading, islanding, reactive study or network validation.",
+        "Scalar optical factors. No reactive study or network validation.",
         "## Period energy",
         "| Stage | kWh |",
         "| --- | ---: |",
@@ -68,6 +80,57 @@ def export(run, kind):
         lines.append(
             f"| {m} | {v['ac']:.4f} | {v['grid_import']:.4f} | {v['grid_export']:.4f} | {v['unmet']:.4f} |"
         )
+    if meta["battery"]:
+        b = meta["battery"]
+        lines.extend(
+            [
+                "",
+                "## Battery",
+                f"{b['coupling']} / {b['strategy']} / backup enabled {b['backup']}",
+                f"Opening {b['initial_kwh']} kWh / closing {run['intervals'][-1]['storage']['closing_kwh']:.4f} kWh",
+                "PV charging only. Discharge cannot be exported.",
+            ]
+        )
+    else:
+        lines.append("\nNo storage or backup in the grid study.")
+    if meta["optics"]:
+        lines.extend(
+            [
+                "",
+                "## Optics",
+                "Direct beam obstruction at substring centres. Ideal bypass approximation.",
+                "Rear contribution uses the infinite-row model. Finite edges are not resolved.",
+            ]
+        )
+    for name, results in run["analyses"].items():
+        lines.extend(["", "## " + name.replace("_", " ").title()])
+        if name == "standalone":
+            lines.append(
+                "Separate isolated bus comparison without storage. Do not add to the grid totals."
+            )
+        elif name == "uncertainty":
+            lines.append("User-supplied scenarios only. No measured accuracy claim.")
+        elif name == "bill":
+            lines.append(
+                "Observed interval peaks per local month. No partial-month proration."
+            )
+        lines.extend(
+            f"{key} = {value}"
+            for key, value in results.items()
+            if not isinstance(value, (dict, list))
+        )
+        if name == "projection":
+            lines.extend(
+                [
+                    "Repeat of one local year with user-supplied assumptions.",
+                    "| Year | AC kWh | Cash | NPV |",
+                    "| --- | ---: | ---: | ---: |",
+                ]
+            )
+            for row in results["years"]:
+                lines.append(
+                    f"| {row['year']} | {row['ac_kwh']:.3f} | {row.get('cash', '-')} | {row.get('npv', '-')} |"
+                )
     markdown = "\n".join(lines)
     return render_pdf(markdown) if kind == "pdf" else markdown.encode()
 
@@ -88,8 +151,14 @@ def compare(a, b, kind):
         "Common study basis " + a["basis"],
         a["provenance"]["start"] + " to " + a["provenance"]["end"],
         "Changed design fields " + ", ".join(k for k in left if left[k] != right[k]),
+        "Changed options "
+        + ", ".join(
+            k
+            for k in ("battery", "life", "tariff", "uncertainty", "island", "optics")
+            if a["inputs"][k] != b["inputs"][k]
+        ),
         "Positive difference means B exceeds A. Energy in kWh for covered intervals only.",
-        "Grid-following. No backup supply, reactive flow or network suitability assessment.",
+        "No reactive flow or network suitability assessment.",
         "Imports avoided use served load without PV as the reference and include auxiliary demand.",
         "AC is potential before grid outages. Clipping precedes the meter export constraint.",
         "| Energy | A | B | B minus A |",
