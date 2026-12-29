@@ -537,7 +537,7 @@ Change record: none
 
 ### WP-3.49 API v1 for projects, network v1, study cases and results
 
-Status: [ ] Not started
+Status: [!] Changed design | due to native engines existing for every load flow method except the current-injection form, while original was routing unbuilt methods to the pandapower adapter, as it was better for one engine per result and a reference that stays independent | Claude | 2026-12-29
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.5, WP-3.6, WP-3.7
 Owned paths: `packages/py/qe_api/src/qe_api/v1/**`, `packages/py/qe_api/src/qe_api/app.py`, `packages/py/qe_api/src/qe_api/runner.py`, `packages/py/qe_api/src/qe_api/worker.py`, `packages/py/qe_api/tests/v1/**`, `tests/integration/test_api_v1.py`, `docs/api/v1.md`
@@ -549,7 +549,7 @@ Reuse and extend the existing bounded process Runner; inventory timeout, byte-li
 Acceptance: integration tests for every endpoint including etag conflict, cancellation that terminates the worker, worker failure, resource cleanup, immutable concurrent snapshots, late-response rejection and stale-result flagging after a save.
 
 Learning note: none.
-Change record: none
+Change record: [!] Changed design | due to native engines existing for every load flow method except the current-injection form, while original was routing unbuilt methods to the pandapower adapter, as it was better for one engine per result and a reference that stays independent | Claude | 2026-12-29
 
 ---
 
