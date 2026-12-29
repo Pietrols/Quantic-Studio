@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { ok, open, projects, save, status, stored, symbol } from "./helpers";
@@ -190,8 +190,13 @@ test("UI-05, UI-06, UI-07, UI-12: scenario, run, stale result, comparison and ex
   await page.getByRole("tab", { name: "Compare" }).click();
   await page.getByLabel("Compare with").selectOption({ index: 1 });
   await expect(page.getByText(/Other run: base data/)).toBeVisible();
-  const [report] = await Promise.all([page.waitForEvent("popup").then((p) => p.waitForEvent("download").catch(() => null)), page.getByRole("button", { name: "Report text" }).click()]);
-  if (report) expect(report.suggestedFilename()).toMatch(/\.md$/);
+  for (const [button, ending] of [["Report text", /\.md$/], ["Report PDF", /\.pdf$/]] as const) {
+    const [report] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: button }).click()]);
+    expect(report.suggestedFilename()).toMatch(ending);
+    const bytes = readFileSync(await report.path());
+    if (button === "Report PDF") expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    else expect(bytes.toString()).toContain("Result state at export: current");
+  }
   await save(page);
   const network = stored("power_plant", "network.json");
   expect(network.lines.find((l: { id: string }) => l.id === "F1").out_of_service ?? false).toBe(false);

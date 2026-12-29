@@ -35,9 +35,9 @@ export function pasteBlock(rows: Row[], order: string[], fields: Field[], startR
   return { rows: rows.map((r) => next.get(r.id)!), changed };
 }
 const csvCell = (text: string) => (/[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
-export function download(name: string, text: string, type = "text/csv") {
+export function download(name: string, text: string | Blob, type = "text/csv") {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.href = URL.createObjectURL(typeof text === "string" ? new Blob([text], { type }) : text);
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);

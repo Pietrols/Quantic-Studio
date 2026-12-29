@@ -90,6 +90,19 @@ together. The push to main after the merge is the last check.
 
 `concurrency` stops an older run when a newer push to the same branch arrives.
 
+## What the first push run taught us
+
+The first run on push failed twice while every check passed on the development machine.
+
+1. Three contract tests read old commits with `git show`. The runner had fetched only the newest
+   commit, so the history was missing. `fetch-depth: 0` asks for all of it.
+2. A browser test waited for a report download that opened in a new tab. On the slower runner the
+   download had already happened when the test began to listen. The test now starts listening before
+   the click, and it opens the file and reads it.
+
+The general rule: start waiting for an event before you cause it. And a test that may skip its own
+check, as that one could, proves nothing on the days it skips.
+
 ## Two jobs, two questions
 
 The job `checks` asks whether the code is right. The job `work package paths` asks whether the

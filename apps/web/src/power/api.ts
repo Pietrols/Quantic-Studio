@@ -21,22 +21,23 @@ export class ApiError extends Error {
 }
 const problem = (code: string, message: string): Diagnostic => ({ code, message, severity: "error", element_ref: null });
 
-async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+async function send(path: string, method = "GET", body?: unknown): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, body === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
     throw new ApiError(0, [problem("API_UNAVAILABLE", "The local Quantic service does not answer. Your edits are kept here; start the service and try again.")]);
   }
+  if (response.ok) return response;
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, data?.diagnostics ?? [problem(response.status >= 500 ? "API_UNAVAILABLE" : "HTTP_ERROR", `The local service answered with HTTP ${response.status}. Your edits are kept here.`)]);
-  return data as T;
+  throw new ApiError(response.status, data?.diagnostics ?? [problem(response.status >= 500 ? "API_UNAVAILABLE" : "HTTP_ERROR", `The local service answered with HTTP ${response.status}. Your edits are kept here.`)]);
 }
+const call = async <T>(path: string, method?: string, body?: unknown) => (await send(path, method, body)).json() as Promise<T>;
 const p = encodeURIComponent;
-export const reportUrl = (project: string, run: Envelope, format: "markdown" | "pdf", stale: boolean) =>
-  `/api/v1/projects/${p(project)}/cases/${p(run.study_case_id)}/runs/${p(run.run_id)}/report?format=${format}${stale ? "&allow_stale=true" : ""}`;
 
 export const api = {
+  report: async (project: string, run: Envelope, format: "markdown" | "pdf", stale: boolean) =>
+    (await send(`/projects/${p(project)}/cases/${p(run.study_case_id)}/runs/${p(run.run_id)}/report?format=${format}${stale ? "&allow_stale=true" : ""}`)).blob(),
   projects: () => call<{ projects: string[] }>("/projects"),
   capabilities: () => call<{ load_flow_methods: Method[] }>("/capabilities"),
   create: (name: string, frequency_hz: number) => call("/projects", "POST", { name, frequency_hz }),

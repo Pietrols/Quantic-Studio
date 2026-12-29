@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, reportUrl, type StoredRun } from "../api";
+import { api, type StoredRun } from "../api";
+import { download } from "../datamanager/DataManager";
 import { Tabs } from "../dialogs/Modal";
 import { format } from "../preferences";
 import { bench, outcome, useBench } from "../store";
@@ -20,9 +21,12 @@ export function Results() {
   const pages: [Page, string][] = !result ? [] : contingency ? [["contingencies", "Outages"], ["summary", "Base case"]] : [["summary", "Summary"], ["terminals", "Terminals"], ["branches", "Branches"], ["sources", "Sources"], ["working", "Working"], ["compare", "Compare"]];
   useEffect(() => { if (contingency) setPage("contingencies"); }, [shown?.envelope.run_id, contingency]);
   const active = pages.some(([p]) => p === page) ? page : contingency ? "contingencies" : "summary";
-  const download = (kind: "markdown" | "pdf") => {
+  const exportReport = async (kind: "markdown" | "pdf") => {
     if (stale && !window.confirm("The inputs changed after this run. Export this historical result? The report says that it is not current.")) return;
-    window.open(reportUrl(state.project!, shown!.envelope, kind, stale), "_blank", "noopener");
+    const { envelope } = shown!;
+    try {
+      download(`${state.project}-${envelope.run_id}.${kind === "pdf" ? "pdf" : "md"}`, await api.report(state.project!, envelope, kind, stale));
+    } catch (error) { bench.say("error", `No report was made. ${(error as Error).message}`); }
   };
   const pick = async (id: string) => setOther(id ? await api.result(state.project!, state.caseId, id) : null);
   return (
@@ -32,7 +36,7 @@ export function Results() {
       <div className="scroll">
         {!shown ? <p className="empty">Run a study, or choose a stored run on the left.</p> : <>
           <div className="bar"><h2>{shown.envelope.command_id}</h2><span className={`badge ${stale ? "stale" : ""}`}>{stale ? "Stale: inputs changed after this run" : "Current"}</span><span className="note">{outcome(shown.envelope)}</span>
-            <button disabled={!result} onClick={() => download("pdf")}>Report PDF</button><button disabled={!result} onClick={() => download("markdown")}>Report text</button>
+            <button disabled={!result} onClick={() => void exportReport("pdf")}>Report PDF</button><button disabled={!result} onClick={() => void exportReport("markdown")}>Report text</button>
             {!contingency && Object.keys(result?.controls?.tap_positions ?? {}).length > 0 && <button disabled={stale || !bench.scenarioId} title={bench.scenarioId ? "" : "Activate a scenario first; solved taps are written there"} onClick={() => void bench.previewUpdate()}>Update model</button>}</div>
           {!result && <p className="empty">This run has no result: {shown.envelope.diagnostics.map((d) => d.message).join("; ") || shown.envelope.lifecycle}</p>}
           {result && <><Tabs label="Result pages" value={active} onChange={setPage} tabs={pages} /><div role="tabpanel" className="page">
