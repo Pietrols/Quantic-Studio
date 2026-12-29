@@ -911,3 +911,9 @@ textarea, input { border-color: #9eb6c2; color: #233f50; background: #fff; }
 .study-summary small { color: #466675; }
 .study-summary strong { color: #1a4a5c; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .suite-actions { flex-wrap: wrap; }
+.suite-workspace fieldset { min-width: 0; border: 1px solid #87a6bd; border-radius: 5px; margin: 10px 0; }
+.event-preview { background: linear-gradient(#edf8ff, #d3e6f4); }
+.event-preview legend { color: #16476a; font-weight: 600; }
+.event-preview .table-scroll { max-height: 240px; margin-bottom: 8px; }
+.event-preview input[type="checkbox"] { width: 17px; height: 17px; accent-color: #157495; }
+.event-preview input[type="number"] { width: 100px; }

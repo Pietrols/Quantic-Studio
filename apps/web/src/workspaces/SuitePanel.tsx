@@ -1,6 +1,6 @@
 import type { PVYieldResult, PlcScanResult } from "@quantic/contracts";
 import { useState, type ReactNode } from "react";
-import { api, ApiError, type Diagnostic, type StudyResponse } from "../api";
+import { api, ApiError, type Diagnostic, type InputEventRow, type StudyResponse } from "../api";
 import type { WorkspaceProps } from "./types";
 export type ModelData = Record<string, unknown>;
 export function SuitePanel({ context, title, graph, editor }: {
@@ -15,6 +15,7 @@ export function SuitePanel({ context, title, graph, editor }: {
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<Diagnostic[]>([]);
   const [result, setResult] = useState<StudyResponse>();
+  const [events, setEvents] = useState<InputEventRow[]>([]);
   const [page, setPage] = useState(0);
   const update = (value: ModelData) => {
     setData(value); setText(JSON.stringify(value, null, 2)); setDirty(true); setResult(undefined);
@@ -30,9 +31,12 @@ export function SuitePanel({ context, title, graph, editor }: {
       setEtag(saved.etag); setData(value as ModelData); setDirty(false);
     } catch (error) { fail(error); } finally { setBusy(false); }
   }
-  async function run() {
+  async function run(preview?: InputEventRow[]) {
     setBusy(true); setIssues([]); setResult(undefined); setPage(0);
-    try { setResult(await api.run(context.projectPath, context.studyId, context.reportFormat)); }
+    try {
+      const response = await api.run(context.projectPath, context.studyId, context.reportFormat, preview);
+      setResult(response); setEvents(response.input_events ?? []);
+    }
     catch (error) { fail(error); } finally { setBusy(false); }
   }
   function download(name: string, content: string) {
@@ -55,16 +59,40 @@ export function SuitePanel({ context, title, graph, editor }: {
     <h2>{title}</h2>
     <p>Local studies only. No live equipment or online data access.</p>
     <div className="suite-graph">{graph(data)}</div>
-    {editor?.(data, update)}
+    {editor && <fieldset disabled={busy}>{editor(data, update)}</fieldset>}
     <details><summary>Model properties JSON</summary>
       <textarea aria-label="Suite model JSON" value={text} disabled={busy}
         onChange={event => {setText(event.target.value); setDirty(true); setResult(undefined);}} />
     </details>
     <div className="suite-actions">
       <button onClick={save} disabled={!dirty || busy}>Save suite model</button>
-      <button onClick={run} disabled={dirty || busy || !context.studyId}>Run suite study</button>
+      <button onClick={() => run()} disabled={dirty || busy || !context.studyId}>Run suite study</button>
       <span role="status">{dirty ? "Unsaved model changes" : "Saved suite model"}</span>
     </div>
+    {events.length > 0 && <fieldset disabled={busy || dirty} className="event-preview">
+      <legend>PLC input events</legend>
+      <p>Changes apply to this preview only. Run suite study reloads the saved events.</p>
+      <div className="table-scroll"><table>
+        <thead><tr><th>Time (ms)</th>{Object.keys(events[0].values).map(k => <th key={k}>{k}</th>)}</tr></thead>
+        <tbody>{events.map((row,i) => {
+          function change(next: InputEventRow) {
+            setResult(undefined);
+            setEvents(events.map((item,j) => i === j ? next : item));
+          }
+          return <tr key={i}>
+            <td><input type="number" min={0} step={1} disabled={!i} aria-label={`Time at row ${i+1}`}
+              value={Number.isFinite(row.time_ms) ? row.time_ms : ""}
+              onChange={e => change({...row, time_ms:e.target.valueAsNumber})}/></td>
+            {Object.keys(events[0].values).map(k => <td key={k}>
+              <input type="checkbox" aria-label={`${k} at row ${i+1}`} checked={row.values[k]}
+                onChange={e => change({...row, values:{...row.values,[k]:e.target.checked}})}/>
+            </td>)}
+          </tr>;
+        })}</tbody>
+      </table></div>
+      <button onClick={() => run(events)}>Run event preview</button>
+      {result?.preview && <strong role="status"> Unsaved input-event preview</strong>}
+    </fieldset>}
     <ul aria-label="Suite diagnostics">{issues.map((issue, i) => <li key={i}>
       <strong>{issue.code}</strong>: {issue.message}
     </li>)}</ul>

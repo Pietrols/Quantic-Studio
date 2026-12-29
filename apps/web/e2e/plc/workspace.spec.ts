@@ -11,5 +11,14 @@ test("plc scan runs through the real API and preserves inputs", async ({page}) =
  await page.getByRole("button",{name: "Run suite study",exact: true}).click();
  await expect(page.getByLabel("Suite result")).toBeVisible();
  await expect(page.getByRole("button", {name: "Download suite results"})).toBeVisible();
+ const input = page.getByLabel("permissive at row 1", {exact:true});
+ const initial = await input.isChecked();
+ await input.click();
+ await expect(page.getByLabel("Suite result")).toHaveCount(0);
+ await page.getByRole("button",{name:"Run event preview"}).click();
+ await expect(page.getByText("Unsaved input-event preview",{exact:true})).toBeVisible();
+ await expect(input).toBeChecked({checked: !initial});
+ await page.getByRole("button",{name:"Run suite study",exact:true}).click();
+ await expect(input).toBeChecked({checked:initial});
  manifest.models.forEach((model: {file: string}, i: number) => expect(readFileSync(resolve(folder,model.file))).toEqual(before[i]));
 });
