@@ -137,3 +137,17 @@ def load_reference(name, dc=False):
         model["transformers_2w"][0].update(_DYN5_RATING, tap_ratio=1)
     return Reference(model, bus[:, VM].copy(), bus[:, VA].copy(),
                      flows, None if dc else data["internal"]["Ybus"].toarray())
+
+
+def case_file(name):
+    """A public case written as a MATPOWER file, with pandapower's solved voltages: (text, bus, gen, branch, base MVA)."""
+    net = getattr(networks, name)()
+    pp.runpp(net, trafo_model="pi", calculate_voltage_angles=True, init="dc", tolerance_mva=1e-10, numba=False)
+    data = net._ppc
+    bus, gen, branch = (np.nan_to_num(data[k].real) for k in ("bus", "gen", "branch"))
+    for rows, columns in ((bus, (0,)), (gen, (0,)), (branch, (0, 1))):
+        rows[:, columns] += 1  # MATPOWER counts from one
+    blocks = [f"function mpc = {name}", "%% written for a test", "mpc.version = '2';", f"mpc.baseMVA = {float(data['baseMVA'])!r};"]
+    for key, rows, width in (("bus", bus, 13), ("gen", gen, 21), ("branch", branch, 13)):
+        blocks += [f"mpc.{key} = [ % {key} data; with a comment", *("\t" + "\t".join(repr(float(v)) for v in row[:width]) + ";" for row in rows), "];"]
+    return "\n".join(blocks), bus, gen, branch, float(data["baseMVA"])
