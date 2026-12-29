@@ -1,0 +1,158 @@
+"""Structural and cross-object validation for the independent v1 network contract."""
+import json
+import math
+from copy import deepcopy
+
+from jsonschema import Draft202012Validator
+
+from qe_core.validation import contract_root, diagnostic
+
+TYPE_GROUPS = {
+    "lines": "line", "transformers_2w": "transformer_2w",
+    "transformers_3w": "transformer_3w", "loads": "load",
+    "synchronous_machines": "synchronous_machine",
+    "asynchronous_machines": "asynchronous_machine",
+}
+SIDES = ("from", "to", "hv", "lv", "tv", "bus")
+OPERATING_FIELDS = {
+    "switches": {"closed"},
+    "terminals": set(), "lines": set(), "series_reactors": set(),
+    "loads": {"p_mw", "q_mvar"},
+    "synchronous_machines": {"p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"},
+    "asynchronous_machines": {"p_mw", "q_mvar"},
+    "static_generators": {"p_mw", "q_mvar", "v_setpoint_pu"},
+    "external_grids": {"p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"},
+    "transformers_2w": {"tap_position"}, "transformers_3w": {"tap_position"},
+    "shunts": {"p_mw", "q_mvar"},
+}
+
+
+def _rows(doc):
+    for kind, rows in doc.items():
+        if isinstance(rows, list):
+            for row in rows:
+                yield kind, row
+    for kind, rows in doc["types"].items():
+        for row in rows:
+            yield "types." + kind, row
+
+
+def _finite(value, kind, identifier, field, errors):
+    if isinstance(value, float) and not math.isfinite(value):
+        errors.append(diagnostic("NONFINITE", "Numbers must be finite", kind, identifier, field))
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            _finite(v, kind, identifier, f"{field}.{k}".strip("."), errors)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _finite(v, kind, identifier, f"{field}.{i}", errors)
+
+
+def validate_network_v1(doc):
+    schema = json.loads((contract_root() / "power/network-v1.schema.json").read_text())
+    errors = []
+    for error in Draft202012Validator(schema).iter_errors(doc):
+        path = list(error.absolute_path)
+        kind = str(path[0]) if path else "network"
+        identifier = doc.get("network_id", "?") if isinstance(doc, dict) else "?"
+        if len(path) > 1 and isinstance(path[1], int):
+            row = doc[kind][path[1]]
+            if isinstance(row, dict):
+                identifier = row.get("id", identifier)
+        field = ".".join(str(p) for p in path[2:]) or kind
+        if error.validator == "required":
+            missing = next((key for key in error.validator_value if key not in error.instance), "$")
+            field = f"{field}.{missing}"
+        errors.append(diagnostic("SCHEMA_INVALID", error.message, kind, identifier, field))
+    if errors:
+        return errors
+    _finite(doc, "network", doc["network_id"], "", errors)
+    index = {}
+    for kind, row in _rows(doc):
+        identifier = row["id"]
+        if identifier in index:
+            errors.append(diagnostic("DUPLICATE_ID", "ID is already in use", kind, identifier, "id"))
+        index[identifier] = (kind, row)
+    terminals = {r["id"] for r in doc["terminals"]}
+    grids = {r["id"] for r in doc["grids"]}
+    for kind, row in _rows(doc):
+        identifier = row["id"]
+        def issue(code, field, message):
+            errors.append(diagnostic(code, message, kind, identifier, field))
+        if kind == "terminals" and row["grid_id"] not in grids:
+            issue("UNKNOWN_GRID", "grid_id", "Unknown grid")
+        for side in SIDES:
+            if side in row and isinstance(row[side], dict) and row[side]["terminal"] not in terminals:
+                issue("UNKNOWN_TERMINAL", side + ".terminal", "Unknown terminal")
+        remote = row.get("controlled_terminal")
+        if remote is not None and remote not in terminals:
+            issue("UNKNOWN_TERMINAL", "controlled_terminal", "Unknown controlled terminal")
+        if kind == "terminals" and row.get("v_min_pu", 0) > row.get("v_max_pu", math.inf):
+            issue("VOLTAGE_LIMITS", "v_min_pu", "Minimum exceeds maximum")
+        controller = row.get("tap_controller")
+        if controller and controller["controlled_terminal"] not in terminals:
+            issue("UNKNOWN_TERMINAL", "tap_controller.controlled_terminal", "Unknown controlled terminal")
+        if row.get("type_id") is not None and kind in TYPE_GROUPS:
+            type_kind = row.get("type_kind", TYPE_GROUPS[kind])
+            if index.get(row["type_id"], (None,))[0] != "types." + type_kind:
+                issue("UNKNOWN_TYPE", "type_id", "Unknown or incompatible equipment type")
+        if kind == "lines" and row.get("model") == "direct":
+            per_unit = {"r_pu", "x_pu"} <= row.keys()
+            ohmic = {"r_ohm_per_km", "x_ohm_per_km"} <= row.keys()
+            if per_unit == ohmic:
+                issue("LINE_REPRESENTATION", "model", "Specify exactly one impedance representation")
+        if kind in {"transformers_2w", "transformers_3w"} and row.get("model") == "direct":
+            required = ({"sn_mva", "vn_hv_kv", "vn_lv_kv"} if kind == "transformers_2w"
+                        else {"sn_hv_mva", "sn_lv_mva", "sn_tv_mva", "vn_hv_kv", "vn_lv_kv", "vn_tv_kv",
+                              "r_hl_pu", "x_hl_pu", "r_ht_pu", "x_ht_pu", "r_lt_pu", "x_lt_pu"})
+            if kind == "transformers_2w":
+                if not ({"r_pu", "x_pu"} <= row.keys() or {"uk_percent", "pcu_kw"} <= row.keys()):
+                    issue("TRANSFORMER_DATA", "model", "Specify direct impedance or nameplate losses and impedance")
+            for field in sorted(required - row.keys()):
+                issue("TRANSFORMER_DATA", field, "Required direct transformer parameter")
+        if kind in {"external_grids", "synchronous_machines", "static_generators"}:
+            if row["control"] in {"slack", "pv", "voltage"} and "v_setpoint_pu" not in row:
+                issue("CONTROL_SETPOINT", "v_setpoint_pu", "Voltage control requires a setpoint")
+            if row.get("q_min_mvar", -math.inf) > row.get("q_max_mvar", math.inf):
+                issue("REACTIVE_LIMITS", "q_min_mvar", "Minimum exceeds maximum")
+        if kind == "loads" and row["model"] == "zip":
+            for field in ("p_zip", "q_zip"):
+                if field not in row or not math.isclose(sum(row[field]), 1):
+                    issue("ZIP_COEFFICIENTS", field, "ZIP fractions must sum to one")
+        if kind == "loads" and row["model"] == "exponential":
+            for field in ("p_exponent", "q_exponent"):
+                if field not in row:
+                    issue("LOAD_EXPONENT", field, "Exponent must be specified")
+        if kind == "scenarios":
+            seen = set()
+            for entry in row["overrides"]:
+                target = index.get(entry["element_id"])
+                if target is None or target[0] not in OPERATING_FIELDS:
+                    issue("SCENARIO_TARGET", "overrides", "Unknown or non-operating target")
+                    continue
+                if entry["element_id"] in seen:
+                    issue("DUPLICATE_OVERRIDE", "overrides", "Duplicate scenario target")
+                seen.add(entry["element_id"])
+                for field in entry["fields"]:
+                    if field not in OPERATING_FIELDS[target[0]] | {"out_of_service"}:
+                        issue("SCENARIO_FIELD", field, "Field cannot be overridden for target")
+    return errors
+
+
+def apply_scenario(doc, scenario_id=None):
+    """Return a fresh effective model; never mutate stored equipment or scenarios."""
+    errors = validate_network_v1(doc)
+    if errors:
+        return None, errors
+    result = deepcopy(doc)
+    result.setdefault("base_mva", 100)  # PLAN.md WP-3.4, step 11.
+    if scenario_id is None:
+        return result, []
+    scenario = next((s for s in result["scenarios"] if s["id"] == scenario_id), None)
+    if scenario is None:
+        return None, [diagnostic("UNKNOWN_SCENARIO", "Unknown scenario", "scenarios", scenario_id, "id")]
+    index = {row["id"]: row for kind, row in _rows(result) if kind in OPERATING_FIELDS}
+    for entry in scenario["overrides"]:
+        index[entry["element_id"]].update(entry["fields"])
+    errors = validate_network_v1(result)
+    return (None, errors) if errors else (result, [])
