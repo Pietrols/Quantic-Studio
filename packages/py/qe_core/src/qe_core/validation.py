@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 from functools import lru_cache
+from pathlib import Path
 from typing import Generic, TypeVar
 
 from jsonschema import Draft202012Validator, FormatChecker
