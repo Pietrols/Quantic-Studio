@@ -55,11 +55,14 @@ def test_api_and_cli_preserve_every_input_file(project, capsys):
         assert cli_result["scans"] == result["scans"]
         assert "Scan timeline" in (folder / "out/report.md").read_text()
     else:
-        assert response.status_code == 422
-        assert response.json()["diagnostics"][0]["code"] == "ENGINE_UNAVAILABLE"
-        assert run_study(folder, study["study_id"], "pandapower", VoltageLimits()) == 2
-        assert "ENGINE_UNAVAILABLE" in capsys.readouterr().err
-        assert not (folder / "out").exists()
+        assert response.status_code == 200, response.json()
+        result = response.json()["result"]
+        assert result["execution"]["status"] == "complete"
+        assert result["coverage"]["valid_intervals"] == 2
+        assert result["annual"] is None
+        assert run_study(folder, study["study_id"], "pandapower", VoltageLimits()) == 0
+        cli_result = json.loads((folder / "out/results.json").read_bytes())
+        assert cli_result["period"] == result["period"]
     assert before == {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
 
 
