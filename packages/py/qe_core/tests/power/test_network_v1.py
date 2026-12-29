@@ -40,3 +40,15 @@ def test_scenario_immutable_and_default():
     assert changed["base_mva"] == 100
     assert doc == original
     assert apply_scenario(doc, "missing")[1][0].code == "UNKNOWN_SCENARIO"
+
+
+def test_every_missing_field_is_named():
+    import json
+    from pathlib import Path
+
+    from qe_core.power import validate_network_v1
+
+    network = json.loads(Path("packages/py/qe_core/tests/power/radial.json").read_text())
+    network["loads"] = [{"id": "new", "name": "new", "bus": {"terminal": "t1"}}]
+    fields = {error.element_ref["field"] for error in validate_network_v1(network)}
+    assert fields == {"loads.p_mw", "loads.q_mvar", "loads.model"}

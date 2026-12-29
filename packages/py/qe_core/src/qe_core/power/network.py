@@ -61,7 +61,8 @@ def validate_network_v1(doc):
                 identifier = row.get("id", identifier)
         field = ".".join(str(p) for p in path[2:]) or kind
         if error.validator == "required":
-            missing = next((key for key in error.validator_value if key not in error.instance), "$")
+            # One error arrives per missing key; its message starts with the quoted key.
+            missing = next(key for key in error.validator_value if error.message.startswith(repr(key)))
             field = f"{field}.{missing}"
         errors.append(diagnostic("SCHEMA_INVALID", error.message, kind, identifier, field))
     if errors:
