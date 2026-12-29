@@ -148,3 +148,13 @@ def handoff(token: str, terminal: str, revision: str, index: int):
         return snapshot(complete(token), index, terminal, revision)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/studio.js")
+def script():
+    return FileResponse(ROOT/"studio.js", media_type="text/javascript")
+
+
+@app.post("/validate")
+def validate(study: Study):
+    return preview(study.resource)

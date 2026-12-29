@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Solar | Quantic Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px "Segoe UI",
+          Tahoma,
+          sans-serif;
+        color: #173953;
+        background:
+          radial-gradient(ellipse at 10% 0, #93e4d7, transparent 45%),
+          linear-gradient(120deg, #4181ab, #193c66);
+        min-height: 100vh;
+        padding: 10px;
+      }
+      main {
+        background: #eaf2f8;
+        border: 1px solid #c9f4ff;
+        border-radius: 9px;
+        box-shadow: 0 8px 25px #09223b77;
+        overflow: hidden;
+      }
+      header,
+      nav,
+      footer,
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header {
+        background: linear-gradient(#e0faff, #9dc9e6 50%, #7caed4 51%, #c4e7fc);
+        padding: 9px 14px;
+        text-shadow: 0 1px white;
+        font-size: 16px;
+      }
+      .logo {
+        background: radial-gradient(
+          circle at 42% 24%,
+          white,
+          #7cdfe4 18%,
+          #07618f 58%,
+          #50dfcd
+        );
+        box-shadow: 0 1px 3px #173852;
+        border-radius: 50%;
+        width: 32px;
+        line-height: 32px;
+        color: white;
+        text-align: center;
+        font-weight: bold;
+        text-shadow: 0 1px #123;
+      }
+      nav,
+      footer {
+        padding: 8px;
+        background: linear-gradient(#fff, #dceaf6);
+        border-block: 1px solid #97b8cb;
+      }
+      button,
+      a,
+      .file,
+      select {
+        cursor: pointer;
+        color: #133451;
+        background: linear-gradient(white, #e9f2f8 48%, #cedeea 51%, #f1f8fb);
+        border: 1px solid #7c9bb5;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 1px #ffffffb0;
+        font: inherit;
+        padding: 6px 11px;
+        text-decoration: none;
+      }
+      button:hover,
+      .file:hover,
+      a:hover {
+        background: linear-gradient(#fff, #a6e8ff);
+        border-color: #178abb;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button.primary {
+        background: linear-gradient(#80c6e3, #2887b7 49%, #0f6299 51%, #1183aa);
+        color: white;
+        font-weight: bold;
+        padding-inline: 20px;
+        border-color: #125079;
+      }
+      :focus-visible {
+        outline: 3px solid #e28823;
+        outline-offset: 1px;
+      }
+      section {
+        background: white;
+        border: 1px solid #91aebf;
+        box-shadow: 0 1px 1px white;
+        border-radius: 4px;
+        overflow: hidden;
+        min-width: 0;
+      }
+      h2,
+      summary {
+        font-size: 14px;
+        margin: 0;
+        background: linear-gradient(#f6fcff, #d8e9f6);
+        color: #14466c;
+        padding: 9px;
+        border-bottom: 1px solid #b1c9db;
+        font-weight: 600;
+      }
+      summary {
+        cursor: pointer;
+      }
+      h3 {
+        font-size: 14px;
+        margin: 8px 0;
+      }
+      .pad {
+        padding: 12px;
+      }
+      .workspace {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 10px;
+        padding: 10px;
+      }
+      aside,
+      article {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+      }
+      label.field {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        margin-block: 5px;
+        font-size: 13px;
+      }
+      input,
+      textarea {
+        font: inherit;
+        color: #102a45;
+        border: 1px solid #8aa6b9;
+        box-shadow: inset 0 1px 2px #0001;
+        padding: 5px;
+        min-width: 0;
+        border-radius: 2px;
+      }
+      .field input,
+      .field select {
+        width: 46%;
+      }
+      .field input[type="checkbox"] {
+        width: 18px;
+      }
+      textarea {
+        width: 100%;
+        height: 110px;
+        font: 12px monospace;
+      }
+      small,
+      p {
+        line-height: 1.5;
+        color: #415f77;
+      }
+      #site {
+        width: 100%;
+        display: block;
+        max-height: 315px;
+        background-color: #f3f9fc;
+        background-image: radial-gradient(#a0bbcf 1px, transparent 1px);
+        background-size: 14px 14px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 9px;
+      }
+      .metric {
+        background: linear-gradient(#fff, #edf7fe);
+        padding: 10px;
+        border: 1px solid #afcadc;
+        border-radius: 4px;
+      }
+      .metric strong {
+        display: block;
+        font-size: 22px;
+        color: #075e7b;
+        margin-top: 4px;
+      }
+      .scroll {
+        overflow: auto;
+        max-height: 390px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+      }
+      th,
+      td {
+        padding: 7px;
+        text-align: right;
+        white-space: nowrap;
+        border: 1px solid #d4e0ea;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      th {
+        background: #e0eef7;
+        position: sticky;
+        top: 0;
+      }
+      tr:nth-child(even) {
+        background: #f4f8fb;
+      }
+      tr:hover {
+        background: #e8f6ff;
+      }
+      #status {
+        padding: 9px 12px;
+        background: #edfbf6;
+        border-bottom: 1px solid #adcbbf;
+        overflow-wrap: anywhere;
+      }
+      #status.error {
+        background: #ffebdc;
+        color: #812800;
+      }
+      .spacer {
+        flex: 1;
+      }
+      progress {
+        max-width: 120px;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 780px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+        body {
+          padding: 0;
+        }
+        .workspace {
+          padding: 6px;
+        }
+        header {
+          font-size: 14px;
+        }
+      }
+      @media print {
+        body,
+        main {
+          background: white;
+          box-shadow: none;
+        }
+        nav,
+        aside,
+        button,
+        .file {
+          display: none;
+        }
+        .workspace {
+          display: block;
+        }
+        .scroll {
+          max-height: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="logo">Q</span><b>Quantic Studio</b> | Solar design
+        <span class="spacer"></span
+        ><small>Fixed tilt · Grid-following · Offline</small>
+      </header>
+      <nav>
+        <button id="new">New design</button
+        ><button id="example">Teaching case</button>
+        <label class="file"
+          >Open project<input id="open" type="file" accept=".json" hidden
+        /></label>
+        <button id="save">Save project</button
+        ><select aria-label="Active variant" id="variants"></select>
+        <button id="clone">Clone variant</button
+        ><button id="undo">Undo edit</button><span class="spacer"></span>
+        <button id="run" class="primary">▶ Run study</button
+        ><progress id="progress" max="100" value="0" hidden></progress>
+      </nav>
+      <button id="cancel" disabled style="float: right">Cancel</button>
+      <div id="status" role="status">Opening teaching case…</div>
+      <div class="workspace">
+        <aside>
+          <section>
+            <h2>Project properties</h2>
+            <div id="props"></div>
+          </section>
+          <section>
+            <h2>Weather &amp; demand</h2>
+            <div class="pad">
+              <small
+                >Mean W/m², °C, demand and critical load in kW or kWh. Grid 1 =
+                online. Specify UTC offsets.</small
+              >
+              <p>
+                <input
+                  id="csv"
+                  aria-label="Import CSV"
+                  type="file"
+                  accept=".csv"
+                  style="width: 100%"
+                />
+              </p>
+              <textarea id="series" aria-label="Intervals"></textarea>
+              <button id="preview">Check intervals</button>
+              <pre id="sample"></pre>
+            </div>
+          </section>
+        </aside>
+        <article>
+          <section>
+            <h2>Site layout · metres <span id="size"></span></h2>
+            <svg
+              id="site"
+              role="img"
+              aria-label="Scaled layout with string footprints"
+            ></svg>
+            <div class="pad">
+              <div id="wiring"></div>
+              <div class="row">
+                <select id="selection" aria-label="Selected footprint"></select
+                ><button id="add">Add string</button
+                ><button id="exclude">Exclude area</button
+                ><button id="remove">Remove</button>
+              </div>
+              <div class="grid" id="string"></div>
+              <small
+                >Footprints are entered rectangles. Horizontal route and
+                vertical rise are one-way lengths. No shading correction.</small
+              >
+            </div>
+          </section>
+          <section>
+            <h2>Energy at the meter</h2>
+            <div class="pad" id="summary">Run a design to see results.</div>
+          </section>
+          <section>
+            <h2>Compare variants · kWh</h2>
+            <div class="scroll" id="compare"></div>
+          </section>
+          <section>
+            <h2>Interval ledger · UTC · kW</h2>
+            <div class="scroll" id="ledger"></div>
+            <div class="pad row">
+              <button id="previous">Previous</button><span id="page"></span
+              ><button id="next">Next</button>
+            </div>
+            <details>
+              <summary>Power handoff preview</summary>
+              <div class="pad">
+                <p>
+                  Choose an online interval. Power studies require a separate
+                  network case and reactive control data.
+                </p>
+                <div class="row">
+                  <input
+                    id="terminal"
+                    placeholder="Terminal ID"
+                    aria-label="Terminal ID"
+                  /><input
+                    id="revision"
+                    placeholder="Network revision"
+                    aria-label="Network revision"
+                  />
+                  <input
+                    id="index"
+                    aria-label="Interval number"
+                    type="number"
+                    min="1"
+                    value="1"
+                    style="width: 80px"
+                  /><button id="handoff">Preview injection</button>
+                </div>
+                <pre id="transfer"></pre>
+              </div>
+            </details>
+          </section>
+        </article>
+      </div>
+      <footer>
+        Solar preview · Screening only · No network suitability or compliance
+        verdict
+      </footer>
+    </main>
+    <script src="/studio.js"></script>
+  </body>
+</html>
