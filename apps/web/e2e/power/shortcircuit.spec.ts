@@ -15,6 +15,7 @@ test("earth fault: missing star point is named, repaired in its dialog, solved, 
   await ok(page);
   const execute = async () => {
     await page.getByRole("button", { name: "Short circuit", exact: true }).click();
+    await dialog.getByLabel("Method").selectOption("classical_no_load");
     await dialog.getByLabel("Fault type").selectOption("phase_to_earth");
     await dialog.getByRole("button", { name: "Execute" }).click();
   };
@@ -44,4 +45,28 @@ test("earth fault: missing star point is named, repaired in its dialog, solved, 
   expect(report.suggestedFilename()).toMatch(/\.pdf$/);
   await save(page);
   expect(stored("power_fault", "network.json").earthing_transformers[0].neutral).toEqual({ earthing: "impedance", r_ohm: 10, x_ohm: 0 });
+});
+
+test("IEC 60909: peak, breaking and steady-state current from the dialog to the diagram", async ({ page }) => {
+  await open(page, "power_iec");
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Short circuit", exact: true }).click();
+  await dialog.getByLabel("Method").selectOption("iec60909");
+  await dialog.getByLabel("Fault type").selectOption("three_phase");
+  await expect(dialog.getByLabel(/^Voltage before the fault/)).toHaveCount(0);
+  await dialog.getByLabel("Minimum time delay").selectOption("0.05");
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(status(page)).toContainText("Result: solved", { timeout: 30000 });
+  await expect(page.locator(".canvas .result").filter({ hasText: "ip " }).first()).toBeVisible();
+  await symbol(page, "main-A").click({ position: { x: 5, y: 9 } });
+  await page.getByRole("tab", { name: "Results" }).click();
+  const cells = page.getByRole("table", { name: /Currents for equipment selection/ }).getByRole("row", { name: /^main-A/ }).getByRole("cell");
+  const [initial, peak, breaking, steady] = await Promise.all([2, 3, 4, 5].map(async (k) => Number(await cells.nth(k).textContent())));
+  // kappa lies between 1.02 and 2, and a breaking current never exceeds the initial one.
+  expect(peak).toBeGreaterThan(1.02 * Math.SQRT2 * initial);
+  expect(peak).toBeLessThan(2 * Math.SQRT2 * initial);
+  // The motors decay before the breaker opens, and later they are gone.
+  expect(breaking).toBeLessThan(initial);
+  expect(steady).toBeLessThan(breaking);
+  await expect(page.getByRole("table", { name: /Impedances multiplied/ })).toContainText("KT");
 });

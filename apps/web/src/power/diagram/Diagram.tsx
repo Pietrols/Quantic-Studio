@@ -131,7 +131,7 @@ export function Diagram() {
     if (kind === "terminals") {
       const t = byTerminal.get(row.id);
       const fault = faults.get(row.id);
-      if (fault) box("f", sym.x + reach(sym) + 8, sym.y - 8, fault.status === "solved" ? [`Ik ${format(fault.ik_ka, 3)} kA`, ...(shown!.result!.fault_type.endsWith("earth") ? [`3I0 ${format(fault.ik_earth_ka, 3)} kA`] : [])] : ["no source"]);
+      if (fault) box("f", sym.x + reach(sym) + 8, sym.y - 8, fault.status === "solved" ? [`Ik ${format(fault.ik_ka, 3)} kA`, ...(shown!.result!.fault_type.endsWith("earth") ? [`3I0 ${format(fault.ik_earth_ka, 3)} kA`] : []), ...(fault.iec ? [`ip ${format(fault.iec.ip_ka, 3)} kA`] : [])] : ["no source"]);
       if (t) box("v", sym.x + reach(sym) + 8, sym.y - 8, t.supplied ? boxLines(t, preferences.terminal, preferences.decimals) : ["no supply"]);
     }
     for (const wire of wires) {
