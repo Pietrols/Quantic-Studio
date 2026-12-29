@@ -12,6 +12,7 @@ export type DialogState =
   | { kind: "cases" | "scenarios" | "loadflow" | "contingency" | "shortcircuit" | "boxes" | "shortcuts" | "newproject" }
   | { kind: "unsaved"; next: () => void }
   | { kind: "conflict"; which: Kind }
+  | { kind: "plant"; study: PlantStudy }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
 export type View = "diagram" | "data" | "results";
@@ -30,10 +31,12 @@ const EMPTY: State = {
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
-export type Study = "load_flow" | "contingency" | "short_circuit";
+export type PlantStudy = "motor_starting" | "harmonic" | "protection" | "arc_flash";
+export type Study = "load_flow" | "contingency" | "short_circuit" | PlantStudy;
 /** Each command contract has one field that no other has, as on the server. */
-export const studyOf = (command: Record<string, any>): Study => ("load_flow" in command ? "contingency" : "fault_type" in command ? "short_circuit" : "load_flow");
-const OPTIONS_OF = { load_flow: "loadflow", contingency: "contingency", short_circuit: "shortcircuit" } as const;
+export const studyOf = (command: Record<string, any>): Study => ("study" in command ? command.study : "load_flow" in command ? "contingency" : "fault_type" in command ? "short_circuit" : "load_flow");
+export const optionsOf = (study: Study): DialogState =>
+  study === "load_flow" ? { kind: "loadflow" } : study === "contingency" ? { kind: "contingency" } : study === "short_circuit" ? { kind: "shortcircuit" } : { kind: "plant", study };
 
 const texts = new WeakMap<Network, string>();
 /** Everything that decides a result, as in the server's input hash: network without unused scenarios, grids, scenario and command. */
@@ -319,7 +322,7 @@ export class Workbench {
   async run(study: Study) {
     const { project, running } = this.state, command = this.command(study);
     if (!project || running) return;
-    if (!command) { this.set({ dialog: { kind: OPTIONS_OF[study] } }); return; }
+    if (!command) { this.set({ dialog: optionsOf(study) }); return; }
     if (this.dirty && !(await this.save())) return;
     const session = this.session, caseId = this.state.caseId, key = inputKey(this.state.doc!, caseId, command.id);
     try {
@@ -356,7 +359,7 @@ export class Workbench {
       }
       for (const d of run.envelope.diagnostics) this.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), d.element_ref?.element_id ?? null);
       this.say(run.envelope.valid_result ? "info" : run.envelope.lifecycle === "cancelled" ? "warning" : "error", `${run.envelope.command_id}: ${outcome(run.envelope)}`);
-      if (this.state.caseId === caseId) this.set({ shown: { ...run, key }, ...(run.result && "contingencies" in run.result ? { view: "results" as const } : {}) });
+      if (this.state.caseId === caseId) this.set({ shown: { ...run, key }, ...(run.result && ("contingencies" in run.result || "study" in run.result) ? { view: "results" as const } : {}) });
       await this.refreshRuns();
     } catch (error) {
       if (session !== this.session) return;

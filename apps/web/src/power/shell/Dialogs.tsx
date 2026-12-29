@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ElementDialog } from "../dialogs/ElementDialog";
 import { Modal } from "../dialogs/Modal";
+import { PlantDialog } from "../plant/PlantDialog";
 import { DEFAULTS, SIDE_VARIABLES, TERMINAL_VARIABLES, setPreferences, usePreferences } from "../preferences";
 import { bench, useBench } from "../store";
 import { ShortCircuitDialog } from "../shortcircuit/ShortCircuitDialog";
@@ -19,6 +20,7 @@ export function Dialogs() {
     case "loadflow": return <LoadFlowDialog />;
     case "contingency": return <ContingencyDialog />;
     case "shortcircuit": return <ShortCircuitDialog />;
+    case "plant": return <PlantDialog key={d.study} study={d.study} />;
     case "boxes": return <BoxesDialog />;
     case "newproject": return <NewProject />;
     case "shortcuts": return <Modal title="Keyboard shortcuts" onClose={close} actions={<button className="primary" onClick={close}>Close</button>}><table><tbody>{SHORTCUTS.map(([k, t]) => <tr key={k}><th scope="row"><kbd>{k}</kbd></th><td>{t}</td></tr>)}</tbody></table></Modal>;

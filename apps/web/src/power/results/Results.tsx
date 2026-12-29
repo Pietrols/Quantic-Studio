@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type StoredRun } from "../api";
 import { download } from "../datamanager/DataManager";
 import { Tabs } from "../dialogs/Modal";
+import { StudyResults } from "../plant/StudyResults";
 import { format } from "../preferences";
 import { FaultResults } from "../shortcircuit/FaultResults";
 import { bench, outcome, useBench } from "../store";
@@ -18,7 +19,7 @@ const violation = (v: any) => ({ id: v.element_id, cells: [v.element_id, v.kind,
 export function Results() {
   const { state, stale } = useBench(), { shown, runs, doc } = state;
   const [page, setPage] = useState<Page>("summary"), [other, setOther] = useState<StoredRun | null>(null);
-  const result = shown?.result, contingency = !!result && "contingencies" in result, faults = !!result && "faults" in result;
+  const result = shown?.result, contingency = !!result && "contingencies" in result, faults = !!result && "faults" in result, plant = !!result && "study" in result;
   const pages: [Page, string][] = !result ? [] : contingency ? [["contingencies", "Outages"], ["summary", "Base case"]] : [["summary", "Summary"], ["terminals", "Terminals"], ["branches", "Branches"], ["sources", "Sources"], ["working", "Working"], ["compare", "Compare"]];
   useEffect(() => { if (contingency) setPage("contingencies"); }, [shown?.envelope.run_id, contingency]);
   const active = pages.some(([p]) => p === page) ? page : contingency ? "contingencies" : "summary";
@@ -39,9 +40,9 @@ export function Results() {
           <div className="bar"><h2>{shown.envelope.command_id}</h2><span className={`badge ${stale ? "stale" : ""}`}>{stale ? "Stale: inputs changed after this run" : "Current"}</span><span className="note">{outcome(shown.envelope)}</span>
             <button disabled={!result} onClick={() => void exportReport("pdf")}>Report PDF</button><button disabled={!result} onClick={() => void exportReport("markdown")}>Report text</button>
             {!contingency && ["tap_positions", "shunt_steps"].some((k) => Object.keys(result?.controls?.[k] ?? {}).length > 0) && <button disabled={stale || !bench.scenarioId} title={bench.scenarioId ? "" : "Activate a scenario first; solved taps and steps are written there"} onClick={() => void bench.previewUpdate()}>Update model</button>}</div>
-          {faults && <FaultResults result={result!} />}
+          {faults && <FaultResults result={result!} />}{plant && <StudyResults key={shown.envelope.run_id} result={result as any} />}
           {!result && <p className="empty">This run has no result: {shown.envelope.diagnostics.map((d) => d.message).join("; ") || shown.envelope.lifecycle}</p>}
-          {result && !faults && <><Tabs label="Result pages" value={active} onChange={setPage} tabs={pages} /><div role="tabpanel" className="page">
+          {result && !faults && !plant && <><Tabs label="Result pages" value={active} onChange={setPage} tabs={pages} /><div role="tabpanel" className="page">
             {active === "summary" && contingency && <Table caption="Limits exceeded in the base case" head={["Element", "Check", "Value", "Limit"]} rows={result.base_case.violations.map(violation)} />}
             {active === "summary" && !contingency && <>
               <dl><dt>Method</dt><dd>{result.method}</dd><dt>Status</dt><dd>{result.status} in {result.iterations} iterations</dd><dt>Scenario</dt><dd>{result.scenario_id ?? "base data"}</dd>
