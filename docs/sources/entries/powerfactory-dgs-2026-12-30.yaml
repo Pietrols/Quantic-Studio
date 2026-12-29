@@ -1,0 +1,20 @@
+id: powerfactory-dgs-2026-12-30
+accessed: 2026-12-30
+wp: WP-3.45
+type: vendor-documentation
+purpose: Classes, fields, units and pointers of the DGS text format of PowerFactory
+sources:
+  - title: DGS Interface Documentation, DIgSILENT GmbH, 007, 2014 (private copy)
+    used_for: Structure of the tables, ID and foreign key, names and units of the fields
+  - title: pandapower, converter for PowerFactory
+    url: https://github.com/e2nIEE/pandapower
+    licence: BSD-3-Clause
+    used_for: Meaning of input modes, tap sides and switch usage
+  - title: PowSyBl, import of PowerFactory files
+    url: https://github.com/powsybl/powsybl-core
+    licence: MPL-2.0
+    used_for: Comparison of tap direction, clock numbers and phase shifters; its test files, read outside the repository, for the check with solved voltages
+boundaries:
+  - No reader code was copied, and none of the files of these projects is in this repository.
+  - Imported loads, machines and grids were checked by their written meaning. Solved files existed for lines, two- and three-winding transformers, phase shifters, loads and shunts.
+evidence: packages/py/qe_power/tests/io/test_dgs.py

@@ -1,11 +1,12 @@
-"""Import of networks from other programs (WP-3.41)."""
+"""Import of networks from other programs (WP-3.41, WP-3.45)."""
 from pathlib import PurePath
 
 from .build import LARGEST, ImportProblem, refuse
+from .dgs import read_dgs
 from .matpower import read_matpower
 from .psse import read_psse
 
-READERS = {".m": read_matpower, ".raw": read_psse}
+READERS = {".m": read_matpower, ".raw": read_psse, ".dgs": read_dgs}
 
 
 def import_network(filename, text, frequency_hz=50):
@@ -13,7 +14,7 @@ def import_network(filename, text, frequency_hz=50):
     path = PurePath(filename)
     reader = READERS.get(path.suffix.lower())
     if reader is None:
-        return refuse(f"{path.name}: only MATPOWER cases (.m) and PSS/E raw data (.raw) can be imported")
+        return refuse(f"{path.name}: only MATPOWER cases (.m), PSS/E raw data (.raw) and PowerFactory DGS text files (.dgs) can be imported")
     if len(text) > LARGEST:
         return refuse(f"{path.name} is larger than {LARGEST // 1_000_000} MB")
     try:

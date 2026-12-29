@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Diagnostic } from "../api";
 import { ElementDialog } from "../dialogs/ElementDialog";
 import { Modal } from "../dialogs/Modal";
+import { LibraryDialog } from "../library/LibraryDialog";
 import { PlantDialog } from "../plant/PlantDialog";
 import { DEFAULTS, SIDE_VARIABLES, TERMINAL_VARIABLES, setPreferences, usePreferences } from "../preferences";
 import { bench, useBench } from "../store";
@@ -21,6 +22,7 @@ export function Dialogs() {
     case "loadflow": return <LoadFlowDialog />;
     case "contingency": return <ContingencyDialog />;
     case "shortcircuit": return <ShortCircuitDialog />;
+    case "library": return <LibraryDialog group={d.group} />;
     case "plant": return <PlantDialog key={d.study} study={d.study} />;
     case "boxes": return <BoxesDialog />;
     case "newproject": return <NewProject />;
@@ -59,7 +61,7 @@ function ImportNetwork() {
     try { await bench.importFile(name, file!.name, await file!.text(), Number(frequency)); } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <Modal title="Import network" onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!file || !name || busy} onClick={() => void go()}>{busy ? "Importing" : "Import"}</button></>}>
-    <div className="option"><label htmlFor="import-file">File</label><input id="import-file" type="file" accept=".m,.raw,.RAW" onChange={(e) => take(e.target.files?.[0] ?? null)} /><small>A MATPOWER case (.m) or PSS/E raw data of version 33 (.raw). The file is read, never run.</small></div>
+    <div className="option"><label htmlFor="import-file">File</label><input id="import-file" type="file" accept=".m,.raw,.RAW,.dgs,.DGS" onChange={(e) => take(e.target.files?.[0] ?? null)} /><small>A MATPOWER case (.m), PSS/E raw data of version 33 (.raw) or a PowerFactory DGS text file (.dgs). The file is read, never run.</small></div>
     <div className="option"><label htmlFor="import-name">Project name</label><input id="import-name" value={name} onChange={(e) => setName(e.target.value)} /><small>Letters, digits, dot, dash and underscore. The import always makes a new project.</small></div>
     <div className="option"><label htmlFor="import-frequency">Grid frequency</label><select id="import-frequency" value={frequency} onChange={(e) => setFrequency(e.target.value)}><option value="50">50 Hz</option><option value="60">60 Hz</option></select><small>Used only when the file does not state one.</small></div>
     {error && <p className="error" role="alert">Error: {error}</p>}</Modal>;

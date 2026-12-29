@@ -24,7 +24,7 @@ STUDIES = {"loadflow": (run_load_flow, render_native_loadflow), "contingency": (
 def add_parser(commands):
     parser = commands.add_parser("power", help="Run Quantic's own power engines on a network v1 file")
     parser.add_argument("study", choices=[*sorted(STUDIES), "import"])
-    parser.add_argument("network", help="Network v1 JSON file; for import a MATPOWER case (.m) or PSS/E raw data (.raw)")
+    parser.add_argument("network", help="Network v1 JSON file; for import a MATPOWER case (.m), PSS/E raw data (.raw) or PowerFactory DGS text (.dgs)")
     parser.add_argument("--study-command", metavar="FILE", help="Study command JSON file")
     parser.add_argument("--scenario", help="Operating scenario id; base data when omitted")
     parser.add_argument("--grid", action="append", help="Grid id to include; repeat for several, all when omitted")
