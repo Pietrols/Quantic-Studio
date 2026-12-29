@@ -13,6 +13,7 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
   const { state } = useBench(), network = state.doc!.network, info = classOf(kind);
   const [page, setPage] = useState<Page>("basic"), [row, setRow] = useState<Row>(initial), [json, setJson] = useState(""), [jsonError, setJsonError] = useState("");
   const [typing, setTyping] = useState<Record<string, string>>({}), [problems, setProblems] = useState<Diagnostic[] | null>(null), [touched, setTouched] = useState(!isNew);
+  const [follows, setFollows] = useState(isNew && initial.name === initial.id); // a new element is called by its ID until you give it a name
   const fields = useMemo(() => fieldsOf(info.def), [info.def]), own = overrideKeys(info.def), neutrals = neutralsOf(info.def);
   const usesType = row.model === "type", typeKey = info.type ? `types.${row.type_kind ?? info.type}` : "";
   const type = row.type_id ? rowsOf(network, typeKey).find((t) => t.id === row.type_id) : undefined;
@@ -34,12 +35,14 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
 
   const put = (key: string, value: unknown) => {
     setTouched(true);
+    if (key === "name") setFollows(false);
     if (value instanceof Error) { setTyping((t) => ({ ...t, [key]: value.message })); return; }
     setTyping(({ [key]: _, ...rest }) => rest);
     setRow((r) => {
       const next = { ...r };
       if (value === undefined) delete next[key];
-      else next[key] = fields.find((f) => f.key === key)?.kind === "terminal" && key !== "controlled_terminal" ? { terminal: value } : value;
+      if (key === "id" && follows) next.name = String(value ?? "");
+      if (value !== undefined) next[key] = fields.find((f) => f.key === key)?.kind === "terminal" && key !== "controlled_terminal" ? { terminal: value } : value;
       if (key === "model" && info.def !== "load") {
         if (value === "type") for (const k of own) delete next[k];
         else { delete next.type_id; delete next.type_kind; delete next.overrides; }
@@ -91,6 +94,7 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
       if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Enter one JSON object");
       if (!isNew && value.id !== initial.id) throw new Error(`The id must stay ${initial.id}; other elements and results refer to it`);
       setRow(value);
+      if (value.name !== value.id) setFollows(false);
       setJsonError("");
       return value;
     } catch (error) { setJsonError((error as Error).message); return null; }

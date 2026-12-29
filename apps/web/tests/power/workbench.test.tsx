@@ -78,6 +78,15 @@ describe("dialogs", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Load Flow/ }));
     expect((screen.getByLabelText(/^Active power P/) as HTMLInputElement).value).toBe("6");
   });
+  it("calls a new element by its ID until it gets a name of its own", () => {
+    render(<ElementDialog kind="terminals" initial={{ id: "terminal-1", name: "terminal-1" }} isNew />);
+    const id = screen.getByLabelText(/^ID/) as HTMLInputElement, name = screen.getByLabelText(/^Name/) as HTMLInputElement;
+    for (const text of ["", "B", "B7"]) fireEvent.change(id, { target: { value: text } });
+    expect(name.value).toBe("B7");
+    fireEvent.change(name, { target: { value: "Mill board" } });
+    fireEvent.change(id, { target: { value: "B8" } });
+    expect(name.value).toBe("Mill board");
+  });
   it("converts a typed unit to the contract unit", () => {
     render(<ElementDialog kind="loads" initial={rowsOf(network, "loads")[0]!} isNew={false} />);
     fireEvent.click(screen.getByRole("tab", { name: /Load Flow/ }));

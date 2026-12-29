@@ -3,9 +3,10 @@ import { useEffect, useRef, type ReactNode } from "react";
 export function Modal({ title, onClose, children, actions, wide }: { title: string; onClose: () => void; children: ReactNode; actions: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const node = ref.current!;
+    const node = ref.current!, opener = document.activeElement as HTMLElement | null;
     if (!node.open) node.showModal();
-    return () => node.close();
+    // Whoever works with the keyboard goes on where they were, instead of at the top of the page.
+    return () => { node.close(); setTimeout(() => { if (opener?.isConnected && document.activeElement === document.body) opener.focus(); }); };
   }, []);
   return (
     <dialog ref={ref} className={wide ? "wide" : ""} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}>

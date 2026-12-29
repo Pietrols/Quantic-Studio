@@ -122,11 +122,14 @@ export function Diagram() {
     const classes = ["symbol", selection.includes(row.id) && "selected", out && "out", dead && "dead", exceeded.has(row.id) && !stale && "exceeded", picked.includes(row.id) && "picked"].filter(Boolean).join(" ");
     const state = [out && "out of service", isOpen && "open", dead && "no supply", exceeded.has(row.id) && !stale && "limit exceeded"].filter(Boolean).join(", ");
     const boxes: ReactNode[] = [];
-    const box = (id: string, x: number, y: number, lines: string[]) => lines.length && boxes.push(
-      <g key={id} className={stale ? "result stale" : "result"} transform={`translate(${x} ${y})`}>
-        <rect x="-3" y="-10" width={Math.max(...lines.map((l) => l.length)) * 5.6 + 6} height={lines.length * 11 + 3} />
+    const box = (id: string, x: number, y: number, lines: string[], leftOf = false) => {
+      if (!lines.length) return;
+      const width = Math.max(...lines.map((l) => l.length)) * 6.1 + 6;
+      boxes.push(<g key={id} className={stale ? "result stale" : "result"} transform={`translate(${leftOf ? x - 16 - width + 6 : x} ${y})`}>
+        <rect x="-3" y="-10" width={width} height={lines.length * 11 + 3} />
         {lines.map((line, k) => <text key={k} y={k * 11 - 1}>{line}</text>)}
       </g>);
+    };
     const wires = routes.get(sym.id)!;
     if (kind === "terminals") {
       const t = byTerminal.get(row.id);
@@ -135,11 +138,13 @@ export function Diagram() {
       if (t) box("v", sym.x + reach(sym) + 8, sym.y - 8, t.supplied ? boxLines(t, preferences.terminal, preferences.decimals) : ["no supply"]);
     }
     for (const wire of wires) {
+      // Two wires that leave on the same side: the left one gets its results on its left, or the boxes would cover each other.
+      const leftOf = wires.some((w) => w !== wire && w.up === wire.up && w.port.x > wire.port.x);
       const data = info.sides.length > 1 ? byBranch.get(row.id)?.sides.find((s: any) => s.side === wire.side) : null;
       const part = into.get(`${row.id}|${wire.side}`);
-      if (part) box(`f${wire.side}`, wire.port.x + 8, wire.up ? wire.port.y - 11 : wire.port.y + 14, [`I ${format(Math.max(part.i_a.magnitude, part.i_b.magnitude, part.i_c.magnitude), 3)} kA`]);
+      if (part) box(`f${wire.side}`, wire.port.x + 8, wire.up ? wire.port.y - 11 : wire.port.y + 14, [`I ${format(Math.max(part.i_a.magnitude, part.i_b.magnitude, part.i_c.magnitude), 3)} kA`], leftOf);
       const source = info.sides.length === 1 ? bySource.get(row[wire.side].terminal) : null;
-      if (data) box(wire.side, wire.port.x + 8, wire.up ? wire.port.y - 22 : wire.port.y + 14, boxLines(data, preferences.side, preferences.decimals));
+      if (data) box(wire.side, wire.port.x + 8, wire.up ? wire.port.y - 22 : wire.port.y + 14, boxLines(data, preferences.side, preferences.decimals), leftOf);
       if (source && "control" in row && row.control !== "pq") box(wire.side, sym.x + 20, sym.y - 2, [`P ${format(source.p_mw, preferences.decimals)} MW`, `Q ${format(source.q_mvar, preferences.decimals)} Mvar`]);
     }
     const wide = kind === "terminals" ? reach(sym) : 0;
