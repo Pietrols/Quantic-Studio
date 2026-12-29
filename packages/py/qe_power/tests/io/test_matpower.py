@@ -68,6 +68,19 @@ mpc.gencost = [ 2 0 0 2 10 0; 2 0 0 2 10 0 ];
 """
 
 
+def test_a_branch_out_of_service_and_a_case_that_is_not_solved():
+    text, bus, _, branch, base = case_file("case9")
+    first = "\t".join(repr(float(v)) for v in branch[2][:13])
+    branch[2][10] = 0
+    assert first in text
+    outcome = imported(text.replace(first, "\t".join(repr(float(v)) for v in branch[2][:13])))
+    snapshot = compile_model(outcome.value).value
+    np.testing.assert_allclose(build_ybus(snapshot).toarray(), from_rows(snapshot, bus, branch, base), rtol=1e-12, atol=1e-12)
+    assert sum(r.get("out_of_service", False) for r in outcome.value["transformers_2w"]) == 1  # ratio 1, not 0: by the format a transformer
+    # The voltages belong to the network with this line, so they cannot fit any more.
+    assert "do not balance the power" in outcome.diagnostics[-1].message
+
+
 def test_details_of_a_small_case():
     outcome = imported(SMALL, "small case.m")
     model, rows = outcome.value, {r["id"]: r for kind in outcome.value.values() if isinstance(kind, list) for r in kind}

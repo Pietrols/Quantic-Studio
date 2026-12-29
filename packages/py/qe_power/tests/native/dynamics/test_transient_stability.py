@@ -170,3 +170,32 @@ def test_plant_without_machines_and_bad_names():
     result, notes = run_plant_study(PLANT, command(fault_terminal_id="mill", machines=[{"machine_id": "x", "inertia_h_s": 4, "xd_transient_pu": 0.3, "damping_pu": 0}]))
     assert result is None and notes[0].code == "UNKNOWN_ELEMENT"
     assert [d.code for d in validate_plant_command(command(clearing_s=5), copy.deepcopy(one_machine()))] == ["DURATION"]
+
+
+def test_damping_against_the_two_equations_of_one_machine():
+    result, _ = solve(one_machine(), clearing_s=0.15, duration_s=3, find_critical_time=False, machines=[{"machine_id": "sg", "inertia_h_s": 4, "xd_transient_pu": 0.3, "damping_pu": 15}])
+    angle = math.asin(0.8 * 0.2 / 1.02)
+    force = 1.02 * np.exp(1j * angle) + 0.3j * (1.02 * np.exp(1j * angle) - 1) / 0.2j
+
+    def swing(t, s):
+        electrical = 0 if t < 0.15 else abs(force) / 0.5 * math.sin(s[0])
+        return [100 * math.pi * s[1], (0.8 - electrical - 15 * s[1]) / 8]
+
+    first = solve_ivp(swing, (0, 0.15 - 1e-12), [np.angle(force), 0], rtol=1e-10, atol=1e-12)
+    second = solve_ivp(swing, (0.15, 3), first.y[:, -1], rtol=1e-10, atol=1e-12, dense_output=True)
+    series = result["charts"][0]["series"][0]
+    t, seen = np.array(series["x"]), np.array(series["y"])
+    np.testing.assert_allclose(seen[t > 0.16], np.degrees(second.sol(t[t > 0.16])[0]), atol=1e-3)
+
+
+def test_reference_machines_on_one_bus_share_what_the_schedule_leaves():
+    """Scheduled 20 + 20 MW, needed about 50 MW: with the rest shared by rating nothing moves without a disturbance."""
+    model = two_areas()
+    model["external_grids"] = []
+    model["lines"] = model["lines"][:2]
+    model["terminals"] = [t for t in model["terminals"] if t["id"] != "N"]
+    model["synchronous_machines"][0].update(control="slack", p_mw=20)
+    model["synchronous_machines"].append(model["synchronous_machines"][0] | {"id": "s2", "name": "s2", "sn_mva": 50})
+    machines = [{"machine_id": m, "inertia_h_s": 4, "xd_transient_pu": 0.3, "damping_pu": 0} for m in ("sg", "sh", "s2")]
+    result, _ = solve(model, fault_terminal_id="M", fault_r_ohm=1e9, machines=machines, find_critical_time=False)
+    assert max(np.ptp(s["y"]) for s in result["charts"][0]["series"]) < 1e-3

@@ -11,6 +11,7 @@ from qe_power.adapters.pandapower.public_cases import load_reference
 from qe_power.native.core import build_ybus, prepare
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
+from qe_power.native.opf.problem import Problem
 from qe_power.native.study import run_plant_study
 
 PLANT = json.loads(Path("examples/power_v1/network.json").read_text())
@@ -205,6 +206,7 @@ def test_impedance_loads_follow_the_voltage():
     # Cheapest is the least consumption: lowest voltage, 150 x 0.95^2 less the 20 MW of the two machines.
     assert tables["Voltages"][0][2] == pytest.approx(0.95, abs=1e-6)
     assert tables["Sources"][0][2] == pytest.approx(150 * 0.95**2 - 20, abs=1e-3)
+    assert tables["Sources"][0][3] == pytest.approx(30 * 0.95**2, abs=1e-3)
 
 
 @pytest.mark.parametrize("sources,change,word", [
@@ -217,3 +219,36 @@ def test_impossible_tasks_are_refused_with_the_reason(sources, change, word):
     result, notes = run_plant_study(single_node(), command(sources, **change))
     assert result is None
     assert any(part in notes[0].message for part in word.split("|")), notes[0].message
+
+
+def test_derivatives_against_finite_differences():
+    """First and second derivatives of every function of the problem, at a point that is no solution."""
+    model = load_reference("case14").model
+    model["lines"][0]["max_current_ka"] = 0.5
+    snapshot = prepare(model).value
+    n, m = 14, 2
+    problem = Problem(snapshot, -(snapshot.p + 1j * snapshot.q), np.array([0, 3]), np.zeros(m), np.ones(m), -np.ones(m), np.ones(m), np.full(n, 0.9), np.full(n, 1.1),
+                      {1: 1.02}, [0], np.array([2.0, 3.0]), np.array([1.0, 4.0]), 0.7, 1.0)
+    rng = np.random.default_rng(1)
+    x = np.r_[1 + 0.05 * rng.normal(size=n), 0.1 * rng.normal(size=n), rng.uniform(size=2 * m)]
+    equal, unequal = rng.normal(size=len(problem.equalities(x)[0])), rng.uniform(size=len(problem.inequalities(x)[0]))
+
+    def slope(at):
+        return problem.objective(at)[1] + problem.equalities(at)[1].T @ equal + problem.inequalities(at)[1].T @ unequal
+
+    step = 1e-5
+    for k in range(len(x)):
+        d = np.zeros(len(x))
+        d[k] = step
+        for function in (problem.equalities, problem.inequalities):
+            np.testing.assert_allclose((function(x + d)[0] - function(x - d)[0]) / (2 * step), function(x)[1].toarray()[:, k], atol=1e-6)
+        assert (problem.objective(x + d)[0] - problem.objective(x - d)[0]) / (2 * step) == pytest.approx(problem.objective(x)[1][k], abs=1e-6)
+        np.testing.assert_allclose((slope(x + d) - slope(x - d)) / (2 * step), problem.hessian(equal, unequal).toarray()[:, k], atol=1e-5)
+
+
+def test_a_machine_that_is_not_listed_keeps_power_and_voltage():
+    model = load_reference("case14").model
+    sources = [s for s in sources_of(model) if s["element_id"] != "sg2"]
+    _, _, tables = solve(model, command(sources, v_max_pu=1.08))
+    row, own = next(r for r in tables["Sources"] if r[0] == "sg2"), next(r for r in model["synchronous_machines"] if r["id"] == "sg2")
+    assert row[2] == pytest.approx(own["p_mw"], abs=1e-6) and row[6] == pytest.approx(own["v_setpoint_pu"], abs=1e-9)
