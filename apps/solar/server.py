@@ -152,9 +152,24 @@ def handoff(token: str, terminal: str, revision: str, index: int):
 
 @app.get("/studio.js")
 def script():
-    return FileResponse(ROOT/"studio.js", media_type="text/javascript")
+    return FileResponse(ROOT / "studio.js", media_type="text/javascript")
 
 
 @app.post("/validate")
 def validate(study: Study):
     return preview(study.resource)
+
+
+@app.get("/compare/{left}/{right}/{kind}")
+def comparison(left: str, right: str, kind: str):
+    from .reports import compare
+
+    try:
+        data = compare(complete(left), complete(right), kind)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(
+        data,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="comparison.{kind}"'},
+    )

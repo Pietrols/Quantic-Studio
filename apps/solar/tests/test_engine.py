@@ -82,3 +82,25 @@ def test_full_local_year():
     assert result["annual_ac_kwh"] == 0
     assert result["totals_kwh"]["demand"] == 8784
     assert len(result["monthly_kwh"]) == 12
+
+
+def test_mine_comparison():
+    from apps.solar.reports import compare
+
+    study = Study.model_validate(demo())
+    a = simulate(study)
+    assert a["peaks"] == {"grid_import": 0, "grid_export": 1}
+    study.design.export_limit = 0
+    b = simulate(study)
+    assert b["peaks"]["grid_export"] is None
+    assert b["totals_kwh"]["curtailed"] == pytest.approx(
+        a["totals_kwh"]["curtailed"] + 2
+    )
+    assert b["totals_kwh"]["imports_avoided"] == pytest.approx(
+        10 - b["totals_kwh"]["grid_import"]
+    )
+    assert b"export_limit" in compare(a, b, "md")
+    assert compare(a, b, "pdf").startswith(b"%PDF")
+    study.design.meter = "remote"
+    with pytest.raises(ValueError, match="meter"):
+        compare(a, simulate(study), "md")

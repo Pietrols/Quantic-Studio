@@ -385,7 +385,42 @@ function show() {
       links.append(link);
     }
   else links.textContent = "Portable reports disabled by resource rights.";
+  designs.forEach((other, i) => {
+    const r = valid(i);
+    if (
+      i === active ||
+      !r ||
+      r.summary.basis !== s.basis ||
+      !other.resource.redistribute ||
+      !current().resource.redistribute
+    )
+      return;
+    for (const k of ["pdf", "md"]) {
+      const link = text(
+        "a",
+        "Compare with " + other.design.variant + " (" + k + ")",
+      );
+      link.href = "/compare/" + id + "/" + r.token + "/" + k;
+      links.append(link);
+    }
+  });
   box.append(links);
+  const peaks = text("p", "");
+  for (const [key, i] of Object.entries(s.peaks)) {
+    if (i === null) continue;
+    const btn = text(
+      "button",
+      "Peak " + key.replace("_", " ") + " · #" + (i + 1),
+    );
+    btn.onclick = () => {
+      $("index").value = i + 1;
+      $("transfer").replaceChildren();
+      $("index").closest("details").open = true;
+      $("index").focus();
+    };
+    peaks.append(btn);
+  }
+  box.append(peaks);
   $("ledger").append(
     table(
       ["#", "Start", "Grid", ...Object.keys(p).map(label)],
@@ -528,7 +563,11 @@ $("preview").onclick = async () => {
   }
 };
 $("save").onclick = () => {
-  if (designs.some((c) => !c.resource.cache || !c.resource.redistribute))
+  if (
+    designs.some(
+      (c) => !c.resource.read || !c.resource.cache || !c.resource.redistribute,
+    )
+  )
     return message("Project packaging blocked by resource rights", true);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -625,3 +664,6 @@ $("handoff").onclick = async () => {
   }
 };
 start(false).catch(report);
+
+for (const name of ["terminal", "revision", "index"])
+  $(name).oninput = () => $("transfer").replaceChildren();

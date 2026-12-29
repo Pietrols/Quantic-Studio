@@ -70,3 +70,43 @@ def export(run, kind):
         )
     markdown = "\n".join(lines)
     return render_pdf(markdown) if kind == "pdf" else markdown.encode()
+
+
+def compare(a, b, kind):
+    if a["basis"] != b["basis"]:
+        raise ValueError("Different meter, site or interval basis")
+    if not all(r["inputs"]["resource"]["redistribute"] for r in (a, b)):
+        raise ValueError("Resource rights block portable exports")
+    if kind not in ("md", "pdf"):
+        raise ValueError("Unknown report format")
+    left, right = (r["inputs"]["design"] for r in (a, b))
+    lines = [
+        "# Mine energy comparison",
+        "Meter " + left["meter"],
+        "A " + left["variant"] + " / " + a["run_id"],
+        "B " + right["variant"] + " / " + b["run_id"],
+        "Common study basis " + a["basis"],
+        a["provenance"]["start"] + " to " + a["provenance"]["end"],
+        "Changed design fields " + ", ".join(k for k in left if left[k] != right[k]),
+        "Positive difference means B exceeds A. Energy in kWh for covered intervals only.",
+        "Grid-following. No backup supply, reactive flow or network suitability assessment.",
+        "Imports avoided use served load without PV as the reference and include auxiliary demand.",
+        "AC is potential before grid outages. Clipping precedes the meter export constraint.",
+        "| Energy | A | B | B minus A |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for key, x in a["totals_kwh"].items():
+        y = b["totals_kwh"][key]
+        lines.append(f"| {key} | {x:.5f} | {y:.5f} | {y - x:.5f} |")
+    for name, r in (("A", a), ("B", b)):
+        lines.append(f"\n## {name} operating points")
+        for key, index in r["peaks"].items():
+            if index is None:
+                lines.append(key + " unavailable")
+            else:
+                row = r["intervals"][index]
+                lines.append(
+                    f"{key} at {row['start']} / interval {index + 1} / {row['kw'][key]:.5f} kW"
+                )
+    body = "\n".join(lines)
+    return render_pdf(body) if kind == "pdf" else body.encode()

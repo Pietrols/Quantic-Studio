@@ -34,6 +34,7 @@ def dispatch(ac, demand, critical, grid, d):
         "served": served,
         "unmet": demand - served,
         "critical_unmet": 0.0 if grid else critical,
+        "imports_avoided": served - max(0.0, -balance),
         "grid_import": max(0.0, -balance),
         "grid_export": exported,
         "curtailed": max(0.0, balance - exported),
@@ -162,10 +163,18 @@ def simulate(study, progress=lambda *_: None):
     basis = {k: v for k, v in inputs.items() if k != "design"}
     basis.update(meter=d.meter, series=provenance["canonical_sha256"])
     version = METHOD + " / pvlib " + pvlib.__version__
+    peaks = {}
+    for key in ("grid_import", "grid_export"):
+        peaks[key] = max(
+            (i for i, r in enumerate(output) if r["kw"][key] > 0),
+            key=lambda i, k=key: output[i]["kw"][k],
+            default=None,
+        )
     progress(len(rows), len(rows))
     return {
         "run_id": digest([inputs, provenance, version]),
         "basis": digest(basis),
+        "peaks": peaks,
         "inputs": inputs,
         "provenance": provenance,
         "method": version,
