@@ -17,7 +17,7 @@ from .fast_decoupled import solve_fd
 from .gauss_seidel import solve_gs
 from .newton import solve_nr
 from .options import Options
-from .report import CONVENTION, present, violations
+from .report import CONVENTION, present, violations, without_supply
 
 ENGINE = "qe_power.native"
 DEFAULT_LIMITS = {"loading_percent": 100.0, "v_min_pu": 0.95, "v_max_pu": 1.05}
@@ -83,7 +83,7 @@ def run_load_flow(network, command, scenario_id=None, grid_ids=None, limits=None
                "violations": []}
     if solved.valid:
         result |= present(snapshot, solved.voltage, solved.flows, options.load_voltage_dependency)
-        result["violations"] = violations(model, result, limits)
+        result["violations"] = without_supply(model, result) + violations(model, result, limits)
     return result, outcome.diagnostics
 
 

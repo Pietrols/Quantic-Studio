@@ -412,9 +412,11 @@ export function describe(d: Diagnostic) {
 }
 export function outcome(e: Envelope) {
   if (e.lifecycle !== "completed") return e.lifecycle;
-  if (e.convergence !== "converged") return "not converged";
-  if (e.limit_assessment === "not_evaluated") return "solved, limits not assessed";
-  return `converged, limits ${e.limit_assessment === "passed" ? "met" : "exceeded"}`;
+  if (e.convergence !== "converged" && e.convergence !== "partial") return "not converged";
+  const limits = { not_evaluated: "not assessed", passed: "met", violated: "exceeded" }[e.limit_assessment];
+  // A dead part of the network must never read as a clean result.
+  if (e.convergence === "partial") return `solved in part, some terminals have no supply, limits ${limits}`;
+  return `${e.limit_assessment === "not_evaluated" ? "solved" : "converged"}, limits ${limits}`;
 }
 
 export const bench = new Workbench();

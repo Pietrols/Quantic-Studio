@@ -6,7 +6,7 @@ import { parseBlock, pasteBlock } from "../../src/power/datamanager/DataManager"
 import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
 import { ElementDialog } from "../../src/power/dialogs/ElementDialog";
 import { ALL_CLASSES, fieldsOf, parseField, putRow, removeElements, rowsOf, setOverride, whereUsed, type Network, type Row } from "../../src/power/model";
-import { bench, inputKey } from "../../src/power/store";
+import { bench, inputKey, outcome } from "../../src/power/store";
 import { OPTIONS } from "../../src/power/studycase/StudyDialogs";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -33,6 +33,17 @@ describe("theme", () => {
       const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as [number, number, number];
       expect(b, c).toBeLessThanOrEqual(Math.max(r, g));
     }
+  });
+});
+
+describe("outcome of a run", () => {
+  const envelope = (convergence: string, limit_assessment: string) => outcome({ lifecycle: "completed", convergence, limit_assessment } as any);
+  it("never calls a network with a dead part converged", () => {
+    expect(envelope("converged", "passed")).toBe("converged, limits met");
+    expect(envelope("converged", "not_evaluated")).toBe("solved, limits not assessed");
+    expect(envelope("partial", "violated")).toBe("solved in part, some terminals have no supply, limits exceeded");
+    for (const limits of ["passed", "violated", "not_evaluated"]) expect(envelope("partial", limits)).toMatch(/no supply/);
+    expect(envelope("not_converged", "not_evaluated")).toBe("not converged");
   });
 });
 

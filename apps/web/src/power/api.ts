@@ -7,7 +7,7 @@ export type Documents = { network: Network; diagrams: Diagrams; studies: Studies
 export type Kind = keyof Documents;
 export type Envelope = {
   run_id: string; study_case_id: string; command_id: string; input_hash: string; engine: string; engine_version: string;
-  lifecycle: "queued" | "running" | "completed" | "failed" | "cancelled"; convergence: "not_evaluated" | "converged" | "not_converged";
+  lifecycle: "queued" | "running" | "completed" | "failed" | "cancelled"; convergence: "not_evaluated" | "converged" | "partial" | "not_converged";
   limit_assessment: "not_evaluated" | "passed" | "violated"; diagnostics: Diagnostic[]; valid_result: boolean;
 };
 export type StoredRun = { envelope: Envelope; result: Record<string, any> | null; trace: Record<string, any>[]; freshness: "current" | "stale" };

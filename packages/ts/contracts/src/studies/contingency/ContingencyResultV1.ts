@@ -36,10 +36,10 @@ export interface ContingencyResultV1 {
   };
 }
 export interface Violation {
-  kind: "overload" | "undervoltage" | "overvoltage";
+  kind: "overload" | "undervoltage" | "overvoltage" | "no_supply";
   element_id: string;
   value: number;
   limit: number;
-  unit: "percent" | "pu";
+  unit: "percent" | "pu" | "MW";
   base_value: number | null;
 }

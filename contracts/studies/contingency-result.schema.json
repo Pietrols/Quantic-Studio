@@ -9,31 +9,102 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "kind": {"enum": ["overload", "undervoltage", "overvoltage"]},
-        "element_id": {"type": "string", "minLength": 1},
-        "value": {"type": "number"},
-        "limit": {"type": "number"},
-        "unit": {"enum": ["percent", "pu"]},
-        "base_value": {"anyOf": [{"type": "number"}, {"type": "null"}]}
+        "kind": {
+          "enum": [
+            "overload",
+            "undervoltage",
+            "overvoltage",
+            "no_supply"
+          ]
+        },
+        "element_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "percent",
+            "pu",
+            "MW"
+          ]
+        },
+        "base_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
-      "required": ["kind", "element_id", "value", "limit", "unit", "base_value"]
+      "required": [
+        "kind",
+        "element_id",
+        "value",
+        "limit",
+        "unit",
+        "base_value"
+      ]
     }
   },
   "properties": {
-    "schema_version": {"const": "1.0.0"},
-    "command_id": {"type": "string", "minLength": 1},
-    "network_id": {"type": "string", "minLength": 1},
-    "status": {"enum": ["completed", "base_case_failed"]},
-    "screening": {"enum": ["full_ac", "dc_screen_then_ac"]},
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "command_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "network_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "base_case_failed"
+      ]
+    },
+    "screening": {
+      "enum": [
+        "full_ac",
+        "dc_screen_then_ac"
+      ]
+    },
     "base_case": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "status": {"type": "string", "minLength": 1},
-        "violations": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
-        "diagnostics": {"type": "array", "items": {"type": "string"}}
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "violations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/violation"
+          }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       },
-      "required": ["status", "violations", "diagnostics"]
+      "required": [
+        "status",
+        "violations",
+        "diagnostics"
+      ]
     },
     "contingencies": {
       "type": "array",
@@ -42,31 +113,116 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "id": {"type": "string", "minLength": 1},
-          "element_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
-          "evaluation": {"enum": ["full_ac", "not_evaluated"]},
-          "status": {"type": "string", "minLength": 1},
-          "dc_worst_loading_percent": {"anyOf": [{"type": "number"}, {"type": "null"}]},
-          "worst_loading_percent": {"anyOf": [{"type": "number"}, {"type": "null"}]},
-          "unsupplied_terminal_ids": {"type": "array", "items": {"type": "string"}},
-          "unsupplied_load_mw": {"type": "number"},
-          "violations": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
-          "diagnostics": {"type": "array", "items": {"type": "string"}}
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "element_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "evaluation": {
+            "enum": [
+              "full_ac",
+              "not_evaluated"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dc_worst_loading_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worst_loading_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unsupplied_terminal_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unsupplied_load_mw": {
+            "type": "number"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/violation"
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         },
-        "required": ["id", "element_ids", "evaluation", "status", "dc_worst_loading_percent", "worst_loading_percent",
-                     "unsupplied_terminal_ids", "unsupplied_load_mw", "violations", "diagnostics"]
+        "required": [
+          "id",
+          "element_ids",
+          "evaluation",
+          "status",
+          "dc_worst_loading_percent",
+          "worst_loading_percent",
+          "unsupplied_terminal_ids",
+          "unsupplied_load_mw",
+          "violations",
+          "diagnostics"
+        ]
       }
     },
     "provenance": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "engine": {"type": "string", "minLength": 1},
-        "engine_version": {"type": "string", "minLength": 1},
-        "input_hash_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        "engine": {
+          "type": "string",
+          "minLength": 1
+        },
+        "engine_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_hash_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
       },
-      "required": ["engine", "engine_version", "input_hash_sha256"]
+      "required": [
+        "engine",
+        "engine_version",
+        "input_hash_sha256"
+      ]
     }
   },
-  "required": ["schema_version", "command_id", "network_id", "status", "screening", "base_case", "contingencies", "provenance"]
+  "required": [
+    "schema_version",
+    "command_id",
+    "network_id",
+    "status",
+    "screening",
+    "base_case",
+    "contingencies",
+    "provenance"
+  ]
 }

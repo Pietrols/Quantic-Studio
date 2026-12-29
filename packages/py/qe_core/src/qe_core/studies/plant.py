@@ -41,11 +41,15 @@ def validate_plant_command(command, network=None):
             issue("DUPLICATE_ID", "One load has two spectra", "sources")
         for k, name in enumerate(command["scan_terminal_ids"]):
             terminal(name, f"scan_terminal_ids.{k}")
+        if not command["sources"] and not command["scan_terminal_ids"]:
+            issue("NOTHING_TO_STUDY", "Give at least one distorting load, or a terminal for the frequency scan", "sources")
         if command["scan_from"] >= command["scan_to"]:
             issue("SCAN_RANGE", "The scan must end above its start", "scan_to")
         elif (command["scan_to"] - command["scan_from"]) / command["scan_step"] > 5000:
             issue("SCAN_RANGE", "The scan has more than 5000 points", "scan_step")
     else:
+        if study == "protection" and not command["devices"]:
+            issue("NOTHING_TO_STUDY", "Give at least one device", "devices")
         _devices(command, network, issue)
         known = {device["id"] for device in command["devices"]}
         for k, pair in enumerate(command.get("pairs", [])):

@@ -96,6 +96,13 @@ def _branches(snapshot, voltage, flows):
     return list(rows.values())
 
 
+def without_supply(model, tables):
+    """Loads and motors in service at a terminal without supply, as exceeded limits. The limit for lost load is zero."""
+    dead = {row["terminal_id"] for row in tables["terminals"] if not row["supplied"]}
+    return [{"kind": "no_supply", "element_id": row["id"], "value": float(row["p_mw"]), "limit": 0.0, "unit": "MW"}
+            for kind in ("loads", "asynchronous_machines") for row in model[kind] if not row.get("out_of_service") and row["bus"]["terminal"] in dead]
+
+
 def violations(model, tables, limits, monitored=None):
     """Overloads and voltages outside limits. A terminal's own limits come before the study band."""
     found = []

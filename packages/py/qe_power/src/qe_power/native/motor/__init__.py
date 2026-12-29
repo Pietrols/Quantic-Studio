@@ -15,6 +15,7 @@ import numpy as np
 from qe_power.native.core.equipment import resolve
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
+from qe_power.native.loadflow.report import without_supply
 from qe_power.native.study import StudyError, axis, chart, column, fact, prepared, table
 
 from .machine import motor_from
@@ -75,9 +76,13 @@ def motor_starting_study(model, command, grid_ids, progress):
     base, kv = net.snapshot.base_mva, float(net.snapshot.nominal_kv[net.node])
     to_system = base / motor.rated_mva * (motor.rated_kv / kv) ** 2  # motor per unit to network per unit
     zbase = kv ** 2 / base
-    names, idle = list(net.snapshot.terminal_to_node), net.solve(None)
+    idle = net.solve(None)
     if idle is None:
         raise StudyError("The load flow before the start does not converge")
+    if not np.isfinite(idle[net.node]):
+        raise StudyError(f"{command['motor_id']}: {net.terminal} has no supply, so the motor cannot start")
+    names = [t for t, k in net.snapshot.terminal_to_node.items() if np.isfinite(idle[k])]
+    dead = [t for t in net.snapshot.terminal_to_node if t not in names]
     place = [net.snapshot.terminal_to_node[t] for t in names]
     lowest, stages = np.abs(idle[place]), _stages(command, zbase * to_system)
     inertia, w_sync = command["inertia_kgm2"], motor.synchronous
@@ -134,12 +139,15 @@ def motor_starting_study(model, command, grid_ids, progress):
     elif status == "stalls" and not messages:
         messages.append(f"The motor hangs at {100 * speed:.1f} % speed, where its torque only just carries the load")
     lowest = np.minimum(lowest, first[2])
-    return _present(command, motor, net, names, idle, place, lowest, history, first, status, messages, clock, speed, rated_torque, load), net.notes
+    if dead:
+        messages.append(f"Without supply, before and during the start: {', '.join(dead)}")
+    lost = without_supply(model, {"terminals": [{"terminal_id": t, "supplied": t in names} for t in net.snapshot.terminal_to_node]})
+    return _present(lost, command, motor, net, names, idle, place, lowest, history, first, status, messages, clock, speed, rated_torque, load), net.notes
 
 
-def _present(command, motor, net, names, idle, place, lowest, history, first, status, messages, clock, speed, rated_torque, load):
+def _present(lost, command, motor, net, names, idle, place, lowest, history, first, status, messages, clock, speed, rated_torque, load):
     limit, before = command["min_voltage_pu"], np.abs(idle[place])
-    violations = [{"element_id": t, "kind": "voltage while starting", "value": float(v), "limit": limit, "unit": "pu"} for t, v in zip(names, lowest, strict=True) if limit is not None and v < limit]
+    violations = lost + [{"element_id": t, "kind": "voltage while starting", "value": float(v), "limit": limit, "unit": "pu"} for t, v in zip(names, lowest, strict=True) if limit is not None and v < limit]
     if status != "started":
         violations.append({"element_id": motor.id, "kind": status, "value": 100 * speed, "limit": 100 * (1 - motor.rated_slip), "unit": "% speed"})
     own = names.index(net.terminal)

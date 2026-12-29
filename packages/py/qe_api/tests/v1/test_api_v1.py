@@ -256,6 +256,34 @@ def test_plant_studies_run_and_report(root, file, judged, title):
     assert client.get(f"{CASE}/cases/normal/runs/{run_id}/report", params={"format": "pdf"}).content.startswith(b"%PDF")
 
 
+@pytest.mark.parametrize("command", ["load-flow", "n-1", "start-pumps"])
+def test_load_without_supply_never_passes(root, command):
+    """Review of PR #89: with the 0.4 kV transformer out, 1 MW is dead. No study may call that converged with limits met."""
+    shutil.copy(PLANT / "studies.json", root / "plant")
+    client = client_for(root)
+    documents_now = documents(client)
+    network, studies = documents_now["network"]["data"], documents_now["studies"]["data"]
+    next(t for t in network["transformers_2w"] if t["id"] == "T3")["out_of_service"] = True
+    studies["commands"].append(json.loads((PLANT / "motor-starting.json").read_text()))
+    next(c for c in studies["cases"] if c["id"] == "normal")["command_ids"].append("start-pumps")
+    assert save(client, "network", network).status_code == 200 and save(client, "studies", studies).status_code == 200
+    run_id, seen = run(client, command, "normal")
+    envelope = seen[-1]["envelope"]
+    assert envelope["valid_result"] and envelope["limit_assessment"] == "violated"
+    assert envelope["convergence"] == ("completed" if command == "start-pumps" else "partial").replace("completed", "converged")
+    text = client.get(f"{CASE}/cases/normal/runs/{run_id}/report").text
+    assert "no_supply" in text and "| mcc |" in text
+
+
+def test_a_dead_busbar_without_load_is_partial_but_exceeds_nothing(root):
+    client = client_for(root)
+    network = documents(client)["network"]["data"]
+    network["terminals"].append(network["terminals"][0] | {"id": "spare", "name": "Spare"})
+    assert save(client, "network", network).status_code == 200
+    envelope = run(client)[1][-1]["envelope"]
+    assert envelope["convergence"] == "partial" and envelope["limit_assessment"] != "violated"
+
+
 def test_a_plant_command_with_a_wrong_name_is_not_saved(root):
     client = client_for(root)
     studies, command = documents(client)["studies"]["data"], json.loads((PLANT / "motor-starting.json").read_text())

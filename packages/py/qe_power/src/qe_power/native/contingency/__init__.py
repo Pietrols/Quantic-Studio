@@ -18,7 +18,7 @@ from qe_core.validation import diagnostic
 from qe_power.native.core import compile_model
 from qe_power.native.loadflow.dc import solve_dc
 from qe_power.native.loadflow.register import options_from, provenance, solver_for
-from qe_power.native.loadflow.report import present, violations
+from qe_power.native.loadflow.report import present, violations, without_supply
 
 from .screening import outage_flows
 
@@ -51,6 +51,9 @@ def run_contingencies(network, command, scenario_id=None, grid_ids=None, progres
     if not base["valid"]:
         return result | {"status": "base_case_failed", "contingencies": []}, outcome.diagnostics
     study.remember(outcome.value, base)
+    # Load that is dead before any outage belongs to the base case; the outages only count what they add.
+    lost = [{**v, "base_value": v["value"]} for v in without_supply(model, base["tables"])]
+    result["base_case"]["violations"] = lost + base["violations"]
     outages = _outages(model, command, grid_ids)
     ranking = {}
     if command["screening"] == "dc_screen_then_ac":

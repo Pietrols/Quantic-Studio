@@ -14,7 +14,8 @@ export function Table({ head, rows, caption }: { head: string[]; caption: string
   return <table><caption>{caption}</caption><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, k) => (
     <tr key={k} className={r.id && state.selection.includes(r.id) ? "selected" : ""}>{r.cells.map((c, j) => <td key={j}>{j === 0 && r.id ? <button className="link" onClick={() => bench.select([r.id!], true)} onDoubleClick={() => bench.edit(r.id!)}>{c}</button> : c}</td>)}</tr>))}</tbody></table>;
 }
-const violation = (v: any) => ({ id: v.element_id, cells: [v.element_id, v.kind, `${format(v.value, v.unit === "percent" ? 1 : 4)} ${v.unit === "percent" ? "%" : "pu"}`, `${format(v.limit, v.unit === "percent" ? 1 : 4)} ${v.unit === "percent" ? "%" : "pu"}`] });
+const UNITS: Record<string, [number, string]> = { percent: [1, "%"], pu: [4, "pu"], MW: [3, "MW"] };
+const violation = (v: any) => { const [digits, unit] = UNITS[v.unit]!; return { id: v.element_id, cells: [v.element_id, v.kind.replaceAll("_", " "), `${format(v.value, digits)} ${unit}`, `${format(v.limit, digits)} ${unit}`] }; };
 
 export function Results() {
   const { state, stale } = useBench(), { shown, runs, doc } = state;

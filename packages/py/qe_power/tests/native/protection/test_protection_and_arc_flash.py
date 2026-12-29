@@ -1,6 +1,7 @@
 """Relay curves, grading and arc flash against hand calculations (WP-3.25)."""
 import json
 import math
+import random
 from pathlib import Path
 
 import pytest
@@ -72,6 +73,58 @@ def test_curves_that_cross_below_the_fault_current_are_found():
     assert smallest_margin(primary, sensitive, 700, 700)[0] == -math.inf  # the backup trips where the primary does not
 
 
+def test_a_backup_that_picks_up_just_before_the_primary_is_found():
+    """Settings 1.3 % apart (review of PR #89). The band is far narrower than any grid of trial currents needs to be."""
+    primary = device("p", pickup=1015, setting=0.05)
+    for pickup in (1002, 1014.9, 1014.9999):
+        margin, start, end = smallest_margin(primary, device("b", pickup=pickup, setting=0.4), 10000, 10000)
+        assert margin == -math.inf and (start, end) == pytest.approx((pickup, 1015), rel=1e-12)
+    assert smallest_margin(primary, device("b", pickup=1015.0001, setting=0.4), 10000, 10000)[0] > 0.3
+
+
+def test_a_narrow_instantaneous_band_is_found():
+    """Between 9990 and 9995 A the backup trips at once while the primary still waits 0.3 s."""
+    primary = device("p", pickup=100, setting=0.3, curve="definite_time", fast=9995)
+    backup = device("b", pickup=100, setting=1.0, curve="definite_time", fast=9990)
+    margin, start, _ = smallest_margin(primary, backup, 10000, 10000)
+    assert margin == pytest.approx(-0.3) and 9990 <= start < 9995
+
+
+def test_a_setting_met_exactly_by_the_fault_current_counts():
+    """An instantaneous element operates at its setting, so the calculated fault itself is part of the search."""
+    primary, backup = device("p", pickup=100, setting=0.3, curve="definite_time"), device("b", pickup=100, setting=1.0, curve="definite_time", fast=5000)
+    assert smallest_margin(primary, backup, 5000, 5000)[0] == pytest.approx(-0.3)
+    assert smallest_margin(primary, backup, 4999, 4999)[0] == pytest.approx(0.7)
+
+
+def test_the_search_is_never_beaten_by_a_dense_scan():
+    """200 random pairs with different current shares, each against 20,000 currents placed without knowledge of the settings."""
+    draw = random.Random(89)
+    curves = ["iec_standard_inverse", "iec_very_inverse", "iec_extremely_inverse", "iec_long_time", "ieee_moderately_inverse", "ieee_very_inverse", "ieee_extremely_inverse", "definite_time"]
+    kinds = set()
+    for _ in range(200):
+        pair = []
+        for name in "pb":
+            pickup = draw.uniform(50, 2000)
+            pair.append(device(name, curve=draw.choice(curves), pickup=pickup, setting=draw.uniform(0.05, 3), fast=draw.choice([None, pickup * draw.uniform(1, 12)])))
+        through = draw.uniform(500, 20000), draw.uniform(500, 20000)
+        found, scanned = smallest_margin(*pair, *through), None
+        for k in range(1, 20001):
+            first, second = operating_time(pair[0], k / 20000 * through[0]), operating_time(pair[1], k / 20000 * through[1])
+            if second is not None:
+                margin = -math.inf if first is None else second - first
+                scanned = margin if scanned is None else min(scanned, margin)
+        if scanned is None:
+            continue
+        assert found[0] <= scanned + 1e-9
+        kinds.add(math.isinf(found[0]))
+        # The reported current really gives the reported margin.
+        if math.isfinite(found[0]):
+            share = found[1] / through[0]
+            assert operating_time(pair[1], share * through[1]) - operating_time(pair[0], share * through[0]) == pytest.approx(found[0], rel=1e-6, abs=1e-6)
+    assert kinds == {True, False}
+
+
 def test_verdicts():
     line = device("line", "F3", "from", pickup=300, setting=0.05)
     good, short, blind = (device(n, "T1", "lv", pickup=p, setting=s) for n, p, s in (("good", 1500, 0.4), ("short", 1500, 0.05), ("blind", 90000, 0.1)))
@@ -84,6 +137,15 @@ def test_verdicts():
 @pytest.mark.parametrize("change,code", [({"element_id": "nowhere"}, "UNKNOWN_ELEMENT"), ({"side": "hv"}, "UNKNOWN_SIDE"), ({"instantaneous_a": 10}, "INSTANTANEOUS")])
 def test_wrong_device_data_is_named(change, code):
     assert [d.code for d in validate_plant_command(protection([device() | change], []), PLANT)] == [code]
+
+
+def test_the_review_case_is_not_called_graded():
+    """The same through the whole study: both relays in one feeder, 1.3 % apart."""
+    primary, backup = device("p", "F3", "from", pickup=1015, setting=0.05), device("b", "F3", "from", pickup=1002, setting=0.4)
+    result = solve(protection([primary, backup], [("p", "b", "pumps")]))
+    row = result["tables"][0]["rows"][0]["cells"]
+    assert row[5] > 0.3  # graded at the fault current, which is why it looked right
+    assert row[-1] == "backup alone operates from 1002 to 1015 A in the primary" and len(result["violations"]) == 1
 
 
 def arc(places, method="ieee1584_2002", devices=(), **changes):

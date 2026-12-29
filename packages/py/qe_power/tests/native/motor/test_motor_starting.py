@@ -122,6 +122,17 @@ def test_voltage_limit_names_the_terminals():
     assert [v["element_id"] for v in result["violations"]] == ["B"]
 
 
+def test_a_dead_part_of_the_network_is_named_and_fails_the_check():
+    network = plant()
+    network["terminals"].append(network["terminals"][0] | {"id": "D", "name": "D"})
+    network["loads"] = [{"id": "L", "name": "L", "bus": {"terminal": "D"}, "model": "constant_power", "p_mw": 2, "q_mvar": 1}]
+    result, facts = start(network)
+    assert facts["Outcome"] == "started" and {"kind": "no_supply", "element_id": "L", "value": 2.0, "limit": 0.0, "unit": "MW"} in result["violations"]
+    assert "Without supply" in result["messages"][0] and [r["cells"][0] for r in result["tables"][0]["rows"]] == ["S", "B"]
+    network["asynchronous_machines"][0]["bus"] = {"terminal": "D"}
+    assert "D has no supply" in run_plant_study(network, command())[1][0].message
+
+
 def test_other_load_on_the_board_shares_the_dip():
     alone, shared = (start(plant(x_ohm=1.5, load_mw=mw))[1]["Lowest voltage at the motor"] for mw in (0, 3))
     assert shared < alone

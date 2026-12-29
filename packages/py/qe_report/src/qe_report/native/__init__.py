@@ -9,7 +9,7 @@ def _table(head, rows):
 
 
 def _violation(row):
-    digits, unit = (1, " %") if row["unit"] == "percent" else (4, " pu")
+    digits, unit = {"percent": (1, " %"), "pu": (4, " pu"), "MW": (3, " MW")}[row["unit"]]
     cells = [row["kind"], row["element_id"], _n(row["value"], digits) + unit, _n(row["limit"], digits) + unit]
     return cells + [_n(row["base_value"], digits)] if "base_value" in row else cells
 

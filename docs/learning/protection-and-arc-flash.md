@@ -27,6 +27,17 @@ and current transformers, and a reserve.
 One fault current is not enough. Two curves can grade at 10 kA and cross at 2 kA. We search all fault levels up to the
 calculated one and report the smallest margin.
 
+How to search matters. Our first version tried 400 currents, 1.7 % apart. A review of the code found the hole: a backup
+set at 1002 A and a primary at 1015 A. Between them only the backup trips, and no trial current landed there, so the pair
+was called graded. More samples only make the hole smaller.
+
+The better question is where something can change at all. A device starts at its setting and jumps at its instantaneous
+setting, nowhere else. Those currents cut the range into at most five regions. Whether a device operates is the same
+everywhere inside a region, so one look per region decides it, however narrow it is. Inside a region both curves are
+smooth, and there a numerical minimum is safe.
+
+The lesson is general: sample smooth functions, but calculate where they jump.
+
 ## Each device sees its own current
 
 Two parallel feeders share a fault, so each relay sees half. A transformer changes the current by its ratio. Motors feed

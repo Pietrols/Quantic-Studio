@@ -13,6 +13,8 @@ from qe_core.power import apply_scenario
 from qe_core.studies import canonical_input_hash, validate_study
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+# partial: every part with supply is solved
+SOLVED = ("converged", "partial")
 _FIELDS = {"transformers_2w": {"tap_position"}, "transformers_3w": {"tap_position"}, "shunts": {"steps_on"},
            "synchronous_machines": {"q_mvar"}, "static_generators": {"q_mvar"}}
 
@@ -72,7 +74,7 @@ class ResultStore:
             raise ValueError("Invalid run envelope: " + "; ".join(d.message for d in errors))
         if envelope["lifecycle"] not in {"completed","failed","cancelled"}:
             raise ValueError("Only terminal runs may be persisted")
-        if envelope["valid_result"] and (envelope["lifecycle"] != "completed" or envelope["convergence"] != "converged"):
+        if envelope["valid_result"] and (envelope["lifecycle"] != "completed" or envelope["convergence"] not in SOLVED):
             raise ValueError("Only converged completed runs may declare a valid result")
         path = self._case(envelope["study_case_id"], create=True)
         run = _identifier(envelope["run_id"])
@@ -113,7 +115,7 @@ def preview_model_update(network, case, command, envelope, operating_values):
     Operating values must come from a qualified result adapter, not arbitrary fields.
     Caller presents the diff to the user before persisting the returned model.
     """
-    if not envelope.get("valid_result") or envelope.get("lifecycle") != "completed" or envelope.get("convergence") != "converged":
+    if not envelope.get("valid_result") or envelope.get("lifecycle") != "completed" or envelope.get("convergence") not in SOLVED:
         raise ValueError("Only converged completed results may update a model")
     if envelope.get("input_hash") != study_input_hash(network, case, command):
         raise ValueError("Stale result cannot update current model")

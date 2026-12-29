@@ -13,7 +13,10 @@ export type StudyRunEnvelopeV1 = {
   engine: string;
   engine_version: string;
   lifecycle: "queued" | "running" | "completed" | "failed" | "cancelled";
-  convergence: "not_evaluated" | "converged" | "not_converged";
+  /**
+   * partial: every part with supply is solved, and another part has no supply
+   */
+  convergence: "not_evaluated" | "converged" | "not_converged" | "partial";
   limit_assessment: "not_evaluated" | "passed" | "violated";
   diagnostics: {}[];
   trace_ref: string | null;

@@ -55,6 +55,11 @@ def _message(text, severity, terminal=None):
     return {"code": "SOLVER_MESSAGE", "severity": severity, "message": text, "element_ref": ref}
 
 
+def _partial(result):
+    """Part of the network has no supply. A contingency study says so in its base case."""
+    return result.get("base_case", result)["status"] == "partial"
+
+
 def _judge(envelope, answer):
     """Envelope states from a worker answer, and the result split from its trace."""
     result, trace = answer["result"], []
@@ -83,7 +88,7 @@ def _judge(envelope, answer):
     notes += [_message(text, "info" if good else "error", worst) for text in texts]
     if not good and not texts:
         notes.append(_message(f"The study ended as {result['status']}", "error", worst))
-    envelope.update(lifecycle="completed", convergence="converged" if good else "not_converged", diagnostics=notes,
+    envelope.update(lifecycle="completed", convergence="not_converged" if not good else "partial" if _partial(result) else "converged", diagnostics=notes,
                     limit_assessment=judged if good else "not_evaluated", valid_result=good, trace_ref=f"{envelope['run_id']}.trace.json")
     return result, trace
 

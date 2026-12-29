@@ -123,6 +123,11 @@ def test_minimum_level_uses_the_weaker_grid_and_says_that_motors_are_out():
     assert notes[-1].code == "MOTORS_LEFT_OUT"
 
 
+def test_a_study_with_nothing_to_do_is_refused():
+    result, notes = run_plant_study(network(), command())
+    assert result is None and [d.code for d in notes] == ["NOTHING_TO_STUDY"]
+
+
 def test_triplen_orders_and_bad_names_are_refused():
     model = network(loads=[load("rect", "n0")])
     assert [d.code for d in validate_plant_command(command([("rect", [(9, 5, 0)])]), model)] == ["TRIPLEN_ORDER"]

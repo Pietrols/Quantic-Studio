@@ -53,8 +53,10 @@
       "enum": [
         "not_evaluated",
         "converged",
-        "not_converged"
-      ]
+        "not_converged",
+        "partial"
+      ],
+      "description": "partial: every part with supply is solved, and another part has no supply"
     },
     "limit_assessment": {
       "enum": [
@@ -116,7 +118,10 @@
             "const": "completed"
           },
           "convergence": {
-            "const": "converged"
+            "enum": [
+              "converged",
+              "partial"
+            ]
           },
           "trace_ref": {
             "type": "string",
