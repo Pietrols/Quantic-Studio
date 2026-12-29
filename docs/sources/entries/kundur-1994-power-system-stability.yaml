@@ -1,0 +1,13 @@
+id: kundur-1994-power-system-stability
+title: "Power System Stability and Control"
+edition: first
+authors:
+  - Prabha Kundur
+publisher: McGraw-Hill, New York
+year: 1994
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: Swing equation, equation 13.3 (printed page 830); example 13.1 (pages 844 to 848), used as a private check of the critical clearing time; classical model (section 13.3.2); continuation power flow (section 14.3.5).
+purpose: WP-3.31 transient stability and WP-3.33 voltage stability
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2026-12-29-Claude-WP-3.31-changed-design.md

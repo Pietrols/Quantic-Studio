@@ -227,9 +227,11 @@ class Builder:
         missing = np.where(kinds == "slack", 0, np.abs(s.real - p)) * self.base
         reactive = np.where(kinds == "pq", np.abs(s.imag - q), 0) * self.base
         worst, bad = int(np.argmax(missing)), int(np.argmax(reactive))
-        text = f"With the voltages in the file the power balances at every bus within {missing[worst]:.2g} MW ({shot.node_ids[worst]}) and {reactive[bad]:.2g} Mvar ({shot.node_ids[bad]})"
-        if max(missing[worst], reactive[bad]) > 1e-2 * self.base:
-            text += ". That is much: the file holds a case that is not solved, or something that is not imported carries this power"
+        # Neither format keeps more digits than this, and a load flow stops at some tolerance too.
+        good = max(missing[worst], reactive[bad]) <= 1e-2 * self.base
+        size = f"{missing[worst]:.3f} MW at {shot.node_ids[worst]} and {reactive[bad]:.3f} Mvar at {shot.node_ids[bad]}"
+        text = (f"The voltages in the file fit the imported network: the largest error of the power balance is {size}" if good else
+                f"The voltages in the file do not balance the power: {size} are missing. Either the file holds a case that is not solved, or something that is not imported carries this power")
         return [_info("SOLUTION", text)]
 
 

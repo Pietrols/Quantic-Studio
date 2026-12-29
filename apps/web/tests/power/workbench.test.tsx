@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseBlock, pasteBlock } from "../../src/power/datamanager/DataManager";
-import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
+import { autoLayout, barsOf, boundsOf, reach, routesOf } from "../../src/power/diagram/layout";
 import { ElementDialog } from "../../src/power/dialogs/ElementDialog";
 import { ALL_CLASSES, fieldsOf, parseField, putRow, removeElements, rowsOf, setOverride, whereUsed, type Network, type Row } from "../../src/power/model";
 import { bench, inputKey, outcome } from "../../src/power/store";
@@ -94,6 +94,16 @@ describe("diagram", () => {
     const runs = routes.filter((w) => w.points.length === 4).map((w) => ({ y: w.points[1]!.y, low: Math.min(w.points[1]!.x, w.points[2]!.x), high: Math.max(w.points[1]!.x, w.points[2]!.x) }));
     expect(runs.length).toBeGreaterThan(3);
     runs.forEach((a, i) => runs.slice(i + 1).forEach((b) => expect(a.y === b.y && a.low < b.high && b.low < a.high).toBe(false)));
+  });
+  it("fills a sheet with a large meshed network instead of one line", () => {
+    const n = 150, ids = Array.from({ length: n }, (_, k) => `b${k}`), line = (a: number, b: number) => ({ id: `l${a}-${b}`, name: "line", from: { terminal: ids[a] }, to: { terminal: ids[b] } });
+    const big = { ...network, ...Object.fromEntries(CLASSES.map((c) => [c.key, []])), terminals: ids.map((id) => ({ id, name: id, nominal_kv: 110 })),
+      lines: ids.flatMap((_, k) => [...(k ? [line(Math.floor((k - 1) / 6), k)] : []), ...(k > 20 ? [line(k - 20, k)] : [])]),
+      synchronous_machines: ids.filter((_, k) => k % 3 === 0).map((id, k) => ({ id: `g${k}`, name: "g", bus: { terminal: id }, control: k ? "voltage" : "slack" })) };
+    const drawing = autoLayout(big as any), bars = drawing.symbols.filter((s) => s.symbol === "terminals"), box = boundsOf(drawing);
+    expect(bars).toHaveLength(n);
+    expect(box.w / box.h).toBeLessThan(5);
+    bars.forEach((a, i) => bars.slice(i + 1).forEach((b) => expect(a.y === b.y && Math.abs(a.x - b.x) < reach(a) + reach(b)).toBe(false)));
   });
   it("moves a symbol without touching the study input", () => {
     const before = inputKey(bench.state.doc!, "normal", "load-flow");

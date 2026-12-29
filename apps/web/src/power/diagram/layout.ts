@@ -87,6 +87,8 @@ function levelsOf(network: Network) {
     }
   };
   spread(rowsOf(network, "external_grids").map((r) => r.bus.terminal));
+  // Without a grid the reference machine is the top. All machines at once would put a transmission network on one line.
+  if (!levels.size) spread(rowsOf(network, "synchronous_machines").filter((r) => r.control === "slack").map((r) => r.bus.terminal));
   spread(rowsOf(network, "synchronous_machines").map((r) => r.bus.terminal));
   for (const t of network.terminals) spread([t.id]);
   return levels;
@@ -110,23 +112,30 @@ export function autoLayout(network: Network, id = "main", name = "Single-line di
   }
   const bars = new Map<string, Sym>();
   const deepest = Math.max(0, ...levels.values());
+  const halfOf = (t: string) => Math.max(80, (Math.max((above.get(t) ?? []).length, (below.get(t) ?? []).length) * SLOT) / 2);
+  // A level wider than this goes on several rows, so that a large network fills a sheet instead of a ribbon.
+  const all = [...levels.keys()].reduce((a, t) => a + 2 * halfOf(t) + GAP, 0), widest = Math.max(3000, Math.sqrt(all * LEVEL * 2));
+  let y = 0;
   for (let level = 0; level <= deepest; level += 1) {
     const members = [...levels].filter(([, l]) => l === level).map(([t]) => t);
-    const wish = (t: string) => {
+    const wish = new Map(members.map((t) => {
       const parents = branches.filter((b) => b.low === t && bars.has(b.high)).map((b) => bars.get(b.high)!.x);
-      return parents.length ? parents.reduce((a, b) => a + b, 0) / parents.length : 0;
-    };
-    members.sort((a, b) => wish(a) - wish(b));
-    const halves = members.map((t) => Math.max(80, (Math.max((above.get(t) ?? []).length, (below.get(t) ?? []).length) * SLOT) / 2));
-    const total = halves.reduce((a, h) => a + 2 * h + GAP, -GAP);
-    let x = -total / 2;
-    members.forEach((t, k) => {
-      const half = halves[k]!;
-      const sym = makeSymbol(taken, t, "terminals", x + half, level * LEVEL, half);
-      bars.set(t, sym);
-      symbols.push(sym);
-      x += 2 * half + GAP;
-    });
+      return [t, parents.length ? parents.reduce((a, b) => a + b, 0) / parents.length : 0];
+    }));
+    members.sort((a, b) => wish.get(a)! - wish.get(b)!);
+    const total = members.reduce((a, t) => a + 2 * halfOf(t) + GAP, -GAP), count = Math.ceil(total / widest);
+    // Neighbours in the wished order go below each other, so every row spans the whole width.
+    for (let k = 0; k < count; k += 1) {
+      const row = members.filter((_, n) => n % count === k), width = row.reduce((a, t) => a + 2 * halfOf(t) + GAP, -GAP);
+      let x = -width / 2;
+      for (const t of row) {
+        const half = halfOf(t), sym = makeSymbol(taken, t, "terminals", x + half, y, half);
+        bars.set(t, sym);
+        symbols.push(sym);
+        x += 2 * half + GAP;
+      }
+      y += LEVEL;
+    }
   }
   const slot = (list: string[], bar: Sym, e: string) => bar.x - reach(bar) + SLOT / 2 + list.indexOf(e) * SLOT;
   for (const [map, sign] of [[above, -1], [below, 1]] as const) for (const [t, list] of map) {

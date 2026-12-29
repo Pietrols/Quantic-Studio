@@ -7,7 +7,7 @@ publisher: IEEE Press and Wiley
 year: 2021
 type: local-reference-verification
 location: Peter's private reference repository Pietrols/QE-References
-citation: Equations 1.10 to 1.16 (printed pages 18 to 20), read on the page images on 2026-12-29, and the distance exponents of Table 1.7 (page 20). These are the IEEE 1584 equations of 2002. The 2018 edition is a recorded gap (decision D18).
+citation: Equations 1.10 to 1.16 (printed pages 18 to 20), read on the page images on 2026-12-29, and the distance exponents of Table 1.7 (page 20). These are the IEEE 1584 equations of 2002. The 2018 edition is a recorded gap (decision D18). For WP-3.27: Table 5.1 (page 135), section 5.5 and equation 5.7 (pages 136 to 138), and the test X/R of low-voltage breakers (pages 233 and 234).
 purpose: Plant studies of milestone M3.3
 terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
 evidence: docs/log/2026-12-29-Claude-WP-3.25-changed-design.md

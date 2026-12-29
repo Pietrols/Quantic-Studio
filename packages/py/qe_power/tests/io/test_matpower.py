@@ -46,7 +46,7 @@ def test_public_cases_keep_every_admittance_and_the_solution(name):
     order = [snapshot.terminal_to_node[f"bus-{int(r[0])}"] for r in bus]
     np.testing.assert_allclose(np.abs(found.voltage[order]), bus[:, 7], atol=1e-9)
     report = next(d for d in outcome.diagnostics if d.code == "SOLUTION")
-    assert "balances at every bus within" in report.message and "That is much" not in report.message
+    assert report.message.startswith("The voltages in the file fit the imported network")
 
 
 SMALL = """function mpc = small

@@ -943,7 +943,7 @@ Change record: [!] Changed design | due to the textbooks giving no lambda curves
 
 ### WP-3.27 ANSI/IEEE fault duties
 
-Status: [ ] Not started
+Status: [!] Changed design | due to the factors for faults close to generators being printed only as curves, while original was first cycle, interrupting and 30 cycle networks with all multiplying factors, as it was better for using the factor of remote sources, which is never smaller, instead of numbers read from a graph | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/fault/ansi/**`, `packages/py/qe_power/tests/native/fault/ansi/**`
@@ -952,7 +952,7 @@ First-cycle, interrupting and 30-cycle networks, multiplying factors, X/R method
 
 Acceptance: to be detailed in WP-3.60.
 Learning note: `docs/learning/ansi-fault-duties.md`.
-Change record: none
+Change record: [!] Changed design | due to the factors for faults close to generators being printed only as curves, while original was first cycle, interrupting and 30 cycle networks with all multiplying factors, as it was better for using the factor of remote sources, which is never smaller, instead of numbers read from a graph | Claude | 2026-12-29
 
 ### WP-3.28 Short-circuit UI
 
@@ -1049,7 +1049,7 @@ Change record: none
 
 ### WP-3.30 Three-phase unbalanced load flow
 
-Status: [ ] Not started
+Status: [!] Changed design | due to lines and transformers being alike in all phases in network v1, while original was a phase-domain current-injection Newton with the IEEE 4-node and 13-node feeders, as it was better for solving three decoupled sequence networks that reuse the fault engine; untransposed and single-phase branches stay open | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/unbalanced/**`, `packages/py/qe_power/tests/native/unbalanced/**`
@@ -1057,11 +1057,11 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/unbalanced/**`, `packages
 Phase-domain current-injection Newton (PowerFactory documents the current formulation as better for unbalanced networks), IEEE 4-node and 13-node feeders. Acceptance to be detailed in WP-3.60.
 
 Learning note: `docs/learning/unbalanced-load-flow.md`.
-Change record: none
+Change record: [!] Changed design | due to lines and transformers being alike in all phases in network v1, while original was a phase-domain current-injection Newton with the IEEE 4-node and 13-node feeders, as it was better for solving three decoupled sequence networks that reuse the fault engine; untransposed and single-phase branches stay open | Claude | 2026-12-29
 
 ### WP-3.31 Transient stability
 
-Status: [ ] Not started
+Status: [!] Changed design | due to the command holding only inertia, transient reactance and damping, while original was classical and detailed machines, exciters and governors, as it was better for a first-swing study that is checked against the equal-area criterion; detailed machines and controls stay open | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/dynamics/**`, `packages/py/qe_power/tests/native/dynamics/**`
@@ -1069,29 +1069,29 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/dynamics/**`, `packages/p
 Classical and detailed machine models, exciters and governors from public standard block definitions, events, integration with network solution at each step. Sources: Kundur; Sauer and Pai. Acceptance to be detailed in WP-3.60.
 
 Learning note: `docs/learning/transient-stability.md`.
-Change record: none
+Change record: [!] Changed design | due to the command holding only inertia, transient reactance and damping, while original was classical and detailed machines, exciters and governors, as it was better for a first-swing study that is checked against the equal-area criterion; detailed machines and controls stay open | Claude | 2026-12-29
 
 ### WP-3.32 AC optimal power flow
 
-Status: [ ] Not started
+Status: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for agreement with pandapower on five public networks up to 118 nodes | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/opf/**`, `packages/py/qe_power/tests/native/opf/**`
 
 Acceptance to be detailed in WP-3.60.
 Learning note: `docs/learning/optimal-power-flow.md`.
-Change record: none
+Change record: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for agreement with pandapower on five public networks up to 118 nodes | Claude | 2026-12-29
 
 ### WP-3.33 Voltage stability (continuation power flow)
 
-Status: [ ] Not started
+Status: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for checks against the closed two-node solution and load flows close to the nose | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/stability/**`, `packages/py/qe_power/tests/native/stability/**`
 
 Acceptance to be detailed in WP-3.60.
 Learning note: `docs/learning/voltage-stability.md`.
-Change record: none
+Change record: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for checks against the closed two-node solution and load flows close to the nose | Claude | 2026-12-29
 
 ### WP-3.34 Planning tools: capacitor placement and battery sizing
 
@@ -1117,15 +1117,15 @@ Change record: none
 
 ### WP-3.41 Network import: MATPOWER and PSS/E RAW
 
-Status: [ ] Not started
+Status: [!] Changed design | due to shared code of both readers and an API for the workbench, while original was two readers with their own paths only, as it was better for one report of what is assumed, changed or left out, and an import in the app | Claude | 2026-12-29
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_power/src/qe_power/io/matpower/**`, `packages/py/qe_power/src/qe_power/io/psse/**`, `packages/py/qe_power/tests/io/**`
 
 Import to network v1 with a loss report (what could not be represented). Acceptance to be detailed in WP-3.60.
 
-Learning note: none.
-Change record: none
+Learning note: `docs/learning/importing-networks.md`.
+Change record: [!] Changed design | due to shared code of both readers and an API for the workbench, while original was two readers with their own paths only, as it was better for one report of what is assumed, changed or left out, and an import in the app | Claude | 2026-12-29
 
 ### WP-3.42 Equipment libraries
 

@@ -52,8 +52,8 @@ const SPECIAL: Record<string, string> = { "transient_stability.clearing_s": "Fau
 export const label = (key: string, study?: unknown) => SPECIAL[`${study}.${key}`] ?? LABELS[key] ?? key.replaceAll("_", " ");
 export const choice = (value: string) => CHOICES[value] ?? value;
 
-/** The schema of a value that may also be null. */
-export const inner = (spec: Spec): Spec => ({ ...(spec.anyOf?.find((s: Spec) => s.type !== "null") ?? spec), ...(spec.description ? { description: spec.description } : {}) });
+/** The schema of a value that may also be null. The dialog says in its own words what an empty field means. */
+export const inner = (spec: Spec): Spec => ({ ...(spec.anyOf?.find((s: Spec) => s.type !== "null") ?? spec), ...(spec.description ? { description: spec.description.replace(/,? or null.*$/, "").replace(/; null: .*$/, "") } : {}) });
 export const optional = (spec: Spec) => !!spec.anyOf?.some((s: Spec) => s.type === "null");
 
 /** Settings that only belong to one starter, as the contract asks. */
