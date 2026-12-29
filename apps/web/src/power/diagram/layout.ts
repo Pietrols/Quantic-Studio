@@ -99,7 +99,7 @@ export function autoLayout(network: Network, id = "main", name = "Single-line di
   const branches: { key: string; id: string; low: string; high: string; flat: boolean }[] = [];
   for (const { key, sides } of CLASSES) for (const row of rowsOf(network, key)) {
     const ids = terminalsOf(key, row).map((c) => c.terminal).filter((t) => levels.has(t));
-    if (sides.length === 1 && ids[0]) add(["loads", "asynchronous_machines", "shunts"].includes(key) ? below : above, ids[0], row.id);
+    if (sides.length === 1 && ids[0]) add(["loads", "asynchronous_machines", "shunts", "earthing_transformers"].includes(key) ? below : above, ids[0], row.id);
     if (sides.length > 1 && ids.length > 1) {
       const sorted = [...ids].sort((a, b) => levels.get(a)! - levels.get(b)!);
       const high = sorted[0]!, low = sorted[sorted.length - 1]!;
@@ -152,7 +152,7 @@ export function placeFor(key: string, terminals: string[], diagram: Diagram): Po
   if (!found.length) return { x: 0, y: 0 };
   let x: number, y: number;
   if (found.length === 1) {
-    const under = ["loads", "asynchronous_machines", "shunts"].includes(key);
+    const under = ["loads", "asynchronous_machines", "shunts", "earthing_transformers"].includes(key);
     x = found[0]!.x - reach(found[0]!) + SLOT / 2;
     y = found[0]!.y + (under ? ONE_PORT : -ONE_PORT);
   } else {

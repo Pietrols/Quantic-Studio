@@ -160,3 +160,6 @@ fieldset > label { margin-right: 14px; }
 textarea { width: 100%; }
 .code { font: 12px/1.45 var(--mono); }
 @media (max-width: 900px) { .fields { grid-template-columns: 1fr; } .status span:last-child { margin-left: 0; } }
+.places { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); max-height: 160px; overflow: auto; padding: 4px 0 0 22px; }
+.pick { display: block; margin-top: 16px; font-weight: 600; }
+.results h3 { font-size: 13px; margin: 16px 0 4px; }

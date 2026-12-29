@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CLASSES, OPERATING, classOf, fieldsOf, find, freshId, labelOf, parseField, rowsOf, setOverride, unitOf, type Field, type Row } from "../model";
 import { Modal, Tabs } from "../dialogs/Modal";
-import { bench, isContingency, useBench } from "../store";
+import { bench, studyOf, useBench } from "../store";
 
 const close = () => bench.set({ dialog: null });
 const Done = () => <button className="primary" onClick={close}>Close</button>;
@@ -12,7 +12,7 @@ export function CasesDialog() {
   const add = (from: Row) => {
     const taken = new Set([...studies.cases, ...studies.commands].map((c) => c.id)), id = freshId(taken, "case");
     // Every case owns its commands, so changing the method in one case leaves the others alone.
-    const commands = from.command_ids.map((name: string) => { const copy = structuredClone(studies.commands.find((c) => c.id === name)!); copy.id = `${id}-${isContingency(copy) ? "contingency" : "load-flow"}`; return copy; });
+    const commands = from.command_ids.map((name: string) => { const copy = structuredClone(studies.commands.find((c) => c.id === name)!); copy.id = `${id}-${studyOf(copy).replace("_", "-")}`; return copy; });
     bench.setStudies({ ...studies, cases: [...studies.cases, { ...structuredClone(from), id, name: `${from.name} copy`, command_ids: commands.map((c: Row) => c.id) }], commands: [...studies.commands, ...commands] });
   };
   return (
@@ -94,7 +94,7 @@ export const OPTIONS: Record<"basic" | "advanced" | "iteration", Option[]> = {
 const METHOD_NAMES: Record<string, string> = { ac_newton_raphson: "AC, Newton-Raphson", ac_newton_raphson_current: "AC, Newton-Raphson (current equations)", ac_gauss_seidel: "AC, Gauss-Seidel", ac_fast_decoupled_xb: "AC, fast-decoupled XB", ac_fast_decoupled_bx: "AC, fast-decoupled BX", dc: "DC, linear" };
 export const newLoadFlow = (id: string): Row => ({ schema_version: "1.0.0", id, method: "ac_newton_raphson", initialization: "flat_start", tolerance_mva: 0.001, consider_q_limits: true, automatic_tap_adjustment: "off", automatic_shunt_adjustment: false, load_voltage_dependency: true, distributed_slack: "none" }) as unknown as Row;
 
-function store(command: Record<string, any>) {
+export function storeCommand(command: Record<string, any>) {
   const { studies } = bench.state.doc!, active = bench.activeCase!;
   const known = studies.commands.some((c) => c.id === command.id);
   bench.setStudies({ ...studies, commands: known ? studies.commands.map((c) => (c.id === command.id ? command : c)) : [...studies.commands, command],
@@ -102,7 +102,7 @@ function store(command: Record<string, any>) {
 }
 
 export function LoadFlowDialog() {
-  const { state } = useBench(), [draft, setDraft] = useState<Record<string, any>>(() => bench.command(false) ?? newLoadFlow(freshId(new Set(state.doc!.studies.commands.map((c) => c.id)), "load-flow")));
+  const { state } = useBench(), [draft, setDraft] = useState<Record<string, any>>(() => bench.command("load_flow") ?? newLoadFlow(freshId(new Set(state.doc!.studies.commands.map((c) => c.id)), "load-flow")));
   const [page, setPage] = useState<"basic" | "advanced" | "iteration">("basic"), [errors, setErrors] = useState<Record<string, string>>({});
   const put = (o: Option, text: string | boolean) => {
     if (typeof text === "boolean" || o.kind === "choice") { setDraft({ ...draft, [o.key]: text }); return; }
@@ -113,7 +113,7 @@ export function LoadFlowDialog() {
     setDraft(value === undefined ? (o.nullable ? { ...rest, [o.key]: null } : rest) : { ...rest, [o.key]: value });
   };
   const method = state.methods.find((m) => m.method === draft.method), bad = Object.keys(errors).length > 0;
-  const accept = (run: boolean) => { store(draft); if (run) void bench.run(false); };
+  const accept = (run: boolean) => { storeCommand(draft); if (run) void bench.run("load_flow"); };
   return (
     <Modal title="Load flow calculation" onClose={close} actions={<><button onClick={close}>Cancel</button><button disabled={bad} onClick={() => accept(false)}>OK</button><button className="primary" disabled={bad || !!state.running} onClick={() => accept(true)}>Execute</button></>}>
       <Tabs label="Load flow pages" value={page} onChange={setPage} tabs={[["basic", "Basic Options"], ["advanced", "Advanced Options"], ["iteration", "Iteration Control"]]} />
@@ -131,8 +131,8 @@ export function LoadFlowDialog() {
 
 const OUTAGES: [string, string][] = [["lines", "Lines and cables"], ["transformers_2w", "Two-winding transformers"], ["transformers_3w", "Three-winding transformers"], ["series_reactors", "Series reactors"], ["synchronous_machines", "Synchronous machines"], ["static_generators", "Static generators"]];
 export function ContingencyDialog() {
-  const { state } = useBench(), flow = bench.command(false);
-  const [draft, setDraft] = useState<Record<string, any>>(() => bench.command(true) ?? { schema_version: "1.0.0", id: freshId(new Set(state.doc!.studies.commands.map((c) => c.id)), "contingency"), load_flow: flow, n_minus_1: ["lines", "transformers_2w"], groups: [], monitored_element_ids: null, limits: { loading_percent: 100, v_min_pu: 0.95, v_max_pu: 1.05 }, screening: "full_ac" });
+  const { state } = useBench(), flow = bench.command("load_flow");
+  const [draft, setDraft] = useState<Record<string, any>>(() => bench.command("contingency") ?? { schema_version: "1.0.0", id: freshId(new Set(state.doc!.studies.commands.map((c) => c.id)), "contingency"), load_flow: flow, n_minus_1: ["lines", "transformers_2w"], groups: [], monitored_element_ids: null, limits: { loading_percent: 100, v_min_pu: 0.95, v_max_pu: 1.05 }, screening: "full_ac" });
   const [text, setText] = useState<Record<string, string>>({ loading_percent: String(draft.limits.loading_percent), v_min_pu: String(draft.limits.v_min_pu), v_max_pu: String(draft.limits.v_max_pu), ac_count: String(draft.ac_count ?? 10) });
   const [groups, setGroups] = useState<string>(draft.groups.map((g: any) => `${g.id}: ${g.element_ids.join(", ")}`).join("\n"));
   const numbers = Object.fromEntries(Object.entries(text).map(([k, v]) => [k, parseField({ kind: k === "ac_count" ? "integer" : "number", options: [] }, v)]));
@@ -141,8 +141,8 @@ export function ContingencyDialog() {
   const problem = !flow ? "Set up the load flow first; every outage is solved with it." : Object.values(numbers).some((v) => typeof v !== "number" || v <= 0) ? "Limits need numbers above zero." : parsed.some((g) => !g.id || !g.element_ids.length) ? "Write each group as name: element, element" : unknown.length ? `Unknown element ${unknown.join(", ")}` : !draft.n_minus_1.length && !parsed.length ? "Choose at least one outage." : "";
   const accept = (run: boolean) => {
     const { ac_count: _, ...rest } = draft, { ac_count, ...limits } = numbers;
-    store({ ...rest, load_flow: flow, groups: parsed, limits, ...(draft.screening === "dc_screen_then_ac" ? { ac_count } : {}) });
-    if (run) void bench.run(true);
+    storeCommand({ ...rest, load_flow: flow, groups: parsed, limits, ...(draft.screening === "dc_screen_then_ac" ? { ac_count } : {}) });
+    if (run) void bench.run("contingency");
   };
   return (
     <Modal title="Contingency analysis" onClose={close} actions={<><button onClick={close}>Cancel</button><button disabled={!!problem} onClick={() => accept(false)}>OK</button><button className="primary" disabled={!!problem || !!state.running} onClick={() => accept(true)}>Execute</button></>}>

@@ -109,6 +109,9 @@ export function Diagram() {
   const live = useRef({ down, key });
   live.current = { down, key };
   const scenario = bench.scenarioId, resizable = selection.length === 1 && !tool;
+  // A fault study shows the current at every faulted terminal, and what flows into the one that is selected.
+  const faults = useMemo(() => new Map<string, any>((shown?.result?.faults ?? []).map((f: any) => [f.terminal_id, f])), [shown]);
+  const into = useMemo(() => new Map<string, any>((selection.length === 1 ? faults.get(selection[0]!)?.contributions ?? [] : []).map((c: any) => [`${c.element_id}|${c.side}`, c.currents])), [faults, selection]);
   const drawn = useMemo(() => symbols.map((sym) => {
     const found = find(network, sym.element_id);
     if (!found) return null;
@@ -127,10 +130,14 @@ export function Diagram() {
     const wires = routes.get(sym.id)!;
     if (kind === "terminals") {
       const t = byTerminal.get(row.id);
+      const fault = faults.get(row.id);
+      if (fault) box("f", sym.x + reach(sym) + 8, sym.y - 8, fault.status === "solved" ? [`Ik ${format(fault.ik_ka, 3)} kA`, ...(shown!.result!.fault_type.endsWith("earth") ? [`3I0 ${format(fault.ik_earth_ka, 3)} kA`] : [])] : ["no source"]);
       if (t) box("v", sym.x + reach(sym) + 8, sym.y - 8, t.supplied ? boxLines(t, preferences.terminal, preferences.decimals) : ["no supply"]);
     }
     for (const wire of wires) {
       const data = info.sides.length > 1 ? byBranch.get(row.id)?.sides.find((s: any) => s.side === wire.side) : null;
+      const part = into.get(`${row.id}|${wire.side}`);
+      if (part) box(`f${wire.side}`, wire.port.x + 8, wire.up ? wire.port.y - 11 : wire.port.y + 14, [`I ${format(Math.max(part.i_a.magnitude, part.i_b.magnitude, part.i_c.magnitude), 3)} kA`]);
       const source = info.sides.length === 1 ? bySource.get(row[wire.side].terminal) : null;
       if (data) box(wire.side, wire.port.x + 8, wire.up ? wire.port.y - 22 : wire.port.y + 14, boxLines(data, preferences.side, preferences.decimals));
       if (source && "control" in row && row.control !== "pq") box(wire.side, sym.x + 20, sym.y - 2, [`P ${format(source.p_mw, preferences.decimals)} MW`, `Q ${format(source.q_mvar, preferences.decimals)} Mvar`]);
@@ -150,7 +157,7 @@ export function Diagram() {
         {wide > 0 && resizable && selection[0] === row.id &&
           <rect className="handle" x={sym.x + wide - 4} y={sym.y - 5} width="10" height="10" onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: "resize", sym, half: wide }); capture(e); }}><title>Drag to change the busbar length</title></rect>}
       </g> };
-  }), [symbols, routes, network, scenario, selection, resizable, picked, results, stale, preferences]);
+  }), [symbols, routes, network, scenario, selection, resizable, picked, results, faults, into, stale, preferences]);
   return (
     <div className={`canvas${tool ? " drawing" : ""}`}>
       <svg ref={svg} role="group" aria-label={`Diagram ${diagram.name}`} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onDoubleClick={open}>

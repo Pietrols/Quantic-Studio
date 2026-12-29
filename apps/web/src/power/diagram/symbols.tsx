@@ -15,6 +15,7 @@ export const SYMBOLS: Record<string, ReactNode> = {
   static_generators: <><rect x="-14" y="-14" width="28" height="28" /><path d="M-14 14L14-14M-9-7H-2M3 8q3-5 5 0t5 0" />{stubs}</>,
   asynchronous_machines: <><circle r="14" />{letter("M")}{stubs}</>,
   loads: <path d="M0-22V2M-9 2H9L0 18Z" />,
+  earthing_transformers: <><path d="M0-22V-12M0 4V11M-9 11H9M-6 15H6M-3 19H3" /><path d="M-7-12H7L-7 4H7" /></>,
   shunts: <path d="M0-22V-4M-11-4H11M-11 3H11M0 3V14M-8 14H8M-5 18H5" />,
 };
 export function Icon({ kind }: { kind: string }) {

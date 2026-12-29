@@ -3,10 +3,11 @@ import { api, type StoredRun } from "../api";
 import { download } from "../datamanager/DataManager";
 import { Tabs } from "../dialogs/Modal";
 import { format } from "../preferences";
+import { FaultResults } from "../shortcircuit/FaultResults";
 import { bench, outcome, useBench } from "../store";
 
 type Page = "summary" | "terminals" | "branches" | "sources" | "contingencies" | "working" | "compare";
-function Table({ head, rows, caption }: { head: string[]; caption: string; rows: { id?: string; cells: ReactNode[] }[] }) {
+export function Table({ head, rows, caption }: { head: string[]; caption: string; rows: { id?: string; cells: ReactNode[] }[] }) {
   const { state } = useBench();
   if (!rows.length) return <p className="note">{caption}: none.</p>;
   return <table><caption>{caption}</caption><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, k) => (
@@ -17,7 +18,7 @@ const violation = (v: any) => ({ id: v.element_id, cells: [v.element_id, v.kind,
 export function Results() {
   const { state, stale } = useBench(), { shown, runs, doc } = state;
   const [page, setPage] = useState<Page>("summary"), [other, setOther] = useState<StoredRun | null>(null);
-  const result = shown?.result, contingency = !!result && "contingencies" in result;
+  const result = shown?.result, contingency = !!result && "contingencies" in result, faults = !!result && "faults" in result;
   const pages: [Page, string][] = !result ? [] : contingency ? [["contingencies", "Outages"], ["summary", "Base case"]] : [["summary", "Summary"], ["terminals", "Terminals"], ["branches", "Branches"], ["sources", "Sources"], ["working", "Working"], ["compare", "Compare"]];
   useEffect(() => { if (contingency) setPage("contingencies"); }, [shown?.envelope.run_id, contingency]);
   const active = pages.some(([p]) => p === page) ? page : contingency ? "contingencies" : "summary";
@@ -38,8 +39,9 @@ export function Results() {
           <div className="bar"><h2>{shown.envelope.command_id}</h2><span className={`badge ${stale ? "stale" : ""}`}>{stale ? "Stale: inputs changed after this run" : "Current"}</span><span className="note">{outcome(shown.envelope)}</span>
             <button disabled={!result} onClick={() => void exportReport("pdf")}>Report PDF</button><button disabled={!result} onClick={() => void exportReport("markdown")}>Report text</button>
             {!contingency && Object.keys(result?.controls?.tap_positions ?? {}).length > 0 && <button disabled={stale || !bench.scenarioId} title={bench.scenarioId ? "" : "Activate a scenario first; solved taps are written there"} onClick={() => void bench.previewUpdate()}>Update model</button>}</div>
+          {faults && <FaultResults result={result!} />}
           {!result && <p className="empty">This run has no result: {shown.envelope.diagnostics.map((d) => d.message).join("; ") || shown.envelope.lifecycle}</p>}
-          {result && <><Tabs label="Result pages" value={active} onChange={setPage} tabs={pages} /><div role="tabpanel" className="page">
+          {result && !faults && <><Tabs label="Result pages" value={active} onChange={setPage} tabs={pages} /><div role="tabpanel" className="page">
             {active === "summary" && contingency && <Table caption="Limits exceeded in the base case" head={["Element", "Check", "Value", "Limit"]} rows={result.base_case.violations.map(violation)} />}
             {active === "summary" && !contingency && <>
               <dl><dt>Method</dt><dd>{result.method}</dd><dt>Status</dt><dd>{result.status} in {result.iterations} iterations</dd><dt>Scenario</dt><dd>{result.scenario_id ?? "base data"}</dd>
@@ -56,7 +58,7 @@ export function Results() {
               {shown.trace.length > 200 && <p className="note">First 200 of {shown.trace.length} rows. The stored run file has all of them.</p>}
               {shown.trace[0]?.jacobian_diagonal_of_worst_node && <Table caption={`Jacobian entries of ${shown.trace[0].worst_node} in the first iteration`} head={["Derivative", "Value (pu)"]} rows={Object.entries(shown.trace[0].jacobian_diagonal_of_worst_node).map(([k, v]) => ({ cells: [k, format(v as number, 5)] }))} />}</>}
             {active === "compare" && <><label>Compare with <select value={other?.envelope.run_id ?? ""} onChange={(e) => void pick(e.target.value)}><option value="">Choose a run</option>{runs.filter((r) => r.envelope.valid_result && r.envelope.run_id !== shown.envelope.run_id).map((r) => <option key={r.envelope.run_id} value={r.envelope.run_id}>{r.envelope.run_id.slice(4, 20)} {r.envelope.command_id}, {r.freshness}</option>)}</select></label>
-              {other?.result && !("terminals" in other.result) && <p className="note">That run is a contingency study. Choose a load flow run.</p>}
+              {other?.result && !("terminals" in other.result) && <p className="note">That run is another kind of study. Choose a load flow run.</p>}
               {other?.result && "terminals" in other.result && <><p className="note">This run: {result.scenario_id ?? "base data"}, {result.method}. Other run: {other.result.scenario_id ?? "base data"}, {other.result.method}, engine {other.envelope.engine_version}, input {other.envelope.input_hash.slice(0, 12)}.</p>
                 <Table caption="Voltage difference" head={["Terminal", "This run (pu)", "Other run (pu)", "Difference (pu)"]} rows={result.terminals.map((t: any) => { const o = other.result!.terminals.find((x: any) => x.terminal_id === t.terminal_id); return { id: t.terminal_id, cells: [t.terminal_id, format(t.vm_pu, 4), format(o?.vm_pu, 4), t.vm_pu !== null && o?.vm_pu != null ? format(t.vm_pu - o.vm_pu, 4) : "-"] }; })} />
                 <Table caption="Loading difference" head={["Element", "This run (%)", "Other run (%)"]} rows={result.branches.map((b: any) => ({ id: b.element_id, cells: [b.element_id, format(b.loading_percent, 1), format(other.result!.branches.find((x: any) => x.element_id === b.element_id)?.loading_percent, 1)] }))} /></>}</>}

@@ -9,7 +9,7 @@ export type Shown = StoredRun & { key: string | null };
 export type DialogState =
   | { kind: "element"; key: string; row: Row; isNew: boolean; at?: { x: number; y: number } }
   | { kind: "delete"; ids: string[]; symbols: string[] }
-  | { kind: "cases" | "scenarios" | "loadflow" | "contingency" | "boxes" | "shortcuts" | "newproject" }
+  | { kind: "cases" | "scenarios" | "loadflow" | "contingency" | "shortcircuit" | "boxes" | "shortcuts" | "newproject" }
   | { kind: "unsaved"; next: () => void }
   | { kind: "conflict"; which: Kind }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[] };
@@ -30,7 +30,10 @@ const EMPTY: State = {
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
-export const isContingency = (command: Record<string, any>) => "load_flow" in command;
+export type Study = "load_flow" | "contingency" | "short_circuit";
+/** Each command contract has one field that no other has, as on the server. */
+export const studyOf = (command: Record<string, any>): Study => ("load_flow" in command ? "contingency" : "fault_type" in command ? "short_circuit" : "load_flow");
+const OPTIONS_OF = { load_flow: "loadflow", contingency: "contingency", short_circuit: "shortcircuit" } as const;
 
 const texts = new WeakMap<Network, string>();
 /** Everything that decides a result, as in the server's input hash: network without unused scenarios, grids, scenario and command. */
@@ -276,9 +279,9 @@ export class Workbench {
     const { studies } = this.state.doc!;
     this.setStudies({ ...studies, cases: studies.cases.map((c) => (c.id === this.state.caseId ? { ...c, scenario_id } : c)) });
   }
-  command(contingency: boolean) {
+  command(study: Study) {
     const { doc } = this.state;
-    return (this.activeCase?.command_ids as string[] | undefined)?.map((id) => doc!.studies.commands.find((c) => c.id === id)).find((c) => c && isContingency(c) === contingency);
+    return (this.activeCase?.command_ids as string[] | undefined)?.map((id) => doc!.studies.commands.find((c) => c.id === id)).find((c) => c && studyOf(c) === study);
   }
 
   // Saving -------------------------------------------------------------------
@@ -313,10 +316,10 @@ export class Workbench {
   }
 
   // Runs ---------------------------------------------------------------------
-  async run(contingency: boolean) {
-    const { project, running } = this.state, command = this.command(contingency);
+  async run(study: Study) {
+    const { project, running } = this.state, command = this.command(study);
     if (!project || running) return;
-    if (!command) { this.set({ dialog: { kind: contingency ? "contingency" : "loadflow" } }); return; }
+    if (!command) { this.set({ dialog: { kind: OPTIONS_OF[study] } }); return; }
     if (this.dirty && !(await this.save())) return;
     const session = this.session, caseId = this.state.caseId, key = inputKey(this.state.doc!, caseId, command.id);
     try {
@@ -407,7 +410,8 @@ export function describe(d: Diagnostic) {
 export function outcome(e: Envelope) {
   if (e.lifecycle !== "completed") return e.lifecycle;
   if (e.convergence !== "converged") return "not converged";
-  return `converged, limits ${e.limit_assessment === "passed" ? "met" : e.limit_assessment === "violated" ? "exceeded" : "not assessed"}`;
+  if (e.limit_assessment === "not_evaluated") return "solved, limits not assessed";
+  return `converged, limits ${e.limit_assessment === "passed" ? "met" : "exceeded"}`;
 }
 
 export const bench = new Workbench();

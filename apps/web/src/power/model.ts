@@ -29,6 +29,7 @@ export const CLASSES: ElementClass[] = [
   { key: "loads", def: "load", label: "Loads", short: "Load", sides: ["bus"], type: "load" },
   { key: "asynchronous_machines", def: "asynchronous_machine", label: "Asynchronous machines", short: "Motor", sides: ["bus"], type: "asynchronous_machine" },
   { key: "shunts", def: "shunt", label: "Shunts", short: "Shunt", sides: ["bus"] },
+  { key: "earthing_transformers", def: "earthing_transformer", label: "Earthing transformers", short: "Earthing transformer", sides: ["bus"] },
 ];
 export const TYPE_CLASSES: ElementClass[] = [
   ["line", "Line types"], ["cable", "Cable types"], ["transformer_2w", "Two-winding transformer types"],
@@ -43,7 +44,7 @@ export const OPERATING: Record<string, string[]> = {
   switches: ["closed"], terminals: [], lines: [], series_reactors: [], loads: ["p_mw", "q_mvar"],
   synchronous_machines: ["p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"], asynchronous_machines: ["p_mw", "q_mvar"],
   static_generators: ["p_mw", "q_mvar", "v_setpoint_pu"], external_grids: ["p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"],
-  transformers_2w: ["tap_position"], transformers_3w: ["tap_position"], shunts: ["p_mw", "q_mvar"],
+  transformers_2w: ["tap_position"], transformers_3w: ["tap_position"], shunts: ["p_mw", "q_mvar"], earthing_transformers: [],
 };
 
 const SUFFIX: [string, string][] = [
@@ -61,7 +62,11 @@ const NAMES: Record<string, string> = {
   q_mvar: "Reactive power Q", v_setpoint_pu: "Voltage setpoint", va_setpoint_degree: "Angle setpoint", q_min_mvar: "Qmin", q_max_mvar: "Qmax", length_km: "Length", parallel: "Parallel circuits",
   max_current_ka: "Rated current", p_zip: "P shares Z / I / P", q_zip: "Q shares Z / I / P", v_min_pu: "Lowest voltage", v_max_pu: "Highest voltage", closed: "Closed", model: "Data source",
   controlled_terminal: "Controlled terminal", type_id: "Type", r_pu: "Resistance r", x_pu: "Reactance x", b_pu: "Susceptance b", r_ohm_per_km: "Resistance r'", x_ohm_per_km: "Reactance x'",
-  b_us_per_km: "Susceptance b'", from: "From", to: "To", hv: "HV side", lv: "LV side", tv: "TV side", bus: "Terminal",
+  b_us_per_km: "Susceptance b'", r0_ohm_per_km: "Zero-sequence r0'", x0_ohm_per_km: "Zero-sequence x0'", b0_us_per_km: "Zero-sequence b0'", r0_pu: "Zero-sequence r0", x0_pu: "Zero-sequence x0",
+  b0_pu: "Zero-sequence b0", uk0_percent: "Zero-sequence voltage uk0", ur0_percent: "Resistive part ur0", x0_magnetising_pu: "Zero-sequence magnetising x0m", x2_pu: "Negative-sequence x2",
+  xdss_pu: "Subtransient xd''", rdss_ohm: "Subtransient Rd''", locked_rotor_current_ratio: "Locked-rotor current I / Ir", locked_rotor_rx: "Locked-rotor R/X", pole_pairs: "Pole pairs",
+  max_fault_current_pu: "Largest fault current I / Ir", s_sc_max_mva: "Fault level Sk max", s_sc_min_mva: "Fault level Sk min", rx_max: "R/X max", rx_min: "R/X min", x2x1_max: "X2/X1 max", x2x1_min: "X2/X1 min",
+  x0x1_max: "X0/X1 max", x0x1_min: "X0/X1 min", r0x0_max: "R0/X0 max", r0x0_min: "R0/X0 min", r0_ohm: "Zero-sequence R0", x0_ohm: "Zero-sequence X0", from: "From", to: "To", hv: "HV side", lv: "LV side", tv: "TV side", bus: "Terminal",
 };
 const schema = powerNetworkV1Schema as unknown as { $defs: Record<string, { properties: Record<string, any>; required?: string[] }> };
 
@@ -71,7 +76,10 @@ export function labelOf(key: string) {
   const bare = key.replace(SUFFIX.find(([end]) => key.endsWith(end))?.[0] ?? /$^/, "").replaceAll("_", " ");
   return bare.charAt(0).toUpperCase() + bare.slice(1);
 }
-const HIDDEN = new Set(["overrides", "description", "tap_controller", "type_kind", "type_id"]);
+/** Star points, each a small group of its own in the element dialog. */
+export const NEUTRALS: Record<string, string> = { neutral: "Star point", neutral_hv: "Star point HV", neutral_lv: "Star point LV", neutral_tv: "Star point TV" };
+export const neutralsOf = (def: string) => Object.keys(NEUTRALS).filter((k) => k in schema.$defs[def]!.properties);
+const HIDDEN = new Set(["overrides", "description", "tap_controller", "type_kind", "type_id", ...Object.keys(NEUTRALS)]);
 
 export function fieldsOf(def: string): Field[] {
   const { properties, required = [] } = schema.$defs[def]!;
@@ -86,14 +94,17 @@ export const overrideKeys = (def: string) => Object.keys(schema.$defs[def]!.prop
 export const hasTapController = (def: string) => "tap_controller" in schema.$defs[def]!.properties;
 
 const LOAD_FLOW = /^(control|p_mw|q_mvar|v_|va_|controlled|q_min|q_max|p_min|p_max|tap_|closed|p_zip|q_zip|p_exp|q_exp|initial)/;
-const SHORT_CIRCUIT = /^(xdss|rdss|cos_phi|end_temp|power_station|oltc|voltage_control|sk|ikss|rx|c_|locked|lrc|pole|efficiency)/;
+const SHORT_CIRCUIT = /^(xdss|rdss|cos_phi|end_temp|power_station|oltc|voltage_control|s_sc|rx_|locked|pole|rated_efficiency|max_fault|x2|[rxb]0|uk0|ur0|neutral)/;
 export const pageOf = (key: string): "basic" | "loadflow" | "shortcircuit" =>
   SHORT_CIRCUIT.test(key) ? "shortcircuit" : LOAD_FLOW.test(key) ? "loadflow" : "basic";
 
 export const rowsOf = (network: Network, key: string): Row[] =>
   key.startsWith("types.") ? (network.types[key.slice(6)] ?? []) : ((network[key] as Row[]) ?? []);
+/** An edited network is stored in the latest contract version; 1.1.0 only added optional fields. */
+export const NETWORK_VERSION = "1.1.0";
 export function withRows(network: Network, key: string, rows: Row[]): Network {
-  return key.startsWith("types.") ? { ...network, types: { ...network.types, [key.slice(6)]: rows } } : { ...network, [key]: rows };
+  const next = { ...network, schema_version: NETWORK_VERSION };
+  return key.startsWith("types.") ? { ...next, types: { ...network.types, [key.slice(6)]: rows } } : { ...next, [key]: rows };
 }
 const indexes = new WeakMap<Network, Map<string, { key: string; row: Row }>>();
 /** Networks are never changed in place, so one index per network value stays right. */

@@ -3,6 +3,7 @@ import { ElementDialog } from "../dialogs/ElementDialog";
 import { Modal } from "../dialogs/Modal";
 import { DEFAULTS, SIDE_VARIABLES, TERMINAL_VARIABLES, setPreferences, usePreferences } from "../preferences";
 import { bench, useBench } from "../store";
+import { ShortCircuitDialog } from "../shortcircuit/ShortCircuitDialog";
 import { CasesDialog, ContingencyDialog, LoadFlowDialog, ScenariosDialog } from "../studycase/StudyDialogs";
 
 export const SHORTCUTS: [string, string][] = [["Ctrl+S", "Save"], ["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+C, Ctrl+V", "Copy and paste elements"], ["Delete", "Delete the selection"], ["F2 or Enter", "Open the selected element"], ["F10", "Run the load flow, as in ETAP"], ["Esc", "Leave the drawing tool"], ["Arrow keys", "Move the focused symbol"], ["Shift+click", "Add to the selection"], ["Ctrl+wheel", "Zoom"], ["Alt+drag or middle button", "Pan"]];
@@ -17,6 +18,7 @@ export function Dialogs() {
     case "scenarios": return <ScenariosDialog />;
     case "loadflow": return <LoadFlowDialog />;
     case "contingency": return <ContingencyDialog />;
+    case "shortcircuit": return <ShortCircuitDialog />;
     case "boxes": return <BoxesDialog />;
     case "newproject": return <NewProject />;
     case "shortcuts": return <Modal title="Keyboard shortcuts" onClose={close} actions={<button className="primary" onClick={close}>Close</button>}><table><tbody>{SHORTCUTS.map(([k, t]) => <tr key={k}><th scope="row"><kbd>{k}</kbd></th><td>{t}</td></tr>)}</tbody></table></Modal>;
