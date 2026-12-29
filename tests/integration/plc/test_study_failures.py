@@ -41,7 +41,7 @@ def test_program_faults_are_named_with_their_line(tmp_path, body, position):
 
 
 def test_interlock_beats_the_start_command_at_every_scan(tmp_path):
-    folder = project(tmp_path, GOOD)
+    project(tmp_path, GOOD)
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
     request = {"project_path": "starter", "study_id": "starter-scan"}
     rows = client.post("/api/studies/run", json=request).json()["input_events"]

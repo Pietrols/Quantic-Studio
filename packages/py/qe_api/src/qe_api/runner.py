@@ -16,7 +16,7 @@ class WorkerError(Exception):
 class Runner:
     def __init__(
         self,
-        timeout_s=30,
+        timeout_s=120,  # an hourly year of PV takes roughly 15 s, more on a slow machine
         max_workers=2,
         command=None,
         max_input_bytes=10_000_000,
