@@ -52,6 +52,11 @@ class Design(Record):
     module_w: Positive
     gamma_per_c: float = Field(le=0)
     noct_c: Positive
+    transient: bool = False
+    time_constant_s: Nonnegative = 0
+    initial_cell_c: float | None = None
+    beam_modifier: Fraction = 1
+    spectral_modifier: Fraction = 1
     cold_voc_v: Positive
     cold_vmp_v: Positive
     hot_vmp_v: Positive
@@ -74,6 +79,13 @@ class Design(Record):
 
     @model_validator(mode="after")
     def validate_plant(self):
+        if self.transient and (not self.time_constant_s or self.initial_cell_c is None):
+            raise ValueError(
+                "Transient mode needs a positive time constant and initial cell temperature"
+            )
+        for rect in self.exclusions:
+            if rect.x + rect.width > self.width_m or rect.y + rect.depth > self.depth_m:
+                raise ValueError("Exclusion extends beyond the site")
         if (
             not self.hot_vmp_v
             <= self.operating_vmp_v

@@ -104,3 +104,30 @@ def test_mine_comparison():
     study.design.meter = "remote"
     with pytest.raises(ValueError, match="meter"):
         compare(a, simulate(study), "md")
+
+
+def test_thermal_restart_and_refinement():
+    import math
+
+    from apps.solar.engine import thermal_mean
+
+    mean, end = thermal_mean([40], [60], 20, 60)
+    assert end[0] == pytest.approx(40 - 20 / math.e)
+    assert mean[0] == pytest.approx(20 + 20 / math.e)
+    first, state = thermal_mean([40], [30], 20, 60)
+    last, final = thermal_mean([40], [30], state[0], 60)
+    assert final[0] == pytest.approx(end[0])
+    assert (first[0] + last[0]) / 2 == pytest.approx(mean[0])
+
+
+def test_thermal_and_optical_inputs():
+    data = demo()
+    data["design"].update(transient=True, time_constant_s=0)
+    with pytest.raises(ValueError, match="Transient"):
+        Study.model_validate(data)
+    data["design"].update(time_constant_s=300, beam_modifier=0, spectral_modifier=0.9)
+    point = simulate(Study.model_validate(data))["intervals"][0]["strings"]["S1"]
+    assert point["end_cell_c"] > point["cell_c"]
+    assert point["effective_wm2"] == pytest.approx(
+        (point["sky_wm2"] + point["ground_wm2"]) * 0.9 * 0.98
+    )

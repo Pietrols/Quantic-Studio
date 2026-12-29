@@ -50,7 +50,7 @@ def export(run, kind):
         "Specific potential yield (kWh/kWp) " + str(run["specific_kwh_kwp"]),
         "AC is potential before outage and delivery limits. Grid-following only.",
         "Fixed operating voltage, one efficiency, fixed transformer loss fraction.",
-        "No shading, spectral correction, islanding, reactive study or network validation.",
+        "Scalar optical factors. No shading, islanding, reactive study or network validation.",
         "## Period energy",
         "| Stage | kWh |",
         "| --- | ---: |",

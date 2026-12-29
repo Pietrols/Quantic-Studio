@@ -12,7 +12,7 @@ import pvlib
 from .resources import digest, parse
 
 METHOD = (
-    "solar-4.0.1 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
+    "solar-4.0.2 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
 )
 
 
@@ -60,6 +60,19 @@ def monthly(rows, results, zone):
     return dict(energy)
 
 
+def thermal_mean(target, durations, initial, tau):
+    """Exact mean and end of a first-order lag for piecewise constant targets."""
+    means, ends = [], []
+    state = initial
+    for equilibrium, seconds in zip(target, durations, strict=True):
+        x = seconds / tau
+        fraction = -math.expm1(-x)
+        means.append(equilibrium + (state - equilibrium) * fraction / x)
+        state += (equilibrium - state) * fraction
+        ends.append(state)
+    return np.array(means), np.array(ends)
+
+
 def simulate(study, progress=lambda *_: None):
     rows, provenance = parse(study.resource)
     d = study.design
@@ -94,8 +107,17 @@ def simulate(study, progress=lambda *_: None):
         sky = pvlib.irradiance.isotropic(s.tilt, dhi)
         ground = pvlib.irradiance.get_ground_diffuse(s.tilt, ghi, albedo=study.albedo)
         poa = beam + sky + ground
-        effective = poa * (1 - d.soiling)
+        optical = (beam * d.beam_modifier + sky + ground) * d.spectral_modifier
+        effective = optical * (1 - d.soiling)
         cell = pvlib.temperature.ross(poa, temp, noct=d.noct_c)
+        end_cell = cell
+        if d.transient:
+            cell, end_cell = thermal_mean(
+                cell,
+                [r.hours * 3600 for r in rows],
+                d.initial_cell_c,
+                d.time_constant_s,
+            )
         dc = np.maximum(
             0.0,
             pvlib.pvsystem.pvwatts_dc(
@@ -118,6 +140,10 @@ def simulate(study, progress=lambda *_: None):
             "ground_wm2": ground,
             "effective_wm2": effective,
             "cell_c": cell,
+            "end_cell_c": end_cell,
+            "poa_wm2": poa,
+            "optical_loss_wm2": poa - optical,
+            "soiling_loss_wm2": optical - effective,
             "dc_w": dc,
             "wire_w": wire,
         }
@@ -170,6 +196,8 @@ def simulate(study, progress=lambda *_: None):
             key=lambda i, k=key: output[i]["kw"][k],
             default=None,
         )
+    if d.transient:
+        version += " / first-order thermal lag"
     progress(len(rows), len(rows))
     return {
         "run_id": digest([inputs, provenance, version]),
