@@ -72,3 +72,32 @@ def test_gap_stops_without_fabricating_energy():
     assert result["coverage"]["missing_intervals"] == 1
     assert result["annual"] is None
     assert validate_pv_result(result, request=request, site=site) == []
+
+
+def test_complete_leap_calendar_year_reports_energy_without_extrapolation():
+    from datetime import datetime, timedelta, timezone
+    site, request, weather, files = fixture()
+    # Original all-dark daily scenario exercises complete UTC leap-year accounting.
+    # This is a coverage oracle, not a realistic climate or hourly yield benchmark.
+    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    dt = timedelta(days=1)
+    request["execution"]["step_size_s"] = 86400
+    request["execution"]["stop_time_s"] = 366*86400
+    sample = weather["samples"][0]
+    weather["samples"] = []
+    for i in range(366):
+        row = copy.deepcopy(sample)
+        row["time"] = (start+i*dt).isoformat().replace("+00:00","Z")
+        row["end_time"] = (start+(i+1)*dt).isoformat().replace("+00:00","Z")
+        for key in ("ghi","dni","dhi"):
+            row["values"][key]["value"] = 0
+        weather["samples"].append(row)
+    digest = hashlib.sha256(json.dumps(weather,sort_keys=True).encode()).hexdigest()
+    request["weather"]["sha256"] = digest
+    files[2]["sha256"] = digest
+    result, diagnostics = run_yield_study(site,request,weather,input_files=files)
+    assert diagnostics == []
+    assert result["coverage"]["valid_intervals"] == 366
+    assert result["annual"]["ac_energy_wh"] == 0
+    assert len(result["monthly"]) == 12
+    assert validate_pv_result(result,request=request,site=site) == []

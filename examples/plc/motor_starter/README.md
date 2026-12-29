@@ -1,15 +1,18 @@
-# Motor-starter scan fixture (authored)
+# Motor-starter scan example
 
-Original scenario written for WP-2.9 by Claude on 2026-10-14. It is not a measured
-plant, a manufacturer's program or a standard example. Contracts: CC-6
-(`docs/specs/plc-program-and-scan.md`).
+Original hypothetical CC-6 routing fixture, not a manufacturer's controller
+program or a real plant simulation. It executes four 100 ms scans over 0.4 s
+with a seal-in starter, feedback supervision TON and authored overload process.
 
-- `starter.json`: `automation.plc` controller with a seal-in starter, a 200 ms feedback
-  supervision timer (TON) and a start counter (CTU, PV 2), wired to the authored
-  motor-starter process.
-- `scan.json`: `plc.scan` request, 100 ms period, 1.2 s run (12 scans).
-- `events.json`: input events. Its SHA-256 is pinned in `scan.json`.
+- `starter.json`: controller model and Structured Text program.
+- `scan.json`: scan request and the pinned local event-file SHA-256.
+- `starter-events.json`: deterministic input event series.
 
-The expected scan-by-scan table is handwritten in
-`packages/py/qe_plc/tests/test_scan_study.py`, worked from the spec, not produced by
-the engine.
+Run locally from the repository root:
+
+```sh
+uv run qe study run examples/plc/motor_starter --study starter-scan --report-format pdf
+```
+
+The report contains scan timing, inputs, outputs, block state, process state and
+provenance. No real equipment is controlled.
