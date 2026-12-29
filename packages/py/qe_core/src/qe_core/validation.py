@@ -39,6 +39,7 @@ def diagnostic(code, message, kind, identifier, field):
                                       "element_id": str(identifier), "field": str(field)})
 
 
+@lru_cache(maxsize=1)
 def contract_root() -> Path:
     for parent in Path(__file__).resolve().parents:
         if (parent / "contracts" / "common" / "diagnostic.schema.json").is_file():

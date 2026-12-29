@@ -119,6 +119,9 @@ def run_yield_study(site, request, weather, *, input_files, timestamp=None):
         sun = pvlib.solarposition.spa_python(times, site["latitude_deg"], site["longitude_deg"],
                   altitude=site["elevation_m"], pressure=spa["pressure_pa"], temperature=spa["air_temperature_c"],
                   delta_t=spa["delta_t_s"], atmos_refract=spa["atmospheric_refraction_deg"], how="numpy")
+        # Light arrives from the apparent direction, so refraction (pressure, air temperature)
+        # is included, as in the topocentric zenith of NREL/TP-560-34302 Table A5.1.
+        zenith, azimuth = sun["apparent_zenith"].tolist(), sun["azimuth"].tolist()
         for k, values in enumerate(converted):
             current = start_s + k*step_s
             state = "initialized" if k == 0 else "running"
@@ -127,7 +130,7 @@ def run_yield_study(site, request, weather, *, input_files, timestamp=None):
             ac = 0.0
             for array in site["arrays"]:
                 out = array_output(array, modules[array["module_id"]], inverters[array["inverter_id"]],
-                                   site, values, float(sun.iloc[k]["zenith"]), float(sun.iloc[k]["azimuth"]))
+                                   site, values, zenith[k], azimuth[k])
                 ac += out["ac_net_w"]
                 outputs.update({array["array_id"]+"."+name: _cell(value) for name, value in out.items()})
             outputs["site.ac_power_w"] = _cell(ac)

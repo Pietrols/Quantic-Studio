@@ -172,8 +172,9 @@ def _time(value, axis):
 
 
 @_safe_semantics
-def validate_time_series(value):
-    errors = validate(value, "common/time-series")
+def validate_time_series(value, *, schema_checked=False):
+    """schema_checked: an enclosing schema that references this one already passed."""
+    errors = [] if schema_checked else validate(value, "common/time-series")
     if errors:
         return errors
     signals, errors = _signals(value["signals"])
@@ -258,8 +259,14 @@ def validate_time_stepped_request(value):
 
 
 @_safe_semantics
-def validate_time_step(value, *, previous=None, signals=None):
-    errors = validate(value, "common/time-step")
+def validate_time_step(
+    value, *, previous=None, signals=None, definitions=None, schema_checked=False
+):
+    """definitions: already validated signals by ID, so a long trace checks them once.
+
+    schema_checked: an enclosing schema that references this one already passed.
+    """
+    errors = [] if schema_checked else validate(value, "common/time-step")
     if errors:
         return errors
     op, before, after = value["operation"], value["state_before"], value["state_after"]
@@ -385,6 +392,7 @@ def validate_time_step(value, *, previous=None, signals=None):
     if signals is not None:
         definitions, problems = _signals(signals)
         errors.extend(problems)
+    if definitions is not None:
         errors.extend(
             _cells(
                 value["inputs"], definitions, "inputs", exact=False, causality="input"
@@ -403,11 +411,12 @@ def validate_time_step(value, *, previous=None, signals=None):
 
 
 @_safe_semantics
-def validate_time_stepped_result(value, *, request=None):
-    errors = validate(value, "studies/time-stepped-result")
+def validate_time_stepped_result(value, *, request=None, schema_checked=False):
+    """schema_checked: an enclosing schema that references this one already passed."""
+    errors = [] if schema_checked else validate(value, "studies/time-stepped-result")
     if errors:
         return errors
-    series_errors = validate_time_series(value["series"])
+    series_errors = validate_time_series(value["series"], schema_checked=True)
     if series_errors:
         return series_errors
     target, reached = (
@@ -496,14 +505,14 @@ def validate_time_stepped_result(value, *, request=None):
             )
         )
     previous = None
+    definitions, problems = _signals(
+        value["series"]["signals"] if request is None else request["signals"]
+    )
+    errors.extend(problems)
     for packet in value["steps"]:
         errors.extend(
             validate_time_step(
-                packet,
-                previous=previous,
-                signals=value["series"]["signals"]
-                if request is None
-                else request["signals"],
+                packet, previous=previous, definitions=definitions, schema_checked=True
             )
         )
         previous = packet

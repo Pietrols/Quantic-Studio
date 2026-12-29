@@ -19,4 +19,8 @@ A partial period is not extrapolated or reported as annual yield.
 
 References and parameters: `docs/sources/entries/pv-cc5-contracts.yaml`,
 `docs/specs/pv-site-and-yield.md`; the tests exercise original limiting cases.
-Full-year benchmark and published SPA reference qualification are still pending.
+The sun position reproduces the published SPA example (NREL/TP-560-34302, Table A5.1)
+through the whole study. The angle includes atmospheric refraction, so air pressure
+and temperature matter most when the sun is low. A full synthetic year is checked
+hour by hour against the equations above, written out separately in the test. Its
+energy belongs to that authored scenario and says nothing about a real site.

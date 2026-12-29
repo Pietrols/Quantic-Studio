@@ -1,0 +1,7 @@
+id: reda-andreas-2008-spa
+accessed: 2026-12-29
+sources:
+  - citation: Reda and Andreas, Solar Position Algorithm for Solar Radiation Applications, NREL/TP-560-34302, revised January 2008
+    pages: A-15 and A-16, Appendix A.5 and Table A5.1
+    use: Published inputs and results of one worked example (zenith, azimuth and incidence angle), used as an independent check of the sun position and beam transposition in the PV adapter.
+    note: Inputs, zenith, azimuth and incidence read from a stored copy of the public report. The azimuth was also checked for sense against the transit time printed in the same table.
