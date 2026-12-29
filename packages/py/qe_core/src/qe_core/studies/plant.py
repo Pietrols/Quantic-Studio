@@ -1,7 +1,9 @@
 """Commands and the shared result of the plant studies (CC-9): schema first, then every name against the network."""
 from qe_core.validation import diagnostic, validate
 
-SCHEMAS = {"motor_starting": "motor-starting-command", "harmonic": "harmonic-command", "protection": "protection-command", "arc_flash": "arc-flash-command"}
+SCHEMAS = {"motor_starting": "motor-starting-command", "harmonic": "harmonic-command", "protection": "protection-command", "arc_flash": "arc-flash-command",
+           "ansi_duty": "ansi-duty-command", "voltage_stability": "voltage-stability-command", "unbalanced_load_flow": "unbalanced-load-flow-command",
+           "transient_stability": "transient-stability-command", "optimal_power_flow": "optimal-power-flow-command"}
 SIDES = {"lines": ("from", "to"), "series_reactors": ("from", "to"), "transformers_2w": ("hv", "lv"), "transformers_3w": ("hv", "lv", "tv"),
          "external_grids": ("bus",), "synchronous_machines": ("bus",), "asynchronous_machines": ("bus",), "static_generators": ("bus",)}
 
@@ -47,7 +49,7 @@ def validate_plant_command(command, network=None):
             issue("SCAN_RANGE", "The scan must end above its start", "scan_to")
         elif (command["scan_to"] - command["scan_from"]) / command["scan_step"] > 5000:
             issue("SCAN_RANGE", "The scan has more than 5000 points", "scan_step")
-    else:
+    elif study in ("protection", "arc_flash"):
         if study == "protection" and not command["devices"]:
             issue("NOTHING_TO_STUDY", "Give at least one device", "devices")
         _devices(command, network, issue)
@@ -65,7 +67,59 @@ def validate_plant_command(command, network=None):
                 issue("ARCING_TIME", f"{place['terminal_id']}: give either a device or a fixed arcing time", f"locations.{k}.clearing_s")
             elif place["device_id"] is not None and place["device_id"] not in known:
                 issue("UNKNOWN_DEVICE", f"Unknown device {place['device_id']}", f"locations.{k}.device_id")
+    else:
+        _network_study(command, network, issue, terminal)
     return errors
+
+
+def _network_study(command, network, issue, terminal):
+    """ANSI duties and the studies of the whole network."""
+    study = command["study"]
+
+    def known(kinds, name, field, what):
+        if name not in {row["id"] for kind in kinds for row in network[kind]}:
+            issue("UNKNOWN_ELEMENT", f"Unknown {what} {name}", field)
+
+    def once(rows, key, field):
+        names = [row[key] for row in rows]
+        for name in sorted({n for n in names if names.count(n) > 1}):
+            issue("DUPLICATE_ID", f"{name} is listed twice", field)
+
+    for k, name in enumerate(command.get("terminal_ids") or []):
+        terminal(name, f"terminal_ids.{k}")
+    if study == "ansi_duty":
+        once(command["motor_classes"], "motor_id", "motor_classes")
+        for k, row in enumerate(command["motor_classes"]):
+            known(("asynchronous_machines",), row["motor_id"], f"motor_classes.{k}.motor_id", "motor")
+        for k, row in enumerate(command["breakers"]):
+            terminal(row["terminal_id"], f"breakers.{k}.terminal_id")
+    elif study == "voltage_stability":
+        for k, name in enumerate(command["load_ids"] or []):
+            known(("loads",), name, f"load_ids.{k}", "load")
+    elif study == "unbalanced_load_flow":
+        once(command["phase_loads"], "load_id", "phase_loads")
+        for k, row in enumerate(command["phase_loads"]):
+            known(("loads",), row["load_id"], f"phase_loads.{k}.load_id", "load")
+            if abs(sum(row[f"share_{p}_percent"] for p in "abc") - 100) > 0.01:
+                issue("PHASE_SHARES", f"{row['load_id']}: the three shares must add up to 100 %", f"phase_loads.{k}.share_a_percent")
+    elif study == "transient_stability":
+        terminal(command["fault_terminal_id"], "fault_terminal_id")
+        once(command["machines"], "machine_id", "machines")
+        for k, name in enumerate(command["opened_element_ids"]):
+            known(("lines", "transformers_2w", "transformers_3w", "series_reactors"), name, f"opened_element_ids.{k}", "line, transformer or reactor")
+        for k, row in enumerate(command["machines"]):
+            known(("synchronous_machines",), row["machine_id"], f"machines.{k}.machine_id", "synchronous machine")
+        if command["clearing_s"] >= command["duration_s"]:
+            issue("DURATION", "Simulate longer than the fault lasts", "duration_s")
+    else:
+        once(command["sources"], "element_id", "sources")
+        for k, row in enumerate(command["sources"]):
+            known(("external_grids", "synchronous_machines", "static_generators"), row["element_id"], f"sources.{k}.element_id", "source")
+            for quantity in ("p_min_mw", "q_min_mvar"):
+                if row[quantity] > row[quantity.replace("min", "max")]:
+                    issue("SOURCE_LIMITS", f"{row['element_id']}: the minimum exceeds the maximum", f"sources.{k}.{quantity}")
+        if command["v_min_pu"] >= command["v_max_pu"]:
+            issue("VOLTAGE_LIMITS", "The voltage band needs a positive width", "v_min_pu")
 
 
 def _devices(command, network, issue):

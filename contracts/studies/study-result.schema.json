@@ -13,7 +13,12 @@
         "motor_starting",
         "harmonic",
         "protection",
-        "arc_flash"
+        "arc_flash",
+        "ansi_duty",
+        "voltage_stability",
+        "unbalanced_load_flow",
+        "transient_stability",
+        "optimal_power_flow"
       ]
     },
     "network_id": {
