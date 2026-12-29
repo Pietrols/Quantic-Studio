@@ -35,7 +35,7 @@ export function PLCWorkspace(props: WorkspaceProps) {
     return <label>Structured Text subset
       <textarea aria-label="Structured Text program" value={model.program.body}
         onChange={event => update({...data, program: {...model.program, body: event.target.value}})} />
-      <small>quantic-st-0.1 subset. Source text is interpreted only by the future suite handler.</small>
+      <small>quantic-st-0.1 subset. Source text is interpreted by the bounded simulation engine. No real equipment is controlled.</small>
     </label>;
   }} />;
 }

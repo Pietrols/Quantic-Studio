@@ -1,18 +1,15 @@
-"""plc.scan suite seam, filled by its end-to-end WP."""
+"""Run the bounded CC-6 scan engine using the validated snapshot."""
 
-from qe_core.validation import diagnostic
+from qe_plc import run_scan_study
+
+from ..responses import study_response
 
 
 def execute(payload):
-    return {
-        "error": True,
-        "diagnostics": [
-            diagnostic(
-                "ENGINE_UNAVAILABLE",
-                "plc.scan execution is not yet connected",
-                "study",
-                payload["request"]["execution"]["study_id"],
-                "execution",
-            ).to_dict()
-        ],
-    }
+    result, diagnostics = run_scan_study(
+        payload["model"], payload["request"], payload["series"],
+        input_files=payload["input_files"],
+    )
+    if result is None:
+        return {"error": True, "diagnostics": diagnostics}
+    return study_response(payload, result)
