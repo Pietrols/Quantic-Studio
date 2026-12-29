@@ -21,6 +21,10 @@ export interface ShortCircuitCommandV1 {
    */
   lv_tolerance_percent?: 6 | 10;
   /**
+   * IEC 60909: largest voltage factor used in the impedance corrections of low-voltage networks. 1.05 gives the higher current. Left out: the c of lv_tolerance_percent
+   */
+  lv_correction_c_max?: 1.05 | 1.1;
+  /**
    * IEC 60909: minimum time delay of the breaker
    */
   t_min_s?: 0.02 | 0.05 | 0.1 | 0.25;

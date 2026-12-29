@@ -127,3 +127,25 @@ def iec_plant(case, fault="3ph", generator=True, frequency=50):
     with _engine_voltage_factors(10):
         calc_sc(net, case=case, fault=fault, ip=fault == "3ph", ith=fault == "3ph", tk_s=0.4, kappa_method="C", topology="meshed", branch_results=False, lv_tol_percent=10)
     return model, net.res_bus_sc.reset_index(drop=True)
+
+
+def power_station(case, on_load_taps, generator_range=0.0):
+    """Generator with its own transformer on a 110 kV network, by pandapower. Returns the model and ikss and ip per terminal."""
+    from .shortcircuit import _engine_voltage_factors
+
+    model, net = _empty("power-station"), pp.create_empty_network(sn_mva=100)
+    model["schema_version"] = "1.1.0"
+    buses = _terminals(model, net, (110, 110, 10))
+    at = [{"terminal": f"n{k}"} for k in range(3)]
+    _add(model, "external_grids", "utility", bus=at[0], control="slack", v_setpoint_pu=1, s_sc_max_mva=2000, rx_max=0.1, s_sc_min_mva=1500, rx_min=0.1)
+    pp.create_ext_grid(net, buses[0], s_sc_max_mva=2000, rx_max=0.1, s_sc_min_mva=1500, rx_min=0.1)
+    _add(model, "lines", "O", **{"from": at[0], "to": at[1]}, model="direct", length_km=12, r_ohm_per_km=0.12, x_ohm_per_km=0.39, end_temperature_celsius=80)
+    pp.create_line_from_parameters(net, buses[0], buses[1], 12, 0.12, 0.39, 0, 1, endtemp_degree=80)
+    _add(model, "transformers_2w", "UT", hv=at[1], lv=at[2], model="direct", sn_mva=60, vn_hv_kv=115, vn_lv_kv=10.5, uk_percent=12, pcu_kw=240, oltc=on_load_taps, power_station_unit=True)
+    pp.create_transformer_from_parameters(net, buses[1], buses[2], 60, 115, 10.5, vkr_percent=0.4, vk_percent=12, pfe_kw=0, i0_percent=0, oltc=on_load_taps, power_station_unit=True, pt_percent=0)
+    _add(model, "synchronous_machines", "G", bus=at[2], control="pq", p_mw=40, q_mvar=0, sn_mva=55, vn_kv=10.5, xdss_pu=0.17, rdss_ohm=0.004, cos_phi=0.85,
+         voltage_control_range_percent=100 * generator_range, power_station_transformer_id="UT")
+    pp.create_gen(net, buses[2], p_mw=40, vn_kv=10.5, xdss_pu=0.17, rdss_ohm=0.004, cos_phi=0.85, sn_mva=55, pg_percent=100 * generator_range, power_station_trafo=0)
+    with _engine_voltage_factors(10):
+        calc_sc(net, case=case, fault="3ph", ip=True, ith=False, kappa_method="C", topology="meshed", branch_results=False, lv_tol_percent=10)
+    return model, net.res_bus_sc.reset_index(drop=True)

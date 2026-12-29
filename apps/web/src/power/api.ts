@@ -1,6 +1,8 @@
 import type { Network, Row } from "./model";
 import type { Diagrams } from "./diagram/layout";
 
+export type LibraryType = { group: string; source: string; note: string; type: { id: string; name: string } & Record<string, unknown> };
+export type Library = { library_id: string; name: string; source: string; license: string; notes: string[]; types: LibraryType[] };
 export type Diagnostic = { code: string; message: string; severity: string; element_ref: { element_type: string; element_id: string; field?: string } | null };
 export type Studies = { schema_version: string; cases: Row[]; commands: Record<string, any>[] };
 export type Documents = { network: Network; diagrams: Diagrams; studies: Studies };
@@ -41,6 +43,7 @@ export const api = {
   projects: () => call<{ projects: string[] }>("/projects"),
   capabilities: () => call<{ load_flow_methods: Method[] }>("/capabilities"),
   create: (name: string, frequency_hz: number) => call("/projects", "POST", { name, frequency_hz }),
+  libraries: (frequency_hz: number) => call<Library[]>(`/libraries?frequency_hz=${frequency_hz}`),
   importFile: (name: string, filename: string, text: string, frequency_hz: number) => call<{ project: string; report: Diagnostic[] }>("/imports", "POST", { name, filename, text, frequency_hz }),
   open: (name: string) => call<{ documents: { [K in Kind]: { etag: string; data: Documents[K] } } }>(`/projects/${p(name)}`),
   save: (name: string, kind: Kind, etag: string, data: unknown) => call<{ etag: string }>(`/projects/${p(name)}/documents/${kind}`, "PUT", { etag, data }),

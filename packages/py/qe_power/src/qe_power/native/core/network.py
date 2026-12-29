@@ -15,6 +15,7 @@ from .equipment import (
     resolve,
     star_legs,
     tap_changer,
+    with_tolerance,
 )
 
 CONNECTIONS = {
@@ -333,7 +334,11 @@ def prepare(network, scenario_id=None, grid_ids=None):
 
 
 def compile_model(model, grid_ids=None):
-    """prepare() for a model that apply_scenario has already validated."""
+    """prepare() for a model that apply_scenario has already validated.
+
+    Tolerances count as for load flow. A fault study applies with_tolerance itself before it comes here.
+    """
+    model = with_tolerance(model, 1)
     errors = []
     base = model["base_mva"]
 

@@ -22,6 +22,7 @@ from qe_core.studies.shortcircuit import validate_shortcircuit_command
 from qe_core.validation import Diagnostic, diagnostic
 
 from qe_power.native.core import compile_model
+from qe_power.native.core.equipment import resolve, with_tolerance
 from qe_power.native.core.network import CONNECTIONS
 from qe_power.native.loadflow.islands import start_angles
 from qe_power.native.loadflow.register import provenance
@@ -277,9 +278,9 @@ def _earth_problems(network, terminals):
     return errors, warnings
 
 
-def _assumptions(command):
+def _assumptions(command, units):
     if command["method"] == "iec60909":
-        return iec60909.assumptions(command)
+        return iec60909.assumptions(command, units)
     texts = ["Voltage is the same everywhere before the fault; load, positive-sequence charging and shunts are neglected",
              "Sources are a voltage behind the subtransient impedance; no IEC 60909 correction factors, peak or thermal current"]
     if command["case"] == "min":
@@ -293,19 +294,9 @@ def _assumptions(command):
     return texts
 
 
-def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progress=None):
-    """(result, diagnostics). The result is None when the study cannot be done."""
-    problems = validate_shortcircuit_command(command, network if isinstance(network, dict) and "terminals" in network else None)
-    if problems:
-        return None, problems
-    model, problems = apply_scenario(network, scenario_id)
-    if problems:
-        return None, problems
-    iec, factors = command["method"] == "iec60909", []
-    if iec:
-        model, factors, problems = iec60909.corrected(model, command)
-        if problems:
-            return None, problems
+def _solve_places(model, command, grid_ids, wanted, tick, lift=1.0):
+    """(faults, notes) at the wanted places, or (None, diagnostics)."""
+    iec = command["method"] == "iec60909"
     prepared = compile_model(model, grid_ids)
     if prepared.value is None:
         return None, prepared.diagnostics
@@ -314,7 +305,7 @@ def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progres
         return iec60909.voltage_factor(kv, command["case"], command["lv_tolerance_percent"]) if iec else command["voltage_pu"]
 
     snapshot, notes = prepared.value, list(prepared.diagnostics)
-    wanted = command["terminal_ids"] or list(snapshot.terminal_to_node)
+    wanted = wanted(snapshot)
     unknown = [diagnostic("UNKNOWN_TERMINAL", f"{t} is not in service in this study", "terminals", t, "id") for t in wanted if t not in snapshot.terminal_to_node]
     sources = sources_of(model, snapshot, command["case"], voltage_at, command["fault_type"] != "three_phase")
     if unknown or sources.diagnostics:
@@ -333,24 +324,81 @@ def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progres
                                 {"element_type": "network", "element_id": model["network_id"], "field": "terminal_ids"}, "warning"))
     grid_hz = {g["id"]: g["frequency_hz"] for g in model["grids"]}
     frequency = {t["id"]: grid_hz[t["grid_id"]] for t in model["terminals"]}
-    study, faults = _Study(solved, command, voltage_at, every_voltage), []
+    study, faults = _Study(solved, command, lambda kv: lift * voltage_at(kv), every_voltage), []
     derived = _Iec(study, model, snapshot, sources.value, frequency) if iec else None
-    for number, terminal in enumerate(wanted, 1):
+    for terminal in wanted:
         try:
             faults.append(study.fault(terminal))
             if derived and faults[-1]["status"] == "solved":
                 derived.add(faults[-1])
+                if faults[-1]["iec"]:
+                    faults[-1]["iec"]["c"] /= lift  # the factor of the standard, without the ratio of the voltages
         except ZeroDivisionError as exc:
             return None, [diagnostic("RESONANT_FAULT", str(exc) or "The impedances add up to zero", "terminals", terminal, "id"), *notes]
-        if progress:
-            progress(number, len(wanted), terminal)
+        tick(terminal)
+    return faults, notes
+
+
+def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progress=None):
+    """(result, diagnostics). The result is None when the study cannot be done."""
+    problems = validate_shortcircuit_command(command, network if isinstance(network, dict) and "terminals" in network else None)
+    if problems:
+        return None, problems
+    model, problems = apply_scenario(network, scenario_id)
+    if problems:
+        return None, problems
+    # The smallest impedance gives the largest current, and the other way round.
+    iec, units = command["method"] == "iec60909", {}
+    # IEC 60909 has its own rule for warm conductors in the minimum case: the temperature at the end of the fault.
+    model = with_tolerance(model, -1 if command["case"] == "max" else 1, False if iec else None)
+    if iec:
+        units, problems = iec60909.power_station_units(model)
+        if problems:
+            return None, problems
+    side_of = {t: name for name, (_, side) in units.items() for t in side}
+    chosen = command["terminal_ids"]
+    # Every study needs the network view first. Then one view per unit that has a fault on its generator side.
+    views = [None, *dict.fromkeys(side_of[t] for t in chosen or side_of if t in side_of)]
+    faults, notes, factors, done = [], [], [], [0]
+
+    def tick(total):
+        def step(terminal):
+            done[0] += 1
+            if progress:
+                progress(done[0], total, terminal)
+        return step
+
+    for view in views:
+        def wanted(snapshot, view=view):
+            return [t for t in chosen or snapshot.terminal_to_node if side_of.get(t) == view]
+        changed, added = model, []
+        if iec:
+            changed, added, problems = iec60909.corrected(model, command, units, view)
+            if problems:
+                return None, problems
+        found, seen = _solve_places(changed, command, grid_ids, wanted, tick(len(chosen or model["terminals"])), iec60909.lift(model, units, view))
+        if found is None:
+            return None, seen
+        faults += found
+        notes += [n for n in seen if n not in notes]
+        factors += [f for f in added if f not in factors] if found or view is None else []
+    order = {t: k for k, t in enumerate(chosen or [t["id"] for t in model["terminals"]])}
+    faults.sort(key=lambda f: order[f["terminal_id"]])
     notes += [Diagnostic("NO_FAULT_SOURCE", f"No source reaches {f['terminal_id']}, so no current is given",
                          {"element_type": "terminals", "element_id": f["terminal_id"], "field": "id"}, "warning") for f in faults if f["status"] == "no_source"]
+    settings = {k: command.get(k) for k in ("lv_tolerance_percent", "lv_correction_c_max", "t_min_s", "duration_s")} if iec else None
     return {
         "schema_version": "1.0.0", "command_id": command["id"], "network_id": model["network_id"], "scenario_id": scenario_id,
         **{k: command[k] for k in ("method", "fault_type", "case")}, "voltage_pu": command.get("voltage_pu"),
-        "iec_settings": {k: command[k] for k in ("lv_tolerance_percent", "t_min_s", "duration_s")} if iec else None, "factors": factors,
+        "iec_settings": settings, "factors": factors,
         "fault_r_ohm": command.get("fault_r_ohm", 0), "fault_x_ohm": command.get("fault_x_ohm", 0),
         "status": "partial" if any(f["status"] == "no_source" for f in faults) else "completed", "faults": faults,
-        "assumptions": _assumptions(command), "provenance": provenance(network, command, scenario_id, grid_ids),
+        "equipment_checks": iec60909.rating_checks(model, command, faults) if iec else [],
+        "assumptions": _assumptions(command, units) + _tolerance_text(network, command), "provenance": provenance(network, command, scenario_id, grid_ids),
     }, notes
+
+
+def _tolerance_text(network, command):
+    if not any(resolve(network, kind, row).get("impedance_tolerance_percent") for kind in ("transformers_2w", "transformers_3w") for row in network[kind]):
+        return []
+    return [f"Transformer impedances are at the {'lower' if command['case'] == 'max' else 'upper'} end of their tolerance, which gives the {'highest' if command['case'] == 'max' else 'lowest'} current"]

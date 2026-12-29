@@ -9,7 +9,7 @@ isbn: 0-8247-0737-0
 type: local-reference-verification
 location: Peter's private reference repository Pietrols/QE-References
 standard_followed: IEC 909 (1988), with the 1993 preliminary revision draft (chapter 8 references 1 and 2)
-citation: Chapter 8, Table 8-2 and equation 8.2 (section 8.3); equations 8.10 and 8.11 (section 8.4.1). For WP-3.21: equations 8.12, 8.22, 8.23, 8.30 to 8.32 and 8.36, and the near and far limits of sections 8.4 and 8.6. Equation 8.36 gives 0.10 where Kasikci p. 102 gives 0.12 for the motor factor q at 0.25 s; the engine uses 0.10. For WP-3.27: equations 7.1 and 7.4 to 7.6, sections 5.2, 7.5.6 and 7.11. The PDF carries no printed page numbers; cite section, table and equation.
+citation: Chapter 8, Table 8-2 and equation 8.2 (section 8.3); equations 8.10 and 8.11 (section 8.4.1). For WP-3.21: equations 8.12, 8.22, 8.23, 8.30 to 8.32 and 8.36, and the near and far limits of sections 8.4 and 8.6. Equation 8.36 gives 0.10 where Kasikci p. 102 gives 0.12 for the motor factor q at 0.25 s; the engine uses 0.10. For CC-17: equations 8.13 to 8.19 (section 8.4.2). For WP-3.27: equations 7.1 and 7.4 to 7.6, sections 5.2, 7.5.6 and 7.11. The PDF carries no printed page numbers; cite section, table and equation.
 purpose: Phase 1 milestone cross-audit of WP-1.3 voltage factor and generator correction K_G
 terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
 evidence: docs/log/2026-10-14-claude-WP-1.0-audit.md

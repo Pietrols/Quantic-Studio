@@ -62,7 +62,7 @@ it("offers every field of the command contract and keeps the chosen places", () 
   fireEvent.change(screen.getByLabelText("Minimum time delay"), { target: { value: "0.05" } });
   fireEvent.click(screen.getByRole("button", { name: "OK" }));
   const iec = bench.command("short_circuit")!;
-  expect(iec).toMatchObject({ method: "iec60909", t_min_s: 0.05, lv_tolerance_percent: 10, duration_s: 1 });
+  expect(iec).toMatchObject({ method: "iec60909", t_min_s: 0.05, lv_tolerance_percent: 10, lv_correction_c_max: 1.05, duration_s: 1 });
   expect("voltage_pu" in iec).toBe(false);
   expect([...new Set([...classical, ...Object.keys(iec)])].sort()).toEqual(Object.keys(read("contracts/studies/short-circuit-command.schema.json").properties).sort());
 });
@@ -78,4 +78,17 @@ it("shows a missing current as a dash with its reason, never as zero", () => {
   const row = screen.getByRole("table", { name: /Currents for equipment selection/ }).querySelector("tbody tr")!;
   expect(row.textContent).toContain("7.700-10.200");
   expect(screen.getByText(/main-A: Lambda curves are missing/)).toBeTruthy();
+});
+it("lets the corrections follow the tolerance instead of 1.05", () => {
+  render(<ShortCircuitDialog />);
+  fireEvent.change(screen.getByLabelText("Method"), { target: { value: "iec60909" } });
+  fireEvent.change(screen.getByLabelText("c in the corrections up to 1 kV"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  expect("lv_correction_c_max" in bench.command("short_circuit")!).toBe(false);
+});
+it("says in words when a switch is too small", () => {
+  const check = { element_id: "CB1", terminal_id: "main-A", check: "making", duty_ka: 60, rating_ka: 50, used_percent: 120, sufficient: false, note: "peak current ip" };
+  const result = { method: "iec60909", fault_type: "three_phase", case: "max", scenario_id: null, voltage_pu: null, iec_settings: { lv_tolerance_percent: 10, t_min_s: 0.1, duration_s: 1 }, factors: [], faults: [], equipment_checks: [check], assumptions: [], diagnostics: [] };
+  render(<FaultResults result={result as any} />);
+  expect(screen.getByRole("table", { name: /Switch ratings/ }).querySelector("tbody tr")!.textContent).toContain("120.0TOO SMALL");
 });

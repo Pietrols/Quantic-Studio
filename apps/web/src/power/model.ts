@@ -49,7 +49,7 @@ export const OPERATING: Record<string, string[]> = {
 
 const SUFFIX: [string, string][] = [
   ["_ohm_per_km", "ohm/km"], ["_us_per_km", "uS/km"], ["_mvar", "Mvar"], ["_mva", "MVA"], ["_mw", "MW"], ["_kw", "kW"], ["_kv", "kV"],
-  ["_ka", "kA"], ["_km", "km"], ["_ohm", "ohm"], ["_percent", "%"], ["_degree", "deg"], ["_celsius", "degC"], ["_hz", "Hz"], ["_pu", "pu"],
+  ["_ka", "kA"], ["_km", "km"], ["_ohm", "ohm"], ["_percent", "%"], ["_degree", "deg"], ["_celsius", "degC"], ["_hz", "Hz"], ["_pu", "pu"], ["_s", "s"],
 ];
 /** Entry units offered beside the stored unit; the factor converts an entry to the stored unit. */
 export const UNITS: Record<string, Record<string, number>> = {
@@ -65,6 +65,9 @@ const NAMES: Record<string, string> = {
   controlled_terminal: "Controlled terminal", type_id: "Type", r_pu: "Resistance r", x_pu: "Reactance x", b_pu: "Susceptance b", r_ohm_per_km: "Resistance r'", x_ohm_per_km: "Reactance x'",
   b_us_per_km: "Susceptance b'", r0_ohm_per_km: "Zero-sequence r0'", x0_ohm_per_km: "Zero-sequence x0'", b0_us_per_km: "Zero-sequence b0'", r0_pu: "Zero-sequence r0", x0_pu: "Zero-sequence x0",
   b0_pu: "Zero-sequence b0", uk0_percent: "Zero-sequence voltage uk0", ur0_percent: "Resistive part ur0", x0_magnetising_pu: "Zero-sequence magnetising x0m", x2_pu: "Negative-sequence x2",
+  impedance_tolerance_percent: "Impedance tolerance", rated_making_ka: "Rated making current, peak", rated_breaking_ka: "Rated breaking current", rated_short_time_ka: "Rated short-time current",
+  rated_short_time_s: "Duration of the short-time current", power_station_unit: "Unit transformer of a generator", power_station_transformer_id: "Unit transformer (ID)", oltc: "Taps change under load",
+  voltage_control_range_percent: "Lasting voltage above rated", operating_temperature_celsius: "Conductor temperature in operation", end_temperature_celsius: "Conductor temperature after a fault",
   xdss_pu: "Subtransient xd''", rdss_ohm: "Subtransient Rd''", locked_rotor_current_ratio: "Locked-rotor current I / Ir", locked_rotor_rx: "Locked-rotor R/X", pole_pairs: "Pole pairs",
   max_fault_current_pu: "Largest fault current I / Ir", s_sc_max_mva: "Fault level Sk max", s_sc_min_mva: "Fault level Sk min", rx_max: "R/X max", rx_min: "R/X min", x2x1_max: "X2/X1 max", x2x1_min: "X2/X1 min",
   x0x1_max: "X0/X1 max", x0x1_min: "X0/X1 min", r0x0_max: "R0/X0 max", r0x0_min: "R0/X0 min", r0_ohm: "Zero-sequence R0", x0_ohm: "Zero-sequence X0", from: "From", to: "To", hv: "HV side", lv: "LV side", tv: "TV side", bus: "Terminal",
@@ -100,7 +103,7 @@ export const CONTROLLERS: Record<string, { legend: string; text: string; start: 
 export const controllerOf = (def: string) => Object.keys(CONTROLLERS).find((k) => k in schema.$defs[def]!.properties);
 
 const LOAD_FLOW = /^(control|p_mw|q_mvar|v_|va_|controlled|q_min|q_max|p_min|p_max|tap_|steps_|closed|p_zip|q_zip|p_exp|q_exp|initial)/;
-const SHORT_CIRCUIT = /^(xdss|rdss|cos_phi|end_temp|power_station|oltc|voltage_control|s_sc|rx_|locked|pole|rated_efficiency|max_fault|x2|[rxb]0|uk0|ur0|neutral)/;
+const SHORT_CIRCUIT = /^(xdss|rdss|cos_phi|end_temp|power_station|oltc|voltage_control|s_sc|rx_|locked|pole|rated_efficiency|rated_making|rated_breaking|rated_short|max_fault|x2|[rxb]0|uk0|ur0|neutral)/;
 export const pageOf = (key: string): "basic" | "loadflow" | "shortcircuit" =>
   SHORT_CIRCUIT.test(key) ? "shortcircuit" : LOAD_FLOW.test(key) ? "loadflow" : "basic";
 

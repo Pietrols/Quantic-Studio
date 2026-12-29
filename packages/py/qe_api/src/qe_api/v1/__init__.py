@@ -6,6 +6,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
+from qe_core.library import libraries, type_for
 from qe_core.power import apply_scenario
 from qe_core.results import ResultStore, preview_model_update, study_input_hash
 from qe_core.studies.plant import SCHEMAS
@@ -124,6 +125,13 @@ def register(app: FastAPI, root, runner, max_bytes):
         with lock:
             store.create(body.name, body.frequency_hz)
         return {"project": body.name}
+
+    @api.get("/libraries")
+    def shipped_types(frequency_hz: Literal["50", "60"] = "50"):
+        """Shipped equipment types, ready to copy into a project with this grid frequency."""
+        hertz = int(frequency_hz)
+        return [{**{k: lib[k] for k in ("library_id", "name", "source", "license", "notes")},
+                 "types": [{"group": e["group"], "source": e["source"], "note": e["note"], "type": type_for(lib, e, hertz)} for e in lib["types"]]} for lib in libraries().values()]
 
     @api.post("/imports", status_code=201)
     def import_file(body: ImportFile):

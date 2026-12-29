@@ -146,7 +146,7 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
             }}><option value="">{usesType ? "Choose a type" : "No type"}</option>
               {typeKinds.flatMap((k) => rowsOf(network, `types.${k}`).map((t) => <option key={`${k}:${t.id}`} value={`${k}:${t.id}`}>{t.name}</option>))}</select>
             <button disabled={!type} onClick={() => bench.edit(row.type_id)}>Edit type</button>
-            <small>{errorOf("type_id") ? `Error: ${errorOf("type_id")}` : typeKinds.every((k) => !rowsOf(network, `types.${k}`).length) ? "The project library has no matching type yet. Create one under Library in the project tree." : ""}</small></div>
+            <small>{errorOf("type_id") ? `Error: ${errorOf("type_id")}` : typeKinds.every((k) => !rowsOf(network, `types.${k}`).length) ? "The project library has no matching type yet. Create one, or copy a shipped type, under Library in the project tree." : ""}</small></div>
           {type && usesType && <table className="overrides"><caption>Type values and overrides for this element</caption>
             <thead><tr><th>Parameter</th><th>Type value</th><th>Override</th></tr></thead>
             <tbody>{own.filter((k) => type[k] !== undefined || row.overrides?.[k] !== undefined).map((k) => {

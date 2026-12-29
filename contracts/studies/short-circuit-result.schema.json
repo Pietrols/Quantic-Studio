@@ -591,6 +591,16 @@
             },
             "duration_s": {
               "type": "number"
+            },
+            "lv_correction_c_max": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -629,6 +639,56 @@
         ]
       },
       "description": "Impedance correction factors that were applied"
+    },
+    "equipment_checks": {
+      "type": "array",
+      "description": "Ratings of switches against the largest current at their terminals. IEC 60909, maximum three-phase faults",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "element_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "terminal_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "check": {
+            "enum": [
+              "making",
+              "breaking",
+              "short_time"
+            ]
+          },
+          "duty_ka": {
+            "type": "number"
+          },
+          "rating_ka": {
+            "type": "number"
+          },
+          "used_percent": {
+            "type": "number"
+          },
+          "sufficient": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "element_id",
+          "terminal_id",
+          "check",
+          "duty_ka",
+          "rating_ka",
+          "used_percent",
+          "sufficient",
+          "note"
+        ]
+      }
     }
   },
   "required": [

@@ -99,6 +99,7 @@ export interface ShortCircuitResultV1 {
     lv_tolerance_percent: 6 | 10;
     t_min_s: number;
     duration_s: number;
+    lv_correction_c_max?: number | null;
   } | null;
   /**
    * Impedance correction factors that were applied
@@ -107,6 +108,19 @@ export interface ShortCircuitResultV1 {
     element_id: string;
     factor: string;
     value: number;
+  }[];
+  /**
+   * Ratings of switches against the largest current at their terminals. IEC 60909, maximum three-phase faults
+   */
+  equipment_checks?: {
+    element_id: string;
+    terminal_id: string;
+    check: "making" | "breaking" | "short_time";
+    duty_ka: number;
+    rating_ka: number;
+    used_percent: number;
+    sufficient: boolean;
+    note: string;
   }[];
 }
 export interface Currents {

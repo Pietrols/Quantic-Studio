@@ -43,6 +43,7 @@ export function download(name: string, text: string | Blob, type = "text/csv") {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+const SHIPPED = ["types.line", "types.cable", "types.transformer_2w", "types.transformer_3w"];
 export function DataManager() {
   const { state } = useBench(), { doc, selection, dataClass, problems } = state, network = doc!.network;
   const fields = useMemo(() => fieldsOf(classOf(dataClass).def), [dataClass]);
@@ -95,7 +96,7 @@ export function DataManager() {
       <div className="bar">
         <h2>{classOf(dataClass).label}</h2><span className="note">{shown.length === rows.length ? `${rows.length} rows` : `${shown.length} of ${rows.length} rows`}</span>
         <label>Filter <input value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
-        <button onClick={add}>New</button><button disabled={!picked} onClick={() => bench.askDelete()}>Delete</button>
+        <button onClick={add}>New</button>{SHIPPED.includes(dataClass) && <button onClick={() => bench.set({ dialog: { kind: "library", group: dataClass.slice(6) } })}>From the shipped types</button>}<button disabled={!picked} onClick={() => bench.askDelete()}>Delete</button>
         <button onClick={() => download(`${dataClass}.csv`, [fields.map((f) => f.key), ...shown.map((r) => fields.map((f) => csvCell(text(r, f))))].map((l) => l.join(",")).join("\n") + "\n")}>Export CSV</button>
         {/* Always present: a bar that appears on the first click would move the rows under the second one. */}
         <span className="bulk"><label>Set <select value={bulk.key} onChange={(e) => setBulk({ key: e.target.value, text: "" })}><option value="">field</option>{fields.filter((f) => f.key !== "id").map((f) => <option key={f.key} value={f.key}>{f.label}{f.unit ? ` (${f.unit})` : ""}</option>)}</select></label>
@@ -125,7 +126,7 @@ export function DataManager() {
               {dataClass.startsWith("types.") && <td>{whereUsed(network, dataClass, r.id).map((u) => u.row.id).join(", ") || "not used"}</td>}
             </tr>))}</tbody>
         </table>
-        {!rows.length && <p className="empty">{dataClass.startsWith("types.") ? "No types yet. Quantic ships no default equipment data, because every number needs a source. Create a type from a datasheet with New." : "None in this network yet."}</p>}
+        {!rows.length && <p className="empty">{dataClass.startsWith("types.") ? "No types yet. Create one from a data sheet with New, or copy a shipped type with its source." : "None in this network yet."}</p>}
         {visible.length < shown.length && <button onClick={() => setAll(true)}>Show all {shown.length} rows</button>}
       </div>
     </section>

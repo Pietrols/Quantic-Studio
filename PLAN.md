@@ -930,7 +930,7 @@ Change record: none
 
 ### WP-3.21 IEC 60909 on the native fault engine
 
-Status: [!] Changed design | due to the textbooks giving no lambda curves in numbers, no unbalanced breaking current and no KS, while original was all currents near and far from generators and power station units, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine | Claude | 2026-12-29
+Status: [!] Changed design | due to the textbooks giving no lambda curves in numbers and no unbalanced breaking current near generators, while original was all currents near and far from generators, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine, with power station units, impedance tolerance and switch ratings since CC-17 | Claude | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/fault/iec60909/**`, `packages/py/qe_power/tests/native/fault/iec60909/**`
@@ -939,7 +939,7 @@ Initial symmetrical current, voltage factor c (D10 and D18 gaps recorded), corre
 
 Acceptance: to be detailed in WP-3.60.
 Learning note: `docs/learning/iec-60909-native.md`.
-Change record: [!] Changed design | due to the textbooks giving no lambda curves in numbers, no unbalanced breaking current and no KS, while original was all currents near and far from generators and power station units, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine | Claude | 2026-12-29
+Change record: [!] Changed design | due to the textbooks giving no lambda curves in numbers and no unbalanced breaking current near generators, while original was all currents near and far from generators, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine, with power station units, impedance tolerance and switch ratings since CC-17 | Claude | 2026-12-30
 
 ### WP-3.27 ANSI/IEEE fault duties
 
@@ -1095,14 +1095,14 @@ Change record: [!] Changed design | due to the acceptance never having been deta
 
 ### WP-3.34 Planning tools: capacitor placement and battery sizing
 
-Status: [ ] Not started
+Status: [!] Changed design | due to IEEE 485 not being owned, while original was battery sizing without a named source, as it was better for a public method with curve and factors entered by the user; capacitor placement calculates every combination up to 600 and climbs above that | Claude | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12
 Owned paths: `packages/py/qe_power/src/qe_power/native/planning/**`, `packages/py/qe_power/tests/native/planning/**`
 
 Acceptance to be detailed in WP-3.60.
 Learning note: `docs/learning/planning-tools.md`.
-Change record: none
+Change record: [!] Changed design | due to IEEE 485 not being owned, while original was battery sizing without a named source, as it was better for a public method with curve and factors entered by the user; capacitor placement calculates every combination up to 600 and climbs above that | Claude | 2026-12-30
 
 ### WP-3.35 Milestone M3.4 audit
 
@@ -1129,7 +1129,7 @@ Change record: [!] Changed design | due to shared code of both readers and an AP
 
 ### WP-3.42 Equipment libraries
 
-Status: [ ] Not started
+Status: [!] Changed design | due to pandapower types needing a converter in the pandapower adapter, while original was files in `libraries/**` only, as it was better for a shipped file that a test can compare with its source | Claude | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_core/src/qe_core/library/**`, `packages/py/qe_core/tests/library/**`, `libraries/**`
@@ -1137,7 +1137,7 @@ Owned paths: `packages/py/qe_core/src/qe_core/library/**`, `packages/py/qe_core/
 Shipped global type library built only from sourced data (textbook tables, manufacturer datasheets, each entry with its source). Acceptance to be detailed in WP-3.60.
 
 Learning note: none.
-Change record: none
+Change record: [!] Changed design | due to pandapower types needing a converter in the pandapower adapter, while original was files in `libraries/**` only, as it was better for a shipped file that a test can compare with its source | Claude | 2026-12-30
 
 ### WP-3.43 Study reports for the native engines
 
@@ -1153,7 +1153,7 @@ Change record: none
 
 ### WP-3.45 PowerFactory and ETAP interchange
 
-Status: [ ] Not started
+Status: [!] Changed design | due to phase shifters, converters and direct current having no counterpart in network v1 and ETAP publishing no text format, while original was PowerFactory and ETAP interchange, as it was better for naming everything that is left out than for guessing it; the test is one file `tests/io/test_dgs.py` | Claude | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.41
 Owned paths: `packages/py/qe_power/src/qe_power/io/dgs/**`, `packages/py/qe_power/tests/io/dgs/**`
@@ -1161,7 +1161,7 @@ Owned paths: `packages/py/qe_power/src/qe_power/io/dgs/**`, `packages/py/qe_powe
 Import of PowerFactory DGS exports for the core classes (terminals, lines, transformers, loads, machines, external grids, switches) into network v1, so PowerFactory users can bring models across. ETAP interchange is investigated in the research refresh. Acceptance to be detailed in WP-3.60.
 
 Learning note: none.
-Change record: none
+Change record: [!] Changed design | due to phase shifters, converters and direct current having no counterpart in network v1 and ETAP publishing no text format, while original was PowerFactory and ETAP interchange, as it was better for naming everything that is left out than for guessing it; the test is one file `tests/io/test_dgs.py` | Claude | 2026-12-30
 
 ### WP-3.44 Milestone M3.5 audit
 

@@ -241,7 +241,8 @@ def test_update_model_writes_bank_steps_and_names_what_it_cannot_store(root):
 @pytest.mark.parametrize("file,judged,title", [("motor-starting", "passed", "Motor starting report"), ("harmonics", "violated", "Harmonic report"),
                                                ("protection", None, "Protection coordination report"), ("arc-flash", "violated", "Arc flash report"),
                                                ("ansi-duty", "passed", "ANSI fault duty report"), ("voltage-stability", "passed", "Voltage stability report"),
-                                               ("unbalanced", "passed", "Unbalanced load flow report"), ("optimal-power-flow", "passed", "Optimal power flow report")])
+                                               ("unbalanced", "passed", "Unbalanced load flow report"), ("optimal-power-flow", "passed", "Optimal power flow report"),
+                                               ("capacitors", "passed", "Capacitor placement report"), ("battery", None, "Battery sizing report")])
 def test_plant_studies_run_and_report(root, file, judged, title):
     shutil.copy(PLANT / "studies.json", root / "plant")
     client = client_for(root)
@@ -363,3 +364,14 @@ def test_short_circuit_run_report_and_missing_data(root):
     envelope = run(client, "earth-fault", "normal")[1][-1]["envelope"]
     assert envelope["lifecycle"] == "failed" and not envelope["valid_result"]
     assert any(d["element_ref"]["element_id"] == "F1" and "x0_ohm_per_km" in d["message"] for d in envelope["diagnostics"])
+
+
+def test_shipped_types_come_with_their_source_and_in_the_frequency_of_the_project(client):
+    fifty, sixty = (client.get(f"/api/v1/libraries?frequency_hz={f}").json() for f in (50, 60))
+    assert {lib["library_id"] for lib in fifty} == {"standard-types", "us-mine-cables"}
+    for a, b in zip(fifty, sixty, strict=True):
+        assert a["source"] and a["license"]
+        for x, y in zip(a["types"], b["types"], strict=True):
+            if "x_ohm_per_km" in x["type"]:
+                assert y["type"]["x_ohm_per_km"] == pytest.approx(1.2 * x["type"]["x_ohm_per_km"])
+    assert client.get("/api/v1/libraries?frequency_hz=55").status_code in (400, 422)

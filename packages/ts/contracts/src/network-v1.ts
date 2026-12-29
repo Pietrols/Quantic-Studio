@@ -19,6 +19,7 @@ export type Line = {
     r0_ohm_per_km?: number | null;
     x0_ohm_per_km?: number | null;
     b0_us_per_km?: number | null;
+    operating_temperature_celsius?: number | null;
   };
   r_ohm_per_km?: number;
   x_ohm_per_km?: number;
@@ -38,6 +39,10 @@ export type Line = {
   r0_pu?: number;
   x0_pu?: number;
   b0_pu?: number;
+  /**
+   * Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not
+   */
+  operating_temperature_celsius?: number;
 };
 export type Transformer_2W = {
   [k: string]: unknown;
@@ -70,6 +75,7 @@ export type Transformer_2W = {
     uk0_percent?: number | null;
     ur0_percent?: number | null;
     x0_magnetising_pu?: number | null;
+    impedance_tolerance_percent?: number | null;
   };
   sn_mva?: number;
   vn_hv_kv?: number;
@@ -96,6 +102,10 @@ export type Transformer_2W = {
   x0_magnetising_pu?: number;
   neutral_hv?: Neutral;
   neutral_lv?: Neutral;
+  /**
+   * Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current
+   */
+  impedance_tolerance_percent?: number;
 };
 export type Transformer_3W = {
   [k: string]: unknown;
@@ -135,6 +145,7 @@ export type Transformer_3W = {
     x0_ht_pu?: number | null;
     r0_lt_pu?: number | null;
     x0_lt_pu?: number | null;
+    impedance_tolerance_percent?: number | null;
   };
   sn_hv_mva?: number;
   sn_lv_mva?: number;
@@ -168,6 +179,10 @@ export type Transformer_3W = {
   neutral_hv?: Neutral;
   neutral_lv?: Neutral;
   neutral_tv?: Neutral;
+  /**
+   * Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current
+   */
+  impedance_tolerance_percent?: number;
 };
 
 export interface PowerNetworkV1 {
@@ -214,6 +229,10 @@ export interface LineType {
   r0_ohm_per_km?: number;
   x0_ohm_per_km?: number;
   b0_us_per_km?: number;
+  /**
+   * Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not
+   */
+  operating_temperature_celsius?: number;
 }
 export interface CableType {
   id: string;
@@ -228,6 +247,10 @@ export interface CableType {
   r0_ohm_per_km?: number;
   x0_ohm_per_km?: number;
   b0_us_per_km?: number;
+  /**
+   * Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not
+   */
+  operating_temperature_celsius?: number;
 }
 export interface Transformer_2WType {
   id: string;
@@ -254,6 +277,10 @@ export interface Transformer_2WType {
   uk0_percent?: number;
   ur0_percent?: number;
   x0_magnetising_pu?: number;
+  /**
+   * Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current
+   */
+  impedance_tolerance_percent?: number;
 }
 export interface Transformer_3WType {
   id: string;
@@ -286,6 +313,10 @@ export interface Transformer_3WType {
   x0_ht_pu?: number;
   r0_lt_pu?: number;
   x0_lt_pu?: number;
+  /**
+   * Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current
+   */
+  impedance_tolerance_percent?: number;
 }
 export interface SynchronousMachineType {
   id: string;
@@ -370,6 +401,22 @@ export interface Switch {
   kind: "circuit_breaker" | "disconnector" | "load_break" | "fuse" | "coupler";
   closed: boolean;
   rated_current_ka?: number;
+  /**
+   * Largest peak current the switch can close on
+   */
+  rated_making_ka?: number;
+  /**
+   * Symmetrical rms current it can interrupt
+   */
+  rated_breaking_ka?: number;
+  /**
+   * Thermal current it can carry for rated_short_time_s
+   */
+  rated_short_time_ka?: number;
+  /**
+   * Duration of the rated short-time current
+   */
+  rated_short_time_s?: number;
 }
 export interface Connection {
   terminal: string;
@@ -995,6 +1042,26 @@ export const powerNetworkV1Schema = {
         "rated_current_ka": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "rated_making_ka": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Largest peak current the switch can close on"
+        },
+        "rated_breaking_ka": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Symmetrical rms current it can interrupt"
+        },
+        "rated_short_time_ka": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Thermal current it can carry for rated_short_time_s"
+        },
+        "rated_short_time_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Duration of the rated short-time current"
         }
       },
       "required": [
@@ -1054,6 +1121,11 @@ export const powerNetworkV1Schema = {
         "b0_us_per_km": {
           "type": "number",
           "minimum": 0
+        },
+        "operating_temperature_celsius": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not"
         }
       },
       "required": [
@@ -1109,6 +1181,11 @@ export const powerNetworkV1Schema = {
         "b0_us_per_km": {
           "type": "number",
           "minimum": 0
+        },
+        "operating_temperature_celsius": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not"
         }
       },
       "required": [
@@ -1208,6 +1285,12 @@ export const powerNetworkV1Schema = {
         "x0_magnetising_pu": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [
@@ -1328,6 +1411,12 @@ export const powerNetworkV1Schema = {
         },
         "x0_lt_pu": {
           "type": "number"
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [
@@ -1615,6 +1704,17 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "operating_temperature_celsius": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 20
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -1690,6 +1790,11 @@ export const powerNetworkV1Schema = {
         "b0_pu": {
           "type": "number",
           "minimum": 0
+        },
+        "operating_temperature_celsius": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not"
         }
       },
       "required": [
@@ -2015,6 +2120,18 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "impedance_tolerance_percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -2110,6 +2227,12 @@ export const powerNetworkV1Schema = {
         },
         "neutral_lv": {
           "$ref": "#/$defs/neutral"
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [
@@ -2459,6 +2582,18 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "impedance_tolerance_percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -2578,6 +2713,12 @@ export const powerNetworkV1Schema = {
         },
         "neutral_tv": {
           "$ref": "#/$defs/neutral"
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [

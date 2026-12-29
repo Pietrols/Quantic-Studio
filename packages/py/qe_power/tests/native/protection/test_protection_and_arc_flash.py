@@ -1,4 +1,5 @@
 """Relay curves, grading and arc flash against hand calculations (WP-3.25)."""
+import copy
 import json
 import math
 import random
@@ -218,3 +219,24 @@ def test_the_superseded_edition_is_said_in_every_result():
 def test_time_comes_from_a_device_or_a_number_not_both():
     assert [d.code for d in validate_plant_command(arc([{"device_id": "r"}], devices=[device("r")]), PLANT)] == ["ARCING_TIME"]
     assert [d.code for d in validate_plant_command(arc([{"clearing_s": None}]), PLANT)] == ["ARCING_TIME"]
+
+
+def test_a_relay_needs_a_cycle_even_when_it_trips_at_once():
+    trip = device("trip", "T3", "hv", pickup=50, setting=0.1, fast=100, breaker=0.05)
+    result = solve(arc([{"terminal_id": "lv-mcc", "device_id": "trip", "clearing_s": None}], devices=[trip]))
+    assert result["tables"][0]["rows"][0]["cells"][4] == pytest.approx(0.02 + 0.05)  # 50 Hz
+    slow = copy.deepcopy(PLANT)
+    slow["grids"][0]["frequency_hz"] = 60
+    result = solve(arc([{"terminal_id": "lv-mcc", "device_id": "trip", "clearing_s": None}], devices=[trip]), slow)
+    assert result["tables"][0]["rows"][0]["cells"][4] == pytest.approx(1 / 60 + 0.05)
+
+
+def test_a_device_that_leaves_other_sources_feeding_the_arc_is_named():
+    """The transformer feeds nearly all of the low-voltage fault, but only a part of the one at the main busbar."""
+    whole, part = device("whole", "T3", "lv", pickup=3000), device("part", "T1", "lv", pickup=1500)
+    result = solve(arc([{"terminal_id": "lv-mcc", "device_id": "whole", "clearing_s": None}, {"terminal_id": "main-A", "device_id": "part", "clearing_s": None}], devices=[whole, part]))
+    named = [m for m in result["messages"] if "carries only" in m]
+    assert len(named) == 1 and named[0].startswith("main-A: part")
+    faults = ThroughFault(PLANT, {"case": "max", "voltage_pu": 1.0}, None)
+    total, through = faults.at("main-A")
+    assert f"{100 * through['T1', 'lv'] / total:.0f} %" in named[0]

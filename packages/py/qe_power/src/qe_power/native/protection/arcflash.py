@@ -13,6 +13,7 @@ from .through import ThroughFault
 
 # Distance exponent by voltage class (up to 1 kV, up to 5 kV, up to 15 kV). None: the table has no entry.
 EXPONENT = {"open_air": (2.0, 2.0, 2.0), "switchgear": (1.473, 0.973, 0.973), "mcc_panel": (1.641, None, None), "cable": (2.0, 2.0, 2.0)}
+WHOLE = 0.95  # share of the fault current above which one device is taken to clear the arc on its own
 WARNING = "IEEE 1584 of 2002 was replaced in 2018. Use these values to compare options, not to choose protective clothing or to print warning labels"
 
 
@@ -68,7 +69,9 @@ def arc_flash_study(model, command, grid_ids, progress):
     faults, devices = ThroughFault(model, command, grid_ids), {d["id"]: d for d in command["devices"]}
     nominal = {t["id"]: t["nominal_kv"] for t in model["terminals"]}
     lee, limit, edge = command["method"] == "lee", command["limit_j_cm2"], command["boundary_j_cm2"]
-    rows, steps, violations = [], [], []
+    hertz = {g["id"]: g["frequency_hz"] for g in model["grids"]}
+    cycle = {t["id"]: 1 / hertz[t["grid_id"]] for t in model["terminals"]}
+    rows, steps, violations, partial = [], [], [], []
     for k, place in enumerate(command["locations"], 1):
         name, kv = place["terminal_id"], nominal[place["terminal_id"]]
         bolted, through = faults.at(name)
@@ -80,12 +83,18 @@ def arc_flash_study(model, command, grid_ids, progress):
         box, exponent = place["equipment"] != "open_air", 2.0 if lee else _exponent(place, kv)
         arc = bolted if lee else arcing_current(bolted, kv, place["gap_mm"], box)
         device, worst, silent = devices.get(place["device_id"]), None, False
+        if device is not None:
+            share = through.get((device["element_id"], device["side"]), 0) * faults.level(device, model) / (bolted * kv)
+            if share < WHOLE:
+                partial.append(f"{name}: {device['name']} carries only {100 * share:.0f} % of the fault current. The other sources keep feeding the arc until their own devices open, so the energy can be higher than shown. Choose the device that opens last")
         # A weaker arc releases less energy per second but may burn longer, so 85 % is tried as well (page 18).
         for share in (1.0,) if lee else (1.0, 0.85):
             current = share * arc
             seen = None if device is None else through.get((device["element_id"], device["side"]), 0) * 1000 * current / bolted
             relay = place["clearing_s"] if device is None else operating_time(device, seen)
-            seconds = None if relay is None else relay + (device["breaker_s"] if device else 0)
+            if device is not None and relay is not None:
+                relay = max(relay, cycle[name]) + device["breaker_s"]  # at least one cycle: private study notes, arc flash engine
+            seconds = relay
             energy = distance = None
             if seconds is None:
                 silent = True
@@ -108,7 +117,7 @@ def arc_flash_study(model, command, grid_ids, progress):
         progress(k, len(command["locations"]), name)
     return {
         "method": command["method"], "limits_checked": limit is not None or bool(violations), "violations": violations,
-        "messages": [] if lee else [WARNING],
+        "messages": partial + ([] if lee else [WARNING]),
         "tables": [
             table("Incident energy", [column("Terminal"), column("U", "kV", 2), column("Bolted fault", "kA"), column("Arc", "kA"), column("Arcing time", "s"), column("Working distance", "mm", 0),
                                       column("Energy", "J/cm2", 1), column("Energy", "cal/cm2", 1), column("Arc flash boundary", "mm", 0), column("Remark")], rows, f"The boundary is where the energy falls to {edge:g} J/cm2."),
@@ -117,6 +126,6 @@ def arc_flash_study(model, command, grid_ids, progress):
         ],
         "working": ["E = 2.142e6 V Ibf t / D^2"] if lee else
                    ["Below 1 kV: lg Ia = K + 0.662 lg Ibf + 0.0966 V + 0.000526 G + 0.5588 V lg Ibf - 0.00304 G lg Ibf", "1 kV and above: lg Ia = 0.00402 + 0.983 lg Ibf", "lg En = K1 + K2 + 1.081 lg Ia + 0.0011 G", "E = 4.184 Cf En (t / 0.2) (610 / D)^x"],
-        "assumptions": ["Three-phase arc fed at the full calculated current until the device clears it; the decay of motors and generators is ignored",
+        "assumptions": ["A relay needs at least one cycle, also when its instantaneous element picks up", "Three-phase arc fed at the full calculated current until the device clears it; the decay of motors and generators is ignored",
                         "The device sees the arcing current in the same proportion as the bolted fault current", *([] if lee else [WARNING])],
     }, faults.notes

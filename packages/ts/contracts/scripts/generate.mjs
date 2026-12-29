@@ -108,6 +108,8 @@ for (const [name, path, folder, withSchema] of [
   ["UnbalancedLoadFlowCommandV1", "studies/unbalanced-load-flow-command", "studies/plant", true],
   ["TransientStabilityCommandV1", "studies/transient-stability-command", "studies/plant", true],
   ["OptimalPowerFlowCommandV1", "studies/optimal-power-flow-command", "studies/plant", true],
+  ["CapacitorPlacementCommandV1", "studies/capacitor-placement-command", "studies/plant", true],
+  ["BatterySizingCommandV1", "studies/battery-sizing-command", "studies/plant", true],
   ["StudyResultV1", "studies/study-result", "studies/plant"],
 ]) {
   const schema = JSON.parse(await readFile(root + "/" + path + ".schema.json", "utf8"));

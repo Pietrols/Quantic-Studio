@@ -54,4 +54,8 @@ export type {TransientStabilityCommandV1} from './studies/plant/TransientStabili
 export {transientStabilityCommandV1Schema} from './studies/plant/TransientStabilityCommandV1';
 export type {OptimalPowerFlowCommandV1} from './studies/plant/OptimalPowerFlowCommandV1';
 export {optimalPowerFlowCommandV1Schema} from './studies/plant/OptimalPowerFlowCommandV1';
+export type {CapacitorPlacementCommandV1} from './studies/plant/CapacitorPlacementCommandV1';
+export {capacitorPlacementCommandV1Schema} from './studies/plant/CapacitorPlacementCommandV1';
+export type {BatterySizingCommandV1} from './studies/plant/BatterySizingCommandV1';
+export {batterySizingCommandV1Schema} from './studies/plant/BatterySizingCommandV1';
 export type {StudyResultV1} from './studies/plant/StudyResultV1';

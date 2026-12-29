@@ -14,7 +14,7 @@ from copy import deepcopy
 
 from qe_core.validation import diagnostic
 
-from qe_power.native.core.equipment import nameplate_impedance, need, resolve
+from qe_power.native.core.equipment import flat, nameplate_impedance, need
 
 EQUIVALENT_FREQUENCY = 0.4  # 20 Hz at 50 Hz and 24 Hz at 60 Hz, Kasikci p. 99
 # (constant, slope, exponent) of mu = a + b exp(-c I/Ir), Kasikci p. 100 and Das eq. 8.22.
@@ -34,6 +34,19 @@ def voltage_factor(nominal_kv, case, lv_tolerance_percent):
 def transformer_factor(c_max, x_pu):
     """KT = 0.95 cmax / (1 + 0.6 xT), Kasikci eq. 9.14 p. 79."""
     return 0.95 * c_max / (1 + 0.6 * x_pu)
+
+
+def unit_factor(nominal_kv, rated_kv, ratio, c_max, x_generator, x_transformer, cos_phi, on_load_taps, generator_range):
+    """Factor of a generator with its own transformer for faults on the network side.
+
+    With on-load taps: KS = (UnQ / UrG / tr)^2 cmax / (1 + |xd'' - xT| sin(phi)), Kasikci eq. 9.9 p. 78, Das eq. 8.18.
+    Without:           KSO = UnQ / (UrG (1 + pG) tr) cmax / (1 + xd'' sin(phi)), Kasikci eq. 9.11 p. 78 with pT = 0.
+    ratio is tr, rated HV over rated LV voltage of the transformer. Both reactances are on their own ratings.
+    """
+    sine = math.sqrt(1 - cos_phi ** 2)
+    if on_load_taps:
+        return (nominal_kv / rated_kv / ratio) ** 2 * c_max / (1 + abs(x_generator - x_transformer) * sine)
+    return nominal_kv / (rated_kv * (1 + generator_range)) / ratio * c_max / (1 + x_generator * sine)
 
 
 def generator_factor(nominal_kv, rated_kv, c_max, x_pu, cos_phi):
@@ -76,14 +89,67 @@ SCALED = {
 }
 
 
-def corrected(model, command):
-    """(model with IEC impedances, factors applied, errors). The input model is not touched."""
+def power_station_units(model):
+    """({transformer id: (generator id, terminals on the generator side)}, errors).
+
+    The generator side is all that hangs together when the unit transformer is taken out: the generator terminal and the
+    auxiliary supply. Faults there need other factors than faults in the network.
+    """
+    units, errors, live = {}, [], lambda kind: [r for r in model[kind] if not r.get("out_of_service")]
+    transformers = {r["id"]: r for r in live("transformers_2w")}
+
+    def refuse(kind, row, text):
+        errors.append(diagnostic("POWER_STATION_UNIT", f"{row['id']}: {text}", kind, row["id"], "power_station_unit"))
+
+    links = [(row["id"], [row[s]["terminal"] for s in ("from", "to", "hv", "lv", "tv") if s in row])
+             for kind in ("switches", "lines", "series_reactors", "transformers_2w", "transformers_3w") for row in live(kind) if row.get("closed", True)]
+    for machine in live("synchronous_machines"):
+        name = machine.get("power_station_transformer_id")
+        if not name:
+            continue
+        if name not in transformers:
+            refuse("synchronous_machines", machine, f"{name} is not a two-winding transformer in service")
+        elif name in units:
+            refuse("synchronous_machines", machine, f"{name} already belongs to {units[name][0]}; the sources give a factor for one generator only")
+        else:
+            side, grown = {machine["bus"]["terminal"]}, True
+            while grown:
+                reached = {t for element, ends in links if element != name and side & set(ends) for t in ends}
+                grown, side = not reached <= side, side | reached
+            ends = {s: transformers[name][s]["terminal"] for s in ("hv", "lv")}
+            if ends["lv"] not in side:
+                refuse("synchronous_machines", machine, f"the generator does not reach the LV side of {name}")
+            elif ends["hv"] in side:
+                refuse("synchronous_machines", machine, f"another path connects the generator to the HV side of {name}, so generator and transformer are no unit")
+            else:
+                units[name] = machine["id"], side
+    for name, row in transformers.items():
+        if flat(model, "transformers_2w", row).get("power_station_unit") and name not in units and not errors:
+            refuse("transformers_2w", row, "no generator in service names this unit transformer in power_station_transformer_id")
+    return units, errors
+
+
+def lift(model, units, inside):
+    """Voltage of a fault on the generator side over c Un: such a fault is driven by c UrG."""
+    if inside is None:
+        return 1.0
+    row = next(m for m in model["synchronous_machines"] if m["id"] == units[inside][0])
+    return need(flat(model, "synchronous_machines", row), "vn_kv")[0] / next(t["nominal_kv"] for t in model["terminals"] if t["id"] == row["bus"]["terminal"])
+
+
+def corrected(model, command, units=None, inside=None):
+    """(model with IEC impedances, factors applied, errors). The input model is not touched.
+
+    units: result of power_station_units. inside: the unit transformer whose generator side holds the fault, or None.
+    """
     result, factors, errors = deepcopy(model), [], []
+    units, partner = units or {}, {}
     level = {t["id"]: t["nominal_kv"] for t in model["terminals"]}
-    maximum, tolerance = command["case"] == "max", command["lv_tolerance_percent"]
+    maximum = command["case"] == "max"
 
     def c_max(terminal):
-        return voltage_factor(level[terminal], "max", tolerance)
+        chosen = command.get("lv_correction_c_max")
+        return chosen if chosen and level[terminal] <= 1 else voltage_factor(level[terminal], "max", command["lv_tolerance_percent"])
 
     def apply(kind, row, data, fields, name, factor):
         for field in fields:
@@ -91,10 +157,34 @@ def corrected(model, command):
                 data[field] *= factor
         factors.append({"element_id": row["id"], "factor": name, "value": factor})
 
+    def rated_machine(row, data):
+        x, vn, sn, cos_phi = need(data, "xdss_pu", "vn_kv", "sn_mva", "cos_phi")
+        if data.get("rdss_ohm") is None:
+            data["rdss_ohm"] = fictitious_resistance(vn, sn) * x * vn ** 2 / sn
+        return x, vn, cos_phi
+
+    def unit(row, data):
+        """Factors of (generator, transformer) for this fault place."""
+        name = units[row["id"]][0]
+        machine = next(m for m in model["synchronous_machines"] if m["id"] == name)
+        plate = dict(flat(model, "synchronous_machines", machine))
+        x, vn, cos_phi = rated_machine(machine, plate)
+        network, terminal = level[row["hv"]["terminal"]], c_max(row["hv"]["terminal"])
+        on_load, reach = bool(data.get("oltc")), (plate.get("voltage_control_range_percent") or 0) / 100
+        if inside == row["id"]:
+            # Fault at the generator or its auxiliaries: KG as in Das eq. 8.14, and the network feeds through the plain
+            # transformer impedance. Das eq. 8.16 multiplies it by cmax, which gives a smaller current.
+            return generator_factor(vn, vn * (1 if on_load else 1 + reach), terminal, x, cos_phi), 1.0
+        hv, lv = need(data, "vn_hv_kv", "vn_lv_kv")
+        factor = unit_factor(network, vn, hv / lv, terminal, x, nameplate_impedance(data).imag, cos_phi, on_load, reach)
+        return factor, factor
+
     def two_winding(kind, row, data):
-        if data.get("power_station_unit"):
-            raise ValueError("Power station units need the combined factor KS, which is not built yet")
-        if maximum:
+        if row["id"] in units:
+            partner[units[row["id"]][0]], factor = unit(row, data)
+            if inside != row["id"]:
+                apply(kind, row, data, SCALED[kind], "KS", factor)
+        elif maximum:
             x = nameplate_impedance(data).imag
             apply(kind, row, data, SCALED[kind], "KT", transformer_factor(c_max(row["lv"]["terminal"]), x))
 
@@ -108,13 +198,12 @@ def corrected(model, command):
                   transformer_factor(c_max(row[side]["terminal"]), x))
 
     def machine(kind, row, data):
-        if data.get("power_station_transformer_id"):
-            raise ValueError("Power station units need the combined factor KS, which is not built yet")
-        if data.get("voltage_control_range_percent"):
-            raise ValueError("The sources give no KG for a machine with a voltage range; set voltage_control_range_percent to 0 to use KG")
-        x, vn, sn, cos_phi = need(data, "xdss_pu", "vn_kv", "sn_mva", "cos_phi")
-        if data.get("rdss_ohm") is None:
-            data["rdss_ohm"] = fictitious_resistance(vn, sn) * x * vn ** 2 / sn
+        if row["id"] in partner:
+            rated_machine(row, data)
+            apply(kind, row, data, SCALED[kind], "KG of the unit" if inside == row["power_station_transformer_id"] else "KS", partner[row["id"]])
+            return
+        x, vn, cos_phi = rated_machine(row, data)
+        vn *= 1 + (data.get("voltage_control_range_percent") or 0) / 100  # the highest lasting voltage takes the place of UrG, as in Kasikci eq. 9.11
         # KG applies to the zero-sequence impedance as well, Kasikci eq. 9.7 p. 77.
         apply(kind, row, data, SCALED[kind], "KG", generator_factor(level[row["bus"]["terminal"]], vn, c_max(row["bus"]["terminal"]), x, cos_phi))
 
@@ -125,15 +214,12 @@ def corrected(model, command):
         theta, = need(data, "end_temperature_celsius")
         apply(kind, row, data, ("r_ohm_per_km", "r_pu", "r0_ohm_per_km", "r0_pu"), "temperature", 1 + 0.004 * (theta - 20))
 
+    # Transformers come before machines, because a unit transformer decides the factor of its generator.
     for kind, correct in (("lines", line), ("transformers_2w", two_winding), ("transformers_3w", three_winding), ("synchronous_machines", machine)):
         for k, row in enumerate(result[kind]):
             if row.get("out_of_service"):
                 continue
-            data = dict(resolve(model, kind, row))
-            for field in ("type_id", "type_kind", "overrides"):
-                data.pop(field, None)
-            if "model" in data:
-                data["model"] = "direct"
+            data = dict(flat(model, kind, row))
             if data.get("tap_neutral") is not None:
                 data["tap_position"] = data["tap_neutral"]  # tap positions are not considered, Kasikci p. 8
             try:
@@ -142,6 +228,34 @@ def corrected(model, command):
                 errors.append(diagnostic("MISSING_FAULT_DATA", f"{row['id']}: {exc}", kind, row["id"], "short_circuit"))
             result[kind][k] = data
     return result, factors, errors
+
+
+def rating_checks(model, command, faults):
+    """Switch ratings against the current at their terminals. The whole busbar current is used, which is the safe side."""
+    if command["case"] != "max" or command["fault_type"] != "three_phase":
+        return []
+    found, rows = {f["terminal_id"]: f for f in faults if f["iec"]}, []
+    for switch in model["switches"]:
+        places = [found[switch[s]["terminal"]] for s in ("from", "to") if switch[s]["terminal"] in found]
+        if switch.get("out_of_service") or not places:
+            continue
+
+        def compare(check, duty, rating, note=""):
+            place, value = max(((f["terminal_id"], duty(f)) for f in places), key=lambda v: v[1])
+            rows.append({"element_id": switch["id"], "terminal_id": place, "check": check, "duty_ka": value, "rating_ka": rating,
+                         "used_percent": 100 * value / rating, "sufficient": value <= rating, "note": note})
+
+        if switch.get("rated_making_ka"):
+            compare("making", lambda f: f["iec"]["ip_ka"], switch["rated_making_ka"], "peak current ip")
+        if switch.get("rated_breaking_ka"):
+            decayed = all(f["iec"]["ib_ka"] is not None for f in places)
+            compare("breaking", lambda f: f["ik_ka"] if f["iec"]["ib_ka"] is None else f["iec"]["ib_ka"], switch["rated_breaking_ka"],
+                    "symmetrical breaking current Ib" if decayed else "Ik'' instead of Ib, because the decay is not known")
+        if switch.get("rated_short_time_ka"):
+            # Same heat: Icw^2 Tcw = Ith^2 Tk. A shorter fault does not allow more than the rated current.
+            hold, duration = switch.get("rated_short_time_s", 1.0), command["duration_s"]
+            compare("short_time", lambda f: f["iec"]["ith_ka"], switch["rated_short_time_ka"] * math.sqrt(min(1.0, hold / duration)), f"Ith for {duration:g} s; rated for {hold:g} s")
+    return rows
 
 
 def duties(command, fault, frequency_hz):
@@ -189,12 +303,17 @@ def duties(command, fault, frequency_hz):
             "ib_ka": None if breaking is None else float(breaking), "ik_steady_ka": None if steady is None else float(steady), "m": m, "n": 1.0, "ith_ka": ik * math.sqrt(m + 1), "unavailable": unavailable}
 
 
-def assumptions(command):
+def assumptions(command, units=()):
     texts = [f"Voltage at the fault is c Un, with c for {command['case']}imum current and a low-voltage tolerance of {command['lv_tolerance_percent']} %",
              "Loads, shunts, positive-sequence charging and tap positions are not considered",
              "Factors follow Kasikci (2002) and Das (2002); IEC 60909-0 itself is not owned, so this is no certified standard calculation",
              "Peak current by the equivalent frequency method at 0.4 times the grid frequency",
              "Thermal current uses n = 1, which is exact far from generators and an upper bound near them"]
+    chosen = command.get("lv_correction_c_max")
+    if chosen:
+        texts.append(f"Impedance corrections of low-voltage networks use cmax = {chosen:.2f}. The smaller value 1.05 gives the higher current")
     texts.append("KT is applied for the maximum current only, also to the zero-sequence impedance, not to neutral impedances" if command["case"] == "max"
                  else "Minimum case: KT = 1, lines at their end temperature, motors and converters left out")
+    if units:
+        texts.append("Power station units: factor KS for faults in the network, faults on the generator side are driven by c times the rated generator voltage and have their own factor, also in negative and zero sequence; the off-load tap range pT counts as zero")
     return texts

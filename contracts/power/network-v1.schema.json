@@ -392,6 +392,26 @@
         "rated_current_ka": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "rated_making_ka": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Largest peak current the switch can close on"
+        },
+        "rated_breaking_ka": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Symmetrical rms current it can interrupt"
+        },
+        "rated_short_time_ka": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Thermal current it can carry for rated_short_time_s"
+        },
+        "rated_short_time_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Duration of the rated short-time current"
         }
       },
       "required": [
@@ -451,6 +471,11 @@
         "b0_us_per_km": {
           "type": "number",
           "minimum": 0
+        },
+        "operating_temperature_celsius": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not"
         }
       },
       "required": [
@@ -506,6 +531,11 @@
         "b0_us_per_km": {
           "type": "number",
           "minimum": 0
+        },
+        "operating_temperature_celsius": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not"
         }
       },
       "required": [
@@ -605,6 +635,12 @@
         "x0_magnetising_pu": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [
@@ -725,6 +761,12 @@
         },
         "x0_lt_pu": {
           "type": "number"
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [
@@ -1012,6 +1054,17 @@
                   "type": "null"
                 }
               ]
+            },
+            "operating_temperature_celsius": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 20
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -1087,6 +1140,11 @@
         "b0_pu": {
           "type": "number",
           "minimum": 0
+        },
+        "operating_temperature_celsius": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Conductor temperature in normal operation. The resistance is given at 20 degC; load flow and other studies of normal operation raise it, the maximum fault current does not"
         }
       },
       "required": [
@@ -1412,6 +1470,18 @@
                   "type": "null"
                 }
               ]
+            },
+            "impedance_tolerance_percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -1507,6 +1577,12 @@
         },
         "neutral_lv": {
           "$ref": "#/$defs/neutral"
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [
@@ -1856,6 +1932,18 @@
                   "type": "null"
                 }
               ]
+            },
+            "impedance_tolerance_percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -1975,6 +2063,12 @@
         },
         "neutral_tv": {
           "$ref": "#/$defs/neutral"
+        },
+        "impedance_tolerance_percent": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 100,
+          "description": "Manufacturing tolerance of the impedance. Studies use the pessimistic end: larger for load flow, smaller for the maximum fault current"
         }
       },
       "required": [

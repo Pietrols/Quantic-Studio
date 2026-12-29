@@ -31,6 +31,49 @@ def resolve(model, kind, row):
     return {**data, **row}
 
 
+IMPEDANCE = {
+    "transformers_2w": ("uk_percent", "pcu_kw", "r_pu", "x_pu", "uk0_percent", "ur0_percent"),
+    "transformers_3w": tuple(f"{part}{zero}_{pair}_pu" for pair in ("hl", "ht", "lt") for part in "rx" for zero in ("", "0")),
+}
+
+
+def flat(model, kind, row):
+    """The element with its type written into it, so that its data can be changed on their own."""
+    data = {k: v for k, v in resolve(model, kind, row).items() if k not in ("type_id", "type_kind", "overrides")}
+    return data | {"model": "direct"} if "model" in data else data
+
+
+WARM = ("r_ohm_per_km", "r_pu", "r0_ohm_per_km", "r0_pu")
+
+
+def with_tolerance(model, sign, warm=None):
+    """The network at the pessimistic end of its data (CC-17).
+
+    sign +1: larger impedance, for load flow and the minimum fault current. sign -1: smaller impedance, for the maximum
+    fault current. Resistance and reactance of a transformer change together, because the tolerance is given for the
+    impedance voltage. warm: lines at their operating temperature, R = R20 (1 + 0.004 (theta - 20)), Kasikci p. 12;
+    left out, this follows the sign. The result carries neither field any more, so a second call changes nothing.
+    """
+    result, warm = dict(model), sign > 0 if warm is None else warm
+
+    def rebuilt(kind, field, factor_of, scaled):
+        rows = []
+        for row in model[kind]:
+            value = resolve(model, kind, row).get(field)
+            if value is None:
+                rows.append(row)
+                continue
+            data, factor = flat(model, kind, row), factor_of(value)
+            data.pop(field)
+            rows.append(data | {f: data[f] * factor for f in scaled if data.get(f) is not None})
+        return rows
+
+    for kind, fields in IMPEDANCE.items():
+        result[kind] = rebuilt(kind, "impedance_tolerance_percent", lambda percent: 1 + sign * percent / 100, fields)
+    result["lines"] = rebuilt("lines", "operating_temperature_celsius", lambda theta: 1 + 0.004 * (theta - 20) if warm else 1.0, WARM)
+    return result
+
+
 def need(data, *fields):
     missing = [field for field in fields if data.get(field) is None]
     if missing:

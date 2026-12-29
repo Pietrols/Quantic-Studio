@@ -13,6 +13,7 @@ export type DialogState =
   | { kind: "unsaved"; next: () => void }
   | { kind: "imported"; project: string; report: Diagnostic[] }
   | { kind: "conflict"; which: Kind }
+  | { kind: "library"; group?: string }
   | { kind: "plant"; study: PlantStudy }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
@@ -32,7 +33,7 @@ const EMPTY: State = {
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
-export type PlantStudy = "motor_starting" | "harmonic" | "protection" | "arc_flash" | "ansi_duty" | "voltage_stability" | "unbalanced_load_flow" | "transient_stability" | "optimal_power_flow";
+export type PlantStudy = "motor_starting" | "harmonic" | "protection" | "arc_flash" | "ansi_duty" | "voltage_stability" | "unbalanced_load_flow" | "transient_stability" | "optimal_power_flow" | "capacitor_placement" | "battery_sizing";
 export type Study = "load_flow" | "contingency" | "short_circuit" | PlantStudy;
 /** Each command contract has one field that no other has, as on the server. */
 export const studyOf = (command: Record<string, any>): Study => ("study" in command ? command.study : "load_flow" in command ? "contingency" : "fault_type" in command ? "short_circuit" : "load_flow");

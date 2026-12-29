@@ -70,6 +70,13 @@
       ],
       "description": "IEC 60909: voltage tolerance of low-voltage networks, which decides c"
     },
+    "lv_correction_c_max": {
+      "enum": [
+        1.05,
+        1.1
+      ],
+      "description": "IEC 60909: largest voltage factor used in the impedance corrections of low-voltage networks. 1.05 gives the higher current. Left out: the c of lv_tolerance_percent"
+    },
     "t_min_s": {
       "enum": [
         0.02,
@@ -117,7 +124,8 @@
     "properties": {
       "lv_tolerance_percent": false,
       "t_min_s": false,
-      "duration_s": false
+      "duration_s": false,
+      "lv_correction_c_max": false
     }
   }
 }

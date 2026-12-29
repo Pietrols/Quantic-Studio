@@ -5,6 +5,7 @@ import { bench, useBench } from "../store";
 import { FAULT_TYPES } from "./ShortCircuitDialog";
 
 const ohms = (z: { r_ohm: number; x_ohm: number } | null) => (z ? `${format(z.r_ohm, 4)} ${z.x_ohm < 0 ? "-" : "+"} j${format(Math.abs(z.x_ohm), 4)}` : "-");
+const CHECKS: Record<string, string> = { making: "Making, peak", breaking: "Breaking", short_time: "Short-time" };
 const phasor = (p: { magnitude: number; degree: number }) => `${format(p.magnitude, 4)} at ${format(p.degree, 1)}`;
 
 /** Fault currents of every place, then the details of one of them. */
@@ -21,6 +22,9 @@ export function FaultResults({ result }: { result: Record<string, any> }) {
       {iec && <><Table caption="Currents for equipment selection (kA)" head={["Terminal", "c", "Initial Ik''", "Peak ip", "Breaking Ib", "Steady-state Ik", "Thermal Ith", "kappa", "Near generator or motors"]}
           rows={faults.filter((f) => f.iec).map((f) => ({ id: f.terminal_id, cells: [f.terminal_id, format(f.iec.c, 2), format(f.ik_ka, 3), format(f.iec.ip_ka, 3), format(f.iec.ib_ka, 3), format(f.iec.ik_steady_ka, 3), format(f.iec.ith_ka, 3), format(f.iec.kappa, 3), f.iec.near_generator ? "yes" : "no"] }))} />
         <p className="note">A dash means not available, never zero.</p>{fault?.iec?.unavailable.map((u: any) => <p key={u.field + u.reason} className="note">{fault.terminal_id}: {u.reason}.</p>)}</>}
+      {result.equipment_checks?.length > 0 && <><Table caption="Switch ratings" head={["Switch", "At terminal", "Check", "Duty (kA)", "Allowed (kA)", "Used (%)", "Verdict", "Basis"]}
+          rows={result.equipment_checks.map((c: any) => ({ id: c.element_id, cells: [c.element_id, c.terminal_id, CHECKS[c.check]!, format(c.duty_ka, 3), format(c.rating_ka, 3), format(c.used_percent, 1), c.sufficient ? "sufficient" : "TOO SMALL", c.note] }))} />
+        <p className="note">Each switch is judged by the whole current of its busbar. The current through one switch can be smaller.</p></>}
       {fault && <>
         <label className="pick">Details of the fault at <select value={fault.terminal_id} onChange={(e) => { setChosen(e.target.value); bench.select([e.target.value], true); }}>{faults.map((f) => <option key={f.terminal_id}>{f.terminal_id}</option>)}</select></label>
         {fault.status === "solved" ? <>

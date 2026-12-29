@@ -75,3 +75,12 @@ against its archived schema and gives the same load flow. The workbench writes 1
 | locked_rotor_current_ratio, locked_rotor_rx | locked-rotor over rated current, and R/X at standstill |
 | sn_mva, max_fault_current_pu of a static generator | rating, and the largest current per unit of rated current; 0 states that it feeds nothing |
 | earthing_transformers | zero-sequence ohms per phase and the star point; open for normal load current |
+
+Fields added by CC-17, all optional:
+
+| Field | Meaning |
+| --- | --- |
+| impedance_tolerance_percent | of a transformer or its type. Studies use the pessimistic end; left out or 0: the impedance is exact |
+| operating_temperature_celsius | of a line, a cable or its type: conductor temperature in operation. Line resistances are at 20 degC; load flow and the minimum fault current raise them by 0.4 % per degree, the maximum fault current does not. IEC 60909 uses `end_temperature_celsius` for its minimum instead |
+| rated_making_ka, rated_breaking_ka | of a switch: peak current it can close on, symmetrical rms current it can interrupt |
+| rated_short_time_ka, rated_short_time_s | of a switch: thermal current and how long; the time defaults to 1 s |

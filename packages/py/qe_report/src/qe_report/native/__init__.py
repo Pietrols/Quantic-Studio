@@ -122,6 +122,17 @@ def _iec_duties(solved):
     return lines + ([f"- {place}: {reason}" for place, reason in sorted(missing)] or ["- nothing is missing"]) + [""]
 
 
+CHECKS = {"making": "Making, peak", "breaking": "Breaking", "short_time": "Short-time"}
+
+
+def _rating_checks(checks):
+    if not checks:
+        return []
+    return ["## Switch ratings", "", *_table(["Switch", "At terminal", "Check", "Duty (kA)", "Allowed (kA)", "Used (%)", "Verdict", "Basis"], (
+        [c["element_id"], c["terminal_id"], CHECKS[c["check"]], _n(c["duty_ka"]), _n(c["rating_ka"]), _n(c["used_percent"], 1), "sufficient" if c["sufficient"] else "**too small**", c["note"]] for c in checks)),
+        "Each switch is judged by the whole current of its busbar. The current through one switch can be smaller.", ""]
+
+
 def _factors(factors):
     if not factors:
         return []
@@ -152,7 +163,7 @@ def render_short_circuit(result, diagnostics=()):
             cells += [_ohm(f["z0"]) if f["z0"] or f["status"] != "solved" else "no path"]
         rows.append(cells)
     lines += _table(head, rows)
-    lines += _iec_duties(solved)
+    lines += _iec_duties(solved) + _rating_checks(result.get("equipment_checks"))
     if solved:
         lines += ["## Working", "", solved[0]["working"]["equation"], ""]
         lines += _factors(result["factors"])
@@ -168,7 +179,8 @@ def render_short_circuit(result, diagnostics=()):
 
 PLANT_TITLES = {"motor_starting": "Motor starting report", "harmonic": "Harmonic report", "protection": "Protection coordination report", "arc_flash": "Arc flash report",
                 "ansi_duty": "ANSI fault duty report", "voltage_stability": "Voltage stability report", "unbalanced_load_flow": "Unbalanced load flow report",
-                "transient_stability": "Transient stability report", "optimal_power_flow": "Optimal power flow report"}
+                "transient_stability": "Transient stability report", "optimal_power_flow": "Optimal power flow report",
+                "capacitor_placement": "Capacitor placement report", "battery_sizing": "Battery sizing report"}
 
 
 def _cell(value, digits):

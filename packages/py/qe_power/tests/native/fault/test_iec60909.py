@@ -92,6 +92,13 @@ def test_generator_by_hand():
     assert iec["near_generator"] and iec["ik_steady_ka"] is None and "lambda" in iec["unavailable"][0]["reason"]
 
 
+def test_a_generator_that_runs_above_its_rated_voltage_gives_more_current():
+    """KG has the highest lasting voltage in place of the rated one, so 5 percent more voltage is 5 percent less impedance."""
+    _, plain = solve(bus_network(synchronous_machines=[GENERATOR]))
+    _, higher = solve(bus_network(synchronous_machines=[GENERATOR | {"voltage_control_range_percent": 5}]))
+    assert higher["B"]["ik_ka"] == pytest.approx(1.05 * plain["B"]["ik_ka"], rel=1e-12)
+
+
 def test_motor_and_grid_by_hand():
     _, faults = solve(bus_network(external_grids=[GRID], asynchronous_machines=[MOTOR]))
     iec = faults["B"]["iec"]
@@ -151,10 +158,9 @@ def test_a_machine_behind_a_phase_shifting_transformer_decays_the_same():
 @pytest.mark.parametrize("change,word", [
     (lambda n: n["lines"][0].pop("end_temperature_celsius"), "end_temperature_celsius"),
     (lambda n: n["synchronous_machines"][0].pop("cos_phi"), "cos_phi"),
-    (lambda n: n["synchronous_machines"][0].update(voltage_control_range_percent=5), "voltage range"),
-    (lambda n: n["transformers_2w"][0].update(power_station_unit=True), "KS"),
+    (lambda n: n["transformers_2w"][0].update(power_station_unit=True), "names this unit transformer"),
 ])
-def test_what_is_missing_or_not_built_stops_the_study(change, word):
+def test_what_is_missing_stops_the_study(change, word):
     network, _ = iec_plant("min")
     change(network)
     result, notes = run_short_circuit(network, command(case="min"))

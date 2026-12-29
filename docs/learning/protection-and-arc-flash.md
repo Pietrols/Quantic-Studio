@@ -72,6 +72,13 @@ choose protective clothing or to print a label.
 
 Lee's method covers voltages above 15 kV and gaps outside the tested range. It gives far higher values.
 
+## Two rules about the clearing time
+
+- A relay needs at least one cycle, also when its instantaneous element picks up. We add that to the opening time of the
+  breaker.
+- An arc burns until the last source is gone. If the chosen device carries less than 95 % of the fault current, another
+  source keeps feeding the arc. The study then says so and names the share. Choose the device that opens last.
+
 ## How we know it is right
 
 | Check | Reference |
@@ -79,6 +86,7 @@ Lee's method covers voltages above 15 kV and gaps outside the tested range. It g
 | eight curves at ten times the setting | calculator |
 | current through every element next to a fault | the fault engine |
 | arc at 11 kV and at 0.4 kV | hand calculation |
+| ten busbars from 0.4 to 33 kV, solved by a commercial program with the 2002 equations and Lee's (private study notes) | arcing current and boundary equal in all printed digits, energy within 0.05 % |
 | two worked textbook examples, private | within 0.4 %, the rounding of the book |
 
 One remark on those examples: for an arc in open air the book's calculation uses the exponent for switchgear, while its
