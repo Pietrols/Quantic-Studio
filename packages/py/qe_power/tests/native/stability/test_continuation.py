@@ -12,6 +12,7 @@ from qe_power.native.core import prepare
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
 from qe_power.native.study import run_plant_study
+from scipy.optimize import brentq
 
 PLANT = json.loads(Path("examples/power_v1/network.json").read_text())
 
@@ -141,3 +142,13 @@ def test_nothing_to_grow_is_refused():
     network = two_bus(0, 5)
     result, notes = run_plant_study(network, command())
     assert result is None and "nothing to grow" in notes[0].message
+
+
+def test_the_limit_comes_when_machine_and_growing_reactive_load_meet():
+    """Both ends at 1 pu, X = 0.5: P = sin(d) / X and the machine gives 0.4 P + (1 - cos(d)) / X. It has 1 pu."""
+    model = two_bus(100, 40, 0.5)
+    model["synchronous_machines"] = [{"id": "G", "name": "G", "bus": {"terminal": "B"}, "control": "voltage", "p_mw": 0, "v_setpoint_pu": 1, "q_min_mvar": -100, "q_max_mvar": 100}]
+    result, _ = solve(model, consider_q_limits=True)
+    d = brentq(lambda a: 0.4 * math.sin(a) / 0.5 + (1 - math.cos(a)) / 0.5 - 1, 0, 1.5)
+    first = result["tables"][1]["rows"][0]["cells"]
+    assert first[0] == pytest.approx(100 * (math.sin(d) / 0.5 - 1), abs=1e-4) and first[1:] == ["B", "held at Qmax"]

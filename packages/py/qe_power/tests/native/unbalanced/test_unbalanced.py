@@ -160,3 +160,22 @@ def test_too_much_single_phase_load_has_no_solution():
     model["loads"] = [load("one", 2.0, 0)]
     result, notes = run_plant_study(model, command([("one", "star", (100, 0, 0))]))
     assert result is None and notes
+
+
+def test_a_capacitor_bank_works_in_positive_and_negative_sequence_by_hand():
+    """The welder of above with 60 kvar at its terminal: the bank stands in parallel with both sequence impedances."""
+    model = network()
+    model["loads"] = [load("weld", 0.1, 0.0, "constant_impedance")]
+    model["shunts"] = [{"id": "bank", "name": "bank", "bus": {"terminal": "C"}, "p_mw": 0, "q_mvar": -0.06}]
+    _, volts, currents = solve(model, command([("weld", "delta", (100, 0, 0))]))
+    z1 = 0.4 ** 2 / 0.63 * complex(1, math.sqrt(35)) / 100 + 0.15 * complex(0.12, 0.08)
+    z2 = z1 + 400 / 200 / math.hypot(1, 0.1) * complex(0.1, 1) * (0.4 / 20) ** 2
+    y = 1j * 0.06 / 0.4 ** 2
+    inner = z1 / (1 + z1 * y) + z2 / (1 + z2 * y)  # both Thevenin impedances with the bank
+    current = 0.4 / (1 + z1 * y) / (0.4 ** 2 / 0.1 + inner)  # kA, line voltage behind them
+    # I2 = I / sqrt(3) in size, V2 = Z2 I2 and V1 = E1 - Z1 I1, against 0.4 / sqrt(3) kV.
+    negative = abs(z2 / (1 + z2 * y)) * abs(current) / math.sqrt(3)
+    direction = np.exp(1j * np.pi / 6)  # the voltage from a to b leads that of phase a by 30 degrees
+    positive = abs(0.4 / math.sqrt(3) / (1 + z1 * y) - z1 / (1 + z1 * y) * current * direction * np.exp(-1j * np.pi / 6) / math.sqrt(3))
+    assert volts["C"][3] == pytest.approx(100 * negative / positive, rel=1e-6)
+    assert currents["T", "lv"][4] == pytest.approx(100 * max(currents["T", "lv"][:3]) / (630 / math.sqrt(3) / 0.4), rel=1e-9)

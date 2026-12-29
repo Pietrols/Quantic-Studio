@@ -129,3 +129,13 @@ def test_a_motor_without_size_is_named():
     result, notes = run_plant_study(bus(asynchronous_machines=[{k: v for k, v in MOTOR.items() if k != "pole_pairs"}]), command())
     assert result is None and "pole_pairs" in notes[0].message
     assert [d.code for d in validate_plant_command(command(motor_classes=[{"motor_id": "x", "size": "small"}]), PLANT)] == ["UNKNOWN_ELEMENT"]
+
+
+def test_a_converter_feeds_the_first_two_networks_and_not_the_last():
+    converter = {"id": "PV", "control": "pq", "p_mw": 5, "q_mvar": 0, "sn_mva": 6, "max_fault_current_pu": 1.2}
+    with_it, without = (solve(bus(**rows))[1] for rows in ({"static_generators": [converter]}, {}))
+    more = 1.2 * 6 / (math.sqrt(3) * 13.8)
+    duty = [t["Fault duties"]["B"] for t in (with_it, without)]
+    assert duty[1][2] < duty[0][2] <= duty[1][2] + more + 1e-9 and duty[0][6] > duty[1][6]
+    late = [t["Currents after 30 cycles"]["B"][1] for t in (with_it, without)]
+    assert late[0] == pytest.approx(late[1], rel=1e-12)
