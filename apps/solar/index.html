@@ -290,6 +290,34 @@
           max-height: none;
         }
       }
+      .bars > div {
+        display: grid;
+        grid-template-columns: 105px 1fr 74px;
+        align-items: center;
+        gap: 8px;
+        margin: 8px;
+        font-size: 13px;
+      }
+      .bars > div > div {
+        background: #ecf3f8;
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .bars > div > div > div {
+        height: 13px;
+        background: linear-gradient(#87d9ed, #1875ae);
+      }
+      .bars > div > span:last-child {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .bars > div:nth-child(9) > div > div,
+      .bars > div:last-child > div > div {
+        background: linear-gradient(#8be6c2, #118463);
+      }
+      #cancel:disabled {
+        display: none;
+      }
     </style>
   </head>
   <body>

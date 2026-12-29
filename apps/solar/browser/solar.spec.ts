@@ -49,3 +49,28 @@ test("solar design, clone, stale results, reports and transfer", async ({
   ).toBeLessThanOrEqual(390);
   expect(errors).toEqual([]);
 });
+
+test("empty layout, explicit inputs, invalid string and recovery", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:8766/");
+  const status = page.locator("#status");
+  await expect(status).toContainText("Synthetic");
+  const data = await page.locator("#series").inputValue();
+  await page.locator("#new").click();
+  await expect(status).toContainText("Add strings");
+  await page.locator("#series").fill(data);
+  await page.locator("#series").blur();
+  await page.locator("#add").click();
+  const modules = page.getByLabel("Modules", { exact: true });
+  await modules.fill("14");
+  await modules.blur();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Cold Voc");
+  await modules.fill("10");
+  await modules.blur();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  await page.getByText("Energy by stage", { exact: false }).click();
+  await expect(page.locator(".bars")).toContainText("Conversion");
+});

@@ -175,6 +175,7 @@ function render() {
     Object.keys(c.resource).filter((k) => k !== "csv_text"),
   );
   $("series").value = c.resource.csv_text;
+  $("csv").value = "";
   $("variants").replaceChildren(
     ...designs.map((v, i) => new Option(v.design.variant, i)),
   );
@@ -421,6 +422,32 @@ function show() {
     peaks.append(btn);
   }
   box.append(peaks);
+  const bars = text("div", "");
+  bars.className = "bars";
+  const stages = [
+    ["DC output", p.dc],
+    ["Cable", p.cable],
+    ["Conversion", p.conversion],
+    ["Clipping", p.clipping],
+    ["Potential AC", p.ac],
+    ["Outage", p.outage_loss],
+    ["Transformer", p.transformer],
+    ["Curtailment", p.curtailed],
+    ["On site", p.self_use],
+    ["Grid export", p.grid_export],
+  ];
+  for (const [name, value] of stages) {
+    const row = text("div", "");
+    const track = text("div", ""),
+      fill = text("div", "");
+    fill.style.width = (p.dc ? (value / p.dc) * 100 : 0) + "%";
+    track.append(fill);
+    row.append(text("span", name), track, text("span", fmt(value)));
+    bars.append(row);
+  }
+  const loss = text("details", "");
+  loss.append(text("summary", "Energy by stage · kWh relative to DC"), bars);
+  box.append(loss);
   $("ledger").append(
     table(
       ["#", "Start", "Grid", ...Object.keys(p).map(label)],
@@ -474,7 +501,9 @@ $("selection").onchange = (e) => {
 };
 $("clone").onclick = () => {
   const c = structuredClone(current());
-  c.design.variant = "design" + (designs.length + 1);
+  let number = designs.length + 1;
+  while (designs.some((v) => v.design.variant === "design" + number)) number++;
+  c.design.variant = "design" + number;
   designs.push(c);
   active = designs.length - 1;
   previous = [];
@@ -588,6 +617,7 @@ $("open").onchange = async (e) => {
       throw Error("Empty or duplicate designs");
     for (const value of values) await request("/validate", value);
     reset(values);
+    $("open").value = "";
     message("Opened " + values.length + " design(s)");
   } catch (err) {
     report(err);
