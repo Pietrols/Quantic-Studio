@@ -8,6 +8,7 @@
   "fault_r_ohm": 0,
   "fault_x_ohm": 0,
   "lv_tolerance_percent": 10,
+  "lv_correction_c_max": 1.05,
   "t_min_s": 0.1,
   "duration_s": 1
 }

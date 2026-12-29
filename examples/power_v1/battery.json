@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0.0",
+  "study": "battery_sizing",
+  "id": "battery",
+  "loads": [
+    {
+      "name": "Relays and lamps",
+      "value": 12,
+      "unit": "A",
+      "start_min": 0,
+      "duration_min": 300,
+      "any_time": false
+    },
+    {
+      "name": "Emergency light",
+      "value": 1000,
+      "unit": "W",
+      "start_min": 0,
+      "duration_min": 120,
+      "any_time": false
+    },
+    {
+      "name": "Breakers trip",
+      "value": 60,
+      "unit": "A",
+      "start_min": 0,
+      "duration_min": 0.1,
+      "any_time": false
+    },
+    {
+      "name": "Breakers close again",
+      "value": 80,
+      "unit": "A",
+      "start_min": 299,
+      "duration_min": 1,
+      "any_time": false
+    },
+    {
+      "name": "Oil pump",
+      "value": 25,
+      "unit": "A",
+      "start_min": 0,
+      "duration_min": 10,
+      "any_time": true
+    }
+  ],
+  "v_max_v": 140,
+  "v_min_v": 105,
+  "charge_v_per_cell": 2.33,
+  "cell_ah": 200,
+  "curve_end_v": 1.8,
+  "curve": [
+    {
+      "minutes": 1,
+      "amperes": 260
+    },
+    {
+      "minutes": 10,
+      "amperes": 200
+    },
+    {
+      "minutes": 30,
+      "amperes": 130
+    },
+    {
+      "minutes": 60,
+      "amperes": 90
+    },
+    {
+      "minutes": 180,
+      "amperes": 45
+    },
+    {
+      "minutes": 300,
+      "amperes": 31
+    },
+    {
+      "minutes": 600,
+      "amperes": 18
+    }
+  ],
+  "temperature_factor": 1.1,
+  "reserve_factor": 1.1,
+  "ageing_factor": 1.25
+}

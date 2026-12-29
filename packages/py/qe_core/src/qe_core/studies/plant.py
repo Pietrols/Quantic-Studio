@@ -3,7 +3,8 @@ from qe_core.validation import diagnostic, validate
 
 SCHEMAS = {"motor_starting": "motor-starting-command", "harmonic": "harmonic-command", "protection": "protection-command", "arc_flash": "arc-flash-command",
            "ansi_duty": "ansi-duty-command", "voltage_stability": "voltage-stability-command", "unbalanced_load_flow": "unbalanced-load-flow-command",
-           "transient_stability": "transient-stability-command", "optimal_power_flow": "optimal-power-flow-command"}
+           "transient_stability": "transient-stability-command", "optimal_power_flow": "optimal-power-flow-command",
+           "capacitor_placement": "capacitor-placement-command", "battery_sizing": "battery-sizing-command"}
 SIDES = {"lines": ("from", "to"), "series_reactors": ("from", "to"), "transformers_2w": ("hv", "lv"), "transformers_3w": ("hv", "lv", "tv"),
          "external_grids": ("bus",), "synchronous_machines": ("bus",), "asynchronous_machines": ("bus",), "static_generators": ("bus",)}
 
@@ -111,6 +112,20 @@ def _network_study(command, network, issue, terminal):
             known(("synchronous_machines",), row["machine_id"], f"machines.{k}.machine_id", "synchronous machine")
         if command["clearing_s"] >= command["duration_s"]:
             issue("DURATION", "Simulate longer than the fault lasts", "duration_s")
+    elif study == "capacitor_placement":
+        once(command["places"], "terminal_id", "places")
+        for k, row in enumerate(command["places"]):
+            terminal(row["terminal_id"], f"places.{k}.terminal_id")
+        if sum(row["hours"] for row in command["levels"]) > 8784:
+            issue("HOURS", "The load levels add up to more hours than a year has", "levels")
+        if command["v_min_pu"] >= command["v_max_pu"]:
+            issue("VOLTAGE_LIMITS", "The voltage band needs a positive width", "v_min_pu")
+    elif study == "battery_sizing":
+        minutes = [row["minutes"] for row in command["curve"]]
+        if len(set(minutes)) < len(minutes):
+            issue("DUPLICATE_POINT", "The cell curve has two points for the same time", "curve")
+        if command["v_min_v"] >= command["v_max_v"]:
+            issue("VOLTAGE_LIMITS", "The lowest voltage must be below the highest", "v_min_v")
     else:
         once(command["sources"], "element_id", "sources")
         for k, row in enumerate(command["sources"]):

@@ -17,6 +17,7 @@ const station = read("examples/power_station_v1/network.json") as Network;
 const EXAMPLES: Record<PlantStudy, string> = {
   motor_starting: "power_v1/motor-starting", harmonic: "power_v1/harmonics", protection: "power_v1/protection", arc_flash: "power_v1/arc-flash", ansi_duty: "power_v1/ansi-duty", voltage_stability: "power_v1/voltage-stability",
   unbalanced_load_flow: "power_v1/unbalanced", transient_stability: "power_station_v1/transient-stability", optimal_power_flow: "power_station_v1/optimal-power-flow",
+  capacitor_placement: "power_v1/capacitors", battery_sizing: "power_v1/battery",
 };
 
 beforeAll(() => {

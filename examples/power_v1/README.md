@@ -18,5 +18,7 @@ All fault data are invented round numbers, not data of real equipment.
     uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/voltage-stability.json --out out
     uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/unbalanced.json --out out
     uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/optimal-power-flow.json --out out
+    uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/capacitors.json --out out
+    uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/battery.json --out out
 
 Add `--report-format pdf` for a PDF beside report.md and results.json.

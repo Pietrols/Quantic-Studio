@@ -1,6 +1,6 @@
 /** The studies that share one result form. Fields, choices and help come from the command contracts; this file adds names and a safe start. */
 import {
-  ansiDutyCommandV1Schema, arcFlashCommandV1Schema, harmonicCommandV1Schema, motorStartingCommandV1Schema, optimalPowerFlowCommandV1Schema, protectionCommandV1Schema,
+  ansiDutyCommandV1Schema, arcFlashCommandV1Schema, batterySizingCommandV1Schema, capacitorPlacementCommandV1Schema, harmonicCommandV1Schema, motorStartingCommandV1Schema, optimalPowerFlowCommandV1Schema, protectionCommandV1Schema,
   transientStabilityCommandV1Schema, unbalancedLoadFlowCommandV1Schema, voltageStabilityCommandV1Schema,
 } from "@quantic/contracts";
 import { rowsOf, type Network, type Row } from "../model";
@@ -8,9 +8,11 @@ import type { PlantStudy } from "../store";
 
 export type Spec = Record<string, any>;
 export const PLANT: [PlantStudy, string][] = [["motor_starting", "Motor starting"], ["harmonic", "Harmonics"], ["protection", "Protection coordination"], ["arc_flash", "Arc flash"],
-  ["ansi_duty", "ANSI fault duties"], ["voltage_stability", "Voltage stability"], ["unbalanced_load_flow", "Unbalanced load flow"], ["transient_stability", "Transient stability"], ["optimal_power_flow", "Optimal power flow"]];
+  ["ansi_duty", "ANSI fault duties"], ["voltage_stability", "Voltage stability"], ["unbalanced_load_flow", "Unbalanced load flow"], ["transient_stability", "Transient stability"], ["optimal_power_flow", "Optimal power flow"],
+  ["capacitor_placement", "Capacitor placement"], ["battery_sizing", "Battery sizing"]];
 export const SCHEMAS: Record<PlantStudy, Spec> = { motor_starting: motorStartingCommandV1Schema, harmonic: harmonicCommandV1Schema, protection: protectionCommandV1Schema, arc_flash: arcFlashCommandV1Schema,
-  ansi_duty: ansiDutyCommandV1Schema, voltage_stability: voltageStabilityCommandV1Schema, unbalanced_load_flow: unbalancedLoadFlowCommandV1Schema, transient_stability: transientStabilityCommandV1Schema, optimal_power_flow: optimalPowerFlowCommandV1Schema };
+  ansi_duty: ansiDutyCommandV1Schema, voltage_stability: voltageStabilityCommandV1Schema, unbalanced_load_flow: unbalancedLoadFlowCommandV1Schema, transient_stability: transientStabilityCommandV1Schema, optimal_power_flow: optimalPowerFlowCommandV1Schema,
+  capacitor_placement: capacitorPlacementCommandV1Schema, battery_sizing: batterySizingCommandV1Schema };
 
 export const NOTES: Record<PlantStudy, string> = {
   motor_starting: "One motor runs up while the rest of the plant keeps running. Take the values from the motor and load data sheets; empty fields have no safe default.",
@@ -22,6 +24,8 @@ export const NOTES: Record<PlantStudy, string> = {
   unbalanced_load_flow: "Single-phase and two-phase loads on a balanced network. Loads that are not listed stay equal in all phases.",
   transient_stability: "Do the machines stay in step after a three-phase fault? This covers the first swing, without voltage regulators and governors.",
   optimal_power_flow: "Finds the cheapest powers and voltages inside all limits. The source that balances the network must be in the list; machines that are not listed keep their schedule.",
+  capacitor_placement: "Compares the money saved in losses with the price of the banks, at every load level of a year. Voltages inside the band come before money.",
+  battery_sizing: "A station battery for control and protection. It must carry its duty cycle until the last breaker has opened. Take the curve from the data sheet of the cell.",
 };
 const LABELS: Record<string, string> = {
   motor_id: "Motor", starter: "Starter", autotransformer_tap_percent: "Autotransformer tap (%)", reactor_ohm: "Starting reactor (ohm)", changeover_speed_percent: "Changeover speed (%)",
@@ -37,6 +41,10 @@ const LABELS: Record<string, string> = {
   fault_r_ohm: "Fault resistance (ohm)", opened_element_ids: "Opened to clear the fault", machines: "Machine data", machine_id: "Machine", inertia_h_s: "Inertia constant H (s)", xd_transient_pu: "Transient reactance (pu)", damping_pu: "Damping (pu)",
   duration_s: "Simulated time (s)", find_critical_time: "Search the critical clearing time", objective: "Look for", p_min_mw: "P min (MW)", p_max_mw: "P max (MW)", q_min_mvar: "Q min (Mvar)", q_max_mvar: "Q max (Mvar)",
   cost_quadratic: "Cost per MW2 h", cost_linear: "Cost per MWh", v_min_pu: "Lowest voltage (pu)", v_max_pu: "Highest voltage (pu)", loading_percent: "Largest loading (%)",
+  places: "Places for a bank", max_steps: "Most steps", step_mvar: "Size of one step (Mvar)", levels: "Load levels of a year", load_percent: "Load (%)", hours: "Hours per year", energy_cost_per_mwh: "Price of energy (per MWh)",
+  place_cost: "Price per place", step_cost: "Price per step", years: "Planning period (years)", interest_percent: "Interest (% per year)", loads: "Duty cycle", value: "Size", unit: "Unit", start_min: "Starts after (min)", duration_min: "Lasts (min)", any_time: "At any moment",
+  v_max_v: "Highest voltage (V)", v_min_v: "Lowest voltage (V)", charge_v_per_cell: "Charging voltage per cell (V)", cell_ah: "Cell rating (Ah)", curve_end_v: "End voltage of the curve (V per cell)", minutes: "Time (min)", amperes: "Current (A)",
+  temperature_factor: "Temperature factor", reserve_factor: "Reserve factor", ageing_factor: "Ageing factor",
   boundary_j_cm2: "Energy at the boundary (J/cm2)", limit_j_cm2: "Largest energy allowed (J/cm2)",
 };
 const CHOICES: Record<string, string> = {
@@ -48,7 +56,7 @@ const CHOICES: Record<string, string> = {
   power: "Power circuit breaker", molded_above_20ka: "Molded case, above 20 kA", molded_10_to_20ka: "Molded case, 10 to 20 kA", molded_below_10ka: "Molded case, below 10 kA",
 };
 /** Names that mean something else in one study. */
-const SPECIAL: Record<string, string> = { "transient_stability.clearing_s": "Fault cleared after (s)", "optimal_power_flow.sources": "Sources to dispatch", "optimal_power_flow.element_id": "Source", "voltage_stability.terminal_ids": "Terminals in the chart", "ansi_duty.terminal_ids": "Faults at" };
+const SPECIAL: Record<string, string> = { "transient_stability.clearing_s": "Fault cleared after (s)", "optimal_power_flow.sources": "Sources to dispatch", "optimal_power_flow.element_id": "Source", "voltage_stability.terminal_ids": "Terminals in the chart", "ansi_duty.terminal_ids": "Faults at", "battery_sizing.curve": "Discharge curve of the cell", "battery_sizing.name": "Load" };
 export const label = (key: string, study?: unknown) => SPECIAL[`${study}.${key}`] ?? LABELS[key] ?? key.replaceAll("_", " ");
 export const choice = (value: string) => CHOICES[value] ?? value;
 
@@ -74,12 +82,14 @@ export function newCommand(study: PlantStudy, id: string, network: Network): Row
     machines: rowsOf(network, "synchronous_machines").filter((r) => !r.out_of_service).map((r) => ({ machine_id: r.id, inertia_h_s: undefined, xd_transient_pu: undefined, damping_pu: 0 })) };
   if (study === "optimal_power_flow") return { ...base, objective: "cost", v_min_pu: 0.95, v_max_pu: 1.05, loading_percent: 100,
     sources: ["external_grids", "synchronous_machines"].flatMap((kind) => rowsOf(network, kind)).filter((r) => !r.out_of_service).map((r) => ({ element_id: r.id, p_min_mw: r.p_min_mw, p_max_mw: r.p_max_mw, q_min_mvar: r.q_min_mvar, q_max_mvar: r.q_max_mvar, cost_quadratic: 0, cost_linear: undefined })) };
+  if (study === "capacitor_placement") return { ...base, places: [], levels: [], v_min_pu: 0.95, v_max_pu: 1.05 };
+  if (study === "battery_sizing") return { ...base, loads: [], curve: [] };
   return { ...base, ...fault, method: "ieee1584_2002", devices: [], locations: [], boundary_j_cm2: 5, limit_j_cm2: null };
 }
 export const newRow = (spec: Spec, taken: string[]): Record<string, unknown> => {
   let n = 1;
   while (taken.includes(`device-${n}`)) n += 1;
-  return Object.fromEntries(Object.entries(spec.properties as Record<string, Spec>).map(([k, s]) => [k, k === "id" ? `device-${n}` : k === "name" ? `Device ${n}` : optional(s) ? null : undefined]));
+  return Object.fromEntries(Object.entries(spec.properties as Record<string, Spec>).map(([k, s]) => [k, k === "id" ? `device-${n}` : k === "name" && spec.properties.id ? `Device ${n}` : s.type === "boolean" ? false : optional(s) ? null : undefined]));
 };
 
 const SIDES: Record<string, string[]> = { lines: ["from", "to"], series_reactors: ["from", "to"], transformers_2w: ["hv", "lv"], transformers_3w: ["hv", "lv", "tv"], external_grids: ["bus"], synchronous_machines: ["bus"], asynchronous_machines: ["bus"], static_generators: ["bus"] };
@@ -133,7 +143,7 @@ export function conflicts(command: Row): string[] {
   if (command.study === "protection" && !command.devices.length) found.push("Add at least one device");
   if (command.study === "arc_flash" && !command.locations.length) found.push("Add at least one place");
   const twice = (rows: any[] | undefined, key: string) => { const names = (rows ?? []).map((r) => r[key]).filter(Boolean); return names.find((n, k) => names.indexOf(n) !== k); };
-  for (const [rows, key] of [[command.motor_classes, "motor_id"], [command.phase_loads, "load_id"], [command.machines, "machine_id"], [command.study === "optimal_power_flow" ? command.sources : [], "element_id"]] as [any[] | undefined, string][]) {
+  for (const [rows, key] of [[command.motor_classes, "motor_id"], [command.phase_loads, "load_id"], [command.machines, "machine_id"], [command.places, "terminal_id"], [command.study === "optimal_power_flow" ? command.sources : [], "element_id"]] as [any[] | undefined, string][]) {
     const name = twice(rows, key);
     if (name) found.push(`${name} is in the list twice`);
   }
@@ -145,6 +155,18 @@ export function conflicts(command: Row): string[] {
   }
   if (command.study === "transient_stability" && !command.machines.length) found.push("The network has no synchronous machine in service");
   if (command.study === "transient_stability" && command.clearing_s >= command.duration_s) found.push("The simulated time must be longer than the fault");
+  if (command.study === "capacitor_placement") {
+    if (!command.places.length) found.push("Add at least one place for a bank");
+    if (!command.levels.length) found.push("Add at least one load level");
+    const hours = (command.levels as any[]).reduce((sum, r) => sum + (r.hours ?? 0), 0);
+    if (hours > 8784) found.push(`The load levels add up to ${hours} hours, more than a year`);
+    if (command.v_min_pu >= command.v_max_pu) found.push("The voltage band needs a positive width");
+  }
+  if (command.study === "battery_sizing") {
+    if (!command.loads.length) found.push("Add at least one load");
+    if (command.curve.length < 2) found.push("Add at least two points of the cell curve");
+    if (command.v_min_v >= command.v_max_v) found.push("The lowest voltage must be below the highest");
+  }
   if (command.study === "optimal_power_flow") {
     if (!command.sources.length) found.push("Add the source that balances the network");
     for (const r of command.sources as any[]) if (r.p_min_mw > r.p_max_mw || r.q_min_mvar > r.q_max_mvar) found.push(`${r.element_id ?? "A source"}: a minimum is above its maximum`);

@@ -11,7 +11,9 @@ export interface StudyResultV1 {
     | "voltage_stability"
     | "unbalanced_load_flow"
     | "transient_stability"
-    | "optimal_power_flow";
+    | "optimal_power_flow"
+    | "capacitor_placement"
+    | "battery_sizing";
   network_id: string;
   command_id: string;
   scenario_id: string | null;

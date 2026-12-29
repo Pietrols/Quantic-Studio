@@ -20,6 +20,7 @@ function Input({ name, spec, value, onChange, network, command, row, shown, comp
     else if (next.trim() === "") onChange(optional(spec) ? null : undefined);
     else onChange(numeric ? (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(next.trim()) ? Number(next) : NaN) : next);
   };
+  if (s.type === "boolean" && compact) return <input type="checkbox" checked={!!value} aria-label={`${label(name, command.study)}, ${shown}`} onChange={(e) => onChange(e.target.checked)} />;
   if (s.type === "boolean") return <div className="option"><label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} aria-describedby={s.description ? `${id}-help` : undefined} /> {label(name, command.study)}</label>{s.description && <small id={`${id}-help`}>{s.description}</small>}</div>;
   // An enum may hold numbers, such as breaker cycles; the option text is always a string.
   const options = s.enum && !list ? (s.enum as unknown[]).map((o) => [String(o), choice(String(o))] as [string, string]) : list;
