@@ -9,6 +9,7 @@ passed to the model.
 from dataclasses import dataclass
 
 import numpy as np
+
 import pandapower as pp
 from pandapower import networks
 from pandapower.pypower.idx_brch import BR_B, BR_R, BR_X, F_BUS, PF, PT, QF, QT, SHIFT, T_BUS, TAP
@@ -30,6 +31,10 @@ class Reference:
     ybus: np.ndarray | None
 
 
+# Ratings of the dyn5 unit on its own base: uk = 6 %, ukr = 1 %.
+_DYN5_RATING = {"sn_mva": 1.6, "vn_hv_kv": 11.5, "vn_lv_kv": 0.42, "r_pu": 0.01, "x_pu": (0.06**2 - 0.01**2) ** 0.5}
+
+
 def _dyn5():
     """Authored 11/0.4 kV feeder with a clock-5 transformer; hypothetical values."""
     net = pp.create_empty_network(sn_mva=100)
@@ -39,6 +44,22 @@ def _dyn5():
     pp.create_transformer_from_parameters(net, middle, low, 1.6, 11.5, 0.42, 1, 6, 0, 0, shift_degree=150)
     pp.create_load(net, low, 1, 0.2)
     return net
+
+
+def _transformer_charging(row):
+    """Half the pi-model susceptance at each transformer end, as equivalent node shunts.
+
+    Network v1 has no transformer charging field, and four case118 branches need
+    one. A shunt b/2 on the plain side and (b/2)/tap^2 on the tapped side gives the
+    same admittance matrix. Yields side, node and susceptance.
+    """
+    if row[BR_B]:
+        yield "from", int(row[F_BUS]), float(row[BR_B] / 2 / (row[TAP] or 1) ** 2)
+        yield "to", int(row[T_BUS]), float(row[BR_B] / 2)
+
+
+def _is_line(bus, row):
+    return row[TAP] in (0, 1) and row[SHIFT] == 0 and bus[int(row[F_BUS]), BASE_KV] == bus[int(row[T_BUS]), BASE_KV]
 
 
 def _model(name, data, slack_angle):
@@ -67,11 +88,11 @@ def _model(name, data, slack_angle):
         start, end = int(row[F_BUS]), int(row[T_BUS])
         impedance = {"model": "direct", "r_pu": float(row[BR_R]), "x_pu": float(row[BR_X])}
         kv = [float(bus[i, BASE_KV]) for i in (start, end)]
-        if row[TAP] in (0, 1) and row[SHIFT] == 0 and kv[0] == kv[1]:
+        if _is_line(bus, row):
             add("lines", f"b{k}", **{"from": at(start), "to": at(end)}, length_km=1, b_pu=float(row[BR_B]), **impedance)
             continue
-        if row[BR_B]:
-            raise ValueError(f"{name} branch {k}: transformer charging has no network v1 field")
+        for side, i, b_pu in _transformer_charging(row):
+            add("shunts", f"b{k}.{side}", bus=at(i), p_mw=0.0, q_mvar=-b_pu * base)
         # Impedance is on the system base and the node voltages, tap on the first side.
         add("transformers_2w", f"b{k}", hv=at(start), lv=at(end), sn_mva=base, vn_hv_kv=kv[0], vn_lv_kv=kv[1],
             tap_ratio=float(row[TAP] or 1), phase_shift_degree=float(row[SHIFT]), **impedance)
@@ -105,5 +126,14 @@ def load_reference(name, dc=False):
     bus, branch = data["bus"].real, data["branch"].real
     columns = {"from_mw": PF, "from_mvar": QF, "to_mw": PT, "to_mvar": QT}
     flows = {f"b{k}": {key: float(row[column]) for key, column in columns.items()} for k, row in enumerate(branch)}
-    return Reference(_model(name, data, float(net.ext_grid.va_degree.iloc[0])), bus[:, VM].copy(), bus[:, VA].copy(),
+    for k, row in enumerate(branch):
+        if not _is_line(bus, row):
+            # The equivalent shunt absorbs -b |V|^2, so move it out of the branch flow.
+            for side, i, b_pu in _transformer_charging(row):
+                flows[f"b{k}"][f"{side}_mvar"] += b_pu * float(bus[i, VM]) ** 2 * float(data["baseMVA"])
+    model = _model(name, data, float(net.ext_grid.va_degree.iloc[0]))
+    if name == "dyn5":
+        # Raw ratings, so prepare() does the base and voltage-ratio conversion itself.
+        model["transformers_2w"][0].update(_DYN5_RATING, tap_ratio=1)
+    return Reference(model, bus[:, VM].copy(), bus[:, VA].copy(),
                      flows, None if dc else data["internal"]["Ybus"].toarray())
