@@ -23,7 +23,9 @@ def study_input_hash(network, case, command):
     if diagnostics:
         raise ValueError("Invalid network or scenario: " + "; ".join(d.message for d in diagnostics))
     effective.pop("scenarios", None)
-    return canonical_input_hash({"effective_network": effective, "study_case": case, "command": command})
+    # Renaming a case or adding another command to it does not change what this study solves.
+    selection = {key: case.get(key) for key in ("id", "grid_ids", "scenario_id", "study_time")}
+    return canonical_input_hash({"effective_network": effective, "study_case": selection, "command": command})
 
 
 def _identifier(value):

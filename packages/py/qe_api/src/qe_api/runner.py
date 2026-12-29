@@ -7,10 +7,34 @@ import tempfile
 import threading
 import time
 
+PREFIX = b"@progress "
+
 
 class WorkerError(Exception):
     def __init__(self, code, message, status=500):
         self.code, self.message, self.status = code, message, status
+
+
+class _Errors(threading.Thread):
+    """Drain the worker's stderr: count its bytes and pass on progress lines.
+
+    A pipe and a thread work the same on Windows and Linux, and the byte count
+    keeps the limit without storing the text.
+    """
+
+    def __init__(self, stream, callback):
+        super().__init__(daemon=True)
+        self.stream, self.callback, self.size = stream, callback, 0
+        self.start()
+
+    def run(self):
+        for line in iter(lambda: self.stream.readline(65536), b""):
+            self.size += len(line)
+            if self.callback and line.startswith(PREFIX):
+                try:
+                    self.callback(json.loads(line[len(PREFIX):]))
+                except ValueError:
+                    continue
 
 
 class Runner:
@@ -36,11 +60,21 @@ class Runner:
         self.max_input_bytes, self.max_output_bytes = max_input_bytes, max_output_bytes
         self.max_stderr_bytes = max_stderr_bytes
 
-    def run(self, payload):
-        if not self.slots.acquire(blocking=False):
-            raise WorkerError(
-                "STUDY_BUSY", "All study workers are busy; retry later", 429
-            )
+    def _slot(self, cancel, wait):
+        while not self.slots.acquire(timeout=0.05 if wait else 0):
+            if cancel is not None and cancel.is_set():
+                raise WorkerError("STUDY_CANCELLED", "Cancelled before it started", 409)
+            if not wait:
+                raise WorkerError(
+                    "STUDY_BUSY", "All study workers are busy; retry later", 429
+                )
+
+    def run(self, payload, *, cancel=None, wait=False, on_start=None, on_progress=None):
+        """cancel: threading.Event that kills the process. wait: queue for a slot.
+
+        on_progress receives each JSON line the worker prefixes with @progress on stderr.
+        """
+        self._slot(cancel, wait)
         try:
             encoded = json.dumps(payload, allow_nan=False).encode("utf-8")
             if len(encoded) > self.max_input_bytes:
@@ -52,20 +86,21 @@ class Runner:
             with (
                 tempfile.TemporaryFile() as source,
                 tempfile.TemporaryFile() as output,
-                tempfile.TemporaryFile() as errors,
             ):
                 source.write(encoded)
                 source.seek(0)
                 deadline = time.monotonic() + self.timeout_s
+                if on_start:
+                    on_start()
                 with subprocess.Popen(
-                    self.command, stdin=source, stdout=output, stderr=errors
+                    self.command, stdin=source, stdout=output, stderr=subprocess.PIPE
                 ) as process:
+                    errors = _Errors(process.stderr, on_progress)
                     while True:
                         output.seek(0, 2)
-                        errors.seek(0, 2)
                         if (
                             output.tell() > self.max_output_bytes
-                            or errors.tell() > self.max_stderr_bytes
+                            or errors.size > self.max_stderr_bytes
                         ):
                             process.kill()
                             process.wait()
@@ -73,6 +108,12 @@ class Runner:
                                 "RESULT_LIMIT",
                                 "Study worker exceeded transport byte limit",
                                 413,
+                            )
+                        if cancel is not None and cancel.is_set():
+                            process.kill()
+                            process.wait()
+                            raise WorkerError(
+                                "STUDY_CANCELLED", "Cancelled by the user", 409
                             )
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
@@ -88,11 +129,11 @@ class Runner:
                             break
                         except subprocess.TimeoutExpired:
                             pass
+                    errors.join(timeout=5)
                     output.seek(0, 2)
-                    errors.seek(0, 2)
                     if (
                         output.tell() > self.max_output_bytes
-                        or errors.tell() > self.max_stderr_bytes
+                        or errors.size > self.max_stderr_bytes
                     ):
                         raise WorkerError(
                             "RESULT_LIMIT",

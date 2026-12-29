@@ -1,0 +1,230 @@
+"""API v1 against real files, real worker processes and the native engine (WP-3.49)."""
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from qe_api.app import create_app
+from qe_api.runner import Runner
+
+PLANT = Path("examples/power_v1")
+CASE = "/api/v1/projects/plant"
+
+
+@pytest.fixture
+def root(tmp_path):
+    folder = tmp_path / "plant"
+    folder.mkdir()
+    shutil.copy(PLANT / "network.json", folder)
+    return tmp_path
+
+
+def client_for(root, **runner):
+    return TestClient(create_app(root, runner=Runner(**runner)), base_url="http://127.0.0.1")
+
+
+@pytest.fixture
+def client(root):
+    return client_for(root)
+
+
+def documents(client):
+    return client.get(CASE).json()["documents"]
+
+
+def save(client, kind, data, etag=None):
+    etag = documents(client)[kind]["etag"] if etag is None else etag
+    return client.put(f"{CASE}/documents/{kind}", json={"etag": etag, "data": data})
+
+
+def events(client, run_id):
+    text = client.get(f"{CASE}/runs/{run_id}/events").text
+    return [json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: ")]
+
+
+def run(client, command="load-flow", case="base-case"):
+    started = client.post(f"{CASE}/runs", json={"case_id": case, "command_id": command})
+    assert started.status_code == 202, started.json()
+    run_id = started.json()["run_id"]
+    return run_id, events(client, run_id)
+
+
+def stored(client, run_id, case="base-case"):
+    return client.get(f"{CASE}/cases/{case}/runs/{run_id}").json()
+
+
+def with_contingency(client):
+    studies = documents(client)["studies"]["data"]
+    studies["commands"].append(json.loads((PLANT / "contingency.json").read_text()))
+    assert save(client, "studies", studies).status_code == 200
+    return studies
+
+
+def test_open_run_and_read_a_load_flow(client, root):
+    assert client.get("/api/v1/projects").json() == {"projects": ["plant"]}
+    run_id, seen = run(client)
+    assert [e["state"] for e in seen if e["type"] == "state"] == ["queued", "running"]
+    envelope = seen[-1]["envelope"]
+    assert (envelope["lifecycle"], envelope["convergence"], envelope["limit_assessment"], envelope["valid_result"]) == ("completed", "converged", "passed", True)
+    saved = stored(client, run_id)
+    assert saved["freshness"] == "current" and saved["envelope"] == envelope
+    assert saved["trace"][-1]["max_mismatch_pu"] < 1e-5 and "trace" not in saved["result"]
+    assert (root / "plant/results/base-case" / f"{run_id}.json").is_file()
+
+
+def test_editing_the_network_makes_results_stale_and_undoing_makes_them_current(client):
+    run_id, _ = run(client)
+    network = documents(client)["network"]["data"]
+    changed = json.loads(json.dumps(network))
+    changed["loads"][0]["p_mw"] = 10
+    assert save(client, "network", changed).status_code == 200
+    assert stored(client, run_id)["freshness"] == "stale"
+    assert client.get(f"{CASE}/cases/base-case/runs").json()["runs"][0]["freshness"] == "stale"
+    report = f"{CASE}/cases/base-case/runs/{run_id}/report"
+    assert client.get(report).status_code == 409
+    exported = client.get(report, params={"allow_stale": True})
+    assert "Result state at export: stale" in exported.text and run_id in exported.text
+    assert save(client, "network", network).status_code == 200
+    assert stored(client, run_id)["freshness"] == "current"
+
+
+def test_diagram_and_new_commands_do_not_touch_freshness(client):
+    run_id, _ = run(client)
+    diagram = {"schema_version": "1.0.0", "diagrams": [{"id": "d", "name": "Main", "connections": [], "symbols": [
+        {"id": "s", "element_id": "mill", "symbol": "terminals", "x": 1, "y": 2, "rotation": 0, "mirror": False, "side_anchors": {}}]}]}
+    assert save(client, "diagrams", diagram).status_code == 200
+    studies = with_contingency(client)
+    studies["cases"][0]["command_ids"].append("n-1")
+    assert save(client, "studies", studies).status_code == 200
+    assert documents(client)["diagrams"]["data"] == diagram
+    assert stored(client, run_id)["freshness"] == "current"
+
+
+def test_save_conflict_keeps_the_version_on_disk(client):
+    before = documents(client)["network"]
+    changed = json.loads(json.dumps(before["data"]))
+    changed["loads"][0]["p_mw"] = 10
+    assert save(client, "network", changed, before["etag"]).status_code == 200
+    late = save(client, "network", before["data"], before["etag"])
+    assert late.status_code == 409 and late.json()["diagnostics"][0]["code"] == "EDIT_CONFLICT"
+    assert documents(client)["network"]["data"] == changed
+
+
+def test_invalid_documents_are_named_and_never_written(client):
+    before = documents(client)
+    broken = json.loads(json.dumps(before["network"]["data"]))
+    broken["lines"][0]["from"]["terminal"] = "nowhere"
+    answer = save(client, "network", broken)
+    assert answer.status_code == 422
+    assert answer.json()["diagnostics"][0]["element_ref"] == {"element_type": "lines", "element_id": "F1", "field": "from.terminal"}
+    draft = client.post(f"{CASE}/validate/network", json={"data": broken}).json()
+    assert draft["diagnostics"] == answer.json()["diagnostics"]
+    studies = before["studies"]["data"]
+    for change, code in (({"scenario_id": "none"}, "UNKNOWN_SCENARIO"), ({"command_ids": ["none"]}, "UNKNOWN_COMMAND"), ({"id": "../x"}, "ID_CHARACTERS")):
+        bad = studies | {"cases": [studies["cases"][0] | change]}
+        assert save(client, "studies", bad).json()["diagnostics"][0]["code"] == code
+    assert documents(client) == before
+
+
+def test_nonconvergent_run_names_its_worst_terminal_and_has_no_valid_result(client):
+    network = documents(client)["network"]["data"]
+    network["loads"][0]["p_mw"] = 900
+    save(client, "network", network)
+    run_id, seen = run(client)
+    envelope = seen[-1]["envelope"]
+    assert (envelope["lifecycle"], envelope["convergence"], envelope["valid_result"]) == ("completed", "not_converged", False)
+    error = next(d for d in envelope["diagnostics"] if d["severity"] == "error")
+    assert error["element_ref"]["element_type"] == "terminals"
+    assert error["element_ref"]["element_id"] in {t["id"] for t in network["terminals"]}
+    assert stored(client, run_id)["result"]["terminals"] == []
+
+
+def test_unsupported_method_fails_by_name_without_another_engine(client):
+    studies = documents(client)["studies"]["data"]
+    studies["commands"][0]["method"] = "ac_newton_raphson_current"
+    save(client, "studies", studies)
+    envelope = run(client)[1][-1]["envelope"]
+    assert envelope["lifecycle"] == "failed" and envelope["diagnostics"][0]["code"] == "UNSUPPORTED_OPTION"
+    methods = {m["method"]: m["engine"] for m in client.get("/api/v1/capabilities").json()["load_flow_methods"]}
+    assert methods["ac_newton_raphson"] == "qe_power.native" and methods["ac_newton_raphson_current"] is None
+
+
+def test_contingency_streams_progress(client):
+    with_contingency(client)
+    run_id, seen = run(client, "n-1")
+    progress = [(e["done"], e["total"]) for e in seen if e["type"] == "progress"]
+    assert progress == [(k, 8) for k in range(1, 9)]
+    assert seen[-1]["envelope"]["limit_assessment"] == "violated"  # two outages leave load without supply
+    assert len(stored(client, run_id)["result"]["contingencies"]) == 8
+
+
+SLOW = [sys.executable, "-c", "import sys,time\nprint('@progress {\"done\":1,\"total\":9,\"text\":\"slow\"}',file=sys.stderr,flush=True)\ntime.sleep(60)"]
+
+
+def test_cancel_ends_the_process_and_frees_the_slot(root):
+    runner = Runner(command=SLOW, max_workers=1)
+    client = TestClient(create_app(root, runner=runner), base_url="http://127.0.0.1")
+    first, second = (client.post(f"{CASE}/runs", json={"case_id": "base-case", "command_id": "load-flow"}).json()["run_id"] for _ in range(2))
+    job = client.app.state.v1_jobs.get("plant", first)
+    with job.changed:
+        assert job.changed.wait_for(lambda: any(e["type"] == "progress" for e in job.events), timeout=10)
+    started = time.monotonic()
+    # The second run is still queued and must be cancellable too.
+    for run_id in (second, first):
+        assert client.post(f"{CASE}/runs/{run_id}/cancel").status_code == 202
+        assert events(client, run_id)[-1]["envelope"]["lifecycle"] == "cancelled"
+    assert time.monotonic() - started < 5
+    assert runner.slots.acquire(blocking=False)
+    assert stored(client, first)["result"] is None
+
+
+@pytest.mark.parametrize("script,code", [("raise SystemExit(3)", "WORKER_FAILURE"), ("print('not json')", "WORKER_FAILURE")])
+def test_worker_failure_is_a_failed_run(root, script, code):
+    client = client_for(root, command=[sys.executable, "-c", script])
+    run_id, seen = run(client)
+    assert seen[-1]["envelope"]["lifecycle"] == "failed" and seen[-1]["envelope"]["diagnostics"][0]["code"] == code
+    assert stored(client, run_id)["result"] is None
+    assert client.get(f"{CASE}/cases/base-case/runs/{run_id}/report").status_code == 409
+
+
+def test_run_uses_the_inputs_it_started_with(root):
+    """The file changes while the worker is still busy; the result belongs to the old inputs and says so."""
+    client = client_for(root, command=[sys.executable, "-c", "import time; time.sleep(1.5); import qe_api.worker as w; w.main()"])
+    network = documents(client)["network"]["data"]
+    run_id = client.post(f"{CASE}/runs", json={"case_id": "base-case", "command_id": "load-flow"}).json()["run_id"]
+    network["loads"][0]["p_mw"] = 5
+    assert save(client, "network", network).status_code == 200
+    assert events(client, run_id)[-1]["envelope"]["valid_result"]
+    late = stored(client, run_id)
+    assert late["freshness"] == "stale" and late["result"]["totals"]["load_mw"] > 13
+
+
+def test_update_model_previews_taps_into_the_active_scenario(client):
+    studies = documents(client)["studies"]["data"]
+    studies["commands"][0]["automatic_tap_adjustment"] = "stepped"
+    studies["cases"][0]["scenario_id"] = "T1-out"
+    save(client, "studies", studies)
+    run_id, _ = run(client)
+    before = documents(client)["network"]
+    preview = client.post(f"{CASE}/cases/base-case/runs/{run_id}/update-model").json()
+    assert preview["diff"] == [{"element_id": "T2", "field": "tap_position", "before": None, "after": -2}]
+    assert documents(client)["network"] == before
+    assert save(client, "network", preview["network"]).status_code == 200
+
+
+def test_create_project_and_refuse_bad_names(client, root):
+    assert client.post("/api/v1/projects", json={"name": "new-one", "frequency_hz": 50}).status_code == 201
+    assert client.get("/api/v1/projects/new-one").json()["documents"]["network"]["data"]["terminals"] == []
+    for name, status in (("new-one", 409), ("../out", 422), (".hidden", 422)):
+        assert client.post("/api/v1/projects", json={"name": name, "frequency_hz": 50}).status_code == status
+    (root / "link").symlink_to(root / "plant")
+    assert client.get("/api/v1/projects/link").status_code == 404
+
+
+def test_pdf_report(client):
+    run_id, _ = run(client)
+    answer = client.get(f"{CASE}/cases/base-case/runs/{run_id}/report", params={"format": "pdf"})
+    assert answer.content.startswith(b"%PDF")

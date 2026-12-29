@@ -24,6 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .handlers import elements, handler, validate_context, validate_model
 from .inputs import InputError, check_project, context
 from .runner import Runner, WorkerError
+from .v1 import register as register_v1
 
 
 class EventRow(BaseModel):
@@ -88,7 +89,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Content-Type"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -112,7 +113,7 @@ def create_app(
                 status_code=403,
             )
         # Bound the body before Pydantic parses it; ASGI chunked bodies are bounded too.
-        if request.method == "POST":
+        if request.method in ("POST", "PUT"):
             body = bytearray()
             async for chunk in request.stream():
                 body.extend(chunk)
@@ -476,4 +477,5 @@ def create_app(
         response["project_diagnostics"] = notes
         return response
 
+    register_v1(app, root, engine, max_file_bytes)
     return app

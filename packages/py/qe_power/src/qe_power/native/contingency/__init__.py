@@ -23,8 +23,11 @@ from qe_power.native.loadflow.report import present, violations
 from .screening import outage_flows
 
 
-def run_contingencies(network, command, scenario_id=None, grid_ids=None):
-    """Return (result, diagnostics); result is None when nothing could be run."""
+def run_contingencies(network, command, scenario_id=None, grid_ids=None, progress=None):
+    """Return (result, diagnostics); result is None when nothing could be run.
+
+    progress(done, total, outage id) is called after every outage.
+    """
     problems = validate_contingency_command(command, network) or validate_study(command["load_flow"], "command")
     if problems:
         return None, problems
@@ -55,7 +58,11 @@ def run_contingencies(network, command, scenario_id=None, grid_ids=None):
         if problems:
             return None, problems
     chosen = set(sorted(ranking, key=lambda name: -ranking[name])[:command["ac_count"]]) if ranking else set(outages)
-    rows = [study.contingency(name, elements, name in chosen, ranking.get(name)) for name, elements in outages.items()]
+    rows = []
+    for name, elements in outages.items():
+        rows.append(study.contingency(name, elements, name in chosen, ranking.get(name)))
+        if progress:
+            progress(len(rows), len(outages), name)
     rows.sort(key=_severity)
     return result | {"status": "completed", "contingencies": rows}, outcome.diagnostics
 
