@@ -559,7 +559,7 @@ Worked-example milestone: when M3.1 closes, the workers solve, on our engines an
 
 ### WP-3.10 Native Newton-Raphson load flow
 
-Status: [ ] Not started
+Status: [!] Changed design | due to Newton-Raphson failing behind star-delta transformers (clock number 5), while original was a flat start with every angle at 0, as it was better for converging from angles that follow the transformer phase shifts from the reference node, identical to the original without phase shifts | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.1, WP-3.2
 Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/__init__.py`, `packages/py/qe_power/src/qe_power/native/loadflow/newton.py`, `packages/py/qe_power/src/qe_power/native/loadflow/mismatch.py`, `packages/py/qe_power/src/qe_power/native/loadflow/flows.py`, `packages/py/qe_power/src/qe_power/native/loadflow/options.py`, `packages/py/qe_power/tests/native/loadflow/test_newton*.py`, `packages/py/qe_power/tests/native/loadflow/test_flows*.py`, `tests/benchmarks/cases/loadflow/**`
@@ -600,7 +600,7 @@ Acceptance:
 - The analytic Jacobian matches a finite-difference Jacobian to 1e-6 relative on case14 at a non-flat state; KCL and power balance close to 1e-9 pu at every node of every converged case.
 
 Learning note: `docs/learning/native-newton-raphson.md`, with mismatch, the four Jacobian blocks, why quadratic convergence, and Q-limit switching.
-Change record: none
+Change record: Status: [!] Changed design | due to Newton-Raphson failing behind star-delta transformers (clock number 5), while original was a flat start with every angle at 0, as it was better for converging from angles that follow the transformer phase shifts from the reference node, identical to the original without phase shifts | Claude | 2026-12-29
 
 ### WP-3.11 Gauss-Seidel and fast-decoupled solvers
 
