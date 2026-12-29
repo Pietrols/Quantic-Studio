@@ -30,8 +30,8 @@ def solve_dc(snapshot):
     flows = {branch.id: None for branch in branches}
     diagnostics = []
     for branch in branches:
-        if branch.dc_b is None or not np.isfinite(branch.dc_b) or branch.dc_b <= 0 or not np.isfinite(branch.shift_rad):
-            diagnostics.append(f"{branch.id}: DC flow requires positive reactance and finite phase shift")
+        if branch.dc_b is None or not np.isfinite(branch.dc_b) or branch.dc_b == 0 or not np.isfinite(branch.shift_rad):
+            diagnostics.append(f"{branch.id}: DC flow requires a nonzero reactance and a finite phase shift")
     if diagnostics:
         return DCResult("invalid", angles, flows, tuple(diagnostics), {})
     idx = np.arange(len(branches))

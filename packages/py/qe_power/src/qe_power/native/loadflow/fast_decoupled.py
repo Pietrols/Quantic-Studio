@@ -7,8 +7,11 @@ from scipy.sparse.linalg import splu
 
 from qe_power.native.core import build_ybus
 
+from .controls import with_controls
 from .flows import branch_flows
+from .gauss_seidel import unsupported
 from .islands import Result, solve_islands
+from .loads import Demand
 from .mismatch import mismatch
 
 
@@ -48,16 +51,23 @@ def decoupled_matrices(snapshot, variant):
     return tuple(matrices)
 
 
-def solve_fd(snapshot, options, variant, angle_cap_rad, voltage_cap_pu):
+def solve_fd(snapshot, options, variant, angle_cap_rad, voltage_cap_pu, start=None):
     """Factor B' and B'' once, alternating active and reactive half iterations."""
-    if (not math.isfinite(options.tolerance_mva) or options.tolerance_mva<=0
-            or options.max_iterations_inner<1 or options.consider_q_limits
-            or not all(math.isfinite(v) and v>0 for v in (angle_cap_rad,voltage_cap_pu))):
-        return Result("invalid_options",False,None,0,[],["Invalid FD options or unsupported Q limits"],{})
-    return solve_islands(snapshot, lambda island: _solve_island(island, options, variant, angle_cap_rad, voltage_cap_pu))
+    problem = options.problem() or unsupported(snapshot, options)
+    if not all(math.isfinite(v) and v > 0 for v in (angle_cap_rad, voltage_cap_pu)):
+        problem = "Update caps must be positive"
+    if problem:
+        return Result("invalid_options", False, None, 0, [], [problem], {})
+
+    def inner(part, v0):
+        return _solve_island(part, options, variant, angle_cap_rad, voltage_cap_pu, v0)
+
+    return solve_islands(snapshot, lambda island, v0: with_controls(island, options, v0, inner),
+                         options.automatic_reference, start)
 
 
-def _solve_island(snapshot, options, variant, angle_cap_rad, voltage_cap_pu):
+def _solve_island(snapshot, options, variant, angle_cap_rad, voltage_cap_pu, v0):
+    demand = Demand(snapshot, options.load_voltage_dependency)
     non_slack=np.array([i for i,k in enumerate(snapshot.kinds) if k!="slack"],dtype=int)
     pq=np.array([i for i,k in enumerate(snapshot.kinds) if k=="pq"],dtype=int)
     try:
@@ -67,12 +77,13 @@ def _solve_island(snapshot, options, variant, angle_cap_rad, voltage_cap_pu):
     except (RuntimeError,ValueError) as exc:
         return Result("numerical_failure",False,None,0,[],[str(exc)],{})
     Y=build_ybus(snapshot)
-    mag=snapshot.vm.copy()
-    angle=snapshot.va.copy()
+    regulated = np.array([kind != "pq" for kind in snapshot.kinds])
+    mag=np.where(regulated, snapshot.vm, np.abs(v0))
+    angle=np.angle(v0)
     trace=[]
     for iteration in range(options.max_iterations_inner+1):
         V=mag*np.exp(1j*angle)
-        delta,_=mismatch(Y,V,snapshot.p,snapshot.q,non_slack,pq)
+        delta,_=mismatch(Y,V,*demand.specified(mag),non_slack,pq)
         norm=float(np.max(np.abs(delta),initial=0))
         trace.append({"iteration":iteration,"max_mismatch_pu":norm,"variant":variant})
         if not np.isfinite(norm):
@@ -85,7 +96,7 @@ def _solve_island(snapshot, options, variant, angle_cap_rad, voltage_cap_pu):
             increment=pf.solve(delta[:len(non_slack)]/mag[non_slack])
             angle[non_slack]+=np.clip(increment,-angle_cap_rad,angle_cap_rad)
         V=mag*np.exp(1j*angle)
-        delta,_=mismatch(Y,V,snapshot.p,snapshot.q,non_slack,pq)
+        delta,_=mismatch(Y,V,*demand.specified(mag),non_slack,pq)
         if qf is not None:
             increment=qf.solve(delta[len(non_slack):]/mag[pq])
             mag[pq]+=np.clip(increment,-voltage_cap_pu,voltage_cap_pu)

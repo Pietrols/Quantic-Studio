@@ -9,5 +9,10 @@ the requested MVA tolerance; iteration exhaustion is not a solved result.
 
 This is an initial GS implementation for the direct constant-power subset.
 The XB/BX candidate assembles B-prime and B-double-prime separately and
-factors each once per study. Private benchmark coverage, Q-limit
-controls and the series capacitor failure case remain acceptance work.
+factors each once per study. Both use the shared outer loop for Q limits and taps
+(load-flow-controls.md).
+
+A series capacitor has negative reactance. It weakens the diagonal of Y against the
+neighbouring entries, and Gauss-Seidel needs a dominant diagonal to converge. The
+tests hold a small network where Newton-Raphson solves and Gauss-Seidel does not.
+It reports that it did not converge and gives no voltages.

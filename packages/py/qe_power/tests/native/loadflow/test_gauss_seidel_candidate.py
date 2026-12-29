@@ -24,3 +24,14 @@ def test_exhausted_budget_is_not_a_valid_result():
     result = solve_gs(prepare(network).value,Options(1e-12,1),1.0)
     assert result.status == "not_converged"
     assert not result.valid and result.voltage is None
+
+
+def test_series_capacitor_defeats_gauss_seidel_cleanly():
+    """A capacitor compensating 80 % of the next line: Newton solves it, Gauss-Seidel must say it cannot."""
+    network = json.loads(Path("packages/py/qe_core/tests/power/radial.json").read_text())
+    network["lines"][0].update(r_ohm_per_km=0.02, x_ohm_per_km=-0.16)
+    snapshot = prepare(network).value
+    assert solve_nr(snapshot, Options(1e-8, 30)).valid
+    result = solve_gs(snapshot, Options(1e-8, 2000), 1.47)
+    assert not result.valid and result.voltage is None
+    assert result.status in {"not_converged", "numerical_failure"}

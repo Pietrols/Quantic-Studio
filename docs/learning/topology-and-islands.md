@@ -17,6 +17,9 @@ the live network. The merged status is:
 
 Every trace entry names the reference node of its island.
 
-The current candidate does not automatically promote a voltage-regulating
-machine or choose between several external grids at different nodes. That
-priority selection is still required before WP-3.13 acceptance.
+The reference of an island is its external grid, otherwise its slack machine. When
+both exist, the machine keeps its voltage and scheduled power and the messages say
+so. An island with only voltage-controlling machines is unsupplied unless the
+study allows an automatic reference, which is then the machine with the largest
+scheduled generation. Several external grids at different nodes of one island are
+refused, because their relative angles are not known from the data.
