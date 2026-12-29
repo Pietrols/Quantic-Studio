@@ -11,6 +11,7 @@ import pvlib
 
 from .optics import optics
 from .resources import digest, parse
+from .storage import Storage
 
 METHOD = (
     "solar-4.0.2 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
@@ -154,6 +155,7 @@ def simulate(study, progress=lambda *_: None):
             "dc_w": dc,
             "wire_w": wire,
         }
+    battery = Storage(study.battery, study.resource.timezone) if study.battery else None
     output = []
     for i, row in enumerate(rows):
         if i % 256 == 0:
@@ -169,12 +171,17 @@ def simulate(study, progress=lambda *_: None):
             ac=ac,
             **dispatch(ac, row.demand_kw, row.critical_kw, row.grid, d),
         )
+        state = {}
+        if battery:
+            adjustments, state = battery.step(net, row, d)
+            powers.update(adjustments)
         output.append(
             {
                 "start": row.start.isoformat(),
                 "end": row.end.isoformat(),
                 "grid": row.grid,
                 "kw": powers,
+                "storage": state,
                 "strings": {
                     sid: {k: float(v[i]) for k, v in data.items()}
                     for sid, data in detail.items()
@@ -193,7 +200,9 @@ def simulate(study, progress=lambda *_: None):
     inputs = study.model_dump()
     inputs["design"]["strings"].sort(key=lambda s: s["id"])
     inputs["resource"].pop("csv_text")
-    basis = {k: v for k, v in inputs.items() if k not in ("design", "optics")}
+    basis = {
+        k: v for k, v in inputs.items() if k not in ("design", "optics", "battery")
+    }
     basis.update(meter=d.meter, series=provenance["canonical_sha256"])
     version = METHOD + " / pvlib " + pvlib.__version__
     peaks = {}

@@ -6,6 +6,7 @@ from pydantic import Field, model_validator
 
 from .optics import Optics
 from .resources import Record, Resource
+from .storage import Battery
 
 Positive = Annotated[float, Field(gt=0)]
 Nonnegative = Annotated[float, Field(ge=0)]
@@ -156,3 +157,4 @@ class Study(Record):
     albedo: Fraction
     design: Design
     optics: Optics | None = None
+    battery: Battery | None = None
