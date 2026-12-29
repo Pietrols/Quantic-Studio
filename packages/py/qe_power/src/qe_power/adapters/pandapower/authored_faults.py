@@ -64,3 +64,33 @@ def plant_with_generator():
     admittance[0, 0] += 1 / complex(0.1 * x_grid, x_grid)
     admittance[1, 1] += 1 / (complex(0.2 + 1j * 0.16 * 11.5 ** 2 / 6) / (11 ** 2 / 100))
     return model, np.linalg.inv(admittance)
+
+
+def earthed_transformer():
+    """110/20 kV Dyn transformer with an earthed star point and a line, for phase faults.
+
+    The transformer reactance is exactly 0.075 per unit, where the IEC 60909 factor
+    KT = 0.95 c / (1 + 0.6 xT) is one for c = 1.1. pandapower then changes no impedance and
+    its answer is the classical one at V = 1.1. Returns the model and Ik'' per terminal in kA.
+    """
+    model, net = _empty("fault-earthed"), pp.create_empty_network(sn_mva=100)
+    model["schema_version"] = "1.1.0"
+    buses = _terminals(model, net, (110, 20, 20))
+    at = [{"terminal": f"n{k}"} for k in range(3)]
+    _add(model, "external_grids", "utility", bus=at[0], control="slack", v_setpoint_pu=1, s_sc_max_mva=2500, rx_max=0.1, x2x1_max=1, x0x1_max=1.2, r0x0_max=0.1)
+    pp.create_ext_grid(net, buses[0], s_sc_max_mva=2500, rx_max=0.1, x0x_max=1.2, r0x0_max=0.1)
+    ur = 0.5
+    uk = float(np.hypot(ur, 7.5))
+    _add(model, "transformers_2w", "T", hv=at[0], lv=at[1], model="direct", sn_mva=25, vn_hv_kv=110, vn_lv_kv=20, uk_percent=uk, pcu_kw=ur * 250,
+         uk0_percent=uk, ur0_percent=ur, vector_group="Dyn5", neutral_lv={"earthing": "solid"})
+    pp.create_transformer_from_parameters(
+        net, buses[0], buses[1], 25, 110, 20, vkr_percent=ur, vk_percent=uk, pfe_kw=0, i0_percent=0, shift_degree=150, vector_group="Dyn",
+        vk0_percent=uk, vkr0_percent=ur, mag0_percent=100, mag0_rx=0, si0_hv_partial=0.5)
+    _add(model, "lines", "O", **{"from": at[1], "to": at[2]}, model="direct", length_km=6, r_ohm_per_km=0.2, x_ohm_per_km=0.35,
+         r0_ohm_per_km=0.4, x0_ohm_per_km=1.2, b0_us_per_km=0)
+    pp.create_line_from_parameters(net, buses[1], buses[2], 6, 0.2, 0.35, 0, 1, r0_ohm_per_km=0.4, x0_ohm_per_km=1.2, c0_nf_per_km=0)
+    found = {}
+    for fault in ("2ph", "1ph"):
+        calc_sc(net, case="max", fault=fault, ip=False, ith=False, branch_results=False)
+        found[fault] = {f"n{k}": float(net.res_bus_sc.ikss_ka.loc[b]) for k, b in enumerate(buses)}
+    return model, found

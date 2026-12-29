@@ -228,3 +228,23 @@ def test_pdf_report(client):
     run_id, _ = run(client)
     answer = client.get(f"{CASE}/cases/base-case/runs/{run_id}/report", params={"format": "pdf"})
     assert answer.content.startswith(b"%PDF")
+
+
+def test_short_circuit_run_report_and_missing_data(root):
+    shutil.copy(PLANT / "studies.json", root / "plant")
+    client = client_for(root)
+    run_id, seen = run(client, "earth-fault", "normal")
+    assert seen[-1]["envelope"]["valid_result"] and seen[-1]["envelope"]["limit_assessment"] == "not_evaluated"
+    assert [e for e in seen if e["type"] == "progress"][-1]["total"] == 6
+    faults = {f["terminal_id"]: f for f in stored(client, run_id, "normal")["result"]["faults"]}
+    # Two 20 ohm resistors in parallel limit the 11 kV earth fault to just under 11 / sqrt(3) / 10 kA.
+    assert 0.60 < faults["main-A"]["ik_earth_ka"] < 0.635
+    text = client.get(f"{CASE}/cases/normal/runs/{run_id}/report").text
+    assert "not an IEC 60909 study" in text and "| main-A | 11.00 |" in text
+    assert client.post(f"{CASE}/cases/normal/runs/{run_id}/update-model").status_code == 409
+    network = documents(client)["network"]["data"]
+    del network["types"]["cable"][0]["x0_ohm_per_km"]
+    assert save(client, "network", network).status_code == 200
+    envelope = run(client, "earth-fault", "normal")[1][-1]["envelope"]
+    assert envelope["lifecycle"] == "failed" and not envelope["valid_result"]
+    assert any(d["element_ref"]["element_id"] == "F1" and "x0_ohm_per_km" in d["message"] for d in envelope["diagnostics"])

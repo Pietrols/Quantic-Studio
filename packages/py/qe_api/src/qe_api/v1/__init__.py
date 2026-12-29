@@ -10,7 +10,7 @@ from qe_core.power import apply_scenario
 from qe_core.results import ResultStore, preview_model_update, study_input_hash
 from qe_power.native.loadflow.register import options_from
 from qe_report import PDFRenderError, render_pdf
-from qe_report.native import render_contingency, render_native_loadflow
+from qe_report.native import render_contingency, render_native_loadflow, render_short_circuit
 
 from qe_api.runner import WorkerError
 
@@ -20,7 +20,7 @@ from .store import (
     StoreError,
     default_command,
     fail,
-    is_contingency,
+    study_of,
     validate_document,
 )
 
@@ -56,7 +56,7 @@ def capabilities():
     for method in METHODS:
         _, refused = options_from(default_command() | {"method": method, "consider_q_limits": False})
         rows.append({"method": method, "engine": None if refused else ENGINE, "reason": refused[0][1] if refused else None})
-    return {"load_flow_methods": rows, "studies": ["load_flow", "contingency"]}
+    return {"load_flow_methods": rows, "studies": ["load_flow", "contingency", "short_circuit"]}
 
 
 def register(app: FastAPI, root, runner, max_bytes):
@@ -194,7 +194,12 @@ def register(app: FastAPI, root, runner, max_bytes):
             raise fail(409, "STALE_RESULT", "The inputs changed after this run; confirm to export the historical result", run_id, "allow_stale", "run")
         notes = [d for d in run["envelope"]["diagnostics"] if d["code"] != "SOLVER_MESSAGE"]
         value = run["result"]
-        text = render_contingency(value, notes) if "contingencies" in value else render_native_loadflow(value | {"trace": run["trace"]}, notes)
+        if "contingencies" in value:
+            text = render_contingency(value, notes)
+        elif "faults" in value:
+            text = render_short_circuit(value, notes)
+        else:
+            text = render_native_loadflow(value | {"trace": run["trace"]}, notes)
         text = f"{text}\n- Run: {run_id}\n- Study case: {case_id}\n- Result state at export: {run['freshness']}\n"
         name = f'attachment; filename="{project}-{run_id}.{"pdf" if format == "pdf" else "md"}"'
         if format == "markdown":
@@ -210,7 +215,7 @@ def register(app: FastAPI, root, runner, max_bytes):
         documents, run = stored(project, case_id, run_id)
         studies = documents["studies"]["data"]
         case, command = pick(studies, "cases", case_id), pick(studies, "commands", run["envelope"]["command_id"])
-        if is_contingency(command) or run["result"] is None:
+        if study_of(command) != "load_flow" or run["result"] is None:
             raise fail(409, "NO_RESULT", "Only a solved load flow can update the model", run_id, "run_id", "run")
         values = {name: {"tap_position": position} for name, position in run["result"]["controls"].get("tap_positions", {}).items()}
         try:

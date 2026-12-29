@@ -3,7 +3,10 @@ import json
 import sys
 
 from qe_power.native.contingency import run_contingencies
+from qe_power.native.fault import run_short_circuit
 from qe_power.native.loadflow.register import run_load_flow
+
+from .store import study_of
 
 PROGRESS = "@progress "
 
@@ -15,10 +18,12 @@ def _progress(done, total, name):
 def execute(payload):
     network, case, command = payload["network"], payload["case"], payload["command"]
     where = case["scenario_id"], case["grid_ids"]
-    if "load_flow" in command:
-        result, diagnostics = run_contingencies(network, command, *where, progress=_progress)
-    else:
+    study = study_of(command)
+    if study == "load_flow":
         result, diagnostics = run_load_flow(network, command, *where)
+    else:
+        engine = run_contingencies if study == "contingency" else run_short_circuit
+        result, diagnostics = engine(network, command, *where, progress=_progress)
     notes = [d.to_dict() for d in diagnostics]
     if result is None:
         return {"error": True, "diagnostics": notes}

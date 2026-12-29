@@ -12,7 +12,7 @@ def run(tmp_path, study, *extra, network=PLANT / "network.json"):
     return main(["power", study, str(network), "--study-command", str(PLANT / f"{study}.json"), "--out", str(tmp_path), *extra])
 
 
-@pytest.mark.parametrize("study,title", [("loadflow", "# Load flow report"), ("contingency", "# Contingency report")])
+@pytest.mark.parametrize("study,title", [("loadflow", "# Load flow report"), ("contingency", "# Contingency report"), ("shortcircuit", "# Short-circuit report")])
 def test_study_writes_results_and_pdf(tmp_path, study, title):
     assert run(tmp_path, study, "--report-format", "pdf") == 0
     assert (tmp_path / "report.md").read_text().startswith(title)

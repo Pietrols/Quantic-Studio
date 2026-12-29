@@ -11,7 +11,8 @@
       "scenario_id": null,
       "command_ids": [
         "load-flow",
-        "n-1"
+        "n-1",
+        "earth-fault"
       ]
     },
     {
@@ -24,7 +25,8 @@
       "scenario_id": "T1-out",
       "command_ids": [
         "load-flow",
-        "n-1"
+        "n-1",
+        "earth-fault"
       ]
     }
   ],
@@ -74,6 +76,17 @@
         "v_max_pu": 1.05
       },
       "screening": "full_ac"
+    },
+    {
+      "schema_version": "1.0.0",
+      "id": "earth-fault",
+      "method": "classical_no_load",
+      "fault_type": "phase_to_earth",
+      "case": "max",
+      "voltage_pu": 1.0,
+      "terminal_ids": null,
+      "fault_r_ohm": 0,
+      "fault_x_ohm": 0
     }
   ]
 }

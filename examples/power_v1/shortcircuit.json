@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "id": "earth-fault",
+  "method": "classical_no_load",
+  "fault_type": "phase_to_earth",
+  "case": "max",
+  "voltage_pu": 1.0,
+  "terminal_ids": null,
+  "fault_r_ohm": 0,
+  "fault_x_ohm": 0
+}

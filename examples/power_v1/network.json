@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "network_id": "authored-plant",
   "base_mva": 100,
   "grids": [
@@ -74,7 +74,9 @@
         "tap_neutral": 0,
         "tap_min": -8,
         "tap_max": 8,
-        "tap_step_percent": 1.25
+        "tap_step_percent": 1.25,
+        "uk0_percent": 9,
+        "ur0_percent": 0.5
       },
       {
         "id": "tx-1.6",
@@ -84,7 +86,9 @@
         "vn_lv_kv": 0.4,
         "uk_percent": 6,
         "pcu_kw": 16,
-        "vector_group": "Dyn11"
+        "vector_group": "Dyn11",
+        "uk0_percent": 5.5,
+        "ur0_percent": 1
       }
     ],
     "cable": [
@@ -94,7 +98,10 @@
         "r_ohm_per_km": 0.08,
         "x_ohm_per_km": 0.1,
         "b_us_per_km": 100,
-        "max_current_ka": 0.5
+        "max_current_ka": 0.5,
+        "r0_ohm_per_km": 0.5,
+        "x0_ohm_per_km": 0.3,
+        "b0_us_per_km": 100
       }
     ]
   },
@@ -130,6 +137,9 @@
         "v_setpoint_pu": 1.0,
         "deadband_pu": 0.025,
         "mode": "stepped"
+      },
+      "neutral_hv": {
+        "earthing": "solid"
       }
     },
     {
@@ -149,6 +159,9 @@
         "v_setpoint_pu": 1.0,
         "deadband_pu": 0.025,
         "mode": "stepped"
+      },
+      "neutral_hv": {
+        "earthing": "solid"
       }
     },
     {
@@ -161,7 +174,10 @@
         "terminal": "lv-mcc"
       },
       "model": "type",
-      "type_id": "tx-1.6"
+      "type_id": "tx-1.6",
+      "neutral_lv": {
+        "earthing": "solid"
+      }
     }
   ],
   "lines": [
@@ -262,7 +278,12 @@
         "terminal": "pumps"
       },
       "p_mw": 4,
-      "q_mvar": 2
+      "q_mvar": 2,
+      "sn_mva": 5,
+      "vn_kv": 11,
+      "locked_rotor_current_ratio": 5.5,
+      "locked_rotor_rx": 0.15,
+      "pole_pairs": 2
     }
   ],
   "synchronous_machines": [],
@@ -288,7 +309,47 @@
         "terminal": "grid-66"
       },
       "control": "slack",
-      "v_setpoint_pu": 1.0
+      "v_setpoint_pu": 1.0,
+      "s_sc_max_mva": 1000,
+      "s_sc_min_mva": 600,
+      "rx_max": 0.1,
+      "rx_min": 0.1,
+      "x2x1_max": 1,
+      "x2x1_min": 1,
+      "x0x1_max": 1.5,
+      "x0x1_min": 1.5,
+      "r0x0_max": 0.2,
+      "r0x0_min": 0.2
+    }
+  ],
+  "earthing_transformers": [
+    {
+      "id": "NEC-A",
+      "name": "NEC-A",
+      "bus": {
+        "terminal": "main-A"
+      },
+      "r0_ohm": 0.5,
+      "x0_ohm": 4,
+      "neutral": {
+        "earthing": "impedance",
+        "r_ohm": 20,
+        "x_ohm": 0
+      }
+    },
+    {
+      "id": "NEC-B",
+      "name": "NEC-B",
+      "bus": {
+        "terminal": "main-B"
+      },
+      "r0_ohm": 0.5,
+      "x0_ohm": 4,
+      "neutral": {
+        "earthing": "impedance",
+        "r_ohm": 20,
+        "x_ohm": 0
+      }
     }
   ],
   "scenarios": [

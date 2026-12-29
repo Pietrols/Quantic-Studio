@@ -12,15 +12,16 @@ import re
 import tempfile
 from pathlib import Path
 
-from qe_core.power import validate_network_v1
+from qe_core.power import LATEST, validate_network_v1
 from qe_core.studies import validate_study
 from qe_core.studies.contingency import validate_contingency_command
+from qe_core.studies.shortcircuit import validate_shortcircuit_command
 from qe_core.validation import diagnostic
 
 FILES = {"network": "network.json", "diagrams": "diagrams.json", "studies": "studies.json"}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\Z")
 COLLECTIONS = ("terminals", "switches", "lines", "transformers_2w", "transformers_3w", "loads", "synchronous_machines",
-               "asynchronous_machines", "static_generators", "external_grids", "shunts", "series_reactors", "scenarios")
+               "asynchronous_machines", "static_generators", "external_grids", "shunts", "series_reactors", "earthing_transformers", "scenarios")
 
 
 class StoreError(Exception):
@@ -49,12 +50,17 @@ def default_documents(network):
 
 
 def empty_network(name, frequency_hz):
-    return {"schema_version": "1.0.0", "network_id": name, "base_mva": 100, "types": {},
+    return {"schema_version": LATEST, "network_id": name, "base_mva": 100, "types": {},
             "grids": [{"id": "grid", "name": "Grid", "frequency_hz": frequency_hz}]} | {key: [] for key in COLLECTIONS}
 
 
-def is_contingency(command):
-    return isinstance(command, dict) and "load_flow" in command
+def study_of(command):
+    """Each command contract has one field that no other has."""
+    return "contingency" if "load_flow" in command else "short_circuit" if "fault_type" in command else "load_flow"
+
+
+CHECKS = {"contingency": validate_contingency_command, "short_circuit": validate_shortcircuit_command,
+          "load_flow": lambda command, network: validate_study(command, "command")}
 
 
 def validate_studies(studies, network):
@@ -64,7 +70,7 @@ def validate_studies(studies, network):
         return [diagnostic("SCHEMA_INVALID", "Studies need schema_version 1.0.0 and lists of cases and commands", "studies", "studies", "$")]
     errors = []
     for command in studies["commands"]:
-        errors += validate_contingency_command(command, network) if is_contingency(command) else validate_study(command, "command")
+        errors += CHECKS[study_of(command)](command, network)
     known = {row.get("id") for row in studies["commands"]}
     for case in studies["cases"]:
         problems = validate_study(case, "case", network)
@@ -104,7 +110,7 @@ class ProjectStore:
             data = json.loads(file.read_bytes())
         except (OSError, ValueError):
             return False
-        return isinstance(data, dict) and data.get("schema_version") == "1.0.0" and "terminals" in data
+        return isinstance(data, dict) and data.get("schema_version") in ("1.0.0", LATEST) and "terminals" in data
 
     def folder(self, name):
         path = self.root / name

@@ -90,3 +90,46 @@ def render_contingency(result, diagnostics=()):
             if r["status"] not in ("converged", "partial"):
                 lines += [*(f"- {t}" for t in r["diagnostics"]), ""]
     return "\n".join(lines + _provenance(result))
+
+
+FAULTS = {"three_phase": "Three-phase", "phase_to_phase": "Phase-to-phase", "phase_to_earth": "Phase-to-earth",
+          "two_phase_to_earth": "Two-phase-to-earth"}
+
+
+def _ohm(z):
+    return "-" if z is None else f"{z['r_ohm']:.4f} {'-' if z['x_ohm'] < 0 else '+'} j{abs(z['x_ohm']):.4f}"
+
+
+def render_short_circuit(result, diagnostics=()):
+    faults, earth = result["faults"], "earth" in result["fault_type"]
+    solved = [f for f in faults if f["status"] == "solved"]
+    lines = ["# Short-circuit report", "", f"Network: {result['network_id']}", f"Scenario: {result['scenario_id'] or 'base data'}",
+             f"Fault: {FAULTS[result['fault_type']].lower()}, {result['case']}imum current",
+             f"Voltage before the fault: {result['voltage_pu']} pu", f"Fault impedance: {result['fault_r_ohm']} + j{result['fault_x_ohm']} ohm", "",
+             "**Classical method, not an IEC 60909 study.** Do not select equipment from peak or thermal current: they are not calculated.", "",
+             "## Messages", "", *([f"- {d['message']}" for d in diagnostics] or ["No messages."]), "",
+             "## Assumptions", "", *(f"- {text}" for text in result["assumptions"]), "", "## Fault currents", ""]
+    head = ["Terminal", "U (kV)", "Ik (kA)", *(["3 I0 (kA)"] if earth else ["Sk (MVA)"] if result["fault_type"] == "three_phase" else []), "Z1 (ohm)"]
+    if result["fault_type"] != "three_phase":
+        head += ["Z2 (ohm)"]
+    if earth:
+        head += ["Z0 (ohm)"]
+    rows = []
+    for f in faults:
+        cells = [f["terminal_id"], _n(f["nominal_kv"], 2), _n(f["ik_ka"]) if f["status"] == "solved" else "no source"]
+        cells += [_n(f["ik_earth_ka"], 4)] if earth else [_n(f["sk_mva"], 1)] if result["fault_type"] == "three_phase" else []
+        cells += [_ohm(f["z1"])] + ([_ohm(f["z2"])] if result["fault_type"] != "three_phase" else [])
+        if earth:
+            cells += [_ohm(f["z0"]) if f["z0"] or f["status"] != "solved" else "no path"]
+        rows.append(cells)
+    lines += _table(head, rows)
+    if solved:
+        lines += ["## Working", "", solved[0]["working"]["equation"], ""]
+        lines += _table(["Terminal", "V (pu)", "Base (kA)", "I1 (pu)", "I1 (kA)"], (
+            [f["terminal_id"], _n(f["working"]["voltage_pu"], 4), _n(f["working"]["base_ka"], 4), _n(f["working"]["i1_pu"], 4),
+             _n(f["sequence_currents"]["i1"]["magnitude"], 4)] for f in solved))
+        lines += ["## Contributions at the faulted terminal", "", "Phase values are phasors. Magnitudes add up only when the angles agree.", ""]
+        lines += _table(["Terminal", "Element", "Side", "Ia (kA)", "Ib (kA)", "Ic (kA)", "3 I0 (kA)"], (
+            [f["terminal_id"], c["element_id"], c["side"], *(_n(c["currents"][k]["magnitude"], 4) for k in ("i_a", "i_b", "i_c", "earth"))]
+            for f in solved for c in f["contributions"]))
+    return "\n".join(lines + _provenance(result))

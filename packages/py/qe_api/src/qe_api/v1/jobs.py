@@ -66,6 +66,9 @@ def _judge(envelope, answer):
         unsolved = any(r["evaluation"] == "full_ac" and r["status"] not in SOLVED for r in result["contingencies"])
         judged = "violated" if exceeded or unsolved else \
             "not_evaluated" if any(r["evaluation"] != "full_ac" for r in result["contingencies"]) else "passed"
+    elif "faults" in result:
+        # Fault currents are not compared with any rating yet, so nothing may look approved.
+        texts, worst, judged = [], None, "not_evaluated"
     else:
         trace = result.pop("trace")
         texts = result["messages"]

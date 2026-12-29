@@ -1,210 +1,273 @@
-"""Balanced three-phase fault currents on network v1 (first part of WP-3.20).
+"""Short-circuit currents on network v1 by the method of symmetrical components (WP-3.20).
 
 Classical method: every source is a voltage behind its subtransient impedance and the
 network before the fault is at one voltage with no load. This is not IEC 60909: there are
 no correction factors, no peak and no thermal current (WP-3.21).
 
-    build Y1 from branches without charging, plus 1/Z of every source
-    factor Y1 once for all fault places
+    build and factor Y1, Y2 and Y0
     for each faulted node k:
-        z      = column k of inverse(Y1)          # one sparse solve
-        Ik     = V / z[k]                         # Thevenin
-        dV     = -z * Ik                          # change of every node voltage
-        flows  = branch stamps times dV           # contribution of each branch and source
+        Z1, Z2, Z0 = diagonal elements of the inverses     # one sparse solve each
+        I1, I2, I0 = the three networks joined as the fault demands
+        dVm        = -(column k of inverse m) * Im          # change of every node voltage
+        flows      = element stamps times dVm, then back to phases a, b, c
 
 The equations are derived, with a case worked by hand, in
 docs/learning/sequence-networks-and-faults.md.
 """
 import math
-from dataclasses import dataclass
 
 import numpy as np
 from qe_core.power import apply_scenario
-from qe_core.validation import Diagnostic, Outcome, diagnostic
-from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import splu
+from qe_core.studies.shortcircuit import validate_shortcircuit_command
+from qe_core.validation import Diagnostic, diagnostic
 
 from qe_power.native.core import compile_model
-from qe_power.native.core.equipment import need, resolve
 from qe_power.native.core.network import CONNECTIONS
 from qe_power.native.loadflow.islands import start_angles
-from qe_power.native.topology import find_islands
+from qe_power.native.loadflow.register import provenance
 
-# Sources network v1 cannot describe yet. Leaving them out lowers the calculated current.
-NOT_MODELLED = {
-    "asynchronous_machines": "network v1 has no locked-rotor current",
-    "static_generators": "network v1 has no converter fault current",
+from .network import FaultNetwork
+from .sources import sources_of
+from .zero import zero_parts
+
+TURN = np.exp(2j * np.pi / 3)
+PHASES = np.array([[1, 1, 1], [1, TURN ** 2, TURN], [1, TURN, TURN ** 2]])  # columns: zero, positive, negative
+EARTH = ("phase_to_earth", "two_phase_to_earth")
+VOLTAGE_ROWS = 10_000  # places times terminals; more would fill a result with tens of megabytes
+EQUATIONS = {
+    "three_phase": "I1 = V / (Z1 + Zf)",
+    "phase_to_phase": "I1 = V / (Z1 + Z2 + Zf), I2 = -I1",
+    "phase_to_earth": "I1 = I2 = I0 = V / (Z1 + Z2 + Z0 + 3 Zf)",
+    "two_phase_to_earth": "I1 = V / (Z1 + Z2 (Z0 + 3 Zf) / (Z2 + Z0 + 3 Zf))",
 }
 
 
-@dataclass(frozen=True)
-class Source:
-    id: str
-    kind: str
-    node: int
-    z_pu: complex
+def sequence_currents(fault_type, voltage, z1, z2, z0, zf):
+    """(I1, I2, I0). z0 None means that no path to earth exists."""
+    if fault_type == "three_phase":
+        return voltage / (z1 + zf), 0j, 0j
+    if fault_type == "phase_to_earth":
+        if z0 is None:
+            return 0j, 0j, 0j
+        current = voltage / (z1 + z2 + z0 + 3 * zf)
+        return current, current, current
+    if fault_type == "phase_to_phase":
+        current = voltage / (z1 + z2 + zf)
+        return current, -current, 0j
+    if z0 is None:  # no current returns through earth: the two phases feed each other
+        current = voltage / (z1 + z2)
+        return current, -current, 0j
+    zx = z0 + 3 * zf
+    current = voltage / (z1 + z2 * zx / (z2 + zx))
+    return current, -current * zx / (z2 + zx), -current * z2 / (z2 + zx)
 
 
-def _grid_impedance(row, case, voltage_pu, base):
-    """|Z| = V base / S, so a fault at the grid's own terminal gives the declared fault level."""
-    level, rx = need(row, f"s_sc_{case}_mva", f"rx_{case}")
-    x = voltage_pu * base / level / math.hypot(1, rx)
-    return complex(rx * x, x)
+def _phasor(value):
+    return {"magnitude": float(abs(value)), "degree": float(np.degrees(np.angle(value))) if abs(value) > 1e-12 else 0.0}
 
 
-def _machine_impedance(data, nominal_kv, base):
-    """rdss_ohm + j xdss_pu on the machine rating, referred to the system base and node voltage."""
-    sn, vn, x = need(data, "sn_mva", "vn_kv", "xdss_pu")
-    r = (data.get("rdss_ohm") or 0) / (vn ** 2 / sn)
-    return complex(r, x) * base / sn * (vn / nominal_kv) ** 2
+def _phases(zero, one, two, scale=1.0):
+    a, b, c = PHASES @ np.array([zero, one, two]) * scale
+    return {"i_a": _phasor(a), "i_b": _phasor(b), "i_c": _phasor(c), "earth": _phasor(3 * zero * scale)}
 
 
-def sources_of(model, snapshot, case="max", voltage_pu=1.0):
-    """Fault sources in the study. A source without its data is an error, never a guess."""
-    found, problems = [], []
-    for kind in ("external_grids", "synchronous_machines", *NOT_MODELLED):
-        for row in model[kind]:
-            node = snapshot.terminal_to_node.get(row["bus"]["terminal"])
-            if node is None or row.get("out_of_service"):
+class _Study:
+    def __init__(self, network, command, every_voltage=True):
+        self.network, self.command, self.every_voltage = network, command, every_voltage
+        self.earth = command["fault_type"] in EARTH
+        self.zf = complex(command.get("fault_r_ohm", 0), command.get("fault_x_ohm", 0))
+
+    def fault(self, terminal):
+        net, snapshot = self.network, self.network.snapshot
+        node, base = snapshot.terminal_to_node[terminal], snapshot.base_mva
+        kv = float(snapshot.nominal_kv[node])
+        row = {"terminal_id": terminal, "status": "no_source", "nominal_kv": kv, "ik_ka": None, "ik_earth_ka": None, "sk_mva": None,
+               "currents": None, "sequence_currents": None, "z1": None, "z2": None, "z0": None, "contributions": [], "sources": [],
+               "remaining_voltages": [], "working": None}
+        if node not in net.island_of:
+            return row
+        zbase, amperes = kv ** 2 / base, base / math.sqrt(3) / kv
+        # Voltages before the fault: one magnitude everywhere, turned by the winding shifts.
+        angles = start_angles(snapshot, node)
+        before = self.command["voltage_pu"] * np.exp(1j * (angles - angles[node]))
+        converters = {}
+        for s in net.sources:
+            if s.current_pu and net.island_of.get(s.node) == net.island_of[node]:
+                turn = before[s.node] / abs(before[s.node])
+                converters[s.node] = converters.get(s.node, 0) - 1j * s.current_pu * turn
+        lifted = net.one.solve(converters) if converters else np.zeros(len(before), dtype=complex)
+        column1, column2 = net.one.solve({node: 1}), net.two.solve({node: 1})
+        solved = net.zero_at(node)[1] if self.earth else None
+        column0 = solved.solve({node: 1}) if solved else None
+        z1, z2, z0 = column1[node], column2[node], column0[node] if solved else None
+        voltage, zf = before[node] + lifted[node], self.zf / zbase
+        i1, i2, i0 = sequence_currents(self.command["fault_type"], voltage, z1, z2, z0, zf)
+        if not all(np.isfinite([i1, i2, i0])):
+            raise ZeroDivisionError(f"The impedances at {terminal} add up to zero, so the current has no limit")
+        change1, change2 = lifted - column1 * i1, -column2 * i2
+        if solved:
+            change0 = -column0 * i0
+        elif self.earth:
+            # Nothing flows to earth, so the fault moves the whole network instead: Va = 0, or Vb = Vc = 0.
+            v1, v2 = before[node] + change1[node], change2[node]
+            change0 = net.floating(node, -(v1 + v2) if self.command["fault_type"] == "phase_to_earth" else v1)
+        else:
+            change0 = np.zeros(len(before), dtype=complex)
+        if self.command["fault_type"] == "three_phase":
+            z2 = None  # not used
+        currents = _phases(i0, i1, i2, amperes)
+        largest = max(currents[p]["magnitude"] for p in ("i_a", "i_b", "i_c"))
+
+        def ohms(z):
+            return None if z is None else {"r_ohm": float(z.real * zbase), "x_ohm": float(z.imag * zbase)}
+
+        def pair(z):
+            return None if z is None else [float(z.real), float(z.imag)]
+
+        row.update(
+            status="solved", ik_ka=largest, ik_earth_ka=currents["earth"]["magnitude"], currents=currents,
+            sk_mva=math.sqrt(3) * kv * largest if self.command["fault_type"] == "three_phase" else None,
+            sequence_currents={"i1": _phasor(i1 * amperes), "i2": _phasor(i2 * amperes), "i0": _phasor(i0 * amperes)},
+            z1=ohms(z1), z2=ohms(z2), z0=ohms(z0),
+            contributions=self._contributions(node, (change0, change1, change2), amperes),
+            sources=self._sources(node, (change0, change1, change2), before),
+            remaining_voltages=[
+                {"terminal_id": t, **{f"v{p}_pu": float(abs(v)) for p, v in zip("abc", PHASES @ np.array([change0[k], before[k] + change1[k], change2[k]]), strict=True)}}
+                for t, k in snapshot.terminal_to_node.items() if net.island_of.get(k) == net.island_of[node] and (self.every_voltage or t == terminal)],
+            working={"equation": EQUATIONS[self.command["fault_type"]], "voltage_pu": float(abs(voltage)), "base_mva": base, "base_kv": kv,
+                     "base_ka": amperes, "z1_pu": pair(z1), "z2_pu": pair(z2), "z0_pu": pair(z0), "zf_pu": pair(zf), "i1_pu": float(abs(i1))})
+        return row
+
+    def _contributions(self, node, changes, amperes):
+        """Current from each element at the faulted node, all sequences together."""
+        net, found = self.network, {}
+        change0, change1, change2 = changes
+
+        def put(element, side, sequence, value):
+            found.setdefault((element, side), [0j, 0j, 0j])[sequence] += value
+
+        for branch, one, two in zip(net.snapshot.branches, net.stamps1, net.stamps2, strict=True):
+            sides = (branch.id.split("#")[1], None) if "#" in branch.id else CONNECTIONS[branch.kind]
+            for sequence, (a, b, c, d), change in ((1, one, change1), (2, two, change2)):
+                if branch.i == node and sides[0]:
+                    put(branch.element, sides[0], sequence, -(a * change[branch.i] + b * change[branch.j]))
+                if branch.j == node and sides[1]:
+                    put(branch.element, sides[1], sequence, -(c * change[branch.i] + d * change[branch.j]))
+        for s in net.sources:
+            if s.node == node:
+                put(s.id, "bus", 1, -change1[node] / s.z1 if s.z1 is not None else -1j * s.current_pu)
+                put(s.id, "bus", 2, -change2[node] / s.z2 if s.z1 is not None else 0j)
+        for part in net.zero_at(node)[0] if self.earth else ():
+            for k, at in enumerate(part.nodes if part.y is not None else ()):
+                if at == node:
+                    put(part.element, part.sides[k], 0, -sum(part.y[k, m] * change0[other] for m, other in enumerate(part.nodes)))
+        return [{"element_id": element, "side": side, "currents": _phases(*values, amperes)} for (element, side), values in found.items()]
+
+    def _sources(self, node, changes, before):
+        """What each source delivers at its own terminal, anywhere in the island."""
+        net, rows = self.network, []
+        change0, change1, change2 = changes
+        own = {p.element: p for p in net.zero_at(node)[0] if p.y is not None} if self.earth else {}
+        for s in net.sources:
+            if net.island_of.get(s.node) != net.island_of[node]:
                 continue
-            if kind in NOT_MODELLED:
-                problems.append(Diagnostic(
-                    "SOURCE_NOT_MODELLED", f"{row['id']} feeds no current into the fault here, because {NOT_MODELLED[kind]}. The real current is higher",
-                    {"element_type": kind, "element_id": row["id"], "field": "bus"}, "warning"))
-                continue
-            try:
-                if kind == "external_grids":
-                    z = _grid_impedance(row, case, voltage_pu, snapshot.base_mva)
-                else:
-                    z = _machine_impedance(resolve(model, kind, row), snapshot.nominal_kv[node], snapshot.base_mva)
-                if z == 0:
-                    raise ValueError("Zero source impedance gives an infinite fault current")
-                found.append(Source(row["id"], kind, node, z))
-            except ValueError as exc:
-                problems.append(diagnostic("MISSING_FAULT_DATA", f"{exc}, needed for the fault contribution", kind, row["id"], "short_circuit"))
-    return Outcome(value=found, diagnostics=problems)
+            if s.z1 is None:
+                one, two = -1j * s.current_pu * before[s.node] / abs(before[s.node]), 0j
+            else:
+                one, two = -change1[s.node] / s.z1, -change2[s.node] / s.z2
+            zero = -own[s.id].y[0, 0] * change0[s.node] if s.id in own else 0j
+            amperes = net.snapshot.base_mva / math.sqrt(3) / float(net.snapshot.nominal_kv[s.node])
+            rows.append({"element_id": s.id, "terminal_id": s.terminal, "currents": _phases(zero, one, two, amperes)})
+        return rows
 
 
-def series_stamp(branch):
-    """The branch stamp without line charging, which the no-load assumption leaves out."""
-    a, b, c, d = branch.stamp
-    half = 0.5j * branch.charge_b_pu
-    return a - half / branch.tap_ratio ** 2, b, c, d - half
-
-
-def _side_names(branch):
-    if "#" in branch.id:  # leg of a three-winding transformer; the other end is internal
-        return branch.id.split("#")[1], None
-    return CONNECTIONS[branch.kind]
-
-
-class FaultNetwork:
-    """The factored positive-sequence network, reused for every fault place."""
-
-    def __init__(self, snapshot, sources):
-        self.snapshot, self.sources = snapshot, sources
-        self.stamps = [series_stamp(b) for b in snapshot.branches]
-        self.island_of, fed = {}, {s.node for s in sources}
-        for number, island in enumerate(find_islands(snapshot)):
-            if fed & set(island.nodes):
-                self.island_of.update((node, number) for node in island.nodes)
-        self.nodes = sorted(self.island_of)
-        self.local = {node: k for k, node in enumerate(self.nodes)}
-        rows, cols, values = [], [], []
-        for branch, stamp in zip(snapshot.branches, self.stamps, strict=True):
-            if branch.i in self.local:
-                i, j = self.local[branch.i], self.local[branch.j]
-                rows += (i, i, j, j)
-                cols += (i, j, i, j)
-                values += stamp
-        for source in sources:
-            k = self.local[source.node]
-            rows.append(k)
-            cols.append(k)
-            values.append(1 / source.z_pu)
-        size = len(self.nodes)
-        self.factor = splu(coo_matrix((values, (rows, cols)), shape=(size, size), dtype=complex).tocsc()) if size else None
-
-    def fault(self, node, voltage_pu=1.0):
-        """(Thevenin impedance, fault current, voltage change of every node), per unit."""
-        unit = np.zeros(len(self.nodes), dtype=complex)
-        unit[self.local[node]] = 1
-        column = self.factor.solve(unit)
-        z = column[self.local[node]]
-        current = voltage_pu / z
-        change = np.zeros(len(self.snapshot.node_ids), dtype=complex)
-        change[self.nodes] = -column * current
-        return complex(z), complex(current), change
-
-
-def _current(value, kv, base):
-    return {"i_ka": float(abs(value) * base / (math.sqrt(3) * kv)), "i_degree": float(np.degrees(np.angle(value))) if value else 0.0}
-
-
-def _present(network, terminal, voltage_pu):
-    snapshot = network.snapshot
-    node, base = snapshot.terminal_to_node[terminal], snapshot.base_mva
-    if node not in network.island_of:
-        return {"terminal_id": terminal, "status": "no_source", "ik_ka": None, "sk_mva": None}
-    z, current, change = network.fault(node, voltage_pu)
-    kv = float(snapshot.nominal_kv[node])
-    zbase = kv ** 2 / base
-    branches = []
-    for branch, (a, b, c, d) in zip(snapshot.branches, network.stamps, strict=True):
-        if node not in (branch.i, branch.j):
+def _earth_problems(network, terminals):
+    """Data a fault to earth needs at the chosen places, and what its absence would hide."""
+    errors, warnings, seen = [], [], set()
+    for terminal in terminals:
+        node = network.snapshot.terminal_to_node[terminal]
+        if node not in network.island_of:
             continue
-        # Current out of the branch into the faulted node, hence the minus signs.
-        ends = (-(a * change[branch.i] + b * change[branch.j]), -(c * change[branch.i] + d * change[branch.j]))
-        for end, side, value in zip((branch.i, branch.j), _side_names(branch), ends, strict=True):
-            if end == node and side:
-                branches.append({"element_id": branch.element, "side": side} | _current(value, kv, base))
-    sources = [{"element_id": s.id} | _current(-change[s.node] / s.z_pu, float(snapshot.nominal_kv[s.node]), base)
-               for s in network.sources if network.island_of.get(s.node) == network.island_of[node]]
-    before = voltage_pu * np.exp(1j * start_angles(snapshot, node))
-    before *= np.conj(before[node]) / abs(before[node])  # the prefault voltage at the fault is the angle reference
-    remaining = {t: float(abs(before[k] + change[k])) for t, k in snapshot.terminal_to_node.items()
-                 if network.island_of.get(k) == network.island_of[node]}
-    return {
-        "terminal_id": terminal, "status": "solved", "ik_ka": _current(current, kv, base)["i_ka"],
-        "sk_mva": float(abs(current) * base), "r_ohm": z.real * zbase, "x_ohm": z.imag * zbase,
-        "at_fault": {"branches": branches, "sources": [s for s in sources if _node(network, s) == node]},
-        "sources": sources, "remaining_voltage_pu": remaining,
-        "working": {"voltage_pu": voltage_pu, "base_mva": base, "base_kv": kv, "base_ka": base / (math.sqrt(3) * kv),
-                    "z_pu": [z.real, z.imag], "ik_pu": float(abs(current))},
-    }
+        parts, solved, _, _ = network.zero_at(node)
+        errors += [diagnostic("MISSING_EARTH_DATA", f"{p.element}: {p.missing}. An earth fault at {terminal} depends on it", p.kind, p.element, "short_circuit")
+                   for p in parts if p.missing and p.element not in seen]
+        seen |= {p.element for p in parts if p.missing}
+        bare = [p for p in parts if p.kind == "lines" and p.charging is False]
+        if any(p.missing for p in parts):
+            continue
+        if not any(p.to_earth for p in parts):
+            errors += [diagnostic("MISSING_EARTH_DATA", f"{p.element}: Missing b0. {terminal} has no earthed neutral, so cable charging is the whole earth-fault current",
+                                  "lines", p.element, "short_circuit") for p in bare if p.element not in seen]
+            seen |= {p.element for p in bare}
+            if solved is None and not bare:
+                warnings.append(Diagnostic("NO_EARTH_PATH", f"Nothing connects {terminal} to earth, so a phase-to-earth fault draws no current and the healthy phases rise",
+                                           {"element_type": "terminals", "element_id": terminal, "field": "id"}, "warning"))
+        else:
+            fresh = [p.element for p in bare if p.element not in seen]
+            seen |= set(fresh)
+            if fresh:
+                warnings.append(Diagnostic("CHARGING_NEGLECTED", f"Charging current to earth is left out for {', '.join(fresh)}, because b0 is not given",
+                                           {"element_type": "lines", "element_id": fresh[0], "field": "b0"}, "warning"))
+    return errors, warnings
 
 
-def _node(network, contribution):
-    return next(s.node for s in network.sources if s.id == contribution["element_id"])
+def _assumptions(command):
+    texts = ["Voltage is the same everywhere before the fault; load, positive-sequence charging and shunts are neglected",
+             "Sources are a voltage behind the subtransient impedance; no IEC 60909 correction factors, peak or thermal current"]
+    if command["case"] == "min":
+        texts.append("Motors and converters are left out, because they may be out of service when the current is lowest")
+    else:
+        texts.append("Converters feed their full limit current, purely reactive and in positive sequence, at any voltage")
+    if command["fault_type"] != "three_phase":
+        texts.append("Lines, transformers and motors have the same impedance in negative as in positive sequence, and a machine has one resistance in all three")
+    if command["fault_type"] in EARTH:
+        texts.append("Motors have no earthed star point, and a series reactor has the same impedance in zero sequence")
+    return texts
 
 
-def three_phase_faults(network, terminal_ids=None, *, case="max", voltage_pu=1.0, scenario_id=None, grid_ids=None):
-    """A bolted three-phase fault at each terminal, one at a time.
-
-    case picks the declared maximum or minimum fault level of the external grids.
-    voltage_pu is the voltage before the fault. Taps stay at their stored positions.
-    """
-    if case not in ("max", "min"):
-        raise ValueError("case must be max or min")
-    if not (math.isfinite(voltage_pu) and voltage_pu > 0):
-        raise ValueError("voltage_pu must be above zero")
-    model, errors = apply_scenario(network, scenario_id)
-    if errors:
-        return Outcome(diagnostics=errors)
+def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progress=None):
+    """(result, diagnostics). The result is None when the study cannot be done."""
+    problems = validate_shortcircuit_command(command, network if isinstance(network, dict) and "terminals" in network else None)
+    if problems:
+        return None, problems
+    model, problems = apply_scenario(network, scenario_id)
+    if problems:
+        return None, problems
     prepared = compile_model(model, grid_ids)
     if prepared.value is None:
-        return prepared
-    snapshot = prepared.value
-    wanted = list(snapshot.terminal_to_node) if terminal_ids is None else list(terminal_ids)
-    unknown = [diagnostic("UNKNOWN_TERMINAL", "This terminal is not in service in the study", "terminals", t, "id")
-               for t in wanted if t not in snapshot.terminal_to_node]
-    sources = sources_of(model, snapshot, case, voltage_pu)
-    notes = [*prepared.diagnostics, *sources.diagnostics]
-    if unknown or any(d.severity == "error" for d in notes):
-        return Outcome(diagnostics=[*unknown, *notes])
-    solved = FaultNetwork(snapshot, sources.value)
-    faults = [_present(solved, terminal, voltage_pu) for terminal in wanted]
-    notes += [Diagnostic("NO_FAULT_SOURCE", f"No modelled source reaches {f['terminal_id']}, so no current is given",
-                         {"element_type": "terminals", "element_id": f["terminal_id"], "field": "id"}, "warning")
-              for f in faults if f["status"] == "no_source"]
-    return Outcome(value={"fault_type": "three_phase", "method": "classical_no_load", "case": case, "faults": faults}, diagnostics=notes)
+        return None, prepared.diagnostics
+    snapshot, notes = prepared.value, list(prepared.diagnostics)
+    wanted = command["terminal_ids"] or list(snapshot.terminal_to_node)
+    unknown = [diagnostic("UNKNOWN_TERMINAL", f"{t} is not in service in this study", "terminals", t, "id") for t in wanted if t not in snapshot.terminal_to_node]
+    sources = sources_of(model, snapshot, command["case"], command["voltage_pu"], command["fault_type"] != "three_phase")
+    if unknown or sources.diagnostics:
+        return None, [*unknown, *sources.diagnostics, *notes]
+    earth = command["fault_type"] in EARTH
+    unbalanced = command["fault_type"] != "three_phase"
+    solved = FaultNetwork(snapshot, sources.value, unbalanced, zero_parts(model, snapshot, sources.value, command["case"]) if earth else ())
+    if earth:
+        errors, warnings = _earth_problems(solved, wanted)
+        if errors:
+            return None, [*errors, *notes]
+        notes += warnings
+    every_voltage = len(wanted) * len(snapshot.terminal_to_node) <= VOLTAGE_ROWS
+    if not every_voltage:
+        notes.append(Diagnostic("VOLTAGES_SHORTENED", f"Voltages during the fault are listed for the faulted terminal only, because {len(wanted)} places were chosen. Choose fewer places to see them all",
+                                {"element_type": "network", "element_id": model["network_id"], "field": "terminal_ids"}, "warning"))
+    study, faults = _Study(solved, command, every_voltage), []
+    for number, terminal in enumerate(wanted, 1):
+        try:
+            faults.append(study.fault(terminal))
+        except ZeroDivisionError as exc:
+            return None, [diagnostic("RESONANT_FAULT", str(exc) or "The impedances add up to zero", "terminals", terminal, "id"), *notes]
+        if progress:
+            progress(number, len(wanted), terminal)
+    notes += [Diagnostic("NO_FAULT_SOURCE", f"No source reaches {f['terminal_id']}, so no current is given",
+                         {"element_type": "terminals", "element_id": f["terminal_id"], "field": "id"}, "warning") for f in faults if f["status"] == "no_source"]
+    return {
+        "schema_version": "1.0.0", "command_id": command["id"], "network_id": model["network_id"], "scenario_id": scenario_id,
+        **{k: command[k] for k in ("method", "fault_type", "case", "voltage_pu")},
+        "fault_r_ohm": command.get("fault_r_ohm", 0), "fault_x_ohm": command.get("fault_x_ohm", 0),
+        "status": "partial" if any(f["status"] == "no_source" for f in faults) else "completed", "faults": faults,
+        "assumptions": _assumptions(command), "provenance": provenance(network, command, scenario_id, grid_ids),
+    }, notes

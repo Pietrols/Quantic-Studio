@@ -4,11 +4,13 @@ import sys
 from pathlib import Path
 
 from qe_power.native.contingency import run_contingencies
+from qe_power.native.fault import run_short_circuit
 from qe_power.native.loadflow.register import run_load_flow
 from qe_report import PDFRenderError, render_pdf
-from qe_report.native import render_contingency, render_native_loadflow
+from qe_report.native import render_contingency, render_native_loadflow, render_short_circuit
 
-STUDIES = {"loadflow": (run_load_flow, render_native_loadflow), "contingency": (run_contingencies, render_contingency)}
+STUDIES = {"loadflow": (run_load_flow, render_native_loadflow), "contingency": (run_contingencies, render_contingency),
+           "shortcircuit": (run_short_circuit, render_short_circuit)}
 
 
 def add_parser(commands):
