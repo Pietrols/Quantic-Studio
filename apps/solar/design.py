@@ -1,4 +1,5 @@
 """Isolated proposal. No writes to shared CC-5 project files."""
+
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -18,8 +19,12 @@ class Rect(Record):
     depth: Positive
 
     def overlaps(self, other):
-        return (self.x < other.x+other.width and other.x < self.x+self.width
-                and self.y < other.y+other.depth and other.y < self.y+self.depth)
+        return (
+            self.x < other.x + other.width
+            and other.x < self.x + self.width
+            and self.y < other.y + other.depth
+            and other.y < self.y + self.depth
+        )
 
 
 class String(Rect):
@@ -69,7 +74,12 @@ class Design(Record):
 
     @model_validator(mode="after")
     def validate_plant(self):
-        if not self.hot_vmp_v <= self.operating_vmp_v <= self.cold_vmp_v < self.cold_voc_v:
+        if (
+            not self.hot_vmp_v
+            <= self.operating_vmp_v
+            <= self.cold_vmp_v
+            < self.cold_voc_v
+        ):
             raise ValueError("Check hot, operating, cold and open-circuit voltages")
         if not self.mppt_min_v < self.mppt_max_v <= self.max_v:
             raise ValueError("Invalid MPPT range")
@@ -77,20 +87,45 @@ class Design(Record):
             raise ValueError("Duplicate string ID")
         groups = {}
         for i, s in enumerate(self.strings):
-            def require(ok, reason):
+
+            def require(ok, reason, s=s):
                 if not ok:
                     raise ValueError(f"{s.id}: {reason}")
+
             m = self.setback_m
-            require(s.x >= m and s.y >= m and s.x+s.width <= self.width_m-m
-                    and s.y+s.depth <= self.depth_m-m, "Outside site setback")
-            require(not any(s.overlaps(o) for o in self.exclusions+self.strings[:i]), "Overlap")
-            require(s.modules*self.cold_voc_v <= self.max_v, "Cold Voc exceeds inverter maximum")
-            require(s.modules*self.hot_vmp_v >= self.mppt_min_v, "Hot Vmp below MPPT minimum")
-            require(s.modules*self.cold_vmp_v <= self.mppt_max_v, "Cold Vmp exceeds MPPT maximum")
+            require(
+                s.x >= m
+                and s.y >= m
+                and s.x + s.width <= self.width_m - m
+                and s.y + s.depth <= self.depth_m - m,
+                "Outside site setback",
+            )
+            require(
+                not any(s.overlaps(o) for o in self.exclusions + self.strings[:i]),
+                "Overlap",
+            )
+            require(
+                s.modules * self.cold_voc_v <= self.max_v,
+                "Cold Voc exceeds inverter maximum",
+            )
+            require(
+                s.modules * self.hot_vmp_v >= self.mppt_min_v,
+                "Hot Vmp below MPPT minimum",
+            )
+            require(
+                s.modules * self.cold_vmp_v <= self.mppt_max_v,
+                "Cold Vmp exceeds MPPT maximum",
+            )
             group = groups.setdefault(s.mppt, [])
-            require(all(a.modules == s.modules for a in group), "Unequal series counts on MPPT")
+            require(
+                all(a.modules == s.modules for a in group),
+                "Unequal series counts on MPPT",
+            )
             group.append(s)
-            require(len(group)*self.max_string_a <= self.mppt_max_a, "MPPT current exceeded")
+            require(
+                len(group) * self.max_string_a <= self.mppt_max_a,
+                "MPPT current exceeded",
+            )
         if len(groups) > self.inputs:
             raise ValueError("Too many independent MPPT groups")
         return self

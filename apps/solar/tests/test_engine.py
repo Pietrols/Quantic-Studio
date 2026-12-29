@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 
@@ -11,14 +12,27 @@ def test_mine_balance_and_bridge():
     assert result["annual_ac_kwh"] is None
     for row in result["intervals"]:
         p = row["kw"]
-        assert p["dc"] == pytest.approx(p["cable"]+p["conversion"]+p["clipping"]+p["ac"])
+        assert p["dc"] == pytest.approx(
+            p["cable"] + p["conversion"] + p["clipping"] + p["ac"]
+        )
         assert p["ac"] <= 5
-        assert p["ac"]+p["grid_import"] == pytest.approx(sum(
-            p[k] for k in ("served","grid_export","transformer","outage_loss","auxiliary","curtailed")))
-        assert p["served"]+p["unmet"] == p["demand"]
+        assert p["ac"] + p["grid_import"] == pytest.approx(
+            sum(
+                p[k]
+                for k in (
+                    "served",
+                    "grid_export",
+                    "transformer",
+                    "outage_loss",
+                    "auxiliary",
+                    "curtailed",
+                )
+            )
+        )
+        assert p["served"] + p["unmet"] == p["demand"]
     assert result["totals_kwh"]["critical_unmet"] == 3
     assert result["totals_kwh"]["unmet"] == 4
-    assert snapshot(result, 1, "T", "rev")["p_mw"] == .001
+    assert snapshot(result, 1, "T", "rev")["p_mw"] == 0.001
     assert snapshot(result, 0, "T", "rev")["p_mw"] < 0
     with pytest.raises(ValueError, match="unavailable"):
         snapshot(result, 2, "T", "rev")
@@ -39,27 +53,31 @@ def test_equipment_and_order():
 def test_export_and_outage():
     d = Study.model_validate(demo()).design
     d.limit_unit = "kVA"
-    d.pf = .8
-    assert dispatch(5,2,1,True,d)["grid_export"] == .8
+    d.pf = 0.8
+    assert dispatch(5, 2, 1, True, d)["grid_export"] == 0.8
     d.export_limit = 0
-    assert dispatch(5,2,1,True,d)["grid_export"] == 0
-    assert dispatch(5,2,1,False,d)["self_use"] == 0
+    assert dispatch(5, 2, 1, True, d)["grid_export"] == 0
+    assert dispatch(5, 2, 1, False, d)["self_use"] == 0
 
 
 def test_split_at_local_midnight():
     study = Study.model_validate(demo())
-    study.resource.csv_text = study.resource.csv_text.splitlines()[0]+(
-        "\n2024-02-29T21:30Z,2024-02-29T22:30Z,0,0,0,20,4,2,1")
+    study.resource.csv_text = study.resource.csv_text.splitlines()[0] + (
+        "\n2024-02-29T21:30Z,2024-02-29T22:30Z,0,0,0,20,4,2,1"
+    )
     months = simulate(study)["monthly_kwh"]
-    assert [m["demand"] for m in months.values()] == [2,2]
+    assert [m["demand"] for m in months.values()] == [2, 2]
 
 
 def test_full_local_year():
     study = Study.model_validate(demo())
-    start = datetime(2023,12,31,22,tzinfo=UTC)
-    times = [(start+timedelta(hours=i)).isoformat() for i in range(8785)]
-    study.resource.csv_text = study.resource.csv_text.splitlines()[0]+"\n"+"\n".join(
-        f"{a},{b},0,0,0,20,1,0,1" for a,b in zip(times[:-1],times[1:],strict=True))
+    start = datetime(2023, 12, 31, 22, tzinfo=UTC)
+    times = [(start + timedelta(hours=i)).isoformat() for i in range(8785)]
+    study.resource.csv_text = (
+        study.resource.csv_text.splitlines()[0]
+        + "\n"
+        + "\n".join(f"{a},{b},0,0,0,20,1,0,1" for a, b in pairwise(times))
+    )
     result = simulate(study)
     assert result["annual_ac_kwh"] == 0
     assert result["totals_kwh"]["demand"] == 8784

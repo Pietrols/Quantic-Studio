@@ -1,4 +1,5 @@
 """Phase 4 offline inputs. Every record describes a half-open interval."""
+
 import csv
 import hashlib
 import io
@@ -10,14 +11,23 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
 
 def digest(value):
-    raw = value if isinstance(value, bytes) else json.dumps(
-        value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    raw = (
+        value
+        if isinstance(value, bytes)
+        else json.dumps(
+            value, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()
+    )
     return hashlib.sha256(raw).hexdigest()
 
 
 class Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False,
-                              str_min_length=1, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=False,
+        str_min_length=1,
+        allow_inf_nan=False,
+    )
 
 
 class Resource(Record):
@@ -56,7 +66,7 @@ class Interval(Record):
 
     @property
     def hours(self):
-        return (self.end-self.start).total_seconds()/3600
+        return (self.end - self.start).total_seconds() / 3600
 
 
 def instant(value):
@@ -67,28 +77,48 @@ def instant(value):
 
 
 def parse(resource):
-    reader = csv.DictReader(io.StringIO(resource.csv_text.lstrip("\ufeff")), strict=True)
+    reader = csv.DictReader(
+        io.StringIO(resource.csv_text.lstrip("\ufeff")), strict=True
+    )
     header = reader.fieldnames or []
     units = "kwh" if "demand_kwh" in header else "kw"
-    required = {"start", "end", "ghi_wm2", "dni_wm2", "dhi_wm2", "air_c",
-                "demand_"+units, "critical_"+units, "grid"}
+    required = {
+        "start",
+        "end",
+        "ghi_wm2",
+        "dni_wm2",
+        "dhi_wm2",
+        "air_c",
+        "demand_" + units,
+        "critical_" + units,
+        "grid",
+    }
     if set(header) != required or len(header) != len(required):
-        raise ValueError("Use exactly these interval columns: " + ", ".join(sorted(required)))
+        raise ValueError(
+            "Use exactly these interval columns: " + ", ".join(sorted(required))
+        )
     rows = []
     for line, r in enumerate(reader, 2):
         try:
             if None in r or None in r.values() or r["grid"] not in ("0", "1"):
                 raise ValueError("Check column count and grid (0 or 1)")
             start, end = instant(r["start"]), instant(r["end"])
-            if not 0 < (end-start).total_seconds() <= 86400:
+            if not 0 < (end - start).total_seconds() <= 86400:
                 raise ValueError("Interval must be positive and at most one day")
             if rows and start != rows[-1].end:
                 raise ValueError("Gap, overlap or duplicate time")
-            scale = (end-start).total_seconds()/3600 if units == "kwh" else 1
-            row = Interval(start=start, end=end, ghi=r["ghi_wm2"], dni=r["dni_wm2"],
-                           dhi=r["dhi_wm2"], air_c=r["air_c"], grid=r["grid"],
-                           demand_kw=float(r["demand_"+units])/scale,
-                           critical_kw=float(r["critical_"+units])/scale)
+            scale = (end - start).total_seconds() / 3600 if units == "kwh" else 1
+            row = Interval(
+                start=start,
+                end=end,
+                ghi=r["ghi_wm2"],
+                dni=r["dni_wm2"],
+                dhi=r["dhi_wm2"],
+                air_c=r["air_c"],
+                grid=r["grid"],
+                demand_kw=float(r["demand_" + units]) / scale,
+                critical_kw=float(r["critical_" + units]) / scale,
+            )
             if row.critical_kw > row.demand_kw:
                 raise ValueError("Critical demand exceeds total")
             rows.append(row)
@@ -98,7 +128,11 @@ def parse(resource):
             raise ValueError(f"CSV row {line}: {exc}") from exc
     if not rows:
         raise ValueError("Missing intervals")
-    return rows, {"raw_sha256": digest(resource.csv_text.encode()),
-                  "canonical_sha256": digest([r.model_dump(mode="json") for r in rows]),
-                  "intervals": len(rows), "start": rows[0].start.isoformat(),
-                  "end": rows[-1].end.isoformat(), "columns": header}
+    return rows, {
+        "raw_sha256": digest(resource.csv_text.encode()),
+        "canonical_sha256": digest([r.model_dump(mode="json") for r in rows]),
+        "intervals": len(rows),
+        "start": rows[0].start.isoformat(),
+        "end": rows[-1].end.isoformat(),
+        "columns": header,
+    }

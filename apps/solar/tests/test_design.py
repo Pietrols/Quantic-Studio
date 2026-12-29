@@ -7,12 +7,20 @@ from apps.solar.design import Study
 
 
 def demo():
-    return json.loads((Path(__file__).parents[1]/"demo.json").read_text())
+    return json.loads((Path(__file__).parents[1] / "demo.json").read_text())
 
 
-@pytest.mark.parametrize(("field","value","message"), [
-    ("x",24,"Overlap"), ("y",6,"Overlap"), ("x",0,"setback"),
-    ("id","S2","Duplicate"), ("modules",12,"Cold Voc"), ("modules",7,"Hot Vmp")])
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("x", 24, "Overlap"),
+        ("y", 6, "Overlap"),
+        ("x", 0, "setback"),
+        ("id", "S2", "Duplicate"),
+        ("modules", 12, "Cold Voc"),
+        ("modules", 7, "Hot Vmp"),
+    ],
+)
 def test_checks(field, value, message):
     data = demo()
     assert Study.model_validate(data).design.variant == "base"
