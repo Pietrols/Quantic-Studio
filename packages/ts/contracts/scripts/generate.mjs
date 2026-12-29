@@ -89,3 +89,20 @@ const networkV1Path = output.replace("generated.ts", "network-v1.ts");
 if (process.argv.includes("--check")) {
   if (await readFile(networkV1Path, "utf8") !== networkV1Text) throw new Error("Stale network v1 type");
 } else await writeFile(networkV1Path, networkV1Text);
+
+for (const [name, path, folder] of [
+  ["PowerDiagramV1", "project/diagram", "diagram"],
+  ["PowerStudyCaseV1", "studies/study-case", "studies"],
+  ["LoadFlowCommandV1", "studies/load-flow-command", "studies"],
+  ["StudyRunEnvelopeV1", "studies/run-envelope", "studies"],
+]) {
+  const schema = JSON.parse(await readFile(root + "/" + path + ".schema.json", "utf8"));
+  const { mkdir } = await import("node:fs/promises");
+  const directory = output.replace("generated.ts", folder);
+  await mkdir(directory, { recursive: true });
+  const target = directory + "/" + name + ".ts";
+  const data = await compile(schema, name, {bannerComment: "// Generated from versioned repository contract.", additionalProperties: false});
+  if (process.argv.includes("--check")) {
+    if (await readFile(target, "utf8") !== data) throw Error("Stale generated " + name);
+  } else await writeFile(target, data);
+}
