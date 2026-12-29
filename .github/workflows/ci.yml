@@ -1,17 +1,21 @@
+# Runs once for each push, and at no other time: no schedule, no pull request or comment trigger.
+# A pull request shows these results by itself, because they belong to its latest commit.
 name: CI
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: ['**']
 permissions:
   contents: read
+# A newer push to the same branch stops the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: '3.12'
@@ -28,14 +32,31 @@ jobs:
       - name: Ruff
         if: ${{ !cancelled() }}
         run: uv run ruff check --config tools/ci/ruff.toml .
+      - name: Plan is valid
+        if: ${{ !cancelled() }}
+        run: uv run python -m check_plan --summary PLAN.md
+        env:
+          PYTHONPATH: tools:tools/check_plan
       - name: Workspace tests
         if: ${{ !cancelled() }}
         run: uv run pytest
-      - name: Plan checker when implemented
-        if: ${{ !cancelled() }}
-        run: |
-          if [ -f tools/check_plan/__main__.py ] || [ -f tools/check_plan/check_plan/__main__.py ]; then
-            PYTHONPATH="tools:tools/check_plan${PYTHONPATH:+:$PYTHONPATH}" uv run python -m check_plan PLAN.md
-          else
-            echo 'Plan checker not implemented yet (WP-0.3).'
-          fi
+
+  # Separate from the tests, so a branch that mixes work packages fails here and nowhere else.
+  ownership:
+    name: work package paths
+    if: github.ref_name != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.12'
+      - run: uv sync --all-packages --locked
+      - name: Changes stay inside the work package of the branch
+        run: uv run python -m check_plan PLAN.md --check-paths --branch "$BRANCH"
+        env:
+          BRANCH: ${{ github.ref_name }}
+          PYTHONPATH: tools:tools/check_plan

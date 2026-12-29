@@ -1,13 +1,18 @@
+# Runs once for each push, and at no other time: no schedule, no pull request or comment trigger.
 name: Web
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: ['**']
 permissions:
   contents: read
+# A newer push to the same branch stops the older run.
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -26,3 +31,11 @@ jobs:
       - run: pnpm --filter qe-web build
       - run: pnpm --filter qe-web exec playwright install --with-deps chromium
       - run: pnpm --filter qe-web e2e
+      - name: Keep the browser traces of a failed journey
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces
+          path: apps/web/test-results
+          retention-days: 7
+          if-no-files-found: ignore

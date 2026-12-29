@@ -1,7 +1,7 @@
 # Continuous integration: keeping each change checkable
 
-Continuous integration (CI) runs the same checks on a fresh machine whenever someone
-opens or updates a pull request, and when code reaches main. A passing run means those
+Continuous integration (CI) runs the same checks on a fresh machine each time someone
+pushes commits, and at no other time. A passing run means those
 checks passed for that commit. It does not mean every engineering result is correct,
 and it does not replace the independent verifier required by this project.
 
@@ -73,12 +73,28 @@ removed. The test PR is closed without merging.
 The implementation PR remains available for Lane A to inspect and rerun. Codex can run
 its implementation tests but cannot independently verify its own WP or mark it Done.
 
-## What happens when the plan checker arrives?
+## When does a run start?
 
-The workflow currently reports that the checker is not implemented. Once WP-0.3 adds
-its Python module entry point, the same step runs it against PLAN.md. The checker's
-nonzero exit status will fail CI. A .gitkeep placeholder does not count as an executable
-checker.
+A trigger is the event that starts a workflow. Both of ours, CI and Web, have one: `push`.
+
+    push of commit c to branch b -> one CI run and one Web run for c
+
+There is no `schedule` (a clock starts it), no `issue_comment` (a comment starts it) and no
+`pull_request` trigger. Leaving out `pull_request` also avoids double work: with both triggers,
+one push to a branch with an open pull request starts every check twice. The pull request still
+shows the results, because GitHub attaches them to the commit, not to the event.
+
+A pull request run tests the branch merged with main; a push run tests the branch as it is. So
+bring main into a branch before merging it, otherwise two changes that each pass alone can fail
+together. The push to main after the merge is the last check.
+
+`concurrency` stops an older run when a newer push to the same branch arrives.
+
+## Two jobs, two questions
+
+The job `checks` asks whether the code is right. The job `work package paths` asks whether the
+branch changed only the files its work package owns. A branch that mixes work packages fails the
+second job, and that says nothing about the tests.
 
 To reproduce the checks locally, see [the CI command guide](../../tools/ci/README.md).
 Workflow setup follows the [uv GitHub Actions guide](https://docs.astral.sh/uv/guides/integration/github/).
