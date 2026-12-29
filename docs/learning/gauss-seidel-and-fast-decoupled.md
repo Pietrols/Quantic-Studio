@@ -8,5 +8,6 @@ its voltage magnitude. Check the actual active/reactive power mismatch against
 the requested MVA tolerance; iteration exhaustion is not a solved result.
 
 This is an initial GS implementation for the direct constant-power subset.
-The XB/BX fast-decoupled matrices, private benchmark coverage, Q-limit
+The XB/BX candidate assembles B-prime and B-double-prime separately and
+factors each once per study. Private benchmark coverage, Q-limit
 controls and the series capacitor failure case remain acceptance work.

@@ -15,6 +15,9 @@ class Branch:
     stamp: tuple[complex, complex, complex, complex]
     dc_b: float | None = None
     shift_rad: float = 0.0
+    series_z_pu: complex | None = None
+    charge_b_pu: float = 0.0
+    tap_ratio: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -99,6 +102,9 @@ def prepare(network, scenario_id=None, grid_ids=None):
                     stamp = (diagonal, -y, -y, diagonal)
                     dc_b = parallel / z.imag if z.imag else None
                     shift = 0.0
+                    dc_z = z / parallel
+                    dc_charge = charge * parallel
+                    dc_ratio = 1.0
                 else:
                     if not {"r_pu", "x_pu"} <= row.keys() or "tap_position" in row or row.get("tap_controller"):
                         raise ValueError("Only explicit transformer direct impedance and ratio supported")
@@ -109,7 +115,10 @@ def prepare(network, scenario_id=None, grid_ids=None):
                     stamp = (y / abs(tap) ** 2, -y / np.conj(tap), -y / tap, y)
                     dc_b = 1 / (z.imag * ratio) if z.imag and ratio else None
                     shift = float(np.angle(tap))
-                branches.append(Branch(row["id"], i, j, stamp, dc_b, shift))
+                    dc_z = z
+                    dc_charge = 0.0
+                    dc_ratio = ratio
+                branches.append(Branch(row["id"], i, j, stamp, dc_b, shift, dc_z, dc_charge, dc_ratio))
             except (KeyError, ZeroDivisionError, ValueError) as exc:
                 fail(kind, row, "impedance", str(exc))
     for kind in ("loads", "shunts", "synchronous_machines", "static_generators", "external_grids"):
