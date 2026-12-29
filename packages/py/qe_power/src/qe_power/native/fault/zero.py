@@ -31,6 +31,10 @@ class ZeroPart:
     joined: list[int] = field(default_factory=list)  # nodes that belong to one zero-sequence network through it
 
 
+def _same(z):
+    return z
+
+
 def _neutral(row, side, zbase):
     """3 Zn in per unit, or None for an isolated star point."""
     point = row.get(side)
@@ -63,7 +67,7 @@ def _reduce(legs, magnetising):
     return full[:-1, :-1] - np.outer(full[:-1, -1], full[-1, :-1]) / full[-1, -1]
 
 
-def _transformer(part, row, data, snapshot):
+def _transformer(part, row, data, snapshot, sq):
     sides, base = part.sides, snapshot.base_mva
     three = len(sides) == 3
     group, = need(data, "vector_group")
@@ -77,7 +81,7 @@ def _transformer(part, row, data, snapshot):
         if winding.endswith("N"):
             point = _neutral(row, f"neutral_{sides[k]}", nominal[k] ** 2 / base)
             if point is not None:
-                earthed[k] = point
+                earthed[k] = sq(point)
     part.joined = [part.nodes[k] for k in earthed]
     if not earthed:
         return
@@ -90,13 +94,13 @@ def _transformer(part, row, data, snapshot):
         ratings = need(data, "sn_hv_mva", "sn_lv_mva", "sn_tv_mva")
         pairs = [complex(*need(data, f"r0_{p}_pu", f"x0_{p}_pu")) * base / min(ratings[a], ratings[b])
                  for p, a, b in (("hl", 0, 1), ("ht", 0, 2), ("lt", 1, 2))]
-        own = star_legs(pairs)
+        own = [sq(z) for z in star_legs(pairs)]
     else:
         sn, uk0, ur0 = need(data, "sn_mva", "uk0_percent", "ur0_percent")
-        z0 = complex(ur0, (uk0 ** 2 - ur0 ** 2) ** 0.5) / 100 * base / sn
+        z0 = sq(complex(ur0, (uk0 ** 2 - ur0 ** 2) ** 0.5) / 100 * base / sn)
         own = [z0 / 2, z0 / 2]
         if data.get("x0_magnetising_pu"):
-            magnetising = 1j * data["x0_magnetising_pu"] * base / sn
+            magnetising = sq(1j * data["x0_magnetising_pu"] * base / sn)
     zigzag = [k for k, w in enumerate(connection) if w == "ZN" and k in earthed]
     if zigzag:
         if three or len(earthed) > 1:
@@ -120,7 +124,7 @@ def _transformer(part, row, data, snapshot):
     part.nodes, part.sides = [part.nodes[k] for k in sorted(earthed)], [sides[k] for k in sorted(earthed)]
 
 
-def _line(part, data, snapshot):
+def _line(part, data, snapshot, sq):
     parallel = data.get("parallel", 1)
     if data.get("r_pu") is not None:
         z, charge = complex(*need(data, "r0_pu", "x0_pu")), data.get("b0_pu")
@@ -131,6 +135,7 @@ def _line(part, data, snapshot):
         charge = None if charge is None else charge * 1e-6 * data["length_km"] * zbase
     if z == 0:
         raise ValueError("Zero-sequence series impedance is zero")
+    z, charge = sq(z), None if charge is None else sq(1j * charge).imag
     part.charging = charge is not None
     y, half = parallel / z, 0.5j * parallel * (charge or 0)
     part.y = np.array([[y + half, -y], [-y, y + half]])
@@ -143,7 +148,8 @@ def _in_service(model, snapshot, kind, sides):
             yield row, nodes
 
 
-def zero_parts(model, snapshot, sources, case):
+def zero_parts(model, snapshot, sources, case, sq=_same):
+    """sq changes every impedance on its way in; the equivalent frequency method uses it to scale reactances."""
     parts, base = [], snapshot.base_mva
     impedance = {s.id: s.z1 for s in sources}
 
@@ -157,17 +163,17 @@ def zero_parts(model, snapshot, sources, case):
 
     def shunt(z):
         def build(part):
-            part.y, part.to_earth = np.array([[1 / z()]]), True
+            part.y, part.to_earth = np.array([[1 / sq(z())]]), True
         return build
 
     for row, nodes in _in_service(model, snapshot, "lines", ("from", "to")):
-        add("lines", row, nodes, ("from", "to"), lambda p, row=row: _line(p, resolve(model, "lines", row), snapshot))
+        add("lines", row, nodes, ("from", "to"), lambda p, row=row: _line(p, resolve(model, "lines", row), snapshot, sq))
     for row, nodes in _in_service(model, snapshot, "series_reactors", ("from", "to")):
-        y = float(snapshot.nominal_kv[nodes[0]]) ** 2 / base / complex(row["r_ohm"], row["x_ohm"])
+        y = float(snapshot.nominal_kv[nodes[0]]) ** 2 / base / sq(complex(row["r_ohm"], row["x_ohm"]))
         add("series_reactors", row, nodes, ("from", "to"), lambda p, y=y: setattr(p, "y", np.array([[y, -y], [-y, y]])))
     for kind, sides in (("transformers_2w", ("hv", "lv")), ("transformers_3w", ("hv", "lv", "tv"))):
         for row, nodes in _in_service(model, snapshot, kind, sides):
-            add(kind, row, nodes, sides, lambda p, kind=kind, row=row: _transformer(p, row, resolve(model, kind, row), snapshot))
+            add(kind, row, nodes, sides, lambda p, kind=kind, row=row: _transformer(p, row, resolve(model, kind, row), snapshot, sq))
     for row, nodes in _in_service(model, snapshot, "external_grids", ("bus",)):
         def grid(row=row):
             x, r = need(row, f"x0x1_{case}", f"r0x0_{case}")

@@ -1,8 +1,11 @@
 """The three sequence networks, factored once and reused for every fault place."""
+from dataclasses import replace
+
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
+from qe_power.native.core.network import pi_branch
 from qe_power.native.topology import find_islands
 
 
@@ -17,6 +20,17 @@ def turned(stamp):
     """The same branch for negative sequence: every winding shift changes its sign."""
     a, b, c, d = stamp
     return a, c, b, d
+
+
+def at_frequency(snapshot, sources, scale):
+    """Network and sources with every reactance multiplied by scale, for the equivalent frequency method."""
+    def z(value):
+        return complex(value.real, value.imag * scale)
+
+    branches = tuple(pi_branch(b.id, b.i, b.j, z(b.series_z_pu), 0.0, b.tap_ratio, b.shift_rad, element=b.element, kind=b.kind) for b in snapshot.branches)
+    scaled = [s if s.z1 is None else replace(s, z1=z(complex(s.z1.real if s.r_peak is None else s.r_peak, s.z1.imag)),
+                                             z2=z(complex(s.z2.real if s.r_peak is None else s.r_peak, s.z2.imag))) for s in sources]
+    return replace(snapshot, branches=branches), scaled
 
 
 class Sequence:

@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "id": "iec-max",
+  "method": "iec60909",
+  "fault_type": "three_phase",
+  "case": "max",
+  "terminal_ids": null,
+  "fault_r_ohm": 0,
+  "fault_x_ohm": 0,
+  "lv_tolerance_percent": 10,
+  "t_min_s": 0.1,
+  "duration_s": 1
+}

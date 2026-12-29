@@ -100,13 +100,41 @@ def _ohm(z):
     return "-" if z is None else f"{z['r_ohm']:.4f} {'-' if z['x_ohm'] < 0 else '+'} j{abs(z['x_ohm']):.4f}"
 
 
+
+def _fault_voltage(result):
+    if result["method"] != "iec60909":
+        return f"Voltage before the fault: {result['voltage_pu']} pu"
+    s = result["iec_settings"]
+    return f"IEC 60909: low-voltage tolerance {s['lv_tolerance_percent']} %, minimum time delay {s['t_min_s']} s, duration {s['duration_s']} s"
+
+
+def _iec_duties(solved):
+    rows = [f for f in solved if f["iec"]]
+    if not rows:
+        return []
+    lines = ["## Currents for equipment selection (IEC 60909)", "", *_table(
+        ["Terminal", "c", "Ik'' (kA)", "R/X", "kappa", "ip (kA)", "Ib (kA)", "Ik (kA)", "m", "n", "Ith (kA)", "Near generator or motors"], (
+            [f["terminal_id"], _n(f["iec"]["c"], 2), _n(f["ik_ka"]), _n(f["iec"]["rx_ratio"], 4), _n(f["iec"]["kappa"]), _n(f["iec"]["ip_ka"]), _n(f["iec"]["ib_ka"]),
+             _n(f["iec"]["ik_steady_ka"]), _n(f["iec"]["m"]), _n(f["iec"]["n"], 1), _n(f["iec"]["ith_ka"]), "yes" if f["iec"]["near_generator"] else "no"] for f in rows)),
+        "ip = kappa sqrt(2) Ik'', Ith = Ik'' sqrt(m + n). A dash means not available, never zero:", ""]
+    missing = {(f["terminal_id"], u["reason"]) for f in rows for u in f["iec"]["unavailable"]}
+    return lines + ([f"- {place}: {reason}" for place, reason in sorted(missing)] or ["- nothing is missing"]) + [""]
+
+
+def _factors(factors):
+    if not factors:
+        return []
+    return ["Impedances multiplied before the calculation:", "", *_table(["Element", "Factor", "Value"], ([f["element_id"], f["factor"], _n(f["value"], 4)] for f in factors))]
+
+
 def render_short_circuit(result, diagnostics=()):
     faults, earth = result["faults"], "earth" in result["fault_type"]
     solved = [f for f in faults if f["status"] == "solved"]
     lines = ["# Short-circuit report", "", f"Network: {result['network_id']}", f"Scenario: {result['scenario_id'] or 'base data'}",
              f"Fault: {FAULTS[result['fault_type']].lower()}, {result['case']}imum current",
-             f"Voltage before the fault: {result['voltage_pu']} pu", f"Fault impedance: {result['fault_r_ohm']} + j{result['fault_x_ohm']} ohm", "",
-             "**Classical method, not an IEC 60909 study.** Do not select equipment from peak or thermal current: they are not calculated.", "",
+             _fault_voltage(result), f"Fault impedance: {result['fault_r_ohm']} + j{result['fault_x_ohm']} ohm", "",
+             "**Classical method, not an IEC 60909 study.** Do not select equipment from peak or thermal current: they are not calculated." if result["method"] != "iec60909" else
+             "**IEC 60909 method, factors from textbooks.** The standard itself was not used, so have the result checked before it carries a safety decision.", "",
              "## Messages", "", *([f"- {d['message']}" for d in diagnostics] or ["No messages."]), "",
              "## Assumptions", "", *(f"- {text}" for text in result["assumptions"]), "", "## Fault currents", ""]
     head = ["Terminal", "U (kV)", "Ik (kA)", *(["3 I0 (kA)"] if earth else ["Sk (MVA)"] if result["fault_type"] == "three_phase" else []), "Z1 (ohm)"]
@@ -123,8 +151,10 @@ def render_short_circuit(result, diagnostics=()):
             cells += [_ohm(f["z0"]) if f["z0"] or f["status"] != "solved" else "no path"]
         rows.append(cells)
     lines += _table(head, rows)
+    lines += _iec_duties(solved)
     if solved:
         lines += ["## Working", "", solved[0]["working"]["equation"], ""]
+        lines += _factors(result["factors"])
         lines += _table(["Terminal", "V (pu)", "Base (kA)", "I1 (pu)", "I1 (kA)"], (
             [f["terminal_id"], _n(f["working"]["voltage_pu"], 4), _n(f["working"]["base_ka"], 4), _n(f["working"]["i1_pu"], 4),
              _n(f["sequence_currents"]["i1"]["magnitude"], 4)] for f in solved))

@@ -101,7 +101,8 @@
         "max_current_ka": 0.5,
         "r0_ohm_per_km": 0.5,
         "x0_ohm_per_km": 0.3,
-        "b0_us_per_km": 100
+        "b0_us_per_km": 100,
+        "end_temperature_celsius": 90
       }
     ]
   },
@@ -283,7 +284,8 @@
       "vn_kv": 11,
       "locked_rotor_current_ratio": 5.5,
       "locked_rotor_rx": 0.15,
-      "pole_pairs": 2
+      "pole_pairs": 2,
+      "rated_p_mw": 4.2
     }
   ],
   "synchronous_machines": [],

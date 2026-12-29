@@ -11,6 +11,8 @@ from qe_core.validation import Outcome, diagnostic
 
 from qe_power.native.core.equipment import need, resolve
 
+from .iec60909 import fictitious_resistance
+
 
 @dataclass(frozen=True)
 class Source:
@@ -21,6 +23,9 @@ class Source:
     z1: complex | None  # None for a converter
     z2: complex | None = None
     current_pu: float = 0.0
+    rated_ka: float | None = None
+    mw_per_pole_pair: float | None = None
+    r_peak: float | None = None  # IEC 60909: resistance of a generator for the peak current
 
 
 def _grid(row, case, voltage_pu, base, unbalanced):
@@ -55,7 +60,19 @@ def _motor(data, factor):
     return z, z
 
 
-def sources_of(model, snapshot, case, voltage_pu, unbalanced):
+def _rating(kind, data, factor):
+    """What the decay factors of IEC 60909 need to know about a machine."""
+    vn, sn = data["vn_kv"], data.get("sn_mva")
+    if kind == "synchronous_machines":
+        x = data["xdss_pu"] * vn ** 2 / sn
+        return {"rated_ka": sn / math.sqrt(3) / vn, "r_peak": fictitious_resistance(vn, sn) * x * factor}
+    if sn is None:
+        sn = data["rated_p_mw"] / data["rated_efficiency"] / data["cos_phi"]
+    known = data.get("rated_p_mw") and data.get("pole_pairs")
+    return {"rated_ka": sn / math.sqrt(3) / vn, "mw_per_pole_pair": data["rated_p_mw"] / data["pole_pairs"] if known else None}
+
+
+def sources_of(model, snapshot, case, voltage_at, unbalanced):
     """Every source in service. For the minimum current, motors and converters are left out on purpose."""
     found, errors = [], []
     kinds = ["external_grids", "synchronous_machines"]
@@ -75,15 +92,16 @@ def sources_of(model, snapshot, case, voltage_pu, unbalanced):
                     current = limit * need(row, "sn_mva")[0] / base if limit else 0.0
                     found.append(Source(row["id"], kind, node, terminal, None, None, current))
                     continue
+                rating = {}
                 if kind == "external_grids":
-                    z1, z2 = _grid(row, case, voltage_pu, base, unbalanced)
-                elif kind == "synchronous_machines":
-                    z1, z2 = _machine(resolve(model, kind, row), factor, unbalanced)
+                    z1, z2 = _grid(row, case, voltage_at(float(snapshot.nominal_kv[node])), base, unbalanced)
                 else:
-                    z1, z2 = _motor(resolve(model, kind, row), factor)
+                    data = resolve(model, kind, row)
+                    z1, z2 = _machine(data, factor, unbalanced) if kind == "synchronous_machines" else _motor(data, factor)
+                    rating = _rating(kind, data, factor)
                 if z1 == 0 or (unbalanced and z2 == 0):
                     raise ValueError("Zero source impedance gives an infinite fault current")
-                found.append(Source(row["id"], kind, node, terminal, z1, z2 if unbalanced else z1))
+                found.append(Source(row["id"], kind, node, terminal, z1, z2 if unbalanced else z1, **rating))
             except (ValueError, ZeroDivisionError) as exc:
                 errors.append(diagnostic("MISSING_FAULT_DATA", f"{row['id']}: {exc}. The fault study needs it", kind, row["id"], "short_circuit"))
     return Outcome(value=found, diagnostics=errors)

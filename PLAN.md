@@ -930,7 +930,7 @@ Change record: none
 
 ### WP-3.21 IEC 60909 on the native fault engine
 
-Status: [ ] Not started
+Status: [!] Changed design | due to the textbooks giving no lambda curves in numbers, no unbalanced breaking current and no KS, while original was all currents near and far from generators and power station units, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/fault/iec60909/**`, `packages/py/qe_power/tests/native/fault/iec60909/**`
@@ -939,7 +939,7 @@ Initial symmetrical current, voltage factor c (D10 and D18 gaps recorded), corre
 
 Acceptance: to be detailed in WP-3.60.
 Learning note: `docs/learning/iec-60909-native.md`.
-Change record: none
+Change record: [!] Changed design | due to the textbooks giving no lambda curves in numbers, no unbalanced breaking current and no KS, while original was all currents near and far from generators and power station units, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine | Claude | 2026-12-29
 
 ### WP-3.27 ANSI/IEEE fault duties
 

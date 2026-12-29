@@ -1,8 +1,8 @@
 """Short-circuit currents on network v1 by the method of symmetrical components (WP-3.20).
 
 Classical method: every source is a voltage behind its subtransient impedance and the
-network before the fault is at one voltage with no load. This is not IEC 60909: there are
-no correction factors, no peak and no thermal current (WP-3.21).
+network before the fault is at one voltage with no load. The method iec60909 (WP-3.21)
+uses the same equations on corrected data and adds the currents derived from Ik''.
 
     build and factor Y1, Y2 and Y0
     for each faulted node k:
@@ -26,9 +26,10 @@ from qe_power.native.core.network import CONNECTIONS
 from qe_power.native.loadflow.islands import start_angles
 from qe_power.native.loadflow.register import provenance
 
-from .network import FaultNetwork
+from . import iec60909
+from .network import FaultNetwork, at_frequency
 from .sources import sources_of
-from .zero import zero_parts
+from .zero import _same, zero_parts
 
 TURN = np.exp(2j * np.pi / 3)
 PHASES = np.array([[1, 1, 1], [1, TURN ** 2, TURN], [1, TURN, TURN ** 2]])  # columns: zero, positive, negative
@@ -71,9 +72,15 @@ def _phases(zero, one, two, scale=1.0):
     return {"i_a": _phasor(a), "i_b": _phasor(b), "i_c": _phasor(c), "earth": _phasor(3 * zero * scale)}
 
 
+def _seen(network, node, earth):
+    """(Z1, Z2, Z0) looking into the network from one node; Z0 None without a path to earth."""
+    zero = network.zero_at(node)[1] if earth else None
+    return network.one.solve({node: 1})[node], network.two.solve({node: 1})[node], zero.solve({node: 1})[node] if zero else None
+
+
 class _Study:
-    def __init__(self, network, command, every_voltage=True):
-        self.network, self.command, self.every_voltage = network, command, every_voltage
+    def __init__(self, network, command, voltage_at, every_voltage=True):
+        self.network, self.command, self.voltage_at, self.every_voltage = network, command, voltage_at, every_voltage
         self.earth = command["fault_type"] in EARTH
         self.zf = complex(command.get("fault_r_ohm", 0), command.get("fault_x_ohm", 0))
 
@@ -83,13 +90,13 @@ class _Study:
         kv = float(snapshot.nominal_kv[node])
         row = {"terminal_id": terminal, "status": "no_source", "nominal_kv": kv, "ik_ka": None, "ik_earth_ka": None, "sk_mva": None,
                "currents": None, "sequence_currents": None, "z1": None, "z2": None, "z0": None, "contributions": [], "sources": [],
-               "remaining_voltages": [], "working": None}
+               "remaining_voltages": [], "working": None, "iec": None}
         if node not in net.island_of:
             return row
         zbase, amperes = kv ** 2 / base, base / math.sqrt(3) / kv
         # Voltages before the fault: one magnitude everywhere, turned by the winding shifts.
         angles = start_angles(snapshot, node)
-        before = self.command["voltage_pu"] * np.exp(1j * (angles - angles[node]))
+        before = self.voltage_at(kv) * np.exp(1j * (angles - angles[node]))
         converters = {}
         for s in net.sources:
             if s.current_pu and net.island_of.get(s.node) == net.island_of[node]:
@@ -181,6 +188,65 @@ class _Study:
         return rows
 
 
+class _Iec:
+    """The derived currents of IEC 60909 for a study that already has its initial currents."""
+
+    def __init__(self, study, model, snapshot, sources, frequency_hz):
+        self.study, self.frequency_hz = study, frequency_hz
+        scale = iec60909.EQUIVALENT_FREQUENCY
+        self.squeeze = lambda z: complex(z.real, z.imag * scale)
+        unbalanced, case = study.command["fault_type"] != "three_phase", study.command["case"]
+
+        def build(shot, feeding, squeeze):
+            # Zero-sequence data come from the unscaled sources; the squeeze is applied to the finished impedance.
+            parts = zero_parts(model, snapshot, sources, case, squeeze) if study.earth else ()
+            return FaultNetwork(shot, feeding, unbalanced, parts)
+
+        self.at_equivalent = build(*at_frequency(snapshot, sources, scale), self.squeeze)
+        quiet = [s for s in sources if s.kind != "asynchronous_machines"]
+        self.without_motors = build(snapshot, quiet, _same) if len(quiet) < len(sources) else None
+
+    def add(self, row):
+        study, command = self.study, self.study.command
+        snapshot, kind = study.network.snapshot, command["fault_type"]
+        node, kv = snapshot.terminal_to_node[row["terminal_id"]], row["nominal_kv"]
+        zf = study.zf * snapshot.base_mva / kv ** 2
+        c = study.voltage_at(kv)
+        first = sequence_currents(kind, 1.0, *_seen(self.at_equivalent, node, study.earth), self.squeeze(zf))[0]
+        if first == 0:  # no earth-fault current at all, so nothing decays or peaks
+            row["iec"] = None
+            return
+        quiet = row["ik_ka"]
+        if self.without_motors is not None:
+            quiet = 0.0
+            if node in self.without_motors.island_of:
+                i1, i2, i0 = sequence_currents(kind, c, *_seen(self.without_motors, node, study.earth), zf)
+                quiet = max(abs(PHASES @ np.array([i0, i1, i2]))) * snapshot.base_mva / math.sqrt(3) / kv
+        row["iec"] = iec60909.duties(command, {"c": c, "ik": row["ik_ka"], "z_c": 1 / first, "ik_without_motors": quiet,
+                                               "machines": self._machines(row, node, kv, c)}, self.frequency_hz[row["terminal_id"]])
+
+    def _machines(self, row, node, kv, c):
+        snapshot, found = self.study.network.snapshot, []
+        delivered = {s["element_id"]: s["currents"] for s in row["sources"]}
+        angles = start_angles(snapshot, node)
+
+        def phasor(p):
+            return p["magnitude"] * np.exp(1j * np.radians(p["degree"]))
+
+        total = phasor(row["currents"]["i_a"]) * kv
+        for s in self.study.network.sources:
+            if s.rated_ka is None or s.id not in delivered:
+                continue
+            currents, level = delivered[s.id], float(snapshot.nominal_kv[s.node])
+            largest = max(currents[p]["magnitude"] for p in ("i_a", "i_b", "i_c"))
+            # Seen from the fault: per unit through the transformers, and turned back by their winding shifts.
+            seen = phasor(currents["i_a"]) * level * np.exp(-1j * (angles[s.node] - angles[node]))
+            found.append({"id": s.id, "kind": s.kind, "ratio": largest / s.rated_ka, "mw_per_pole_pair": s.mw_per_pole_pair,
+                          "share": seen / total if total else 0.0,
+                          "drop": 1j * s.z1.imag * seen * math.sqrt(3) / snapshot.base_mva / c})
+        return found
+
+
 def _earth_problems(network, terminals):
     """Data a fault to earth needs at the chosen places, and what its absence would hide."""
     errors, warnings, seen = [], [], set()
@@ -212,6 +278,8 @@ def _earth_problems(network, terminals):
 
 
 def _assumptions(command):
+    if command["method"] == "iec60909":
+        return iec60909.assumptions(command)
     texts = ["Voltage is the same everywhere before the fault; load, positive-sequence charging and shunts are neglected",
              "Sources are a voltage behind the subtransient impedance; no IEC 60909 correction factors, peak or thermal current"]
     if command["case"] == "min":
@@ -233,13 +301,22 @@ def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progres
     model, problems = apply_scenario(network, scenario_id)
     if problems:
         return None, problems
+    iec, factors = command["method"] == "iec60909", []
+    if iec:
+        model, factors, problems = iec60909.corrected(model, command)
+        if problems:
+            return None, problems
     prepared = compile_model(model, grid_ids)
     if prepared.value is None:
         return None, prepared.diagnostics
+
+    def voltage_at(kv):
+        return iec60909.voltage_factor(kv, command["case"], command["lv_tolerance_percent"]) if iec else command["voltage_pu"]
+
     snapshot, notes = prepared.value, list(prepared.diagnostics)
     wanted = command["terminal_ids"] or list(snapshot.terminal_to_node)
     unknown = [diagnostic("UNKNOWN_TERMINAL", f"{t} is not in service in this study", "terminals", t, "id") for t in wanted if t not in snapshot.terminal_to_node]
-    sources = sources_of(model, snapshot, command["case"], command["voltage_pu"], command["fault_type"] != "three_phase")
+    sources = sources_of(model, snapshot, command["case"], voltage_at, command["fault_type"] != "three_phase")
     if unknown or sources.diagnostics:
         return None, [*unknown, *sources.diagnostics, *notes]
     earth = command["fault_type"] in EARTH
@@ -254,10 +331,15 @@ def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progres
     if not every_voltage:
         notes.append(Diagnostic("VOLTAGES_SHORTENED", f"Voltages during the fault are listed for the faulted terminal only, because {len(wanted)} places were chosen. Choose fewer places to see them all",
                                 {"element_type": "network", "element_id": model["network_id"], "field": "terminal_ids"}, "warning"))
-    study, faults = _Study(solved, command, every_voltage), []
+    grid_hz = {g["id"]: g["frequency_hz"] for g in model["grids"]}
+    frequency = {t["id"]: grid_hz[t["grid_id"]] for t in model["terminals"]}
+    study, faults = _Study(solved, command, voltage_at, every_voltage), []
+    derived = _Iec(study, model, snapshot, sources.value, frequency) if iec else None
     for number, terminal in enumerate(wanted, 1):
         try:
             faults.append(study.fault(terminal))
+            if derived and faults[-1]["status"] == "solved":
+                derived.add(faults[-1])
         except ZeroDivisionError as exc:
             return None, [diagnostic("RESONANT_FAULT", str(exc) or "The impedances add up to zero", "terminals", terminal, "id"), *notes]
         if progress:
@@ -266,7 +348,8 @@ def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progres
                          {"element_type": "terminals", "element_id": f["terminal_id"], "field": "id"}, "warning") for f in faults if f["status"] == "no_source"]
     return {
         "schema_version": "1.0.0", "command_id": command["id"], "network_id": model["network_id"], "scenario_id": scenario_id,
-        **{k: command[k] for k in ("method", "fault_type", "case", "voltage_pu")},
+        **{k: command[k] for k in ("method", "fault_type", "case")}, "voltage_pu": command.get("voltage_pu"),
+        "iec_settings": {k: command[k] for k in ("lv_tolerance_percent", "t_min_s", "duration_s")} if iec else None, "factors": factors,
         "fault_r_ohm": command.get("fault_r_ohm", 0), "fault_x_ohm": command.get("fault_x_ohm", 0),
         "status": "partial" if any(f["status"] == "no_source" for f in faults) else "completed", "faults": faults,
         "assumptions": _assumptions(command), "provenance": provenance(network, command, scenario_id, grid_ids),

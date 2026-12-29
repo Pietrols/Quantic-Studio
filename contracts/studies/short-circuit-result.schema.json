@@ -121,7 +121,8 @@
     },
     "method": {
       "enum": [
-        "classical_no_load"
+        "classical_no_load",
+        "iec60909"
       ]
     },
     "fault_type": {
@@ -139,8 +140,15 @@
       ]
     },
     "voltage_pu": {
-      "type": "number",
-      "exclusiveMinimum": 0
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "fault_r_ohm": {
       "type": "number",
@@ -415,6 +423,105 @@
                 "type": "null"
               }
             ]
+          },
+          "iec": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "c": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "rx_ratio": {
+                    "type": "number"
+                  },
+                  "kappa": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "ip_ka": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "near_generator": {
+                    "type": "boolean"
+                  },
+                  "ib_ka": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ik_steady_ka": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "m": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "n": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "ith_ka": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "unavailable": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "reason"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "c",
+                  "rx_ratio",
+                  "kappa",
+                  "ip_ka",
+                  "near_generator",
+                  "ib_ka",
+                  "ik_steady_ka",
+                  "m",
+                  "n",
+                  "ith_ka",
+                  "unavailable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -432,7 +539,8 @@
           "contributions",
           "sources",
           "remaining_voltages",
-          "working"
+          "working",
+          "iec"
         ]
       }
     },
@@ -465,6 +573,62 @@
         "engine_version",
         "input_hash_sha256"
       ]
+    },
+    "iec_settings": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lv_tolerance_percent": {
+              "enum": [
+                6,
+                10
+              ]
+            },
+            "t_min_s": {
+              "type": "number"
+            },
+            "duration_s": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "lv_tolerance_percent",
+            "t_min_s",
+            "duration_s"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "factors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "element_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "factor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "element_id",
+          "factor",
+          "value"
+        ]
+      },
+      "description": "Impedance correction factors that were applied"
     }
   },
   "required": [
@@ -481,6 +645,8 @@
     "status",
     "faults",
     "assumptions",
-    "provenance"
+    "provenance",
+    "iec_settings",
+    "factors"
   ]
 }

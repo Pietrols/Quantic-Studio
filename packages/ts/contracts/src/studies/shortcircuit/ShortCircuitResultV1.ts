@@ -13,10 +13,10 @@ export interface ShortCircuitResultV1 {
   command_id: string;
   network_id: string;
   scenario_id: string | null;
-  method: "classical_no_load";
+  method: "classical_no_load" | "iec60909";
   fault_type: "three_phase" | "phase_to_phase" | "phase_to_earth" | "two_phase_to_earth";
   case: "max" | "min";
-  voltage_pu: number;
+  voltage_pu: number | null;
   fault_r_ohm: number;
   fault_x_ohm: number;
   status: "completed" | "partial";
@@ -72,6 +72,22 @@ export interface ShortCircuitResultV1 {
       zf_pu: Pair;
       i1_pu: number;
     } | null;
+    iec: {
+      c: number;
+      rx_ratio: number;
+      kappa: number;
+      ip_ka: number;
+      near_generator: boolean;
+      ib_ka: number | null;
+      ik_steady_ka: number | null;
+      m: number;
+      n: number;
+      ith_ka: number;
+      unavailable: {
+        field: string;
+        reason: string;
+      }[];
+    } | null;
   }[];
   assumptions: string[];
   provenance: {
@@ -79,6 +95,19 @@ export interface ShortCircuitResultV1 {
     engine_version: string;
     input_hash_sha256: string;
   };
+  iec_settings: {
+    lv_tolerance_percent: 6 | 10;
+    t_min_s: number;
+    duration_s: number;
+  } | null;
+  /**
+   * Impedance correction factors that were applied
+   */
+  factors: {
+    element_id: string;
+    factor: string;
+    value: number;
+  }[];
 }
 export interface Currents {
   i_a: Phasor;

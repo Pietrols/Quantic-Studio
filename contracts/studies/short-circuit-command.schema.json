@@ -14,7 +14,8 @@
     },
     "method": {
       "enum": [
-        "classical_no_load"
+        "classical_no_load",
+        "iec60909"
       ]
     },
     "fault_type": {
@@ -34,7 +35,7 @@
     "voltage_pu": {
       "type": "number",
       "exclusiveMinimum": 0,
-      "description": "Voltage before the fault, per unit of the nominal voltage"
+      "description": "Voltage before the fault, per unit of the nominal voltage. Classical method only; IEC 60909 uses its factor c"
     },
     "terminal_ids": {
       "anyOf": [
@@ -61,6 +62,27 @@
     "fault_x_ohm": {
       "type": "number",
       "default": 0
+    },
+    "lv_tolerance_percent": {
+      "enum": [
+        6,
+        10
+      ],
+      "description": "IEC 60909: voltage tolerance of low-voltage networks, which decides c"
+    },
+    "t_min_s": {
+      "enum": [
+        0.02,
+        0.05,
+        0.1,
+        0.25
+      ],
+      "description": "IEC 60909: minimum time delay of the breaker"
+    },
+    "duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "IEC 60909: duration of the short circuit for the thermal current"
     }
   },
   "required": [
@@ -69,7 +91,33 @@
     "method",
     "fault_type",
     "case",
-    "voltage_pu",
     "terminal_ids"
-  ]
+  ],
+  "if": {
+    "properties": {
+      "method": {
+        "const": "iec60909"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "lv_tolerance_percent",
+      "t_min_s",
+      "duration_s"
+    ],
+    "properties": {
+      "voltage_pu": false
+    }
+  },
+  "else": {
+    "required": [
+      "voltage_pu"
+    ],
+    "properties": {
+      "lv_tolerance_percent": false,
+      "t_min_s": false,
+      "duration_s": false
+    }
+  }
 }

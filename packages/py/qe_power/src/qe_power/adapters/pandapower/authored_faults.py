@@ -94,3 +94,36 @@ def earthed_transformer():
         calc_sc(net, case="max", fault=fault, ip=False, ith=False, branch_results=False)
         found[fault] = {f"n{k}": float(net.res_bus_sc.ikss_ka.loc[b]) for k, b in enumerate(buses)}
     return model, found
+
+
+def iec_plant(case, fault="3ph", generator=True, frequency=50):
+    """110/20/0.4 kV network with a loop, for IEC 60909 with pandapower's own correction factors.
+
+    Voltage factors are ours in both engines (decisions D10 and D12). Returns the model and a table
+    per terminal: ikss, ip and ith in kA.
+    """
+    from .shortcircuit import _engine_voltage_factors
+
+    model, net = _empty("iec-plant"), pp.create_empty_network(sn_mva=100, f_hz=frequency)
+    model["schema_version"], model["grids"][0]["frequency_hz"] = "1.1.0", frequency
+    buses = _terminals(model, net, (110, 20, 20, 0.4))
+    at = [{"terminal": f"n{k}"} for k in range(4)]
+    _add(model, "external_grids", "utility", bus=at[0], control="slack", v_setpoint_pu=1, s_sc_max_mva=3000, rx_max=0.1, s_sc_min_mva=1800, rx_min=0.12,
+         x2x1_max=1, x2x1_min=1, x0x1_max=1.3, x0x1_min=1.3, r0x0_max=0.1, r0x0_min=0.12)
+    pp.create_ext_grid(net, buses[0], s_sc_max_mva=3000, rx_max=0.1, s_sc_min_mva=1800, rx_min=0.12, x0x_max=1.3, r0x0_max=0.1, x0x_min=1.3, r0x0_min=0.12)
+    for name, i, j, sn, vh, vl, uk, ur, group in (("T1", 0, 1, 25, 110, 21, 11, 0.4, "Dyn5"), ("T2", 1, 3, 1, 20, 0.4, 6, 1.1, "Dyn5")):
+        _add(model, "transformers_2w", name, hv=at[i], lv=at[j], model="direct", sn_mva=sn, vn_hv_kv=vh, vn_lv_kv=vl, uk_percent=uk, pcu_kw=ur * sn * 10,
+             uk0_percent=uk, ur0_percent=ur, vector_group=group, neutral_lv={"earthing": "solid"}, tap_side="hv", tap_neutral=0, tap_step_percent=1.5, tap_position=2)
+        pp.create_transformer_from_parameters(
+            net, buses[i], buses[j], sn, vh, vl, vkr_percent=ur, vk_percent=uk, pfe_kw=0, i0_percent=0, shift_degree=150, vector_group="Dyn",
+            vk0_percent=uk, vkr0_percent=ur, mag0_percent=100, mag0_rx=0, si0_hv_partial=0.5)
+    for k, km in enumerate((3, 4.5)):
+        _add(model, "lines", f"C{k}", **{"from": at[1], "to": at[2]}, model="direct", length_km=km, r_ohm_per_km=0.16, x_ohm_per_km=0.12,
+             r0_ohm_per_km=0.5, x0_ohm_per_km=0.4, b0_us_per_km=0, end_temperature_celsius=80)
+        pp.create_line_from_parameters(net, buses[1], buses[2], km, 0.16, 0.12, 0, 1, r0_ohm_per_km=0.5, x0_ohm_per_km=0.4, c0_nf_per_km=0, endtemp_degree=80)
+    if generator:
+        _add(model, "synchronous_machines", "G", bus=at[2], control="pq", p_mw=1, q_mvar=0, sn_mva=8, vn_kv=21, xdss_pu=0.14, rdss_ohm=0.05, cos_phi=0.8)
+        pp.create_gen(net, buses[2], p_mw=1, vn_kv=21, xdss_pu=0.14, rdss_ohm=0.05, cos_phi=0.8, sn_mva=8, pg_percent=0)
+    with _engine_voltage_factors(10):
+        calc_sc(net, case=case, fault=fault, ip=fault == "3ph", ith=fault == "3ph", tk_s=0.4, kappa_method="C", topology="meshed", branch_results=False, lv_tol_percent=10)
+    return model, net.res_bus_sc.reset_index(drop=True)
