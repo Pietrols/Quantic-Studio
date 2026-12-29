@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:studies:contingency-command",
+  "title": "ContingencyCommandV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "id": {"type": "string", "minLength": 1},
+    "load_flow": {"$ref": "urn:quantic-studio:contracts:1.0.0:studies:load-flow-command"},
+    "n_minus_1": {
+      "type": "array",
+      "description": "Take every in-service element of these classes out, one at a time.",
+      "items": {"enum": ["lines", "transformers_2w", "transformers_3w", "series_reactors", "synchronous_machines", "static_generators"]},
+      "uniqueItems": true
+    },
+    "groups": {
+      "type": "array",
+      "description": "Named outages of one or more elements at the same time.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "element_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true}
+        },
+        "required": ["id", "element_ids"]
+      }
+    },
+    "monitored_element_ids": {
+      "anyOf": [{"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}, {"type": "null"}],
+      "description": "Branches and terminals to check; null means all."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Terminal voltage limits stored in the network take priority over the band here.",
+      "properties": {
+        "loading_percent": {"type": "number", "exclusiveMinimum": 0},
+        "v_min_pu": {"type": "number", "exclusiveMinimum": 0},
+        "v_max_pu": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "required": ["loading_percent", "v_min_pu", "v_max_pu"]
+    },
+    "screening": {"enum": ["full_ac", "dc_screen_then_ac"]},
+    "ac_count": {"type": "integer", "minimum": 1, "description": "How many top-ranked contingencies get a full AC solution after DC screening."}
+  },
+  "required": ["schema_version", "id", "load_flow", "n_minus_1", "groups", "limits", "screening"],
+  "if": {"properties": {"screening": {"const": "dc_screen_then_ac"}}},
+  "then": {"required": ["ac_count"]}
+}

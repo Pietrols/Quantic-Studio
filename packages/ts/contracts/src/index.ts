@@ -32,3 +32,5 @@ export type {PowerDiagramV1} from './diagram/PowerDiagramV1';
 export type {PowerStudyCaseV1} from './studies/PowerStudyCaseV1';
 export type {LoadFlowCommandV1} from './studies/LoadFlowCommandV1';
 export type {StudyRunEnvelopeV1} from './studies/StudyRunEnvelopeV1';
+export type {ContingencyCommandV1} from './studies/contingency/ContingencyCommandV1';
+export type {ContingencyResultV1} from './studies/contingency/ContingencyResultV1';
