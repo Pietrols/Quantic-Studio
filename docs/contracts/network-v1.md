@@ -54,3 +54,21 @@ The schema stores values; these are the meanings the native engine gives them.
 | p_zip, q_zip | fractions in the order constant impedance, constant current, constant power |
 | load, motor and shunt power | positive when drawn from the terminal |
 | source power | positive when supplied to the terminal |
+
+## Version 1.1.0 (CC-12)
+
+Version 1.1.0 adds optional fields for faults with earth and for motor contribution. A 1.0.0 file stays valid
+against its archived schema and gives the same load flow. The workbench writes 1.1.0 when a network is edited.
+
+| Field | Meaning |
+| --- | --- |
+| r0_ohm_per_km, x0_ohm_per_km, b0_us_per_km | zero-sequence line data per phase, including the earth return |
+| uk0_percent, ur0_percent | zero-sequence impedance and its resistive part, on sn_mva, seen from the star side with a delta closed |
+| x0_magnetising_pu | needed when one star point is earthed and no winding is a delta |
+| r0_hl_pu ... x0_lt_pu | zero-sequence pair impedances, on the smaller rating of the pair |
+| neutral_hv, neutral_lv, neutral_tv, neutral | star point: isolated, solid, or impedance with the actual ohms. The engine applies the factor 3 |
+| x2_pu, x0_pu | on the machine rating |
+| x2x1, x0x1, r0x0 (max and min) | X2/X1, X0/X1 and R0/X0 of an external grid |
+| locked_rotor_current_ratio, locked_rotor_rx | locked-rotor over rated current, and R/X at standstill |
+| sn_mva, max_fault_current_pu of a static generator | rating, and the largest current per unit of rated current; 0 states that it feeds nothing |
+| earthing_transformers | zero-sequence ohms per phase and the star point; open for normal load current |

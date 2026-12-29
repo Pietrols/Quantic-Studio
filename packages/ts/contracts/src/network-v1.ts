@@ -16,6 +16,9 @@ export type Line = {
     b_us_per_km?: number | null;
     max_current_ka?: number | null;
     end_temperature_celsius?: number | null;
+    r0_ohm_per_km?: number | null;
+    x0_ohm_per_km?: number | null;
+    b0_us_per_km?: number | null;
   };
   r_ohm_per_km?: number;
   x_ohm_per_km?: number;
@@ -29,6 +32,12 @@ export type Line = {
   r_pu?: number;
   x_pu?: number;
   b_pu?: number;
+  r0_ohm_per_km?: number;
+  x0_ohm_per_km?: number;
+  b0_us_per_km?: number;
+  r0_pu?: number;
+  x0_pu?: number;
+  b0_pu?: number;
 };
 export type Transformer_2W = {
   [k: string]: unknown;
@@ -58,6 +67,9 @@ export type Transformer_2W = {
     tap_neutral?: number | null;
     tap_side?: ("hv" | "lv") | null;
     vector_group?: string | null;
+    uk0_percent?: number | null;
+    ur0_percent?: number | null;
+    x0_magnetising_pu?: number | null;
   };
   sn_mva?: number;
   vn_hv_kv?: number;
@@ -79,6 +91,11 @@ export type Transformer_2W = {
   model: "type" | "direct";
   tap_position?: number;
   tap_controller?: TapController;
+  uk0_percent?: number;
+  ur0_percent?: number;
+  x0_magnetising_pu?: number;
+  neutral_hv?: Neutral;
+  neutral_lv?: Neutral;
 };
 export type Transformer_3W = {
   [k: string]: unknown;
@@ -112,6 +129,12 @@ export type Transformer_3W = {
     vector_group?: string | null;
     phase_shift_lv_degree?: number | null;
     phase_shift_tv_degree?: number | null;
+    r0_hl_pu?: number | null;
+    x0_hl_pu?: number | null;
+    r0_ht_pu?: number | null;
+    x0_ht_pu?: number | null;
+    r0_lt_pu?: number | null;
+    x0_lt_pu?: number | null;
   };
   sn_hv_mva?: number;
   sn_lv_mva?: number;
@@ -136,10 +159,19 @@ export type Transformer_3W = {
   model: "type" | "direct";
   tap_position?: number;
   tap_controller?: TapController;
+  r0_hl_pu?: number;
+  x0_hl_pu?: number;
+  r0_ht_pu?: number;
+  x0_ht_pu?: number;
+  r0_lt_pu?: number;
+  x0_lt_pu?: number;
+  neutral_hv?: Neutral;
+  neutral_lv?: Neutral;
+  neutral_tv?: Neutral;
 };
 
 export interface PowerNetworkV1 {
-  schema_version: "1.0.0";
+  schema_version: "1.1.0";
   network_id: string;
   base_mva?: number;
   types: {
@@ -167,6 +199,7 @@ export interface PowerNetworkV1 {
   shunts: Shunt[];
   series_reactors: SeriesReactor[];
   scenarios: Scenario[];
+  earthing_transformers?: EarthingTransformer[];
 }
 export interface LineType {
   id: string;
@@ -178,6 +211,9 @@ export interface LineType {
   b_us_per_km?: number;
   max_current_ka?: number;
   end_temperature_celsius?: number;
+  r0_ohm_per_km?: number;
+  x0_ohm_per_km?: number;
+  b0_us_per_km?: number;
 }
 export interface CableType {
   id: string;
@@ -189,6 +225,9 @@ export interface CableType {
   b_us_per_km?: number;
   max_current_ka?: number;
   end_temperature_celsius?: number;
+  r0_ohm_per_km?: number;
+  x0_ohm_per_km?: number;
+  b0_us_per_km?: number;
 }
 export interface Transformer_2WType {
   id: string;
@@ -212,6 +251,9 @@ export interface Transformer_2WType {
   tap_neutral?: number;
   tap_side?: "hv" | "lv";
   vector_group?: string;
+  uk0_percent?: number;
+  ur0_percent?: number;
+  x0_magnetising_pu?: number;
 }
 export interface Transformer_3WType {
   id: string;
@@ -238,6 +280,12 @@ export interface Transformer_3WType {
   vector_group?: string;
   phase_shift_lv_degree?: number;
   phase_shift_tv_degree?: number;
+  r0_hl_pu?: number;
+  x0_hl_pu?: number;
+  r0_ht_pu?: number;
+  x0_ht_pu?: number;
+  r0_lt_pu?: number;
+  x0_lt_pu?: number;
 }
 export interface SynchronousMachineType {
   id: string;
@@ -254,6 +302,8 @@ export interface SynchronousMachineType {
   rdss_ohm?: number;
   cos_phi?: number;
   voltage_control_range_percent?: number;
+  x2_pu?: number;
+  x0_pu?: number;
 }
 export interface AsynchronousMachineType {
   id: string;
@@ -265,6 +315,9 @@ export interface AsynchronousMachineType {
   rated_p_mw?: number;
   rated_efficiency?: number;
   cos_phi?: number;
+  locked_rotor_current_ratio?: number;
+  locked_rotor_rx?: number;
+  pole_pairs?: number;
 }
 export interface LoadType {
   id: string;
@@ -330,6 +383,14 @@ export interface TapController {
   upper_pu?: number;
   mode: "stepped" | "continuous";
 }
+/**
+ * Connection of a star point to earth
+ */
+export interface Neutral {
+  earthing: "isolated" | "solid" | "impedance";
+  r_ohm?: number;
+  x_ohm?: number;
+}
 export interface Load {
   id: string;
   name: string;
@@ -375,6 +436,8 @@ export interface SynchronousMachine {
     rdss_ohm?: number | null;
     cos_phi?: number | null;
     voltage_control_range_percent?: number | null;
+    x2_pu?: number | null;
+    x0_pu?: number | null;
   };
   p_min_mw?: number;
   p_max_mw?: number;
@@ -393,6 +456,9 @@ export interface SynchronousMachine {
   va_setpoint_degree?: number;
   controlled_terminal?: string;
   power_station_transformer_id?: string;
+  x2_pu?: number;
+  x0_pu?: number;
+  neutral?: Neutral;
 }
 export interface AsynchronousMachine {
   id: string;
@@ -407,6 +473,9 @@ export interface AsynchronousMachine {
     rated_p_mw?: number | null;
     rated_efficiency?: number | null;
     cos_phi?: number | null;
+    locked_rotor_current_ratio?: number | null;
+    locked_rotor_rx?: number | null;
+    pole_pairs?: number | null;
   };
   sn_mva?: number;
   vn_kv?: number;
@@ -415,6 +484,9 @@ export interface AsynchronousMachine {
   cos_phi?: number;
   p_mw: number;
   q_mvar: number;
+  locked_rotor_current_ratio?: number;
+  locked_rotor_rx?: number;
+  pole_pairs?: number;
 }
 export interface StaticGenerator {
   id: string;
@@ -428,6 +500,11 @@ export interface StaticGenerator {
   v_setpoint_pu?: number;
   q_min_mvar?: number;
   q_max_mvar?: number;
+  sn_mva?: number;
+  /**
+   * Per unit of the rated current from sn_mva
+   */
+  max_fault_current_pu?: number;
 }
 export interface ExternalGrid {
   id: string;
@@ -446,6 +523,12 @@ export interface ExternalGrid {
   q_mvar?: number;
   q_min_mvar?: number;
   q_max_mvar?: number;
+  x2x1_max?: number;
+  x2x1_min?: number;
+  x0x1_max?: number;
+  x0x1_min?: number;
+  r0x0_max?: number;
+  r0x0_min?: number;
 }
 export interface Shunt {
   id: string;
@@ -485,16 +568,26 @@ export interface Scenario {
     };
   }[];
 }
+export interface EarthingTransformer {
+  id: string;
+  name: string;
+  description?: string;
+  out_of_service?: boolean;
+  bus: Connection;
+  r0_ohm: number;
+  x0_ohm: number;
+  neutral: Neutral;
+}
 
 export const powerNetworkV1Schema = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:quantic-studio:contracts:1.0.0:power:network",
+  "$id": "urn:quantic-studio:contracts:1.1.0:power:network",
   "title": "PowerNetworkV1",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "network_id": {
       "type": "string",
@@ -648,6 +741,12 @@ export const powerNetworkV1Schema = {
       "type": "array",
       "items": {
         "$ref": "#/$defs/scenario"
+      }
+    },
+    "earthing_transformers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/earthing_transformer"
       }
     }
   },
@@ -922,6 +1021,17 @@ export const powerNetworkV1Schema = {
         "end_temperature_celsius": {
           "type": "number",
           "minimum": 20
+        },
+        "r0_ohm_per_km": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_ohm_per_km": {
+          "type": "number"
+        },
+        "b0_us_per_km": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [
@@ -966,6 +1076,17 @@ export const powerNetworkV1Schema = {
         "end_temperature_celsius": {
           "type": "number",
           "minimum": 20
+        },
+        "r0_ohm_per_km": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_ohm_per_km": {
+          "type": "number"
+        },
+        "b0_us_per_km": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [
@@ -1053,6 +1174,18 @@ export const powerNetworkV1Schema = {
         "vector_group": {
           "type": "string",
           "minLength": 1
+        },
+        "uk0_percent": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "ur0_percent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_magnetising_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "required": [
@@ -1152,6 +1285,27 @@ export const powerNetworkV1Schema = {
         },
         "phase_shift_tv_degree": {
           "type": "number"
+        },
+        "r0_hl_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_hl_pu": {
+          "type": "number"
+        },
+        "r0_ht_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_ht_pu": {
+          "type": "number"
+        },
+        "r0_lt_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_lt_pu": {
+          "type": "number"
         }
       },
       "required": [
@@ -1214,6 +1368,14 @@ export const powerNetworkV1Schema = {
         "voltage_control_range_percent": {
           "type": "number",
           "minimum": 0
+        },
+        "x2_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "x0_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "required": [
@@ -1261,6 +1423,18 @@ export const powerNetworkV1Schema = {
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1
+        },
+        "locked_rotor_current_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "locked_rotor_rx": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pole_pairs": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -1387,6 +1561,38 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "r0_ohm_per_km": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x0_ohm_per_km": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "b0_us_per_km": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -1438,6 +1644,28 @@ export const powerNetworkV1Schema = {
           "type": "number"
         },
         "b_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "r0_ohm_per_km": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_ohm_per_km": {
+          "type": "number"
+        },
+        "b0_us_per_km": {
+          "type": "number",
+          "minimum": 0
+        },
+        "r0_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_pu": {
+          "type": "number"
+        },
+        "b0_pu": {
           "type": "number",
           "minimum": 0
         }
@@ -1732,6 +1960,39 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "uk0_percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ur0_percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x0_magnetising_pu": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -1809,6 +2070,24 @@ export const powerNetworkV1Schema = {
         },
         "tap_controller": {
           "$ref": "#/$defs/tap_controller"
+        },
+        "uk0_percent": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "ur0_percent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_magnetising_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "neutral_hv": {
+          "$ref": "#/$defs/neutral"
+        },
+        "neutral_lv": {
+          "$ref": "#/$defs/neutral"
         }
       },
       "required": [
@@ -2095,6 +2374,69 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "r0_hl_pu": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x0_hl_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "r0_ht_pu": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x0_ht_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "r0_lt_pu": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x0_lt_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -2184,6 +2526,36 @@ export const powerNetworkV1Schema = {
         },
         "tap_controller": {
           "$ref": "#/$defs/tap_controller"
+        },
+        "r0_hl_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_hl_pu": {
+          "type": "number"
+        },
+        "r0_ht_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_ht_pu": {
+          "type": "number"
+        },
+        "r0_lt_pu": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_lt_pu": {
+          "type": "number"
+        },
+        "neutral_hv": {
+          "$ref": "#/$defs/neutral"
+        },
+        "neutral_lv": {
+          "$ref": "#/$defs/neutral"
+        },
+        "neutral_tv": {
+          "$ref": "#/$defs/neutral"
         }
       },
       "required": [
@@ -2463,6 +2835,28 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "x2_pu": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x0_pu": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -2531,6 +2925,17 @@ export const powerNetworkV1Schema = {
         "power_station_transformer_id": {
           "type": "string",
           "minLength": 1
+        },
+        "x2_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "x0_pu": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "neutral": {
+          "$ref": "#/$defs/neutral"
         }
       },
       "required": [
@@ -2627,6 +3032,39 @@ export const powerNetworkV1Schema = {
                   "type": "null"
                 }
               ]
+            },
+            "locked_rotor_current_ratio": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "locked_rotor_rx": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pole_pairs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": []
@@ -2659,6 +3097,18 @@ export const powerNetworkV1Schema = {
         },
         "q_mvar": {
           "type": "number"
+        },
+        "locked_rotor_current_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "locked_rotor_rx": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pole_pairs": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -2712,6 +3162,15 @@ export const powerNetworkV1Schema = {
         },
         "q_max_mvar": {
           "type": "number"
+        },
+        "sn_mva": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_fault_current_pu": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Per unit of the rated current from sn_mva"
         }
       },
       "required": [
@@ -2786,6 +3245,30 @@ export const powerNetworkV1Schema = {
         },
         "q_max_mvar": {
           "type": "number"
+        },
+        "x2x1_max": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "x2x1_min": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "x0x1_max": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "x0x1_min": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "r0x0_max": {
+          "type": "number",
+          "minimum": 0
+        },
+        "r0x0_min": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [
@@ -2948,6 +3431,92 @@ export const powerNetworkV1Schema = {
         "id",
         "name",
         "overrides"
+      ]
+    },
+    "neutral": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Connection of a star point to earth",
+      "properties": {
+        "earthing": {
+          "enum": [
+            "isolated",
+            "solid",
+            "impedance"
+          ]
+        },
+        "r_ohm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x_ohm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "earthing"
+      ],
+      "if": {
+        "properties": {
+          "earthing": {
+            "const": "impedance"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "r_ohm",
+          "x_ohm"
+        ]
+      },
+      "else": {
+        "properties": {
+          "r_ohm": false,
+          "x_ohm": false
+        }
+      }
+    },
+    "earthing_transformer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "out_of_service": {
+          "type": "boolean",
+          "default": false
+        },
+        "bus": {
+          "$ref": "#/$defs/connection"
+        },
+        "r0_ohm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x0_ohm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "neutral": {
+          "$ref": "#/$defs/neutral"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "bus",
+        "r0_ohm",
+        "x0_ohm",
+        "neutral"
       ]
     }
   }

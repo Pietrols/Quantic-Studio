@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:studies:short-circuit-command",
+  "title": "ShortCircuitCommandV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "method": {
+      "enum": [
+        "classical_no_load"
+      ]
+    },
+    "fault_type": {
+      "enum": [
+        "three_phase",
+        "phase_to_phase",
+        "phase_to_earth",
+        "two_phase_to_earth"
+      ]
+    },
+    "case": {
+      "enum": [
+        "max",
+        "min"
+      ]
+    },
+    "voltage_pu": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Voltage before the fault, per unit of the nominal voltage"
+    },
+    "terminal_ids": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null means every terminal in the study"
+    },
+    "fault_r_ohm": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0
+    },
+    "fault_x_ohm": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "method",
+    "fault_type",
+    "case",
+    "voltage_pu",
+    "terminal_ids"
+  ]
+}

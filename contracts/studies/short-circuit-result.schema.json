@@ -1,0 +1,486 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:studies:short-circuit-result",
+  "title": "ShortCircuitResultV1",
+  "$defs": {
+    "phasor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "magnitude": {
+          "type": "number",
+          "minimum": 0
+        },
+        "degree": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "magnitude",
+        "degree"
+      ]
+    },
+    "currents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "i_a": {
+          "$ref": "#/$defs/phasor"
+        },
+        "i_b": {
+          "$ref": "#/$defs/phasor"
+        },
+        "i_c": {
+          "$ref": "#/$defs/phasor"
+        },
+        "earth": {
+          "$ref": "#/$defs/phasor",
+          "description": "3 I0 in kA"
+        }
+      },
+      "required": [
+        "i_a",
+        "i_b",
+        "i_c",
+        "earth"
+      ]
+    },
+    "contribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "side": {
+          "type": "string",
+          "minLength": 1
+        },
+        "currents": {
+          "$ref": "#/$defs/currents"
+        }
+      },
+      "required": [
+        "element_id",
+        "side",
+        "currents"
+      ],
+      "description": "Current in kA from the element into the faulted terminal"
+    },
+    "impedance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "r_ohm": {
+          "type": "number"
+        },
+        "x_ohm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "r_ohm",
+        "x_ohm"
+      ]
+    },
+    "pair": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Resistance and reactance"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "command_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "network_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scenario_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "method": {
+      "enum": [
+        "classical_no_load"
+      ]
+    },
+    "fault_type": {
+      "enum": [
+        "three_phase",
+        "phase_to_phase",
+        "phase_to_earth",
+        "two_phase_to_earth"
+      ]
+    },
+    "case": {
+      "enum": [
+        "max",
+        "min"
+      ]
+    },
+    "voltage_pu": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "fault_r_ohm": {
+      "type": "number",
+      "minimum": 0
+    },
+    "fault_x_ohm": {
+      "type": "number"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "partial"
+      ]
+    },
+    "faults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "terminal_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "solved",
+              "no_source"
+            ]
+          },
+          "nominal_kv": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "ik_ka": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Largest phase current at the fault"
+          },
+          "ik_earth_ka": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sk_mva": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Three-phase faults only"
+          },
+          "currents": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/currents"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sequence_currents": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "i1": {
+                    "$ref": "#/$defs/phasor"
+                  },
+                  "i2": {
+                    "$ref": "#/$defs/phasor"
+                  },
+                  "i0": {
+                    "$ref": "#/$defs/phasor"
+                  }
+                },
+                "required": [
+                  "i1",
+                  "i2",
+                  "i0"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "z1": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/impedance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "z2": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/impedance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "z0": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/impedance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when no path to earth exists, or when the fault type does not use it"
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/contribution"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "element_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "terminal_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "currents": {
+                  "$ref": "#/$defs/currents"
+                }
+              },
+              "required": [
+                "element_id",
+                "terminal_id",
+                "currents"
+              ]
+            }
+          },
+          "remaining_voltages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "terminal_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "va_pu": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "vb_pu": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "vc_pu": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "terminal_id",
+                "va_pu",
+                "vb_pu",
+                "vc_pu"
+              ]
+            },
+            "description": "Phase-to-earth voltages during the fault, per unit of the nominal phase voltage"
+          },
+          "working": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "equation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "voltage_pu": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "base_mva": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "base_kv": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "base_ka": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "z1_pu": {
+                    "$ref": "#/$defs/pair"
+                  },
+                  "z2_pu": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/pair"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "z0_pu": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/pair"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "zf_pu": {
+                    "$ref": "#/$defs/pair"
+                  },
+                  "i1_pu": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "equation",
+                  "voltage_pu",
+                  "base_mva",
+                  "base_kv",
+                  "base_ka",
+                  "z1_pu",
+                  "z2_pu",
+                  "z0_pu",
+                  "zf_pu",
+                  "i1_pu"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "terminal_id",
+          "status",
+          "nominal_kv",
+          "ik_ka",
+          "ik_earth_ka",
+          "sk_mva",
+          "currents",
+          "sequence_currents",
+          "z1",
+          "z2",
+          "z0",
+          "contributions",
+          "sources",
+          "remaining_voltages",
+          "working"
+        ]
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "type": "string",
+          "minLength": 1
+        },
+        "engine_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_hash_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "engine",
+        "engine_version",
+        "input_hash_sha256"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "command_id",
+    "network_id",
+    "scenario_id",
+    "method",
+    "fault_type",
+    "case",
+    "voltage_pu",
+    "fault_r_ohm",
+    "fault_x_ohm",
+    "status",
+    "faults",
+    "assumptions",
+    "provenance"
+  ]
+}

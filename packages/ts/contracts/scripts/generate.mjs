@@ -97,6 +97,8 @@ for (const [name, path, folder] of [
   ["StudyRunEnvelopeV1", "studies/run-envelope", "studies"],
   ["ContingencyCommandV1", "studies/contingency-command", "studies/contingency"],
   ["ContingencyResultV1", "studies/contingency-result", "studies/contingency"],
+  ["ShortCircuitCommandV1", "studies/short-circuit-command", "studies/shortcircuit"],
+  ["ShortCircuitResultV1", "studies/short-circuit-result", "studies/shortcircuit"],
 ]) {
   const schema = JSON.parse(await readFile(root + "/" + path + ".schema.json", "utf8"));
   const { mkdir } = await import("node:fs/promises");

@@ -1,6 +1,7 @@
 """Structural and cross-object validation for the independent v1 network contract."""
 import json
 import math
+import re
 from copy import deepcopy
 
 from jsonschema import Draft202012Validator
@@ -23,8 +24,20 @@ OPERATING_FIELDS = {
     "static_generators": {"p_mw", "q_mvar", "v_setpoint_pu"},
     "external_grids": {"p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"},
     "transformers_2w": {"tap_position"}, "transformers_3w": {"tap_position"},
-    "shunts": {"p_mw", "q_mvar"},
+    "shunts": {"p_mw", "q_mvar"}, "earthing_transformers": set(),
 }
+# 1.0.0 stays valid against its own archived schema. 1.1.0 only adds optional fields (CC-12).
+SCHEMAS = {"1.0.0": "v1.0/power/network-v1.schema.json", "1.1.0": "power/network-v1.schema.json"}
+LATEST = "1.1.0"
+WINDINGS = re.compile(r"(YN|Y|D|ZN|Z)(?:(yn|y|d|zn|z)\d+)(?:(yn|y|d|zn|z)\d+)?")
+
+
+def windings(vector_group):
+    """Winding connections of a vector group in the order HV, LV, TV: Dyn11 gives ["D", "YN"]."""
+    match = WINDINGS.fullmatch(vector_group)
+    if match is None:
+        raise ValueError(f"Vector group {vector_group} is not understood; write it like Dyn11 or YNyn0d5")
+    return [w.upper() for w in match.groups() if w]
 
 
 def _rows(doc):
@@ -49,7 +62,9 @@ def _finite(value, kind, identifier, field, errors):
 
 
 def validate_network_v1(doc):
-    schema = json.loads((contract_root() / "power/network-v1.schema.json").read_text())
+    version = doc.get("schema_version") if isinstance(doc, dict) else None
+    path = SCHEMAS.get(version if isinstance(version, str) else LATEST, SCHEMAS[LATEST])
+    schema = json.loads((contract_root() / path).read_text())
     errors = []
     for error in Draft202012Validator(schema).iter_errors(doc):
         path = list(error.absolute_path)
@@ -111,6 +126,14 @@ def validate_network_v1(doc):
                     issue("TRANSFORMER_DATA", "model", "Specify direct impedance or nameplate losses and impedance")
             for field in sorted(required - row.keys()):
                 issue("TRANSFORMER_DATA", field, "Required direct transformer parameter")
+        if kind in {"transformers_2w", "transformers_3w"}:
+            _check_neutrals(doc, kind, row, issue)
+        for side in ("neutral", "neutral_hv", "neutral_lv", "neutral_tv"):
+            point = row.get(side) or {}
+            if point.get("earthing") == "impedance" and point["r_ohm"] == 0 == point["x_ohm"]:
+                issue("NEUTRAL_IMPEDANCE", side, "A zero earthing impedance is solid earthing; choose solid")
+        if row.get("ur0_percent") is not None and row.get("uk0_percent") is not None and row["ur0_percent"] > row["uk0_percent"]:
+            issue("TRANSFORMER_DATA", "ur0_percent", "The resistive part exceeds the zero-sequence impedance")
         if kind in {"external_grids", "synchronous_machines", "static_generators"}:
             if row["control"] in {"slack", "pv", "voltage"} and "v_setpoint_pu" not in row:
                 issue("CONTROL_SETPOINT", "v_setpoint_pu", "Voltage control requires a setpoint")
@@ -138,6 +161,28 @@ def validate_network_v1(doc):
                     if field not in OPERATING_FIELDS[target[0]] | {"out_of_service"}:
                         issue("SCENARIO_FIELD", field, "Field cannot be overridden for target")
     return errors
+
+
+def _check_neutrals(doc, kind, row, issue):
+    """An earthed star point needs a winding that has one brought out."""
+    earthed = [s for s in ("hv", "lv", "tv") if (row.get(f"neutral_{s}") or {}).get("earthing") in ("solid", "impedance")]
+    if not earthed:
+        return
+    group = row.get("vector_group") or (row.get("overrides") or {}).get("vector_group")
+    if not group and row.get("type_id"):
+        rows = doc["types"].get(TYPE_GROUPS[kind], [])
+        group = next((t.get("vector_group") for t in rows if t["id"] == row["type_id"]), None)
+    if not group:
+        issue("VECTOR_GROUP", f"neutral_{earthed[0]}", "An earthed neutral needs the vector group of the transformer")
+        return
+    try:
+        connection = dict(zip(("hv", "lv", "tv"), windings(group), strict=False))
+    except ValueError as exc:
+        issue("VECTOR_GROUP", "vector_group", str(exc))
+        return
+    for side in earthed:
+        if not connection.get(side, "").endswith("N"):
+            issue("NEUTRAL_CONTRADICTION", f"neutral_{side}", f"Vector group {group} brings out no neutral on the {side.upper()} side")
 
 
 def apply_scenario(doc, scenario_id=None):

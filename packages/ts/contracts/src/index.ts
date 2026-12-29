@@ -34,3 +34,5 @@ export type {LoadFlowCommandV1} from './studies/LoadFlowCommandV1';
 export type {StudyRunEnvelopeV1} from './studies/StudyRunEnvelopeV1';
 export type {ContingencyCommandV1} from './studies/contingency/ContingencyCommandV1';
 export type {ContingencyResultV1} from './studies/contingency/ContingencyResultV1';
+export type {ShortCircuitCommandV1} from './studies/shortcircuit/ShortCircuitCommandV1';
+export type {ShortCircuitResultV1} from './studies/shortcircuit/ShortCircuitResultV1';

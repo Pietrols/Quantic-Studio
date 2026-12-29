@@ -1,6 +1,15 @@
 # Proposal CC-12: data for unbalanced faults and motor contribution
 
-Status: **proposed on 2026-12-29 by Claude, waiting for Peter's approval.** Nothing in `contracts/` has changed.
+Status: **approved by Peter on 2026-12-29 and built the same day.** Network 1.0.0 is archived unchanged under
+`contracts/v1.0/`.
+
+Differences between this proposal and what was built:
+
+- `sn_mva` was added to the static generator. `max_fault_current_pu` is per unit of the rated current, and the
+  element had no rating.
+- A motor or converter without fault data stops a maximum-current study. For the minimum current both are left
+  out and the result says so.
+- Voltages during the fault are listed for the faulted terminal only when places times terminals exceeds 10,000.
 
 ## Why
 

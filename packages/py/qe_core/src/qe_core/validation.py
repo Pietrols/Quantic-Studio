@@ -116,6 +116,8 @@ def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
             "power/motorstart-result": ("0.3.0", "0.4.0"),
             "studies/contingency-command": ("1.0.0",),
             "studies/contingency-result": ("1.0.0",),
+            "studies/short-circuit-command": ("1.0.0",),
+            "studies/short-circuit-result": ("1.0.0",),
         }
         supported = versions.get(name, ("0.1.0",))
         if version is not None and version not in supported:

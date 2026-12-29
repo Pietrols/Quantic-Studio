@@ -13,6 +13,10 @@ MAP = {
     "shunts": ("shunts", "shunt_id", {"bus_id": "bus"}),
 }
 
+UNBALANCED = ("r0_ohm_per_km", "x0_ohm_per_km", "b0_us_per_km", "r0_pu", "x0_pu", "b0_pu", "uk0_percent", "ur0_percent",
+              "x0_magnetising_pu", "neutral", "neutral_hv", "neutral_lv", "x2_pu", "x2x1_max", "x2x1_min",
+              "x0x1_max", "x0x1_min", "r0x0_max", "r0x0_min")
+
 
 def network_v02_to_v1(doc, *, frequency_hz=None):
     """Frequency is an explicit migration input, not an inferred old-network field."""
@@ -91,7 +95,8 @@ def project_v1_to_v02(doc, scenario_id=None):
                 continue
             value = deepcopy(row)
             value[key] = value.pop("id")
-            for field in ("name", "description", "out_of_service", "model"):
+            # The legacy studies are balanced, so data for unbalanced faults has no use there.
+            for field in ("name", "description", "out_of_service", "model", *UNBALANCED):
                 value.pop(field, None)
             for previous, current in connections.items():
                 value[previous] = value.pop(current)["terminal"]
