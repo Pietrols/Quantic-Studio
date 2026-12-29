@@ -87,3 +87,65 @@ Each row below names its immediate prerequisites by suffix. Each package gets it
 | 4.15 | 14 | Allocate site use, imports, exports and curtailment. Distinguish active and apparent limits, reactive assumptions and the enforcement point. Test zero export, reverse flow and identical inverter output with different downstream losses. | 014, 015, 019 |
 | 4.16 | 15, accepted power interfaces | Contract change for typed operating-point exchange. Preview a mapped case at peak export, peak import and a user-selected interval. Check sign, base, status, reactive mode and provenance. A failed or stale power run stays visible and cannot overwrite yield. | 023, 027 |
 | 4.17 | 16 | Mine comparison report with critical-load shortfall, imports avoided, clipped and curtailed energy and links to power findings. Reconcile a manually worked small trace and a chronological year. Unknown network suitability stays unresolved. | 016, 019, 024, 027 |
+
+### M4.4 | Shading, tracking and bifacial design
+
+| WP | Needs | Deliverable and acceptance test | PV-R |
+| --- | --- | --- | --- |
+| 4.18 | 10, 17 | Horizon profiles, obstructions and a sun-path view. Compare a hand-derived shadow crossing and an unobstructed plane. Detect existing horizon corrections, invalid coordinate transforms and ambiguous imported units. | 005, 023 |
+| 4.19 | 12, 18 | Map shaded cells to substrings, bypass devices and strings. Compare equal shadow areas across two wiring layouts against an independent small circuit. Label area-only estimates and reject unsupported detailed topology. | 006, 011 |
+| 4.20 | 18 | Tracker axis, rotation stops, backtracking and terrain applicability. Verify symmetric rows, a binding stop and an unequal-elevation case. Expose residual shade or an explicit model limit. | 007 |
+| 4.21 | 19, 20 | Separate front and rear irradiance, ground reflection, edge assumptions and mismatch. Verify a zero-rear baseline and height/albedo sensitivity. Keep approximate row models distinct from validated 3D scenes. | 008 |
+
+### M4.5 | Storage, lifetime and costs
+
+| WP | Needs | Deliverable and acceptance test | PV-R |
+| --- | --- | --- | --- |
+| 4.22 | 15, 21 | Contract change for AC/DC coupling, energy state, conversion paths, reserves, metering and dispatch permissions. Check empty, full, power-limited, restart and prohibited-export cases. No hidden free initial energy or simultaneous prohibited flows. | 017 |
+| 4.23 | 22 | Compare self-consumption, peak shaving, schedules and outage reserves under identical inputs. Track energy origin for export restrictions. Require explicit backup capability for island scenarios. Compare sizing assumptions with WP-3.34 and distinguish dispatch from network feasibility. | 017, 018, 027 |
+| 4.24 | 13, 23 | Model degradation, dispersion, maintenance and replacements. Replay a fixed seed and compare uniform versus distributed ageing before and after clipping. Keep warranty limits separate from expected performance. | 011, 012 |
+| 4.25 | 24 | Separate measurement error, bias, resource variability, dependence and horizon. Verify known quantiles and annual versus lifetime interpretation. Disable unsupported P50/P90 results and preserve an evidence-gap report. | 020, 024 |
+| 4.26 | 23, 25 | User-supplied currency, tariff periods, demand charges, export credits and replacement schedules. Rebuild a synthetic bill and discounted cash flows independently. Show energy-only results when price data are absent. | 021 |
+
+### M4.6 | Specialist workflows and qualification
+
+| WP | Needs | Deliverable and acceptance test | PV-R |
+| --- | --- | --- | --- |
+| 4.27 | 23, 26 | Standalone loads and pumping. Compare a supplied pump curve and tank balance to a hand case. Track unmet electricity and water demand separately. Reject missing head or efficiency data. | 025 |
+| 4.28 | 19, 26 | DC-grid and optimiser paths plus preliminary sizing. Verify an independent small DC case, conversion limits and an unsupported topology. A monthly estimate cannot appear as a chronological result. | 025 |
+| 4.29 | 27, 28 | Batch studies and interchange. Shuffle jobs, cancel one, corrupt another and recover successful runs. Verify exported identities, units, supported model settings and a ledger of dropped fields. Block restricted data in a portable archive. | 022, 023, 026 |
+| 4.30 | 29 | Replay all milestone demonstrations on clean installations. Record source, licence, accessibility, regression, performance, reference and field evidence per capability. Return numbered findings for every missing release criterion. | 024, 026, 027 |
+
+## Integration contracts
+
+- **Study boundary.** Keep old site, request and result schemas readable. Store new versions side by side. A migration preview lists changed fields, defaults requiring confirmation and unsupported values. Use the project revision, variant, effective equipment, resource and transform hashes, method versions, calendar, command and seed in run identity. Screen coordinates stay outside the engineering hash. A physical orientation change invalidates dependent results.
+- **Meter balance.** For an AC-coupled interval expressed in kWh at one bus, PV delivered to the bus + grid import + battery discharge must equal served load + auxiliaries + battery charge + grid export + losses inside the boundary. Demand equals served plus unmet demand. Track potential production, clipping and curtailment upstream. Count each loss once. For DC coupling reconcile a separate DC node before the common inverter. Record opening and closing storage energy and conversion losses. Check each interval before totals.
+- **Power bridge.** Exchange a frozen UTC interval, averaging basis, terminal ID, network revision, units, sign convention, P and supported Q or control setpoint, availability and meter location. Map gross generation and loads separately or one net injection, never both. Convert units once. Create a derived scenario, show a diff and link both run IDs. An interval average cannot establish a transient peak. Use WP-3.7 and 3.49 for lifecycle, WP-3.10 to 3.13 for load flow and WP-3.50 to 3.56 for shell conventions after acceptance. No direct import between domain engines.
+- **Data rights.** Supply an original openly licensed synthetic Copperbelt teaching case. Keep real mine data local. Recheck RDG1 to RDG8 and product evidence gaps before adding any provider. No required online call, bundled credentials, assumed Zambia coverage or default tariff. Record methods, editions, equations and applicable conditions in source entries.
+
+## Execution and release evidence
+
+| Track | Proposed ownership after adoption | First queue |
+| --- | --- | --- |
+| Contracts and provenance | `contracts/pv/`, PV validators in `qe_core`, generated bindings through the existing generator | 00, then 01. Reserve shared schema changes for one PR at a time. |
+| Solar and verification | `packages/py/qe_pv/`, `tests/fixtures/pv/`, `tests/integration/pv/` | 02 then 03. Prepare independent expected cases before implementation. |
+| Application | PV handlers in `qe_api`, `qe_cli`, `qe_report` and tests | Freeze the legacy replay in 00. Implement 06 after 05. |
+| Desktop workspace | `apps/web/src/workspaces/pv/`, `apps/web/tests/pv/`, `apps/web/e2e/pv/` | Prepare the comparison walkthrough, then 07 and 08. Coordinate shared components with the shell owner. |
+
+At adoption, assign exact file ownership per package and split any shared registry or contract change before coding. Keep one active change per owned surface. Following M4.1, layout and module modelling can proceed independently after 09. The first integration point is 12.
+
+**Evidence required at each gate**
+
+1. Record commit, dependency versions, fixture licence and hash, independent expected quantities, units, tolerances and rationale before comparison. Preserve failed, skipped and unsupported outcomes. A second call to the same backend checks consistency only.
+2. Run the PV subset, contract generation checks, boundary checks and full regression suite on the accepted branch. Record actual commands and outputs. Starting commands from the WP-2.5 plan follow.
+
+```sh
+uv run pytest packages/py/qe_pv packages/py/qe_report/tests/pv tests/integration/pv -v
+pnpm --filter qe-web test -- tests/pv
+pnpm --filter qe-web exec playwright test e2e/pv
+pnpm --filter qe-web build
+```
+
+3. Preserve a browser trace, exported report, stage residuals and hashes for the demonstration. Reopen the saved project and verify no foreign assets changed. Benchmark hourly and sub-hourly runs for memory, time, cancellation and report size on a recorded machine. Agree budgets before judging performance.
+4. Maintain separate evidence for analytical correctness, independent implementation comparisons, licensed product comparisons and calibrated hold-out site measurements. Without authorised data, record field validation as pending. Keep site accuracy, finance suitability and electrical compliance claims disabled until each has its own evidence.
+5. Close the milestone only after review of every mapped requirement and replay of the demonstration. Publish the limitations, reproducible examples, migration and rollback instructions, and the decision on each open finding. A successful demo alone cannot close Phase 4.
