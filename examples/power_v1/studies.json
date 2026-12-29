@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "cases": [
+    {
+      "schema_version": "1.0.0",
+      "id": "normal",
+      "name": "Normal running",
+      "grid_ids": [
+        "plant"
+      ],
+      "scenario_id": null,
+      "command_ids": [
+        "load-flow",
+        "n-1"
+      ]
+    },
+    {
+      "schema_version": "1.0.0",
+      "id": "maintenance",
+      "name": "T1 maintenance",
+      "grid_ids": [
+        "plant"
+      ],
+      "scenario_id": "T1-out",
+      "command_ids": [
+        "load-flow",
+        "n-1"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "schema_version": "1.0.0",
+      "id": "load-flow",
+      "method": "ac_newton_raphson",
+      "initialization": "flat_start",
+      "consider_q_limits": true,
+      "automatic_tap_adjustment": "stepped",
+      "automatic_shunt_adjustment": false,
+      "load_voltage_dependency": true,
+      "distributed_slack": "none"
+    },
+    {
+      "schema_version": "1.0.0",
+      "id": "n-1",
+      "load_flow": {
+        "schema_version": "1.0.0",
+        "id": "load-flow",
+        "method": "ac_newton_raphson",
+        "initialization": "flat_start",
+        "consider_q_limits": true,
+        "automatic_tap_adjustment": "stepped",
+        "automatic_shunt_adjustment": false,
+        "load_voltage_dependency": true,
+        "distributed_slack": "none"
+      },
+      "n_minus_1": [
+        "lines",
+        "transformers_2w"
+      ],
+      "groups": [
+        {
+          "id": "both-mill-cables",
+          "element_ids": [
+            "F1",
+            "F2"
+          ]
+        }
+      ],
+      "monitored_element_ids": null,
+      "limits": {
+        "loading_percent": 100,
+        "v_min_pu": 0.95,
+        "v_max_pu": 1.05
+      },
+      "screening": "full_ac"
+    }
+  ]
+}

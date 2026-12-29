@@ -1,0 +1,7 @@
+/* White canvas, grey panels and one warm accent. No blue hue anywhere (plan WP-3.50, tested). */
+:root {
+  --canvas: #ffffff; --panel: #f2f1ef; --tab: #e2e0dc; --line: #bdb9b3; --strong-line: #86817a;
+  --text: #22201d; --muted: #5d5850; --ink: #2a2724;
+  --accent: #97470f; --accent-soft: #f8e8da; --error: #a02318; --error-soft: #fbe9e6; --warning: #7a5200; --idle: #a29d95;
+  --font: "Segoe UI", "Liberation Sans", Arial, sans-serif; --mono: Consolas, "Liberation Mono", monospace;
+}

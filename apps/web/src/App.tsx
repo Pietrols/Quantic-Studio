@@ -420,6 +420,7 @@ export function App() {
             QUANTIC<strong>STUDIO</strong>
           </span>
         </a>
+        <a href="/power.html">Power workbench</a>
         <div className="rail-label">ENGINEERING SUITES</div>
         {SUITES.map((suite, i) => (
           <div
