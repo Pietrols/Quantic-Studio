@@ -131,3 +131,38 @@ def test_thermal_and_optical_inputs():
     assert point["effective_wm2"] == pytest.approx(
         (point["sky_wm2"] + point["ground_wm2"]) * 0.9 * 0.98
     )
+
+
+def test_hourly_mine_against_independent_equations():
+    """Synthetic flat plane, diffuse only. One midday outage a day.
+
+    Source equations as in the CC-5 test suite. A relative 1e-10 allowance
+    covers binary summation of the repeated hourly profile, not field accuracy.
+    """
+    study = Study.model_validate(demo())
+    for string in study.design.strings:
+        string.tilt = 0
+    start = datetime(2022, 12, 31, 22, tzinfo=UTC)
+    times = [(start + timedelta(hours=i)).isoformat() for i in range(8761)]
+    records = []
+    for i, (a, b) in enumerate(pairwise(times)):
+        diffuse = 1000 if 6 <= i % 24 < 18 else 0
+        records.append(f"{a},{b},{diffuse},0,{diffuse},20,2,1,{int(i % 24 != 12)}")
+    study.resource.csv_text = (
+        study.resource.csv_text.splitlines()[0] + "\n" + "\n".join(records)
+    )
+    result = simulate(study)
+    totals = result["totals_kwh"]
+    cell = 20 + (45 - 20) * 1000 / 800
+    watts = 4000 * 0.98 * (1 - 0.004 * (cell - 25))
+    current = watts / 400
+    wire = current**2 * 2 * (24 + 18) * 0.004
+    clipped = (2 * watts - wire) * 0.96 / 1000 - 5
+    assert clipped > 0
+    assert totals["clipping"] == pytest.approx(clipped * 12 * 365, rel=1e-10)
+    assert result["annual_ac_kwh"] == pytest.approx(5 * 12 * 365)
+    assert totals["grid_export"] == pytest.approx(11 * 365)
+    assert totals["grid_import"] == pytest.approx(2.05 * 12 * 365)
+    assert totals["critical_unmet"] == 365
+    assert totals["curtailed"] == pytest.approx((5 * 0.985 - 2 - 0.05 - 1) * 11 * 365)
+    assert sum(m["served"] for m in result["monthly_kwh"].values()) == 23 * 365 * 2

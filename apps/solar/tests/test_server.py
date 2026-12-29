@@ -39,3 +39,27 @@ def test_two_runs_and_rights():
         client.get(a + "/snapshot?terminal=T&revision=r&index=1").json()["status"]
         == "preview_only"
     )
+
+
+def test_cancel_does_not_replace_a_result(monkeypatch):
+    import threading
+
+    from apps.solar import server
+
+    ready = threading.Event()
+    release = threading.Event()
+
+    def paused(study, progress):
+        ready.set()
+        release.wait(timeout=5)
+        progress(1, 1)
+        return {}
+
+    monkeypatch.setattr(server, "simulate", paused)
+    token = client.post("/runs", json=demo()).json()["token"]
+    try:
+        assert ready.wait(timeout=3)
+        assert client.delete("/runs/" + token).json() == "cancelled"
+    finally:
+        release.set()
+    assert client.get("/runs/" + token + "/export/csv").status_code == 409
