@@ -1,0 +1,109 @@
+"""Isolated proposal. No writes to shared CC-5 project files."""
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
+
+from .resources import Record, Resource
+
+Positive = Annotated[float, Field(gt=0)]
+Nonnegative = Annotated[float, Field(ge=0)]
+Fraction = Annotated[float, Field(ge=0, le=1)]
+Key = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")]
+
+
+class Rect(Record):
+    x: Nonnegative
+    y: Nonnegative
+    width: Positive
+    depth: Positive
+
+    def overlaps(self, other):
+        return (self.x < other.x+other.width and other.x < self.x+self.width
+                and self.y < other.y+other.depth and other.y < self.y+self.depth)
+
+
+class String(Rect):
+    id: Key
+    mppt: Key
+    modules: int = Field(gt=0, le=1000)
+    tilt: float = Field(ge=0, le=90)
+    azimuth: float = Field(ge=0, lt=360)
+    route_m: Nonnegative
+    rise_m: Nonnegative
+
+
+class Design(Record):
+    variant: Key
+    name: str
+    source: str
+    meter: Key
+    inverter: Key
+    module_type: Key
+    width_m: Positive
+    depth_m: Positive
+    setback_m: Nonnegative
+    exclusions: list[Rect] = Field(max_length=100)
+    strings: list[String] = Field(min_length=1, max_length=100)
+    module_w: Positive
+    gamma_per_c: float = Field(le=0)
+    noct_c: Positive
+    cold_voc_v: Positive
+    cold_vmp_v: Positive
+    hot_vmp_v: Positive
+    max_string_a: Positive
+    max_v: Positive
+    mppt_min_v: Positive
+    mppt_max_v: Positive
+    mppt_max_a: Positive
+    inputs: int = Field(gt=0)
+    ac_kw: Positive
+    efficiency: float = Field(gt=0, le=1)
+    soiling: Fraction
+    ohm_per_m: Nonnegative
+    operating_vmp_v: Positive
+    transformer_loss: Fraction
+    auxiliary_kw: Nonnegative
+    export_limit: Nonnegative
+    limit_unit: Literal["kW", "kVA"]
+    pf: float = Field(gt=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_plant(self):
+        if not self.hot_vmp_v <= self.operating_vmp_v <= self.cold_vmp_v < self.cold_voc_v:
+            raise ValueError("Check hot, operating, cold and open-circuit voltages")
+        if not self.mppt_min_v < self.mppt_max_v <= self.max_v:
+            raise ValueError("Invalid MPPT range")
+        if len({s.id for s in self.strings}) != len(self.strings):
+            raise ValueError("Duplicate string ID")
+        groups = {}
+        for i, s in enumerate(self.strings):
+            def require(ok, reason):
+                if not ok:
+                    raise ValueError(f"{s.id}: {reason}")
+            m = self.setback_m
+            require(s.x >= m and s.y >= m and s.x+s.width <= self.width_m-m
+                    and s.y+s.depth <= self.depth_m-m, "Outside site setback")
+            require(not any(s.overlaps(o) for o in self.exclusions+self.strings[:i]), "Overlap")
+            require(s.modules*self.cold_voc_v <= self.max_v, "Cold Voc exceeds inverter maximum")
+            require(s.modules*self.hot_vmp_v >= self.mppt_min_v, "Hot Vmp below MPPT minimum")
+            require(s.modules*self.cold_vmp_v <= self.mppt_max_v, "Cold Vmp exceeds MPPT maximum")
+            group = groups.setdefault(s.mppt, [])
+            require(all(a.modules == s.modules for a in group), "Unequal series counts on MPPT")
+            group.append(s)
+            require(len(group)*self.max_string_a <= self.mppt_max_a, "MPPT current exceeded")
+        if len(groups) > self.inputs:
+            raise ValueError("Too many independent MPPT groups")
+        return self
+
+
+class Study(Record):
+    version: Literal["solar-4.0"]
+    resource: Resource
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    altitude_m: float
+    pressure_pa: Positive
+    delta_t_s: float
+    refraction_deg: Nonnegative
+    albedo: Fraction
+    design: Design
