@@ -13,7 +13,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from qe_core import load_project
 from qe_core.multidomain import POWER_IDS
 from qe_core.project import safe_path, validate_network
@@ -26,7 +26,14 @@ from .inputs import InputError, check_project, context
 from .runner import Runner, WorkerError
 
 
+class EventRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    time_ms: StrictInt = Field(ge=0, le=2**53-1)
+    values: dict[str, StrictBool] = Field(max_length=512)
+
+
 class RunRequest(BaseModel):
+    event_preview: list[EventRow] | None = Field(default=None, min_length=1, max_length=4096)
     model_config = ConfigDict(extra="forbid")
     project_path: str
     study_id: str
@@ -374,6 +381,8 @@ def create_app(
         study = matches[0]
         model = selected_model(value, study.model_id)
         suite = handler(model, study)
+        if body.event_preview is not None and study.study_type != "plc.scan":
+            raise error("PLC_EVENTS", "Input previews require a PLC scan study")
         if suite:
             if body.solver is not None:
                 raise error(
@@ -384,6 +393,11 @@ def create_app(
                 inputs = context(
                     path, value, model, study, max_file_bytes, max_data_bytes
                 )
+                if body.event_preview is not None:
+                    from .plc import preview_events
+
+                    inputs["project_name"] = value.name
+                    inputs = preview_events(inputs, body.event_preview, max_data_bytes)
                 problems = validate_context(model.model_type, inputs)
                 if problems:
                     raise ApiError(422, [d.to_dict() for d in problems])
@@ -393,7 +407,7 @@ def create_app(
                         "study_type": study.study_type,
                         "model_type": model.model_type,
                         "model_id": model.model_id,
-                        "project_name": value.name,
+                        "project_name": inputs.get("project_name", value.name),
                         "report_format": body.report_format,
                     }
                 )
@@ -410,6 +424,13 @@ def create_app(
                 raise error(getattr(exc, "code", "INPUT_READ"), str(exc)) from exc
             if response.get("error"):
                 raise ApiError(422, response["diagnostics"])
+            if study.study_type == "plc.scan":
+                response["preview"] = body.event_preview is not None
+                response["input_events"] = [
+                    {"time_ms": round(row["time"] * 1000),
+                     "values": {k: cell["value"] for k, cell in row["values"].items()}}
+                    for row in inputs["series"]["samples"]
+                ]
             response["project_diagnostics"] = notes
             return response
         if (
