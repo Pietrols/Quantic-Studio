@@ -11,7 +11,7 @@ def demo():
 
 
 @pytest.mark.parametrize(("field","value","message"), [
-    ("x",24,"Overlap"), ("y",3,"Overlap"), ("x",0,"setback"),
+    ("x",24,"Overlap"), ("y",6,"Overlap"), ("x",0,"setback"),
     ("id","S2","Duplicate"), ("modules",12,"Cold Voc"), ("modules",7,"Hot Vmp")])
 def test_checks(field, value, message):
     data = demo()
