@@ -38,3 +38,19 @@ The feeder and ring in the Python tests are invented synthetic models, not refer
 product fixtures or equipment recommendations. Their numerical fields test shape
 and relationships, not engineering accuracy. Adapter projection and numerical
 validation are reserved for WP-3.6 and WP-3.1.
+
+## Conventions used by the native engine
+
+The schema stores values; these are the meanings the native engine gives them.
+
+| Field | Meaning |
+| --- | --- |
+| r_pu, x_pu of a two-winding transformer | on its own sn_mva and rated voltages |
+| r_hl_pu ... x_lt_pu of a three-winding transformer | per winding pair, on the smaller rating of the pair |
+| uk_percent, pcu_kw | short-circuit test at rated current; give these or r_pu and x_pu, not both |
+| vector_group, phase_shift_degree | LV lags HV by 30 degrees per clock hour; if both are given they must agree |
+| tap_side, tap_step_percent | the rated voltage of that winding changes by this percentage per position |
+| deadband_pu | full width of the band, centred on v_setpoint_pu; lower_pu and upper_pu take priority |
+| p_zip, q_zip | fractions in the order constant impedance, constant current, constant power |
+| load, motor and shunt power | positive when drawn from the terminal |
+| source power | positive when supplied to the terminal |
