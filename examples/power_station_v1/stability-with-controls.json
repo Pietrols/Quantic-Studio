@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0.0",
+  "study": "transient_stability",
+  "id": "line-fault-with-controls",
+  "fault_terminal_id": "yard",
+  "fault_r_ohm": 0,
+  "clearing_s": 0.12,
+  "opened_element_ids": [
+    "line-2"
+  ],
+  "machines": [
+    {
+      "machine_id": "G1",
+      "inertia_h_s": 4,
+      "xd_transient_pu": 0.28,
+      "damping_pu": 0
+    },
+    {
+      "machine_id": "G2",
+      "inertia_h_s": 3,
+      "xd_transient_pu": 0.25,
+      "damping_pu": 0
+    }
+  ],
+  "duration_s": 10,
+  "find_critical_time": false,
+  "rotor_circuits": [
+    {
+      "machine_id": "G1",
+      "xd_pu": 1.1,
+      "xq_pu": 0.7,
+      "xl_pu": 0.12,
+      "ra_pu": 0.003,
+      "td0_transient_s": 7,
+      "xd_subtransient_pu": 0.2,
+      "td0_subtransient_s": 0.05,
+      "xq_transient_pu": null,
+      "tq0_transient_s": null,
+      "xq_subtransient_pu": 0.22,
+      "tq0_subtransient_s": 0.08,
+      "saturation_1_0": 0.1,
+      "saturation_1_2": 0.4
+    },
+    {
+      "machine_id": "G2",
+      "xd_pu": 1.0,
+      "xq_pu": 0.65,
+      "xl_pu": 0.12,
+      "ra_pu": 0.003,
+      "td0_transient_s": 7,
+      "xd_subtransient_pu": 0.2,
+      "td0_subtransient_s": 0.05,
+      "xq_transient_pu": null,
+      "tq0_transient_s": null,
+      "xq_subtransient_pu": 0.22,
+      "tq0_subtransient_s": 0.08,
+      "saturation_1_0": 0.1,
+      "saturation_1_2": 0.4
+    }
+  ],
+  "regulators": [
+    {
+      "machine_id": "G1",
+      "gain": 150,
+      "measuring_s": 0.02,
+      "lead_s": 1,
+      "lag_s": 8,
+      "exciter_s": 0.03,
+      "field_min_pu": -4,
+      "field_max_pu": 5
+    },
+    {
+      "machine_id": "G2",
+      "gain": 150,
+      "measuring_s": 0.02,
+      "lead_s": 1,
+      "lag_s": 8,
+      "exciter_s": 0.03,
+      "field_min_pu": -4,
+      "field_max_pu": 5
+    }
+  ],
+  "stabilisers": [
+    {
+      "machine_id": "G1",
+      "gain": 10,
+      "washout_s": 3,
+      "lead_1_s": 0.15,
+      "lag_1_s": 0.03,
+      "lead_2_s": 0.15,
+      "lag_2_s": 0.03,
+      "limit_pu": 0.05
+    }
+  ],
+  "governors": [
+    {
+      "machine_id": "G1",
+      "kind": "hydro",
+      "droop_pu": 0.05,
+      "servo_s": 0.3,
+      "gate_min_pu": 0,
+      "gate_max_pu": 1.05,
+      "lead_s": null,
+      "reheat_s": null,
+      "water_s": 1.2,
+      "temporary_droop_pu": 0.4,
+      "reset_s": 6
+    },
+    {
+      "machine_id": "G2",
+      "kind": "hydro",
+      "droop_pu": 0.05,
+      "servo_s": 0.3,
+      "gate_min_pu": 0,
+      "gate_max_pu": 1.05,
+      "lead_s": null,
+      "reheat_s": null,
+      "water_s": 1.2,
+      "temporary_droop_pu": 0.4,
+      "reset_s": 6
+    }
+  ]
+}

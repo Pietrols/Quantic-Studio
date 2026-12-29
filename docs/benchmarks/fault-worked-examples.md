@@ -32,3 +32,10 @@ impedance.
 
 Seven machines from Das (2002) were compared by hand; `docs/learning/iec-60909-native.md` lists the deviations and their reasons. The ten-bus plant of a
 commercial program is there too. A meshed IEC example from a book as an automatic test is still open.
+
+## Transient stability
+
+`tests/benchmarks/textbook/test_stability_examples.py`, Kundur examples 12.3 to 12.5 and 13.2: 14 sets of eigenvalues of one machine on
+a grid, from the field winding alone to dampers, regulator and stabiliser, and six simulated faults. All eigenvalues agree in every
+printed digit except three that are one unit off; all six faults end as printed, and in the same swing. The comparison of eigenvalues
+treats small changes of saturation as the book does; `docs/learning/transient-stability.md` explains the difference.

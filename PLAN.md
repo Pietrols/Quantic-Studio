@@ -1061,7 +1061,7 @@ Change record: [!] Changed design | due to lines and transformers being alike in
 
 ### WP-3.31 Transient stability
 
-Status: [!] Changed design | due to the command holding only inertia, transient reactance and damping, while original was classical and detailed machines, exciters and governors, as it was better for a first-swing study that is checked against the equal-area criterion; detailed machines and controls stay open | Claude | 2026-12-29
+Status: [!] Changed design | due to named vendor and IEEE models each needing fields of their own, while original was exciters and governors from public standard block definitions, as it was better for one general regulator, stabiliser, steam and hydro turbine that cover them with few data (CC-19); earth faults during the swing stay open | Claude | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/dynamics/**`, `packages/py/qe_power/tests/native/dynamics/**`
@@ -1069,7 +1069,7 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/dynamics/**`, `packages/p
 Classical and detailed machine models, exciters and governors from public standard block definitions, events, integration with network solution at each step. Sources: Kundur; Sauer and Pai. Acceptance to be detailed in WP-3.60.
 
 Learning note: `docs/learning/transient-stability.md`.
-Change record: [!] Changed design | due to the command holding only inertia, transient reactance and damping, while original was classical and detailed machines, exciters and governors, as it was better for a first-swing study that is checked against the equal-area criterion; detailed machines and controls stay open | Claude | 2026-12-29
+Change record: [!] Changed design | due to named vendor and IEEE models each needing fields of their own, while original was exciters and governors from public standard block definitions, as it was better for one general regulator, stabiliser, steam and hydro turbine that cover them with few data (CC-19); earth faults during the swing stay open | Claude | 2026-12-30
 
 ### WP-3.32 AC optimal power flow
 

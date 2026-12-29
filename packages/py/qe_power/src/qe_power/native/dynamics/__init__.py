@@ -1,7 +1,7 @@
-"""Transient stability with the classical machine model (WP-3.31).
+"""Transient stability (WP-3.31).
 
-Do the machines stay in step after a fault? Each machine is a constant voltage E' behind its transient reactance, turning
-with the rotor:
+Do the machines stay in step after a fault? In the classical model each machine is a constant voltage E' behind its transient
+reactance, turning with the rotor:
 
     d(angle)/dt = w0 dw           2 H d(dw)/dt = Pm - Pe - D dw           (per unit of the machine)
     Pe_i = Re(E_i conj(sum of Y_ik E_k))
@@ -10,7 +10,7 @@ Loads are admittances, so the network between the machines reduces to one small 
 before, during and after the fault.
 
 Method: Kundur, Power System Stability and Control (1994), chapter 13: equation 13.3 (page 830), example 13.1 (pages 844
-to 848) and section 13.3.2 on the classical model.
+to 848) and section 13.3.2 on the classical model. Machines with rotor circuits, regulators and governors are in rotor.py.
 """
 import math
 
@@ -33,6 +33,7 @@ from qe_power.native.study import (
     table,
 )
 
+from .rotor import AT, RotorError, Rotors
 from .setup import machines_at_start
 
 PULL_OUT = math.pi  # two machines more than 180 degrees apart are out of step
@@ -45,8 +46,20 @@ ASSUMPTIONS = [
 ]
 
 
+DETAILED = [
+    "Machines with rotor circuits: field, dampers and saturation as given. Stator transients and the voltage from speed changes are left out, as is usual",
+    "Machines without rotor circuits keep a constant voltage behind the transient reactance and constant turbine power",
+    "Loads, motors and converters are constant impedances from the moment the fault starts",
+    "External grids are infinite sources behind their short-circuit impedance. The fault is three-phase",
+    "No protection acts except the opening you entered: no loss-of-excitation, out-of-step or voltage relays",
+]
+
+
 class _State:
-    """The network reduced to the machine voltages: currents = y E, and terminal voltages = v E."""
+    """The network reduced to the machine voltages: currents = y E, and terminal voltages = v E.
+
+    A machine with rotor circuits is a current source: its column holds the voltages for one unit of its current.
+    """
 
     def __init__(self, snapshot, loads, machines, fault=None):
         size, y = len(snapshot.node_ids), build_ybus(snapshot).tolil()
@@ -55,7 +68,7 @@ class _State:
             y[index[name], index[name]] += admittance
         at = [index[m["node"]] for m in machines]
         for m, k in zip(machines, at, strict=True):
-            y[k, k] += m["y"]
+            y[k, k] += m["y"]  # 0 for a machine with rotor circuits
         keep = np.arange(size)
         if fault is not None:
             node, z = index[fault[0]], fault[1]
@@ -69,11 +82,11 @@ class _State:
         drive = np.zeros((len(keep), len(machines)), dtype=complex)
         for j, k in enumerate(at):
             if k in place:
-                drive[place[k], j] = own[j]
+                drive[place[k], j] = own[j] if machines[j]["rotor"] is None else 1
         self.v = np.zeros((size, len(machines)), dtype=complex)
         self.v[keep] = inner.solve(drive)
         self.y = np.diag(own) - own[:, None] * self.v[at]
-        self.index = index
+        self.at, self.index = at, index
 
     def power(self, force):
         return (force * np.conj(self.y @ force)).real
@@ -92,14 +105,24 @@ def _groups(snapshot, machines):
 
 
 class _Swing:
+    METHOD = {"method": "DOP853", "rtol": 1e-9, "atol": 1e-10}
+
     def __init__(self, machines, during, after, groups, w0):
         self.machines, self.during, self.after, self.groups, self.w0 = machines, during, after, groups, w0
         self.size = np.array([m["force"] for m in machines])
         self.start = np.array([m["angle"] for m in machines])
         self.pm = np.array([m["pm"] for m in machines])
-        self.moving = np.array([j for j, m in enumerate(machines) if m["h"] is not None])
+        self.moving = np.array([j for j, m in enumerate(machines) if m["h"] is not None], dtype=int)
         self.h = np.array([machines[j]["h"] for j in self.moving])
         self.d = np.array([machines[j]["d"] for j in self.moving])
+
+    def begin(self):
+        return np.r_[self.start[self.moving], np.zeros(len(self.moving))]
+
+    def speeds(self, states):
+        """{machine: speed deviation over time}."""
+        n = len(self.moving)
+        return {j: states[n + k] for k, j in enumerate(self.moving)}
 
     def _angles(self, state):
         full = np.repeat(self.start[:, None], state.shape[1], axis=1) if state.ndim == 2 else self.start.copy()
@@ -125,17 +148,78 @@ class _Swing:
             event.terminal = True
             return event
 
-        state, times, states = np.r_[self.start[self.moving], np.zeros(len(self.moving))], [], []
+        state, times, states = self.begin(), [], []
         whole = [list(range(len(self.machines)))]
         for network, groups, begin, end in ((self.during, whole, 0.0, clearing), (self.after, self.groups, clearing, clearing + duration)):
             wanted = np.linspace(begin, end, max(2, int(points * (end - begin) / (clearing + duration)) + 2)) if points else None
-            part = solve_ivp(self._slope(network), (begin, end), state, method="DOP853", rtol=1e-9, atol=1e-10, t_eval=wanted, events=lost(groups))
+            part = solve_ivp(self._slope(network), (begin, end), state, **self.METHOD, t_eval=wanted, events=lost(groups))
             times.append(part.t)
             states.append(part.y)
             if part.status == 1:
                 return False, times, states
             state = part.y[:, -1]
         return True, times, states
+
+
+class _Motion(_Swing):
+    """The same run with rotor circuits and controls in some of the machines."""
+
+    METHOD = {"method": "LSODA", "rtol": 1e-7, "atol": 1e-8}  # regulators are a thousand times faster than rotors
+
+    def __init__(self, machines, during, after, groups, w0, before, voltage):
+        super().__init__([m | {"h": m["h"] if m["rotor"] is None else None} for m in machines], during, after, groups, w0)
+        self.full = np.array([j for j, m in enumerate(machines) if m["rotor"] is not None])
+        self.plain = np.array([j for j, m in enumerate(machines) if m["rotor"] is None], dtype=int)
+        self.rotors, self.before = Rotors([machines[j]["rotor"] | {"id": machines[j]["id"], "h": machines[j]["h"], "d": machines[j]["d"]} for j in self.full], w0), before
+        nodes = [before.index[machines[j]["node"]] for j in self.full]
+        self.rest = self.rotors.start(voltage[nodes], np.array([machines[j]["s"] for j in self.full]))
+        self.mask = self.rotors.used()
+
+    def begin(self):
+        return np.r_[self.start[self.moving], np.zeros(len(self.moving)), self.rest[self.mask]]
+
+    def unpack(self, state):
+        full = self.rest.copy()
+        full[self.mask] = state[2 * len(self.moving):]
+        return full
+
+    def _angles(self, state):
+        if state.ndim == 2:
+            return np.stack([self._angles(column) for column in state.T], axis=1)
+        angles = super()._angles(state)
+        angles[self.full] = self.unpack(state)[AT["angle"]]
+        return angles
+
+    def speeds(self, states):
+        turning = np.stack([self.unpack(column)[AT["speed"]] for column in states.T], axis=1)
+        return super().speeds(states) | {j: turning[k] for k, j in enumerate(self.full)}
+
+    def evaluate(self, network, state):
+        """(slope, source vector, quantities of the detailed machines)."""
+        n, rotor = len(self.moving), self.unpack(state)
+        source = np.zeros(len(self.machines), dtype=complex)
+        source[self.plain] = (self.size * np.exp(1j * super()._angles(state)))[self.plain]
+        at = [network.at[j] for j in self.full]
+        slope, current, seen = self.rotors.slopes(rotor, network.v[np.ix_(at, self.full)], network.v[np.ix_(at, self.plain)] @ source[self.plain])
+        source[self.full] = current
+        if n:
+            mine = [network.at[j] for j in self.moving]
+            own = np.array([self.machines[j]["y"] for j in self.moving])
+            power = (source[self.moving] * np.conj(own * (source[self.moving] - network.v[mine] @ source))).real
+            swing = np.r_[self.w0 * state[n:2 * n], (self.pm[self.moving] - power - self.d * state[n:2 * n]) / (2 * self.h)]
+        else:
+            swing = np.zeros(0)
+        return np.r_[swing, slope[self.mask]], source, seen
+
+    def _slope(self, network):
+        return lambda _, state: self.evaluate(network, state)[0]
+
+    def modes(self):
+        """Eigenvalues of the undisturbed plant, from central differences around the steady state."""
+        state, slope = self.begin(), self._slope(self.before)
+        step = 1e-6 * np.maximum(1, np.abs(state))
+        a = np.array([(slope(0, state + e) - slope(0, state - e)) / (2 * h) for e, h in zip(np.diag(step), step, strict=True)]).T
+        return np.linalg.eigvals(a)
 
 
 def transient_stability_study(model, command, grid_ids, progress):
@@ -163,15 +247,22 @@ def transient_stability_study(model, command, grid_ids, progress):
     kept = {name: y for name, y in loads.items() if name in later.node_ids}
     after = _State(later, kept, machines)
     groups = _groups(later, machines)
-    swing = _Swing(machines, during, after, groups, 2 * math.pi * frequency)
-    messages = _split(groups, machines)
+    messages, modes = _split(groups, machines), []
+    if any(m["rotor"] for m in machines):
+        try:
+            swing = _Motion(machines, during, after, groups, 2 * math.pi * frequency, _State(snapshot, loads, machines), base.voltage)
+        except RotorError as problem:
+            raise StudyError(str(problem)) from None
+        modes = _oscillations(swing)
+    else:
+        swing = _Swing(machines, during, after, groups, 2 * math.pi * frequency)
     clearing, duration = command["clearing_s"], command["duration_s"] - command["clearing_s"]
     stable, times, states = swing.run(clearing, duration, POINTS)
     critical = None
     if command["find_critical_time"]:
         critical = _critical(swing, command["duration_s"], progress)
     dead = without_supply(model, {"terminals": [{"terminal_id": t, "supplied": bool(np.isfinite(base.voltage[k]))} for t, k in snapshot.terminal_to_node.items()]})
-    return _present(command, model, snapshot, later, base.voltage, machines, swing, stable, times, states, critical, messages, dead), notes
+    return _present(command, model, snapshot, later, base.voltage, machines, swing, stable, times, states, critical, messages, dead, modes), notes
 
 
 def _frequency(model, terminal):
@@ -202,13 +293,29 @@ def _critical(swing, longest, progress):
     return low, high
 
 
-def _present(command, model, snapshot, later, before, machines, swing, stable, times, states, critical, messages, dead):
-    moving, n = swing.moving, len(swing.moving)
+def _oscillations(swing):
+    """[(frequency in Hz or None, damping ratio, growth per second)] of the undisturbed plant, the least damped first."""
+    values = swing.modes()
+    found = [(abs(e.imag) / (2 * math.pi), -e.real / abs(e), e.real) for e in values if e.imag > 0.05 * 2 * math.pi]
+    # A real root near zero is the free angle of a plant without a grid, not an instability.
+    found += [(None, None, e.real) for e in values if abs(e.imag) <= 0.05 * 2 * math.pi and e.real > 0.02]
+    return sorted(found, key=lambda m: -1 if m[1] is None else m[1])
+
+
+def _present(command, model, snapshot, later, before, machines, swing, stable, times, states, critical, messages, dead, modes):
+    moving = [j for j, m in enumerate(machines) if m["h"] is not None]
+    detailed = isinstance(swing, _Motion)
     t = np.concatenate(times)
     joined = np.hstack(states)
     angles = swing._angles(joined)
-    forces = swing.size[:, None] * np.exp(1j * angles)
     split = len(times[0])
+    seen = None
+    if detailed:
+        steps = [swing.evaluate(swing.during if k < split else swing.after, column) for k, column in enumerate(joined.T)]
+        forces, seen = np.array([s[1] for s in steps]).T, np.array([s[2] for s in steps])  # (time, quantity, machine)
+    else:
+        forces = swing.size[:, None] * np.exp(1j * angles)
+    speeds = swing.speeds(joined)
     volts_during = np.abs(swing.during.v @ forces[:, :split])
     volts_after = np.abs(swing.after.v @ forces[:, split:])
     fixed = [j for j, m in enumerate(machines) if m["h"] is None]
@@ -217,7 +324,8 @@ def _present(command, model, snapshot, later, before, machines, swing, stable, t
         zero = angles[fixed[0]]
         against = machines[fixed[0]]["id"]
     else:
-        zero = (swing.h[:, None] * angles[moving]).sum(axis=0) / swing.h.sum()
+        weight = np.array([machines[j]["h"] * (machines[j]["rotor"] or {"share": 1})["share"] for j in moving])
+        zero = (weight[:, None] * angles[moving]).sum(axis=0) / weight.sum()
         against = "the centre of inertia"
     degrees = np.degrees(angles - zero)
     names = [machines[j]["id"] for j in moving]
@@ -233,7 +341,20 @@ def _present(command, model, snapshot, later, before, machines, swing, stable, t
         summary.append(fact("Out of step at", float(t[-1]), "s"))
     rows = []
     for j, name in zip(moving, names, strict=True):
-        rows.append((name, [name, float(degrees[j, 0]), float(degrees[j].max()), float(degrees[j].min()), float(100 * np.abs(joined[n + list(moving).index(j)]).max()), machines[j]["force"]]))
+        rows.append((name, [name, float(degrees[j, 0]), float(degrees[j].max()), float(degrees[j].min()), float(100 * np.abs(speeds[j]).max()), None if machines[j]["rotor"] else machines[j]["force"]]))
+    tables, charts = [], []
+    if detailed:
+        full = [machines[j]["id"] for j in swing.full]
+        for k, (title, unit) in enumerate((("Terminal voltage of the machines", "pu"), ("Field voltage", "pu"), ("Turbine power", "pu of the machine"), ("Air-gap torque", "pu of the machine"))):
+            charts.append(chart(title, axis("Time", "s"), axis(title, unit), [(name, t, seen[:, k, i]) for i, name in enumerate(full)]))
+        tables.append(table("Oscillations of the undisturbed plant", [column("Frequency", "Hz"), column("Damping ratio", "%", 1), column("Growth", "1/s")],
+                            [(None, [f, None if d is None else 100 * d, g]) for f, d, g in modes[:12]], "The least damped first. A positive growth means that the plant cannot stand still even without a fault; below 3 to 5 % damping it swings for a long time."))
+        for f, _, growth in modes:
+            if growth > 1e-4:
+                violations.append({"element_id": names[0], "kind": "grows without any fault" if f is None else f"an oscillation of {f:.2f} Hz grows without any fault", "value": growth, "limit": 0.0, "unit": "1/s"})
+        swings = [m for m in modes if m[0]]
+        if swings:
+            summary.append(fact("Least damped oscillation", 100 * swings[0][1], f"% at {swings[0][0]:.2f} Hz", 1))
     lowest = []
     for terminal, node in snapshot.terminal_to_node.items():
         if not np.isfinite(before[node]):
@@ -241,15 +362,16 @@ def _present(command, model, snapshot, later, before, machines, swing, stable, t
         behind = later.terminal_to_node.get(terminal)
         lowest.append((terminal, [terminal, float(abs(before[node])), float(volts_during[node].min()), float(volts_after[behind].min()) if behind is not None and volts_after.size else None, float(volts_after[behind, -1]) if behind is not None and volts_after.size else None]))
     return {
-        "method": "classical_model", "limits_checked": True, "violations": violations, "messages": messages, "summary": summary,
+        "method": "rotor_circuits" if detailed else "classical_model", "limits_checked": True, "violations": violations, "messages": messages, "summary": summary,
         "tables": [
             table("Rotor angles", [column("Machine"), column("Before", "deg", 1), column("Largest", "deg", 1), column("Smallest", "deg", 1), column("Largest speed deviation", "%"), column("Voltage behind reactance", "pu", 4)], rows, f"Angles against {against}."),
             table("Voltages", [column("Terminal"), column("Before", "pu"), column("Lowest during the fault", "pu"), column("Lowest afterwards", "pu"), column("At the end", "pu")], lowest),
+            *tables,
         ],
         "charts": [chart("Rotor angle", axis("Time", "s"), axis(f"Angle against {against}", "deg"), [(name, t, degrees[j]) for j, name in zip(moving, names, strict=True)]),
-                   chart("Speed deviation", axis("Time", "s"), axis("Speed deviation", "%"), [(name, t, 100 * joined[n + k]) for k, name in enumerate(names)])],
-        "working": ["2 H d(dw)/dt = Pm - Pe - D dw, d(angle)/dt = w0 dw", "Pe = Re(E conj(Y E)) with the network reduced to the machine voltages", "Out of step: two connected machines more than 180 degrees apart"],
-        "assumptions": ASSUMPTIONS,
+                   chart("Speed deviation", axis("Time", "s"), axis("Speed deviation", "%"), [(name, t, 100 * speeds[j]) for j, name in zip(moving, names, strict=True)]), *charts],
+        "working": [*(["d(flux)/dt = w0 (field voltage - R i) for the field and every damper; the stator sees them behind Xd'' and Xq''"] if detailed else []), "2 H d(dw)/dt = Pm - Pe - D dw, d(angle)/dt = w0 dw", "Pe = Re(E conj(Y E)) with the network reduced to the machine voltages", "Out of step: two connected machines more than 180 degrees apart"],
+        "assumptions": DETAILED if detailed else ASSUMPTIONS,
     }
 
 

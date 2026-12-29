@@ -22,7 +22,7 @@ export const NOTES: Record<PlantStudy, string> = {
   ansi_duty: "Fault currents by the E/X method of the ANSI and IEEE breaker standards, in cycles after the fault. For equipment rated to IEC, use the short circuit study.",
   voltage_stability: "The load grows until the network cannot carry more. The curve shows how far away the collapse is, which the voltages alone do not.",
   unbalanced_load_flow: "Single-phase and two-phase loads on a balanced network. Loads that are not listed stay equal in all phases.",
-  transient_stability: "Do the machines stay in step after a three-phase fault? This covers the first swing, without voltage regulators and governors.",
+  transient_stability: "Do the machines stay in step after a three-phase fault? With machine data alone it covers the first swing. Add rotor circuits, regulators and governors to see damping and later swings.",
   optimal_power_flow: "Finds the cheapest powers and voltages inside all limits. The source that balances the network must be in the list; machines that are not listed keep their schedule.",
   capacitor_placement: "Compares the money saved in losses with the price of the banks, at every load level of a year. Voltages inside the band come before money.",
   battery_sizing: "A station battery for control and protection. It must carry its duty cycle until the last breaker has opened. Take the curve from the data sheet of the cell.",
@@ -39,6 +39,10 @@ const LABELS: Record<string, string> = {
   terminal_ids: "Terminals", load_ids: "Loads that grow", generation: "Growth is covered by", consider_q_limits: "Respect reactive limits", margin_percent: "Load growth that must be possible (%)",
   phase_loads: "Loads with unequal phases", connection: "Connection", share_a_percent: "Phase a or ab (%)", share_b_percent: "Phase b or bc (%)", share_c_percent: "Phase c or ca (%)", max_unbalance_percent: "Largest voltage unbalance allowed (%)",
   fault_r_ohm: "Fault resistance (ohm)", opened_element_ids: "Opened to clear the fault", machines: "Machine data", machine_id: "Machine", inertia_h_s: "Inertia constant H (s)", xd_transient_pu: "Transient reactance (pu)", damping_pu: "Damping (pu)",
+  rotor_circuits: "Rotor circuits", xd_pu: "xd (pu)", xq_pu: "xq (pu)", xl_pu: "Leakage xl (pu)", ra_pu: "Ra (pu)", td0_transient_s: "T'd0 (s)", xd_subtransient_pu: "x''d (pu)", td0_subtransient_s: "T''d0 (s)", xq_transient_pu: "x'q (pu)", tq0_transient_s: "T'q0 (s)",
+  xq_subtransient_pu: "x''q (pu)", tq0_subtransient_s: "T''q0 (s)", saturation_1_0: "Saturation S(1.0)", saturation_1_2: "Saturation S(1.2)", regulators: "Voltage regulators", gain: "Gain", measuring_s: "Measuring (s)", lead_s: "Lead (s)", lag_s: "Lag (s)", exciter_s: "Exciter (s)",
+  field_min_pu: "Field min (pu)", field_max_pu: "Field ceiling (pu)", stabilisers: "Power system stabilisers", washout_s: "Washout (s)", lead_1_s: "Lead 1 (s)", lag_1_s: "Lag 1 (s)", lead_2_s: "Lead 2 (s)", lag_2_s: "Lag 2 (s)", limit_pu: "Limit (pu)", governors: "Governors and turbines", kind: "Turbine",
+  droop_pu: "Droop (pu)", servo_s: "Valve or gate (s)", gate_min_pu: "Gate min (pu)", gate_max_pu: "Gate max (pu)", reheat_s: "Reheat (s)", water_s: "Water starting time (s)", temporary_droop_pu: "Temporary droop (pu)", reset_s: "Reset (s)",
   duration_s: "Simulated time (s)", find_critical_time: "Search the critical clearing time", objective: "Look for", p_min_mw: "P min (MW)", p_max_mw: "P max (MW)", q_min_mvar: "Q min (Mvar)", q_max_mvar: "Q max (Mvar)",
   cost_quadratic: "Cost per MW2 h", cost_linear: "Cost per MWh", v_min_pu: "Lowest voltage (pu)", v_max_pu: "Highest voltage (pu)", loading_percent: "Largest loading (%)",
   places: "Places for a bank", max_steps: "Most steps", step_mvar: "Size of one step (Mvar)", levels: "Load levels of a year", load_percent: "Load (%)", hours: "Hours per year", energy_cost_per_mwh: "Price of energy (per MWh)",
@@ -53,6 +57,7 @@ const CHOICES: Record<string, string> = {
   iec_standard_inverse: "IEC standard inverse", iec_very_inverse: "IEC very inverse", iec_extremely_inverse: "IEC extremely inverse", iec_long_time: "IEC long time", ieee_moderately_inverse: "IEEE moderately inverse",
   ieee_very_inverse: "IEEE very inverse", ieee_extremely_inverse: "IEEE extremely inverse", definite_time: "Definite time",
   slack: "The reference source", proportional: "All generators, by schedule", star: "Star", delta: "Delta", cost: "Lowest cost", losses: "Smallest losses", large: "Large", medium: "Medium", small: "Small",
+  steam: "Steam", hydro: "Hydro",
   power: "Power circuit breaker", molded_above_20ka: "Molded case, above 20 kA", molded_10_to_20ka: "Molded case, 10 to 20 kA", molded_below_10ka: "Molded case, below 10 kA",
 };
 /** Names that mean something else in one study. */
@@ -154,6 +159,11 @@ export function conflicts(command: Row): string[] {
     if (Number.isFinite(total) && Math.abs(total - 100) > 1e-6) found.push(`${r.load_id ?? "A load"}: the shares add up to ${Number(total.toFixed(3))} %, not 100 %`);
   }
   if (command.study === "transient_stability" && !command.machines.length) found.push("The network has no synchronous machine in service");
+  if (command.study === "transient_stability") for (const [part, needs, what] of [["rotor_circuits", "machines", "machine data"], ["regulators", "rotor_circuits", "rotor circuits"], ["governors", "rotor_circuits", "rotor circuits"], ["stabilisers", "regulators", "a voltage regulator"]] as const) {
+    const there = ((command[needs] ?? []) as Row[]).map((r) => r.machine_id), rows = ((command[part] ?? []) as Row[]).map((r) => r.machine_id);
+    for (const name of new Set(rows)) if (name && !there.includes(name)) found.push(`${name} also needs ${what}`);
+    if (new Set(rows).size < rows.length) found.push(`${label(part)}: a machine is in the list twice`);
+  }
   if (command.study === "transient_stability" && command.clearing_s >= command.duration_s) found.push("The simulated time must be longer than the fault");
   if (command.study === "capacitor_placement") {
     if (!command.places.length) found.push("Add at least one place for a bank");

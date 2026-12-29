@@ -40,7 +40,7 @@ def test_failed_and_invalid_studies_have_different_exit_codes(tmp_path, capsys):
     assert "concentrator" in capsys.readouterr().err and not (tmp_path / "b").exists()
 
 
-@pytest.mark.parametrize("folder,file", [("power_v1", "ansi-duty"), ("power_v1", "voltage-stability"), ("power_v1", "unbalanced"), ("power_v1", "capacitors"), ("power_v1", "battery"), ("power_station_v1", "transient-stability"), ("power_station_v1", "optimal-power-flow")])
+@pytest.mark.parametrize("folder,file", [("power_v1", "ansi-duty"), ("power_v1", "voltage-stability"), ("power_v1", "unbalanced"), ("power_v1", "capacitors"), ("power_v1", "battery"), ("power_station_v1", "transient-stability"), ("power_station_v1", "stability-with-controls"), ("power_station_v1", "optimal-power-flow")])
 def test_every_example_command_runs(tmp_path, folder, file):
     base = Path("examples") / folder
     assert main(["power", "plant", str(base / "network.json"), "--study-command", str(base / f"{file}.json"), "--out", str(tmp_path)]) == 0

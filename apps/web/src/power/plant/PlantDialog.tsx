@@ -61,7 +61,7 @@ export function PlantDialog({ study }: { study: PlantStudy }) {
   const [draft, setDraft] = useState<Row>(() => (bench.command(study) as Row | undefined) ?? newCommand(study, freshId(new Set(studies.commands.map((c) => c.id)), study.replaceAll("_", "-")), network));
   const fields = Object.entries(schema.properties as Record<string, Spec>).filter(([k, s]) => !["schema_version", "study", "id"].includes(k) && s.const === undefined && applies(k, draft));
   const many = (s: Spec) => inner(s).type === "array";
-  const bad = fields.some(([k, s]) => (many(s) ? s.items?.properties && (draft[k] as Record<string, unknown>[]).some((row) => Object.entries(s.items.properties as Record<string, Spec>).some(([f, t]) => problem(f, t, row[f]))) : problem(k, s, draft[k])));
+  const bad = fields.some(([k, s]) => (many(s) ? s.items?.properties && ((draft[k] ?? []) as Record<string, unknown>[]).some((row) => Object.entries(s.items.properties as Record<string, Spec>).some(([f, t]) => problem(f, t, row[f]))) : problem(k, s, draft[k])));
   const clashes = conflicts(draft), title = PLANT.find(([s]) => s === study)![1], put = (key: string, value: unknown) => setDraft((d) => ({ ...d, [key]: value }));
   const accept = (run: boolean) => {
     storeCommand(Object.fromEntries(Object.entries(draft).filter(([k]) => applies(k, draft))));
@@ -72,7 +72,7 @@ export function PlantDialog({ study }: { study: PlantStudy }) {
       <p className="note">{NOTES[study]}</p>
       <div className="grid">{fields.filter(([, s]) => !many(s)).map(([k, s]) => <Input key={k} name={k} spec={s} value={draft[k]} network={network} command={draft} onChange={(v) => put(k, v)} />)}</div>
       {fields.filter(([, s]) => many(s)).map(([k, s]) => (s.items?.properties
-        ? <Rows key={k} name={k} spec={s} rows={draft[k]} network={network} command={draft} onChange={(rows) => put(k, rows)} />
+        ? <Rows key={k} name={k} spec={s} rows={draft[k] ?? []} network={network} command={draft} onChange={(rows) => put(k, rows)} />
         : <Names key={k} name={k} spec={s} chosen={draft[k]} network={network} command={draft} onChange={(v) => put(k, v)} />))}
       {(bad || clashes.length > 0) && <p className="note" role="status">{clashes.length ? clashes.join(". ") : "Fields marked * still need a value."}</p>}
     </Modal>

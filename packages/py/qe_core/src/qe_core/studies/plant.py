@@ -110,6 +110,19 @@ def _network_study(command, network, issue, terminal):
             known(("lines", "transformers_2w", "transformers_3w", "series_reactors"), name, f"opened_element_ids.{k}", "line, transformer or reactor")
         for k, row in enumerate(command["machines"]):
             known(("synchronous_machines",), row["machine_id"], f"machines.{k}.machine_id", "synchronous machine")
+        named = {row["machine_id"] for row in command["machines"]}
+        for part, needs, what in (("rotor_circuits", "machines", "machine data"), ("regulators", "rotor_circuits", "rotor circuits"), ("governors", "rotor_circuits", "rotor circuits"), ("stabilisers", "regulators", "a voltage regulator")):
+            there = named if needs == "machines" else {row["machine_id"] for row in command.get(needs, [])}
+            once(command.get(part, []), "machine_id", part)
+            for k, row in enumerate(command.get(part, [])):
+                if row["machine_id"] not in there:
+                    issue("MISSING_PART", f"{row['machine_id']} also needs {what}", f"{part}.{k}.machine_id")
+        for k, row in enumerate(command.get("regulators", [])):
+            if row["field_min_pu"] >= row["field_max_pu"]:
+                issue("LIMITS", "The lowest field voltage must be below the ceiling", f"regulators.{k}.field_min_pu")
+        for k, row in enumerate(command.get("governors", [])):
+            if row["gate_min_pu"] >= row["gate_max_pu"]:
+                issue("LIMITS", "The smallest opening must be below the largest", f"governors.{k}.gate_min_pu")
         if command["clearing_s"] >= command["duration_s"]:
             issue("DURATION", "Simulate longer than the fault lasts", "duration_s")
     elif study == "capacitor_placement":
