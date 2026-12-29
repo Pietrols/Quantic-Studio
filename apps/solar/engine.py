@@ -12,6 +12,7 @@ import pvlib
 from .lifetime import evaluate
 from .optics import optics
 from .resources import digest, parse
+from .specialist import standalone
 from .storage import Storage
 
 METHOD = (
@@ -204,7 +205,16 @@ def simulate(study, progress=lambda *_: None):
     basis = {
         k: v
         for k, v in inputs.items()
-        if k not in ("design", "optics", "battery", "life", "tariff", "uncertainty")
+        if k
+        not in (
+            "design",
+            "optics",
+            "battery",
+            "life",
+            "tariff",
+            "uncertainty",
+            "island",
+        )
     }
     basis.update(meter=d.meter, series=provenance["canonical_sha256"])
     version = METHOD + " / pvlib " + pvlib.__version__
@@ -222,6 +232,8 @@ def simulate(study, progress=lambda *_: None):
     analyses = evaluate(
         study, rows, output, totals["ac"] if complete else None, progress, dispatch
     )
+    if study.island:
+        analyses["standalone"] = standalone(study.island, rows, output)
     progress(len(rows), len(rows))
     return {
         "run_id": digest([inputs, provenance, version]),

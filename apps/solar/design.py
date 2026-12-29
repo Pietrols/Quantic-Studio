@@ -7,6 +7,7 @@ from pydantic import Field, model_validator
 from .lifetime import Life, Tariff, Uncertainty
 from .optics import Optics
 from .resources import Record, Resource
+from .specialist import Island
 from .storage import Battery
 
 Positive = Annotated[float, Field(gt=0)]
@@ -162,3 +163,12 @@ class Study(Record):
     tariff: Tariff | None = None
     life: Life | None = None
     uncertainty: Uncertainty | None = None
+    island: Island | None = None
+
+    @model_validator(mode="after")
+    def check_modes(self):
+        if self.island and self.battery:
+            raise ValueError(
+                "Standalone comparison requires a variant without a battery"
+            )
+        return self
