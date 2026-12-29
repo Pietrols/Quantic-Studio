@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiError, watch, type Diagnostic, type Documents, type Envelope, type Kind, type Method, type RunEvent, type StoredRun } from "./api";
 import { autoLayout, makeSymbol, placeFor, snap, withConnections, type Diagram, type Sym } from "./diagram/layout";
-import { CLASSES, allIds, classOf, find, freshId, putRow, removeElements, rowsOf, scenarioValue, setOverride, terminalsOf, type Network, type Row } from "./model";
+import { CLASSES, CONTROLLERS, allIds, classOf, find, freshId, putRow, removeElements, rowsOf, scenarioValue, setOverride, terminalsOf, type Network, type Row } from "./model";
 
 export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null };
 export type Shown = StoredRun & { key: string | null };
@@ -12,7 +12,7 @@ export type DialogState =
   | { kind: "cases" | "scenarios" | "loadflow" | "contingency" | "shortcircuit" | "boxes" | "shortcuts" | "newproject" }
   | { kind: "unsaved"; next: () => void }
   | { kind: "conflict"; which: Kind }
-  | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[] };
+  | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
 export type View = "diagram" | "data" | "results";
 
@@ -242,7 +242,7 @@ export class Workbench {
       next.name = `${row.name} copy`;
       for (const { side, terminal } of terminalsOf(key, row)) next[side] = { terminal: rename(terminal) };
       if (next.controlled_terminal) next.controlled_terminal = rename(next.controlled_terminal);
-      if (next.tap_controller) next.tap_controller.controlled_terminal = rename(next.tap_controller.controlled_terminal);
+      for (const control of Object.keys(CONTROLLERS)) if (next[control]) next[control].controlled_terminal = rename(next[control].controlled_terminal);
       network = putRow(network, key, next);
     }
     const taken = new Set(this.diagram.symbols.map((s) => s.id));
@@ -398,8 +398,8 @@ export class Workbench {
     const { shown, project } = this.state;
     if (!shown || !project) return;
     try {
-      const { network, diff } = await api.updateModel(project, shown.envelope.study_case_id, shown.envelope.run_id);
-      this.set({ dialog: { kind: "update", network, diff } });
+      const { network, diff, not_stored } = await api.updateModel(project, shown.envelope.study_case_id, shown.envelope.run_id);
+      this.set({ dialog: { kind: "update", network, diff, not_stored } });
     } catch (error) { this.report(error); }
   }
 }

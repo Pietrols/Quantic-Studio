@@ -49,7 +49,7 @@ export const api = {
   runs: (name: string, case_id: string) => call<{ runs: { envelope: Envelope; freshness: string }[] }>(`/projects/${p(name)}/cases/${p(case_id)}/runs`),
   result: (name: string, case_id: string, run: string) => call<StoredRun>(`/projects/${p(name)}/cases/${p(case_id)}/runs/${p(run)}`),
   updateModel: (name: string, case_id: string, run: string) =>
-    call<{ network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[] }>(`/projects/${p(name)}/cases/${p(case_id)}/runs/${p(run)}/update-model`, "POST", {}),
+    call<{ network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] }>(`/projects/${p(name)}/cases/${p(case_id)}/runs/${p(run)}/update-model`, "POST", {}),
 };
 
 /** Live events of one run. Calls lost() once if the connection ends before the run does. */

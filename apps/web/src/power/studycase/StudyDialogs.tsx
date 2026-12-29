@@ -73,8 +73,8 @@ type Option = { key: string; label: string; help: string; kind: "number" | "inte
 export const OPTIONS: Record<"basic" | "advanced" | "iteration", Option[]> = {
   basic: [
     { key: "consider_q_limits", label: "Consider reactive power limits", kind: "bool", help: "A machine at Qmin or Qmax stops holding its voltage." },
-    { key: "automatic_tap_adjustment", label: "Automatic tap adjustment", kind: "choice", options: [["off", "Off"], ["stepped", "Stepped"], ["continuous", "Continuous (not built yet)"]], help: "Moves transformers that have a tap controller, one step at a time." },
-    { key: "automatic_shunt_adjustment", label: "Automatic shunt adjustment", kind: "bool", help: "Not built yet: the network model has no shunt steps. A run with it on is refused." },
+    { key: "automatic_tap_adjustment", label: "Automatic tap adjustment", kind: "choice", options: [["off", "Off"], ["stepped", "Stepped"], ["continuous", "Exact, then the nearest step"]], help: "For transformers with a tap controller. Stepped moves one step at a time into the band. Exact calculates the position for the setpoint and rounds it. A regulator without steps is always exact." },
+    { key: "automatic_shunt_adjustment", label: "Automatic shunt adjustment", kind: "bool", help: "Switches one step of a capacitor or reactor bank at a time, once the transformers are at rest." },
     { key: "load_voltage_dependency", label: "Consider voltage dependency of loads", kind: "bool", help: "Off treats every load as constant power." },
   ],
   advanced: [
@@ -87,7 +87,7 @@ export const OPTIONS: Record<"basic" | "advanced" | "iteration", Option[]> = {
   iteration: [
     { key: "tolerance_mva", label: "Largest power mismatch (MVA)", kind: "number", fallback: 0.001, help: "Default 0.001 MW/Mvar, the documented ETAP criterion (plan WP-3.5, step 3)." },
     { key: "max_iterations_inner", label: "Solver iterations", kind: "integer", fallback: 25, help: "Default 25. Gauss-Seidel needs far more, 2000 when left empty." },
-    { key: "max_iterations_outer", label: "Control iterations", kind: "integer", fallback: 20, help: "Default 20. Counts reactive limit and tap actions." },
+    { key: "max_iterations_outer", label: "Control iterations", kind: "integer", fallback: 20, help: "Default 20. Counts reactive limit, tap and bank actions." },
     { key: "gs_acceleration", label: "Gauss-Seidel acceleration", kind: "number", fallback: 1.47, help: "Default 1.47, between 0 and 2. Source: plan WP-3.5, step 3." },
   ],
 };

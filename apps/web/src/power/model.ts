@@ -44,7 +44,7 @@ export const OPERATING: Record<string, string[]> = {
   switches: ["closed"], terminals: [], lines: [], series_reactors: [], loads: ["p_mw", "q_mvar"],
   synchronous_machines: ["p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"], asynchronous_machines: ["p_mw", "q_mvar"],
   static_generators: ["p_mw", "q_mvar", "v_setpoint_pu"], external_grids: ["p_mw", "q_mvar", "v_setpoint_pu", "va_setpoint_degree"],
-  transformers_2w: ["tap_position"], transformers_3w: ["tap_position"], shunts: ["p_mw", "q_mvar"], earthing_transformers: [],
+  transformers_2w: ["tap_position"], transformers_3w: ["tap_position"], shunts: ["p_mw", "q_mvar", "steps_on"], earthing_transformers: [],
 };
 
 const SUFFIX: [string, string][] = [
@@ -61,6 +61,7 @@ const NAMES: Record<string, string> = {
   pcu_kw: "Copper losses Pcu", vn_hv_kv: "Rated voltage HV", vn_lv_kv: "Rated voltage LV", vn_tv_kv: "Rated voltage TV", vector_group: "Vector group", p_mw: "Active power P",
   q_mvar: "Reactive power Q", v_setpoint_pu: "Voltage setpoint", va_setpoint_degree: "Angle setpoint", q_min_mvar: "Qmin", q_max_mvar: "Qmax", length_km: "Length", parallel: "Parallel circuits",
   max_current_ka: "Rated current", p_zip: "P shares Z / I / P", q_zip: "Q shares Z / I / P", v_min_pu: "Lowest voltage", v_max_pu: "Highest voltage", closed: "Closed", model: "Data source",
+  steps_max: "Steps in the bank", steps_on: "Steps switched on", lower_pu: "Lower voltage limit", upper_pu: "Upper voltage limit", deadband_pu: "Width of the band",
   controlled_terminal: "Controlled terminal", type_id: "Type", r_pu: "Resistance r", x_pu: "Reactance x", b_pu: "Susceptance b", r_ohm_per_km: "Resistance r'", x_ohm_per_km: "Reactance x'",
   b_us_per_km: "Susceptance b'", r0_ohm_per_km: "Zero-sequence r0'", x0_ohm_per_km: "Zero-sequence x0'", b0_us_per_km: "Zero-sequence b0'", r0_pu: "Zero-sequence r0", x0_pu: "Zero-sequence x0",
   b0_pu: "Zero-sequence b0", uk0_percent: "Zero-sequence voltage uk0", ur0_percent: "Resistive part ur0", x0_magnetising_pu: "Zero-sequence magnetising x0m", x2_pu: "Negative-sequence x2",
@@ -79,21 +80,26 @@ export function labelOf(key: string) {
 /** Star points, each a small group of its own in the element dialog. */
 export const NEUTRALS: Record<string, string> = { neutral: "Star point", neutral_hv: "Star point HV", neutral_lv: "Star point LV", neutral_tv: "Star point TV" };
 export const neutralsOf = (def: string) => Object.keys(NEUTRALS).filter((k) => k in schema.$defs[def]!.properties);
-const HIDDEN = new Set(["overrides", "description", "tap_controller", "type_kind", "type_id", ...Object.keys(NEUTRALS)]);
+const HIDDEN = new Set(["overrides", "description", "tap_controller", "shunt_controller", "type_kind", "type_id", ...Object.keys(NEUTRALS)]);
 
 export function fieldsOf(def: string): Field[] {
   const { properties, required = [] } = schema.$defs[def]!;
   return Object.entries(properties).filter(([key]) => !HIDDEN.has(key)).map(([key, spec]) => {
-    const base = { key, options: (spec.enum ?? []) as string[], required: required.includes(key), unit: unitOf(key), label: def === "load" && key === "model" ? "Load model" : labelOf(key) };
+    const base = { key, options: (spec.enum ?? []) as string[], required: required.includes(key), unit: unitOf(key), label: def === "load" && key === "model" ? "Load model" : def === "shunt" && /^[pq]_/.test(key) ? `${labelOf(key)} per step` : labelOf(key) };
     const kind: Field["kind"] = spec.$ref ? "terminal" : key === "controlled_terminal" ? "terminal" : key === "grid_id" ? "grid"
       : spec.enum ? "enum" : spec.type === "array" ? "triple" : spec.type;
     return { ...base, kind };
   });
 }
 export const overrideKeys = (def: string) => Object.keys(schema.$defs[def]!.properties.overrides?.properties ?? {});
-export const hasTapController = (def: string) => "tap_controller" in schema.$defs[def]!.properties;
+/** Automatic voltage control of an element, stored as one object. start gives the values of a new controller. */
+export const CONTROLLERS: Record<string, { legend: string; text: string; start: (row: Row) => Record<string, unknown> }> = {
+  tap_controller: { legend: "Automatic tap changer", text: "This transformer has a voltage controller", start: (row) => ({ enabled: true, controlled_terminal: row.lv?.terminal, v_setpoint_pu: 1, mode: "stepped" }) },
+  shunt_controller: { legend: "Automatic switching", text: "This bank has a voltage controller", start: (row) => ({ enabled: true, controlled_terminal: row.bus?.terminal, lower_pu: 0.98, upper_pu: 1.02 }) },
+};
+export const controllerOf = (def: string) => Object.keys(CONTROLLERS).find((k) => k in schema.$defs[def]!.properties);
 
-const LOAD_FLOW = /^(control|p_mw|q_mvar|v_|va_|controlled|q_min|q_max|p_min|p_max|tap_|closed|p_zip|q_zip|p_exp|q_exp|initial)/;
+const LOAD_FLOW = /^(control|p_mw|q_mvar|v_|va_|controlled|q_min|q_max|p_min|p_max|tap_|steps_|closed|p_zip|q_zip|p_exp|q_exp|initial)/;
 const SHORT_CIRCUIT = /^(xdss|rdss|cos_phi|end_temp|power_station|oltc|voltage_control|s_sc|rx_|locked|pole|rated_efficiency|max_fault|x2|[rxb]0|uk0|ur0|neutral)/;
 export const pageOf = (key: string): "basic" | "loadflow" | "shortcircuit" =>
   SHORT_CIRCUIT.test(key) ? "shortcircuit" : LOAD_FLOW.test(key) ? "loadflow" : "basic";

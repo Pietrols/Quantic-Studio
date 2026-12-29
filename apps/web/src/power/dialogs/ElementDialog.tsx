@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, type Diagnostic } from "../api";
-import { classOf, fieldsOf, hasTapController, labelOf, neutralsOf, overrideKeys, pageOf, putRow, rowsOf, unitOf, whereUsed, type Field, type Row } from "../model";
+import { classOf, controllerOf, CONTROLLERS, fieldsOf, labelOf, neutralsOf, overrideKeys, pageOf, putRow, rowsOf, unitOf, whereUsed, type Field, type Row } from "../model";
 import { bench, useBench } from "../store";
 import { FieldInput } from "./FieldInput";
 import { Modal, Tabs } from "./Modal";
@@ -63,14 +63,15 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
       return (Object.keys(overrides).length ? { ...rest, overrides } : rest) as Row;
     });
   };
-  const putTap = (key: string, value: unknown) => {
-    if (value instanceof Error) { put(`tap_controller.${key}`, value); return; }
-    setTyping(({ [`tap_controller.${key}`]: _, ...rest }) => rest);
+  const controller = controllerOf(info.def);
+  const putControl = (key: string, value: unknown) => {
+    if (value instanceof Error) { put(`${controller}.${key}`, value); return; }
+    setTyping(({ [`${controller}.${key}`]: _, ...rest }) => rest);
     setRow((r) => {
-      const tap = { ...r.tap_controller };
-      if (value === undefined) delete tap[key];
-      else tap[key] = value;
-      return { ...r, tap_controller: tap };
+      const control = { ...r[controller!] };
+      if (value === undefined) delete control[key];
+      else control[key] = value;
+      return { ...r, [controller!]: control };
     });
   };
   const errorOf = (key: string) => {
@@ -153,10 +154,10 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
               return <tr key={k}><th scope="row">{labelOf(k)}</th><td>{String(type[k] ?? "-")} {unitOf(k)}</td><td><FieldInput field={{ ...f, required: false }} label={`Override ${labelOf(k)}`} value={row.overrides?.[k] ?? undefined} network={network} error={errorOf(k)} onChange={(v) => putOverride(k, v)} /></td></tr>;
             })}</tbody></table>}
         </>}
-        {page === "loadflow" && hasTapController(info.def) && <fieldset><legend>Automatic tap changer</legend>
-          <label className="check"><input type="checkbox" checked={!!row.tap_controller} onChange={(e) => setRow(({ tap_controller: _, ...r }) => (e.target.checked ? { ...r, tap_controller: { enabled: true, controlled_terminal: row.lv?.terminal, v_setpoint_pu: 1, mode: "stepped" } } : r) as Row)} /> This transformer has a voltage controller</label>
-          {row.tap_controller && <div className="fields">{fieldsOf("tap_controller").map((f) => <FieldInput key={f.key} field={f} value={row.tap_controller[f.key]} network={network}
-            error={typing[`tap_controller.${f.key}`] ?? problems?.find((d) => d.element_ref?.field === `tap_controller.${f.key}`)?.message} onChange={(v) => putTap(f.key, v)} />)}</div>}</fieldset>}
+        {page === "loadflow" && controller && <fieldset><legend>{CONTROLLERS[controller]!.legend}</legend>
+          <label className="check"><input type="checkbox" checked={!!row[controller]} onChange={(e) => setRow(({ [controller]: _, ...r }) => (e.target.checked ? { ...r, [controller]: CONTROLLERS[controller]!.start(row) } : r) as Row)} /> {CONTROLLERS[controller]!.text}</label>
+          {row[controller] && <div className="fields">{fieldsOf(controller).map((f) => <FieldInput key={f.key} field={f} value={row[controller][f.key]} network={network}
+            error={typing[`${controller}.${f.key}`] ?? problems?.find((d) => d.element_ref?.field === `${controller}.${f.key}`)?.message} onChange={(v) => putControl(f.key, v)} />)}</div>}</fieldset>}
         {page === "shortcircuit" && neutrals.map((n) => <NeutralGroup key={n} name={n} value={row[n]} network={network} error={neutralError(n)} onChange={(v) => put(n, v)}
           onTyping={(field, message) => setTyping(({ [`${n}.${field}`]: _, ...rest }) => (message ? { ...rest, [`${n}.${field}`]: message } : rest))} />)}
         {page === "description" && <div className="field"><label htmlFor="description">Description</label><textarea id="description" rows={6} value={row.description ?? ""} onChange={(e) => put("description", e.target.value || undefined)} /></div>}

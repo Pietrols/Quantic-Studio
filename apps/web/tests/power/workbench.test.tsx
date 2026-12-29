@@ -46,6 +46,15 @@ describe("dialogs", () => {
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
     expect(JSON.parse((screen.getByLabelText("The same element as stored") as HTMLTextAreaElement).value)).toEqual({ id: "x1", name: "x1" });
   });
+  it.each([["shunts", "This bank has a voltage controller", "shunt_controller", { enabled: true, controlled_terminal: "mill", lower_pu: 0.98, upper_pu: 1.02 }],
+    ["transformers_3w", "This transformer has a voltage controller", "tap_controller", { enabled: true, v_setpoint_pu: 1, mode: "stepped" }]] as const)("%s can get an automatic controller", (key, text, field, value) => {
+    render(<ElementDialog kind={key} initial={{ id: "x1", name: "x1", bus: { terminal: "mill" } }} isNew />);
+    fireEvent.click(screen.getByRole("tab", { name: /Load Flow/ }));
+    fireEvent.click(screen.getByLabelText(text));
+    if (key === "shunts") expect(screen.getByLabelText(/^Reactive power Q per step/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /JSON/ }));
+    expect(JSON.parse((screen.getByLabelText("The same element as stored") as HTMLTextAreaElement).value)[field]).toEqual(value);
+  });
   it("keeps edits when the user switches between form and JSON", () => {
     const load = rowsOf(network, "loads")[0]!;
     render(<ElementDialog kind="loads" initial={load} isNew={false} />);
