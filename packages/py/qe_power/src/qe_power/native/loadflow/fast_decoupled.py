@@ -6,11 +6,10 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
 from qe_power.native.core import build_ybus
-from qe_power.native.topology import find_islands
 
 from .flows import branch_flows
+from .islands import Result, solve_islands
 from .mismatch import mismatch
-from .newton import Result
 
 
 def decoupled_matrices(snapshot, variant):
@@ -55,8 +54,10 @@ def solve_fd(snapshot, options, variant, angle_cap_rad, voltage_cap_pu):
             or options.max_iterations_inner<1 or options.consider_q_limits
             or not all(math.isfinite(v) and v>0 for v in (angle_cap_rad,voltage_cap_pu))):
         return Result("invalid_options",False,None,0,[],["Invalid FD options or unsupported Q limits"],{})
-    if any(island.status!="supplied" for island in find_islands(snapshot)):
-        return Result("invalid_topology",False,None,0,[],["Exactly one declared slack per island required"],{})
+    return solve_islands(snapshot, lambda island: _solve_island(island, options, variant, angle_cap_rad, voltage_cap_pu))
+
+
+def _solve_island(snapshot, options, variant, angle_cap_rad, voltage_cap_pu):
     non_slack=np.array([i for i,k in enumerate(snapshot.kinds) if k!="slack"],dtype=int)
     pq=np.array([i for i,k in enumerate(snapshot.kinds) if k=="pq"],dtype=int)
     try:

@@ -7,7 +7,6 @@ from qe_core.power import apply_scenario
 from qe_core.validation import Diagnostic, Outcome, diagnostic
 from scipy.sparse import coo_matrix
 
-
 CONNECTIONS = {
     "switches": ("from", "to"), "lines": ("from", "to"), "series_reactors": ("from", "to"),
     "transformers_2w": ("hv", "lv"), "transformers_3w": ("hv", "lv", "tv"),

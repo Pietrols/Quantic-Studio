@@ -4,11 +4,10 @@ import math
 import numpy as np
 
 from qe_power.native.core import build_ybus
-from qe_power.native.topology import find_islands
 
 from .flows import branch_flows
+from .islands import Result, solve_islands
 from .mismatch import mismatch
-from .newton import Result
 
 
 def solve_gs(snapshot, options, acceleration):
@@ -22,8 +21,10 @@ def solve_gs(snapshot, options, acceleration):
             or not math.isfinite(options.tolerance_mva) or options.tolerance_mva <= 0
             or options.max_iterations_inner < 1 or options.consider_q_limits):
         return Result("invalid_options",False,None,0,[],["Invalid GS options or unsupported Q limits"],{})
-    if any(island.status != "supplied" for island in find_islands(snapshot)):
-        return Result("invalid_topology",False,None,0,[],["Exactly one declared slack per island required"],{})
+    return solve_islands(snapshot, lambda island: _solve_island(island, options, acceleration))
+
+
+def _solve_island(snapshot, options, acceleration):
     Y = build_ybus(snapshot).tocsr()
     diagonal = Y.diagonal()
     non_slack = np.array([i for i,k in enumerate(snapshot.kinds) if k!="slack"],dtype=int)
