@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
+from .lifetime import evaluate
 from .optics import optics
 from .resources import digest, parse
 from .storage import Storage
@@ -201,7 +202,9 @@ def simulate(study, progress=lambda *_: None):
     inputs["design"]["strings"].sort(key=lambda s: s["id"])
     inputs["resource"].pop("csv_text")
     basis = {
-        k: v for k, v in inputs.items() if k not in ("design", "optics", "battery")
+        k: v
+        for k, v in inputs.items()
+        if k not in ("design", "optics", "battery", "life", "tariff", "uncertainty")
     }
     basis.update(meter=d.meter, series=provenance["canonical_sha256"])
     version = METHOD + " / pvlib " + pvlib.__version__
@@ -216,6 +219,9 @@ def simulate(study, progress=lambda *_: None):
         version += " / " + study.optics.shade_model + " shade"
     if d.transient:
         version += " / first-order thermal lag"
+    analyses = evaluate(
+        study, rows, output, totals["ac"] if complete else None, progress, dispatch
+    )
     progress(len(rows), len(rows))
     return {
         "run_id": digest([inputs, provenance, version]),
@@ -224,6 +230,7 @@ def simulate(study, progress=lambda *_: None):
         "inputs": inputs,
         "provenance": provenance,
         "method": version,
+        "analyses": analyses,
         "monthly_kwh": months,
         "totals_kwh": totals,
         "annual_ac_kwh": totals["ac"] if complete else None,

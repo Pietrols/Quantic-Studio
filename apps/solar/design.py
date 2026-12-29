@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from .lifetime import Life, Tariff, Uncertainty
 from .optics import Optics
 from .resources import Record, Resource
 from .storage import Battery
@@ -158,3 +159,6 @@ class Study(Record):
     design: Design
     optics: Optics | None = None
     battery: Battery | None = None
+    tariff: Tariff | None = None
+    life: Life | None = None
+    uncertainty: Uncertainty | None = None
