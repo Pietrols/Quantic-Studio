@@ -1,0 +1,29 @@
+import pytest
+
+from apps.solar.resources import Resource, parse
+
+CSV = """start,end,ghi_wm2,dni_wm2,dhi_wm2,air_c,demand_kw,critical_kw,grid
+2024-02-29T11:00+02:00,2024-02-29T11:30+02:00,500,0,500,20,8,4,1"""
+
+
+def resource(text=CSV):
+    return Resource(supplier="Synthetic", revision="1", licence="CC0", grid="test",
+                    elevation_m=0, timezone="Africa/Lusaka", read=True,
+                    cache=True, redistribute=True, csv_text=text)
+
+
+def test_equivalent_intervals():
+    a, ma = parse(resource())
+    b, mb = parse(resource(CSV.replace("_kw", "_kwh").replace(",8,4,", ",4,2,")
+                           .replace("T11:", "T09:").replace("+02:00", "Z")))
+    assert a == b
+    assert ma["canonical_sha256"] == mb["canonical_sha256"]
+    assert ma["raw_sha256"] != mb["raw_sha256"]
+
+
+@pytest.mark.parametrize("text", [CSV.replace("+02:00", ""), CSV.replace("500", "nan"),
+                                  CSV+"\n"+CSV.splitlines()[1], CSV.replace("8,4", "2,4"),
+                                  CSV.replace("demand_kw", "energy"), CSV.replace("11:30","11:00")])
+def test_invalid(text):
+    with pytest.raises(ValueError):
+        parse(resource(text))
