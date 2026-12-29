@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "study": "motor_starting",
+  "id": "start-pumps",
+  "motor_id": "pump-motors",
+  "starter": "direct",
+  "rated_speed_rpm": 1482,
+  "locked_rotor_torque_percent": 70,
+  "breakdown_torque_percent": 220,
+  "inertia_kgm2": 900,
+  "load_breakaway_percent": 10,
+  "load_torque_percent": 85,
+  "load_exponent": 2,
+  "min_voltage_pu": 0.85
+}

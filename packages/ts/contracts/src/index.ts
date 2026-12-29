@@ -36,3 +36,12 @@ export type {ContingencyCommandV1} from './studies/contingency/ContingencyComman
 export type {ContingencyResultV1} from './studies/contingency/ContingencyResultV1';
 export type {ShortCircuitCommandV1} from './studies/shortcircuit/ShortCircuitCommandV1';
 export type {ShortCircuitResultV1} from './studies/shortcircuit/ShortCircuitResultV1';
+export type {MotorStartingCommandV1} from './studies/plant/MotorStartingCommandV1';
+export {motorStartingCommandV1Schema} from './studies/plant/MotorStartingCommandV1';
+export type {HarmonicCommandV1} from './studies/plant/HarmonicCommandV1';
+export {harmonicCommandV1Schema} from './studies/plant/HarmonicCommandV1';
+export type {ProtectionCommandV1} from './studies/plant/ProtectionCommandV1';
+export {protectionCommandV1Schema} from './studies/plant/ProtectionCommandV1';
+export type {ArcFlashCommandV1} from './studies/plant/ArcFlashCommandV1';
+export {arcFlashCommandV1Schema} from './studies/plant/ArcFlashCommandV1';
+export type {StudyResultV1} from './studies/plant/StudyResultV1';

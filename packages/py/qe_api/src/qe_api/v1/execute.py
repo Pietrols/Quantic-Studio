@@ -5,6 +5,7 @@ import sys
 from qe_power.native.contingency import run_contingencies
 from qe_power.native.fault import run_short_circuit
 from qe_power.native.loadflow.register import run_load_flow
+from qe_power.native.study import run_plant_study
 
 from .store import study_of
 
@@ -22,7 +23,7 @@ def execute(payload):
     if study == "load_flow":
         result, diagnostics = run_load_flow(network, command, *where)
     else:
-        engine = run_contingencies if study == "contingency" else run_short_circuit
+        engine = {"contingency": run_contingencies, "short_circuit": run_short_circuit}.get(study, run_plant_study)
         result, diagnostics = engine(network, command, *where, progress=_progress)
     notes = [d.to_dict() for d in diagnostics]
     if result is None:

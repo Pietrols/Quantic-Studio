@@ -117,6 +117,11 @@ def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
             "studies/contingency-command": ("1.0.0",),
             "studies/contingency-result": ("1.0.0",),
             "studies/short-circuit-command": ("1.0.0",),
+            "studies/motor-starting-command": ("1.0.0",),
+            "studies/harmonic-command": ("1.0.0",),
+            "studies/protection-command": ("1.0.0",),
+            "studies/arc-flash-command": ("1.0.0",),
+            "studies/study-result": ("1.0.0",),
             "studies/short-circuit-result": ("1.0.0",),
         }
         supported = versions.get(name, ("0.1.0",))

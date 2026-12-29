@@ -164,3 +164,32 @@ def render_short_circuit(result, diagnostics=()):
             [f["terminal_id"], c["element_id"], c["side"], *(_n(c["currents"][k]["magnitude"], 4) for k in ("i_a", "i_b", "i_c", "earth"))]
             for f in solved for c in f["contributions"]))
     return "\n".join(lines + _provenance(result))
+
+
+PLANT_TITLES = {"motor_starting": "Motor starting report", "harmonic": "Harmonic report", "protection": "Protection coordination report", "arc_flash": "Arc flash report"}
+
+
+def _cell(value, digits):
+    return "-" if value is None else value.replace("|", "/") if isinstance(value, str) else _n(value, digits)
+
+
+def render_plant_study(result, diagnostics=()):
+    """Every plant study has the same frame: facts, checks, tables, working, assumptions."""
+    lines = [f"# {PLANT_TITLES[result['study']]}", "", f"Network: {result['network_id']}", f"Scenario: {result['scenario_id'] or 'base data'}", f"Method: {result['method']}", ""]
+    notes = [d["message"] for d in diagnostics] + list(result["messages"])
+    lines += ["## Messages", "", *([f"- {text}" for text in notes] or ["No messages."]), ""]
+    if result["summary"]:
+        lines += ["## Summary", "", *(f"- {f['label']}: {_cell(f['value'], f['digits'])} {f['unit']}".rstrip() for f in result["summary"]), ""]
+    lines += ["## Limits exceeded", ""]
+    if result["violations"]:
+        lines += _table(["Element", "Check", "Value", "Limit"], ([v["element_id"], v["kind"], _n(v["value"]), f"{_n(v['limit'])} {v['unit']}"] for v in result["violations"]))
+    else:
+        lines += ["None of the limits in the command is exceeded." if result["limits_checked"] else "No limit was given, so nothing was checked.", ""]
+    for t in result["tables"]:
+        head = [f"{c['label']} ({c['unit']})" if c["unit"] else c["label"] for c in t["columns"]]
+        rows = ([_cell(v, c["digits"]) for v, c in zip(r["cells"], t["columns"], strict=True)] for r in t["rows"])
+        lines += [f"## {t['title']}", "", *([t["note"], ""] if t["note"] else []), *(_table(head, rows) if t["rows"] else ["Nothing to list.", ""])]
+    if result["charts"]:
+        lines += [f"Charts in the workbench and in results.json: {', '.join(c['title'].lower() for c in result['charts'])}.", ""]
+    lines += ["## Working", "", *(f"- {text}" for text in result["working"]), "", "## Assumptions", "", *(f"- {text}" for text in result["assumptions"]), ""]
+    return "\n".join(lines + _provenance(result))

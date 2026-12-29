@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "study": "arc_flash",
+  "id": "arc-flash",
+  "case": "max",
+  "voltage_pu": 1,
+  "method": "ieee1584_2002",
+  "devices": [
+    {
+      "id": "f3",
+      "name": "Pump feeder F3",
+      "element_id": "F3",
+      "side": "from",
+      "curve": "iec_standard_inverse",
+      "pickup_a": 400,
+      "time_setting": 0.2,
+      "instantaneous_a": null,
+      "breaker_s": 0.06
+    },
+    {
+      "id": "t1-lv",
+      "name": "Incomer A",
+      "element_id": "T1",
+      "side": "lv",
+      "curve": "iec_standard_inverse",
+      "pickup_a": 1400,
+      "time_setting": 0.25,
+      "instantaneous_a": null,
+      "breaker_s": 0.06
+    }
+  ],
+  "locations": [
+    {
+      "terminal_id": "main-A",
+      "equipment": "switchgear",
+      "earthing": "unearthed_or_resistance",
+      "gap_mm": 152,
+      "working_distance_mm": 910,
+      "device_id": "t1-lv",
+      "clearing_s": null
+    },
+    {
+      "terminal_id": "lv-mcc",
+      "equipment": "mcc_panel",
+      "earthing": "earthed",
+      "gap_mm": 25,
+      "working_distance_mm": 455,
+      "device_id": null,
+      "clearing_s": 0.2
+    }
+  ],
+  "boundary_j_cm2": 5,
+  "limit_j_cm2": 40
+}

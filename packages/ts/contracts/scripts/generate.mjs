@@ -90,7 +90,7 @@ if (process.argv.includes("--check")) {
   if (await readFile(networkV1Path, "utf8") !== networkV1Text) throw new Error("Stale network v1 type");
 } else await writeFile(networkV1Path, networkV1Text);
 
-for (const [name, path, folder] of [
+for (const [name, path, folder, withSchema] of [
   ["PowerDiagramV1", "project/diagram", "diagram"],
   ["PowerStudyCaseV1", "studies/study-case", "studies"],
   ["LoadFlowCommandV1", "studies/load-flow-command", "studies"],
@@ -99,13 +99,19 @@ for (const [name, path, folder] of [
   ["ContingencyResultV1", "studies/contingency-result", "studies/contingency"],
   ["ShortCircuitCommandV1", "studies/short-circuit-command", "studies/shortcircuit"],
   ["ShortCircuitResultV1", "studies/short-circuit-result", "studies/shortcircuit"],
+  ["MotorStartingCommandV1", "studies/motor-starting-command", "studies/plant", true],
+  ["HarmonicCommandV1", "studies/harmonic-command", "studies/plant", true],
+  ["ProtectionCommandV1", "studies/protection-command", "studies/plant", true],
+  ["ArcFlashCommandV1", "studies/arc-flash-command", "studies/plant", true],
+  ["StudyResultV1", "studies/study-result", "studies/plant"],
 ]) {
   const schema = JSON.parse(await readFile(root + "/" + path + ".schema.json", "utf8"));
   const { mkdir } = await import("node:fs/promises");
   const directory = output.replace("generated.ts", folder);
   await mkdir(directory, { recursive: true });
   const target = directory + "/" + name + ".ts";
-  const data = await compile(inline(schema), name, {bannerComment: "// Generated from versioned repository contract.", additionalProperties: false});
+  const data = await compile(inline(schema), name, {bannerComment: "// Generated from versioned repository contract.", additionalProperties: false})
+    + (withSchema ? `\nexport const ${name[0].toLowerCase()}${name.slice(1)}Schema = ${JSON.stringify(schema, null, 2)} as const;\n` : "");
   if (process.argv.includes("--check")) {
     if (await readFile(target, "utf8") !== data) throw Error("Stale generated " + name);
   } else await writeFile(target, data);

@@ -15,6 +15,8 @@ from pathlib import Path
 from qe_core.power import LATEST, validate_network_v1
 from qe_core.studies import validate_study
 from qe_core.studies.contingency import validate_contingency_command
+from qe_core.studies.plant import SCHEMAS as PLANT_STUDIES
+from qe_core.studies.plant import validate_plant_command
 from qe_core.studies.shortcircuit import validate_shortcircuit_command
 from qe_core.validation import diagnostic
 
@@ -55,12 +57,15 @@ def empty_network(name, frequency_hz):
 
 
 def study_of(command):
-    """Each command contract has one field that no other has."""
+    """The plant studies name themselves; each older command has one field that no other has."""
+    if "study" in command:
+        return command["study"] if command["study"] in PLANT_STUDIES else "plant"
     return "contingency" if "load_flow" in command else "short_circuit" if "fault_type" in command else "load_flow"
 
 
 CHECKS = {"contingency": validate_contingency_command, "short_circuit": validate_shortcircuit_command,
-          "load_flow": lambda command, network: validate_study(command, "command")}
+          "load_flow": lambda command, network: validate_study(command, "command"),
+          **dict.fromkeys((*PLANT_STUDIES, "plant"), validate_plant_command)}
 
 
 def validate_studies(studies, network):

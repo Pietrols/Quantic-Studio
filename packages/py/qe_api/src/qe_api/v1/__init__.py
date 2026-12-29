@@ -10,7 +10,12 @@ from qe_core.power import apply_scenario
 from qe_core.results import ResultStore, preview_model_update, study_input_hash
 from qe_power.native.loadflow.register import options_from
 from qe_report import PDFRenderError, render_pdf
-from qe_report.native import render_contingency, render_native_loadflow, render_short_circuit
+from qe_report.native import (
+    render_contingency,
+    render_native_loadflow,
+    render_plant_study,
+    render_short_circuit,
+)
 
 from qe_api.runner import WorkerError
 
@@ -24,6 +29,7 @@ from .store import (
     validate_document,
 )
 
+STUDIES = ("load_flow", "contingency", "short_circuit", "motor_starting", "harmonic", "protection", "arc_flash")
 METHODS = ("ac_newton_raphson", "ac_newton_raphson_current", "ac_gauss_seidel", "ac_fast_decoupled_xb", "ac_fast_decoupled_bx", "dc")
 
 
@@ -56,7 +62,7 @@ def capabilities():
     for method in METHODS:
         _, refused = options_from(default_command() | {"method": method, "consider_q_limits": False})
         rows.append({"method": method, "engine": None if refused else ENGINE, "reason": refused[0][1] if refused else None})
-    return {"load_flow_methods": rows, "studies": ["load_flow", "contingency", "short_circuit"]}
+    return {"load_flow_methods": rows, "studies": list(STUDIES)}
 
 
 def register(app: FastAPI, root, runner, max_bytes):
@@ -196,6 +202,8 @@ def register(app: FastAPI, root, runner, max_bytes):
         value = run["result"]
         if "contingencies" in value:
             text = render_contingency(value, notes)
+        elif "study" in value:
+            text = render_plant_study(value, notes)
         elif "faults" in value:
             text = render_short_circuit(value, notes)
         else:

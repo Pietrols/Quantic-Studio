@@ -10,5 +10,9 @@ All fault data are invented round numbers, not data of real equipment.
     uv run qe power contingency examples/power_v1/network.json --study-command examples/power_v1/contingency.json --out out
     uv run qe power shortcircuit examples/power_v1/network.json --study-command examples/power_v1/shortcircuit.json --out out
     uv run qe power shortcircuit examples/power_v1/network.json --study-command examples/power_v1/iec60909.json --out out
+    uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/motor-starting.json --out out
+    uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/harmonics.json --out out
+    uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/protection.json --out out
+    uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/arc-flash.json --out out
 
 Add `--report-format pdf` for a PDF beside report.md and results.json.

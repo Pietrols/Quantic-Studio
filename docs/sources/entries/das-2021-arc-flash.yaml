@@ -1,0 +1,13 @@
+id: das-2021-arc-flash
+title: "Arc Flash Hazard Analysis and Mitigation"
+edition: second
+authors:
+  - J. C. Das
+publisher: IEEE Press and Wiley
+year: 2021
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: Equations 1.10 to 1.16 (printed pages 18 to 20), read on the page images on 2026-12-29, and the distance exponents of Table 1.7 (page 20). These are the IEEE 1584 equations of 2002. The 2018 edition is a recorded gap (decision D18).
+purpose: Plant studies of milestone M3.3
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2026-12-29-Claude-WP-3.25-changed-design.md

@@ -991,7 +991,7 @@ Change record: none
 
 ### WP-3.22 Dynamic motor starting
 
-Status: [ ] Not started
+Status: [!] Changed design | due to the result format of CC-9 needing no separate motor contract, while original was an engine without contract or screen, as it was better for running it from the command line, the API and the workbench on the same day; soft starters and drives are not built | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/motor/**`, `packages/py/qe_power/tests/native/motor/**`
@@ -999,22 +999,22 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/motor/**`, `packages/py/q
 Static and dynamic motor starting with torque-slip models and load torque, starter types, voltage dip at terminals over time. Acceptance to be detailed in WP-3.60.
 
 Learning note: `docs/learning/dynamic-motor-starting.md`.
-Change record: none
+Change record: [!] Changed design | due to the result format of CC-9 needing no separate motor contract, while original was an engine without contract or screen, as it was better for running it from the command line, the API and the workbench on the same day; soft starters and drives are not built | Claude | 2026-12-29
 
 ### WP-3.23 Contract Change CC-9: harmonic, protection and arc-flash contracts
 
-Status: [ ] Not started
+Status: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, waiting for approval by Peter | Claude | 2026-12-29
 Lane: W-D (DeepSeek worker), runs alone on the affected schemas
 Depends on: WP-3.5
 Owned paths: `contracts/studies/harmonic-*.schema.json`, `contracts/studies/protection-*.schema.json`, `contracts/studies/arcflash-*.schema.json`, `packages/py/qe_core/src/qe_core/studies/plant.py`, `packages/py/qe_core/tests/studies/test_plant*.py`
 
 Acceptance to be detailed in WP-3.60.
 Learning note: none.
-Change record: none
+Change record: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, waiting for approval by Peter | Claude | 2026-12-29
 
 ### WP-3.24 Harmonic analysis
 
-Status: [ ] Not started
+Status: [!] Changed design | due to the study solving balanced orders only, while original was silent about triplen orders, as it was better for refusing multiples of 3 by name than for solving them in the wrong network | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.23
 Owned paths: `packages/py/qe_power/src/qe_power/native/harmonic/**`, `packages/py/qe_power/tests/native/harmonic/**`
@@ -1022,11 +1022,11 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/harmonic/**`, `packages/p
 Frequency scan (driving-point impedance), harmonic load flow with current-source injections, THD and IHD, resonance identification. Sources: Arrillaga and Watson; Das (2002). Acceptance to be detailed in WP-3.60.
 
 Learning note: `docs/learning/harmonic-analysis.md`.
-Change record: none
+Change record: [!] Changed design | due to the study solving balanced orders only, while original was silent about triplen orders, as it was better for refusing multiples of 3 by name than for solving them in the wrong network | Claude | 2026-12-29
 
 ### WP-3.25 Protection curves, coordination and arc flash
 
-Status: [ ] Not started
+Status: [!] Changed design | due to IEEE 1584 of 2018 not being owned, while original was incident energy by IEEE 1584, as it was better for using the 2002 equations with a warning in every result than for guessing the coefficients of 2018 | Claude | 2026-12-29
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.21, WP-3.23
 Owned paths: `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`
@@ -1034,7 +1034,7 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/protection/**`, `packages
 IEC and IEEE inverse-time curves, coordination margins, clearing time from fault currents, incident energy by IEEE 1584 (edition gap recorded per D18). Sources: Blackburn and Domin; Alstom NPAG; Das (2021). Acceptance to be detailed in WP-3.60.
 
 Learning note: `docs/learning/protection-and-arc-flash.md`.
-Change record: none
+Change record: [!] Changed design | due to IEEE 1584 of 2018 not being owned, while original was incident energy by IEEE 1584, as it was better for using the 2002 equations with a warning in every result than for guessing the coefficients of 2018 | Claude | 2026-12-29
 
 ### WP-3.36 Milestone M3.3 audit
 

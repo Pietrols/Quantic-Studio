@@ -238,6 +238,32 @@ def test_update_model_writes_bank_steps_and_names_what_it_cannot_store(root):
     assert save(client, "network", preview["network"]).status_code == 200
 
 
+@pytest.mark.parametrize("file,judged,title", [("motor-starting", "passed", "Motor starting report"), ("harmonics", "violated", "Harmonic report"),
+                                               ("protection", None, "Protection coordination report"), ("arc-flash", "violated", "Arc flash report")])
+def test_plant_studies_run_and_report(root, file, judged, title):
+    shutil.copy(PLANT / "studies.json", root / "plant")
+    client = client_for(root)
+    studies, command = documents(client)["studies"]["data"], json.loads((PLANT / f"{file}.json").read_text())
+    studies["commands"].append(command)
+    next(c for c in studies["cases"] if c["id"] == "normal")["command_ids"].append(command["id"])
+    assert save(client, "studies", studies).status_code == 200
+    run_id, seen = run(client, command["id"], "normal")
+    envelope = seen[-1]["envelope"]
+    assert envelope["valid_result"], envelope["diagnostics"]
+    assert judged is None or envelope["limit_assessment"] == judged
+    text = client.get(f"{CASE}/cases/normal/runs/{run_id}/report").text
+    assert text.startswith(f"# {title}") and "## Assumptions" in text and "| nan" not in text and "| inf" not in text
+    assert client.get(f"{CASE}/cases/normal/runs/{run_id}/report", params={"format": "pdf"}).content.startswith(b"%PDF")
+
+
+def test_a_plant_command_with_a_wrong_name_is_not_saved(root):
+    client = client_for(root)
+    studies, command = documents(client)["studies"]["data"], json.loads((PLANT / "motor-starting.json").read_text())
+    studies["commands"].append(command | {"motor_id": "ghost"})
+    answer = save(client, "studies", studies)
+    assert answer.status_code == 422 and "Unknown motor ghost" in answer.text
+
+
 def test_create_project_and_refuse_bad_names(client, root):
     assert client.post("/api/v1/projects", json={"name": "new-one", "frequency_hz": 50}).status_code == 201
     assert client.get("/api/v1/projects/new-one").json()["documents"]["network"]["data"]["terminals"] == []
