@@ -187,3 +187,29 @@ def test_ac_feeder_and_energised_transformer():
     data = demo()
     data["design"] = d.model_dump()
     simulate(Study.model_validate(data))
+
+
+def test_quality_flags_survive_reports_and_irregular_intervals():
+    import csv
+    import io
+    from apps.solar.reports import export
+
+    study = Study.model_validate(demo())
+    study.resource.csv_text = (
+        study.resource.csv_text.splitlines()[0]
+        + ",quality\n"
+        + (
+            "2024-02-29T21:30Z,2024-02-29T22:15Z,0,0,0,20,4,2,1,estimated\n"
+            "2024-02-29T22:15Z,2024-02-29T22:30Z,0,0,0,20,4,2,1,measured"
+        )
+    )
+    report = simulate(study)
+    assert report["provenance"]["quality_hours"] == {
+        "estimated": 0.75,
+        "measured": 0.25,
+    }
+    assert [m["demand"] for m in report["monthly_kwh"].values()] == [2, 2]
+    assert report["annual_ac_kwh"] is None
+    exported = list(csv.DictReader(io.StringIO(export(report, "csv").decode())))
+    assert [r["quality"] for r in exported] == ["estimated", "measured"]
+    assert "estimated: 0.75" in export(report, "md").decode()

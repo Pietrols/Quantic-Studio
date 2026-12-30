@@ -63,3 +63,34 @@ def test_repeated_local_hour_boundaries():
     repeated = datetime(2024, 11, 3, 6, tzinfo=UTC)
     assert hour_boundary(first, zone) == repeated
     assert hour_boundary(repeated, zone) == datetime(2024, 11, 3, 7, tzinfo=UTC)
+
+
+def test_quality_is_declared_and_hash_distinguishes_flags():
+    header, row = CSV.splitlines()
+    a, meta = parse(resource(header + ",quality\n" + row + ",estimated"))
+    b, other = parse(resource(header + ",quality\n" + row + ",measured"))
+    assert a[0].quality == "estimated"
+    assert b[0].quality == "measured"
+    assert meta["quality_hours"] == {"estimated": 0.5}
+    assert meta["canonical_sha256"] != other["canonical_sha256"]
+    for invalid in ["", "missing", "rejected"]:
+        with pytest.raises(ValueError, match="quality"):
+            parse(resource(header + ",quality\n" + row + "," + invalid))
+
+
+def test_spring_forward_and_half_hour_offset():
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+    from apps.solar.resources import hour_boundary
+
+    ny = ZoneInfo("America/New_York")
+    assert hour_boundary(datetime(2024, 3, 10, 6, 45, tzinfo=UTC), ny) == datetime(
+        2024, 3, 10, 7, tzinfo=UTC
+    )
+    lord_howe = ZoneInfo("Australia/Lord_Howe")
+    assert hour_boundary(
+        datetime(2024, 4, 6, 14, 45, tzinfo=UTC), lord_howe
+    ) == datetime(2024, 4, 6, 15, tzinfo=UTC)
+    assert hour_boundary(
+        datetime(2024, 4, 6, 15, 15, tzinfo=UTC), lord_howe
+    ) == datetime(2024, 4, 6, 15, 30, tzinfo=UTC)

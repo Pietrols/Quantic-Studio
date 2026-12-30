@@ -14,6 +14,7 @@ def export(run, kind):
     if kind == "csv":
         data = io.StringIO()
         writer = csv.writer(data)
+        tagged = "quality_hours" in run["provenance"]
         extra = [
             *run["intervals"][0]["storage"],
             *run["intervals"][0].get("standalone", {}),
@@ -24,6 +25,7 @@ def export(run, kind):
                 "start",
                 "end",
                 "grid",
+                *(["quality"] if tagged else []),
                 *[k + "_kw" for k in run["totals_kwh"]],
                 *extra,
             ]
@@ -35,6 +37,7 @@ def export(run, kind):
                     r["start"],
                     r["end"],
                     int(r["grid"]),
+                    *([r["quality"]] if tagged else []),
                     *(r["kw"][k] for k in run["totals_kwh"]),
                     *((r["storage"] | r.get("standalone", {}))[k] for k in extra),
                 ]
@@ -55,6 +58,13 @@ def export(run, kind):
         "Reporting timezone " + meta["resource"]["timezone"],
         "Site and rating source " + d["source"],
         "Weather source " + meta["resource"]["supplier"],
+        "Declared interval quality (hours): "
+        + (
+            ", ".join(f"{k}: {v:g}" for k, v in sorted(p["quality_hours"].items()))
+            if "quality_hours" in p
+            else "not supplied"
+        ),
+        "Quality labels are source declarations, not independent verification.",
         "Annual potential AC (kWh) "
         + str(
             run["annual_ac_kwh"] if run["annual_ac_kwh"] is not None else "unavailable"

@@ -270,6 +270,7 @@ def simulate(study, progress=lambda *_: None):
                 "start": row.start.isoformat(),
                 "end": row.end.isoformat(),
                 "grid": row.grid,
+                **({"quality": row.quality} if row.quality else {}),
                 "kw": powers,
                 "storage": state,
                 "strings": {

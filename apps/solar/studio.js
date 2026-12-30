@@ -699,7 +699,10 @@ $("preview").onclick = async () => {
       " to " +
       v.end +
       "\n" +
-      v.sample.map((r) => r.start + " · " + r.demand_kw + " kW").join("\n");
+      (v.quality_hours
+        ? "Declared quality: " + Object.entries(v.quality_hours).map(([key, hours]) => key + " " + hours + " h").join(", ") + "\n"
+        : "Quality: not supplied\n") +
+      v.sample.map((r) => r.start + " · " + r.demand_kw + " kW" + (r.quality ? " · " + r.quality : "")).join("\n");
     message("Checked · " + v.raw_sha256);
   } catch (e) {
     report(e);

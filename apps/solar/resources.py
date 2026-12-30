@@ -80,6 +80,7 @@ class Interval(Record):
     demand_kw: FiniteFloat = Field(ge=0)
     critical_kw: FiniteFloat = Field(ge=0)
     grid: bool
+    quality: Literal["measured", "estimated", "synthetic", "unknown"] | None = None
 
     @property
     def hours(self):
@@ -117,6 +118,9 @@ def parse(resource):
         "critical_" + units,
         "grid",
     }
+    tagged = "quality" in header
+    if tagged:
+        required.add("quality")
     if set(header) != required or len(header) != len(required):
         raise ValueError(
             "Use exactly these interval columns: " + ", ".join(sorted(required))
@@ -140,6 +144,7 @@ def parse(resource):
                 dhi=r["dhi_wm2"],
                 air_c=r["air_c"],
                 grid=r["grid"],
+                quality=r["quality"] if tagged else None,
                 demand_kw=float(r["demand_" + units]) / scale,
                 critical_kw=float(r["critical_" + units]) / scale,
             )
@@ -152,15 +157,23 @@ def parse(resource):
             raise ValueError(f"CSV row {line}: {exc}") from exc
     if not rows:
         raise ValueError("Missing intervals")
-    return rows, {
+    metadata = {
         "raw_sha256": digest(resource.csv_text.encode()),
-        "canonical_sha256": digest([r.model_dump(mode="json") for r in rows]),
+        "canonical_sha256": digest(
+            [r.model_dump(mode="json", exclude_none=True) for r in rows]
+        ),
         "intervals": len(rows),
         "start": rows[0].start.isoformat(),
         "end": rows[-1].end.isoformat(),
         "columns": header,
         "alignment": resource.alignment.model_dump() if resource.alignment else None,
     }
+    if tagged:
+        quality_hours = {}
+        for row in rows:
+            quality_hours[row.quality] = quality_hours.get(row.quality, 0.0) + row.hours
+        metadata["quality_hours"] = quality_hours
+    return rows, metadata
 
 
 def hour_boundary(t, zone):
