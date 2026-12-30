@@ -246,8 +246,8 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
         pieces = parts(module, segment["orientation"], kind)
         area = np.zeros((len(pieces), len(directions)))
         cell = np.zeros((len(pieces), len(directions)))
-        rows = {}  # pieces of one row stand side by side, so their shadows add
-        for (rb, rz, high, line), stretches in which.casters[c]:
+        before = []  # shadows that lie on the module already: (where, left, right, bottom, top), each for all directions
+        for (rb, rz, high, _), stretches in which.casters[c]:
             with np.errstate(divide="ignore", invalid="ignore"):
                 t = np.where(lit, (-rb * sine + rz * cosine) / np.where(lit, front, 1), -1)
             base = rb * cosine + rz * sine - (high / 2 if table.tracker else 0) - module.v - t * upward
@@ -255,8 +255,7 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
             near = np.flatnonzero((t > 1e-9) & (base < module.height) & (base + high > 0))
             if not len(near):
                 continue
-            aside, bottom = (t * da)[near], base[near]
-            some = np.zeros((len(pieces), len(near)))
+            aside = (t * da)[near]
             for start, end in stretches:
                 # An edge at the end of the reach stands for a row that goes on.
                 left = np.full(len(near), -np.inf) if start <= -ENDLESS + 1e-6 else start - aside
@@ -264,17 +263,33 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
                 hit = np.flatnonzero((left < module.width) & (right > 0))
                 if not len(hit):
                     continue
+                at = near[hit]
+                left, right, bottom, top = left[hit], right[hit], base[at], base[at] + high
+                own, more = np.zeros((len(pieces), len(at))), np.zeros((len(pieces), len(at)))
                 for i, (_, u0, u1, nu, v0, v1, nv) in enumerate(pieces):
-                    lu, wu = _cover(left[hit], right[hit], u0, u1, nu)
-                    lv, wv = _cover(bottom[hit], bottom[hit] + high, v0, v1, nv)
-                    some[i, hit] += lu * lv
-                    cell[i, near[hit]] = np.maximum(cell[i, near[hit]], wu * wv)
-            # A further row hides behind a nearer one, so the larger shadow counts and not the sum.
-            if line not in rows:
-                rows[line] = np.zeros_like(area)
-            beside = rows[line]
-            beside[:, near] = np.minimum(1, beside[:, near] + some)
-            area[:, near] = np.maximum(area[:, near], beside[:, near])
+                    lu, wu = _cover(left, right, u0, u1, nu)
+                    lv, wv = _cover(bottom, top, v0, v1, nv)
+                    own[i] = more[i] = lu * lv
+                    cell[i, at] = np.maximum(cell[i, at], wu * wv)
+                # Shadows of two rows can lie side by side or on top of each other. What lies on an earlier one counts once.
+                for where, *edges in before:
+                    both = np.flatnonzero(where[at])
+                    if not len(both):
+                        continue
+                    a0, a1, b0, b1 = (e[at[both]] for e in edges)
+                    a0, a1, b0, b1 = np.maximum(a0, left[both]), np.minimum(a1, right[both]), np.maximum(b0, bottom[both]), np.minimum(b1, top[both])
+                    if not np.any((a1 > a0) & (b1 > b0)):
+                        continue
+                    for i, (_, u0, u1, _, v0, v1, _) in enumerate(pieces):
+                        wide, tall = np.clip(a1, u0, u1) - np.clip(a0, u0, u1), np.clip(b1, v0, v1) - np.clip(b0, v0, v1)
+                        more[i, both] -= np.maximum(wide, 0) * np.maximum(tall, 0) / ((u1 - u0) * (v1 - v0))
+                area[:, at] = np.minimum(1, np.maximum(np.maximum(area[:, at], own), area[:, at] + more))
+                full = [np.zeros(len(directions), dtype=bool), *(np.zeros(len(directions)) for _ in range(4))]
+                for whole, part in zip(full, (True, left, right, bottom, top), strict=True):
+                    whole[at] = part
+                before.append(full)
+        # No cell can be shaded less than the mean of all cells, also when several shadows meet on it.
+        cell = np.maximum(cell, area)
         if which.walls[c] or which.others[c]:
             corner = table.corner + module.u * table.along + module.v * table.up
             grid = [(u0 + (u1 - u0) * x, v0 + (v1 - v0) * y) for _, u0, u1, _, v0, v1, _ in pieces for x, y in _SPOTS[len(pieces) > 3]]

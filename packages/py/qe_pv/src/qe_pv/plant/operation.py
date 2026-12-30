@@ -124,6 +124,7 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
             flows["moved"][k], flows["missing"][k], flows["overflow"][k] = tank.move(k, pumping, h)
             flows["level"][k] = tank.level
         charge = discharge = made = brought = sent = 0.0
+        running = False
         room = min(b["charge_kw"], max(0.0, size - state) / into / h) if b else 0.0
         if on[k]:
             used = min(s, need)
@@ -173,7 +174,7 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
             have = ready if forms else 0.0
             if g and need > (s if forms else 0.0) + have + 1e-9:
                 # The generator carries what is missing, but never less than its lowest load. Then the sun has to step back.
-                least = g["p_kw"] * g["lowest_load_percent"] / 100
+                running, least = True, g["p_kw"] * g["lowest_load_percent"] / 100
                 # Once it runs there is a voltage, so a battery that cannot form one helps as well.
                 made = min(g["p_kw"], max(least, need - s - ready))
                 used = min(s, max(0.0, need - made))
@@ -192,7 +193,7 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
                 need -= used + discharge
             else:
                 flows["no_voltage"][k] = s
-            if b and b["coupling"] == "dc" and discharge == 0 and (forms or made > 0):  # the same as with the grid: what the inverter turns away
+            if b and b["coupling"] == "dc" and discharge == 0 and (forms or running):  # the same as with the grid: what the inverter turns away
                 charge += min(float(clipped[k]), room - charge)
         if b:
             state += charge * into * h - discharge / out_of * h
@@ -202,7 +203,7 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
         flows["critical_unmet"][k] = max(0.0, must * critical - served)
         flows["imported"][k], flows["exported"][k] = brought, sent
         flows["charged"][k], flows["discharged"][k], flows["generated"][k] = charge, discharge, made
-        flows["fuel_l"][k] = (g["fuel_idle_l_per_h"] + g["fuel_l_per_kwh"] * made) if g and made > 0 else 0.0  # litres per hour
+        flows["fuel_l"][k] = (g["fuel_idle_l_per_h"] + g["fuel_l_per_kwh"] * made) if g and (made > 0 or running) else 0.0  # litres per hour, also when it only gives the voltage
         charge_state[k] = state
     return flows, charge_state
 

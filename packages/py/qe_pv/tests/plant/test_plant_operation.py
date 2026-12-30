@@ -78,6 +78,9 @@ def test_generator_gives_the_voltage_for_the_battery():
     weak = BATTERY | {"forms_island": False, "first_percent": 100}
     f, state = solve([0], [60], [0], generator=GENERATOR, battery=weak)
     assert f["generated"][0] == 30 and f["discharged"][0] == 30 and f["unmet"][0] == 0 and state[0] == pytest.approx(100 - 30 / 0.8)
+    # Allowed down to no load at all it only gives the voltage, but it runs and burns what it burns when idle.
+    f, _ = solve([0], [20], [0], generator=GENERATOR | {"lowest_load_percent": 0}, battery=weak)
+    assert f["generated"][0] == 0 and f["discharged"][0] == 20 and f["fuel_l"][0] == 2
     f, _ = solve([0], [60], [0], battery=weak)
     assert f["discharged"][0] == 0 and f["unmet"][0] == 60
 
