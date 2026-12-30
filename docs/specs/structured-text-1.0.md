@@ -159,7 +159,7 @@ Limits: 64 statements and 40 parts of an expression inside one another, 199 oper
 ## 9. Not in the language
 
 Pointers and references, direct addresses (`%IX0.0`, AT), access to one bit (`W.3`), date types, LTIME, WSTRING, classes and
-methods, GOTO, global variables, EN and ENO. Each is refused by name.
+methods, GOTO, global variables, EN and ENO. Each is refused before a run.
 
 ## 10. Evidence
 

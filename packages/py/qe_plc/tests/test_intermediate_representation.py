@@ -191,7 +191,17 @@ T := T#1s * I; S := 'ab'; L.Low := L.Low / 2.0 ** 2;
 END_PROGRAM"""
 
 
-@pytest.mark.parametrize("good", [build_subset(STARTER), build(RICH)], ids=["subset", "types"])
+UNITS = """FUNCTION Half : INT VAR_INPUT X : INT; END_VAR VAR_IN_OUT Total : INT; END_VAR Total := Total + X; Half := X / 2; END_FUNCTION
+FUNCTION_BLOCK Step VAR_INPUT Go : BOOL; END_VAR VAR_OUTPUT N : INT; END_VAR VAR E : R_TRIG; END_VAR
+E(CLK := Go); IF E.Q THEN N := LIMIT(0, N + 1, 9); END_IF; END_FUNCTION_BLOCK
+PROGRAM Main VAR_OUTPUT A, B : INT; END_VAR VAR S : ARRAY[1..2] OF Step; T : TON; I : INT; END_VAR
+FOR I := 1 TO 2 DO S[I](Go := I = 2, N => A); IF I > 5 THEN EXIT; END_IF; END_FOR;
+CASE A OF 0, 3..4: B := 1; ELSE B := Half(X := A, Total := B); END_CASE;
+T(IN := TRUE, PT := T#1s); WHILE B > 100 DO B := B - 1; CONTINUE; END_WHILE; REPEAT RETURN; UNTIL TRUE END_REPEAT;
+END_PROGRAM"""
+
+
+@pytest.mark.parametrize("good", [build_subset(STARTER), build(RICH), build(UNITS)], ids=["subset", "types", "units"])
 def test_a_damaged_document_is_refused_or_still_runs_without_a_crash(good):
     """Each single field replaced by seven wrong values. Nothing but PlcError may leave the engine."""
 

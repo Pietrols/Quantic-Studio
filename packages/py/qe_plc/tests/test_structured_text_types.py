@@ -201,3 +201,7 @@ def test_word_salad_gives_a_diagnostic_and_nothing_else():
             assert 1 <= error.line <= len(lines) and 1 <= error.column <= len(lines[error.line - 1]) + 1, (error, source)
             assert error.code not in ("IR_INVALID", "IR_UNKNOWN_OPERATION"), source
     assert failed > 3000
+
+
+def test_words_of_other_parts_of_a_project_are_ordinary_names():
+    assert run("Step := Step + 1; Task := Step * 2;", "Step, Task : INT;") == {"Step": 1, "Task": 2}
