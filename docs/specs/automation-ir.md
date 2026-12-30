@@ -1,6 +1,7 @@
 # Intermediate representation of PLC programs (IR)
 
-Status: version 1.0.0, built with WP-5.02. Code: `packages/py/qe_plc/src/qe_plc/ir/`. The IR is internal to the engine. It is
+Status: version 2.0.0. WP-5.02 built version 1.0.0 for the first subset; WP-5.05 replaced it, because types, arrays and
+structures change the shape of the document. No document of version 1.0.0 was ever stored in a project. Code: `packages/py/qe_plc/src/qe_plc/ir/`. The IR is internal to the engine. It is
 plain JSON data, so it can be stored, compared and checked, but it is not a repository contract.
 
 ## 1. Why it exists
@@ -10,7 +11,7 @@ and one machine serve them all. A rule such as "INT never wraps" is then written
 
 ```
 quantic-st-0.1 text --> existing parser --> from_subset --+
-quantic-st-1.0 text --> (WP-5.05)       ------------------+--> load_ir (full check) --> Machine --> scans with working
+quantic-st-1.0 text --> st.parser ----> st.build ---------+--> load_ir (full check) --> Machine --> scans with working
 ladder, blocks, charts --> (later)      ------------------+
 ```
 
@@ -21,7 +22,9 @@ ladder, blocks, charts --> (later)      ------------------+
 | `ir_version` | a version that is not listed as supported is refused with `IR_VERSION` |
 | `profile` | capability profile of the program |
 | `source_sha256` | fingerprint of the source |
-| `unit` | name, `variables` and `body` |
+| `types` | enumerations and structures, with their start values |
+| `units` | program units by name in capitals: `variables` and `body` |
+| `entry` | the program to run |
 
 Every operation has `op`, `id` and `span`. `span` is `[line, column, end line, end column]` in the source. `id` is the path to
 the node, for example `Main/0/branches/1/condition`. Spaces, comments and line breaks do not change it; a statement inserted
@@ -29,15 +32,20 @@ above does. The body list is the execution order.
 
 | Statement | Fields |
 | --- | --- |
-| `assign` | `target`, `value`, `text` |
+| `assign` | `target` (a place), `value`, `text` |
 | `if` | `branches` (`condition`, `text`, `body`), `otherwise` or null |
-| `call_block` | `instance`, `inputs` that the program gives, `omitted` inputs with the rule for each |
+| `call_block` | `instance` (a place), `text`, `inputs` that the program gives, `omitted` inputs with the rule for each |
 
 | Expression | Fields |
 | --- | --- |
-| `const`, `load`, `output` | a value, a variable, an output of a block |
+| `const`, `load` | a value; the value of a place |
 | `convert`, `neg`, `not` | `value` |
+| `mul_time`, `div_time` | TIME scaled by a whole number |
 | `add sub mul div mod pow`, `eq ne lt gt le ge`, `and or xor` | `left`, `right`, both of one type |
+
+A **place** says where a value lives: `variable`; `index` with `base` and `indices`; `field` with `base` and `field`. A type is a
+name such as `INT`, or `{"string": 20}`, `{"array": [[1, 10]], "of": "REAL"}`, `{"enumeration": "MODE"}`, `{"structure": "LIMITS"}`,
+`{"block": "TON", "library": "quantic-0.1"}`.
 
 ## 3. Rules
 
@@ -51,12 +59,16 @@ above does. The body list is the execution order.
    front end wrote.
 5. **Both sides of AND and OR always run,** so a division by zero on the right is never hidden.
 6. **Nothing wraps.** An integer or TIME result outside its type stops the run.
+7. **An input value must fit its declared type** in both engines: whole numbers and TIME in range, REAL finite and rounded to
+   binary32. Otherwise the run is refused with `INPUT_EVENT`. (Before WP-5.05 the first engine accepted any whole number for an
+   INT input. Stored projects have BOOL inputs only, so none is affected.)
 
 ## 4. Evidence
 
 - All 42 programs of WP-5.00 give the stored trace, bit for bit, or the stored fault at the same line and column.
 - 1200 random programs give the same trace or fault as the first engine. About a third run to the end; the others stop on
   faults of 7 kinds.
-- Each field of a document was replaced by seven wrong values (2835 documents). Each was refused, or ran without a crash.
+- Each field of two documents, one of them with arrays and structures, was replaced by seven wrong values. Each was refused, or
+  ran without a crash.
 
 The first engine stays the product engine for `quantic-st-0.1` until the integration step.
