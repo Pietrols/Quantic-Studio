@@ -1098,7 +1098,7 @@ Change record: none
 
 ### WP-3.30 Three-phase unbalanced load flow
 
-Status: [x] Done | implemented by Claude | commit b69bff2 | 2026-12-30
+Status: [x] Done | implemented by Claude | commit 8747182 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/unbalanced/**`, `packages/py/qe_power/tests/native/unbalanced/**`
@@ -1116,7 +1116,7 @@ Change record: [!] Changed design | due to network v1 having only terminals with
 
 ### WP-3.31 Transient stability
 
-Status: [x] Done | implemented by Claude | commit 5af2e8c | 2026-12-30
+Status: [x] Done | implemented by Claude | commit 8747182 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/dynamics/**`, `packages/py/qe_power/tests/native/dynamics/**`
@@ -1169,7 +1169,7 @@ Change record: [!] Changed design | due to the acceptance never having been deta
 
 ### WP-3.34 Planning tools: capacitor placement and battery sizing
 
-Status: [x] Done | implemented by Claude | commit f28661d | 2026-12-30
+Status: [x] Done | implemented by Claude | commit 8747182 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12
 Owned paths: `packages/py/qe_power/src/qe_power/native/planning/**`, `packages/py/qe_power/tests/native/planning/**`
