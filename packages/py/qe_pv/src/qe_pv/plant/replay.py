@@ -101,7 +101,8 @@ def differences(old, new, path=""):
     if isinstance(old, list) and isinstance(new, list):
         if len(old) != len(new):
             return [(f"{path}length", len(old), len(new))]
-        return [d for k, (a, b) in enumerate(zip(old, new, strict=True)) for d in differences(a, b, f"{path}{k}.")] if old != new else []
+        # Not `old == new`: for Python [False, True] equals [0.0, 1.0]. Two equal floats are the usual case and need no closer look.
+        return [d for k, (a, b) in enumerate(zip(old, new, strict=True)) if not (type(a) is type(b) is float and a == b) for d in differences(a, b, f"{path}{k}.")]
     if _number(old) and _number(new):
         return [] if math.isclose(old, new, rel_tol=SAME, abs_tol=SAME) else [(path[:-1], old, new)]
     return [] if type(old) is type(new) and old == new else [(path[:-1], old, new)]

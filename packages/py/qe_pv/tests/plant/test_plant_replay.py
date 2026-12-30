@@ -105,6 +105,13 @@ def test_any_damaged_byte_gives_a_reason_and_no_crash(made):
     assert refused > 350
 
 
+def test_true_and_false_are_no_numbers(made):
+    """For Python True equals 1, so a list of them could pass for a list of powers (review of PR 102)."""
+    assert differences([False, True], [0.0, 1.0]) == [("0", False, 0.0), ("1", True, 1.0)] and differences({"a": [[True]]}, {"a": [[1]]}) == [("a.0.0", True, 1)]
+    r = again(unpack(rebuilt(made[3], result=lambda x: x["series"]["columns"].update(inverter_kw=[False if v == 0 else v for v in x["series"]["columns"]["inverter_kw"]]))))
+    assert not r["same"] and r["count"] > 3000
+
+
 def _spoil(value, rng):
     """One place anywhere in a JSON document gets another value, another type, or goes away."""
     spot = value
@@ -146,6 +153,8 @@ def test_archives_with_fitting_hashes_and_nonsense_inside(made):
             _spoil(bad, rng)
         try:
             text = report(bad, old, {"study_id": "S"} | ENVELOPE)
+            plain = lambda x: json.dumps({k: v for k, v in x.items() if k != "engine_version"}, sort_keys=True)  # noqa: E731
+            assert text["same"] == (plain(bad) == plain(old)), "a change that is not reported, or none that is"
             assert json.dumps(text, allow_nan=False) and validate(text, "pv/solar-replay") == []
         except Exception as exc:
             raise AssertionError(f"turn {turn}: {exc!r}") from exc
