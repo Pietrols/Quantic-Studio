@@ -227,7 +227,7 @@ def _views(plant, slopes, count):
         return sky(plant.kinds, plant.modules, plant.tables, plant.segments, plant.types, horizon, angle)
 
     if not slopes:
-        return [np.repeat(x[:, None], count, axis=1) for x in ask(None)]
+        return [np.broadcast_to(x[:, None], (len(x), count)) for x in ask(None)]  # the same in every hour, stored once
     at = [ask(float(a)) for a in TRACKER_ANGLES]
     out = []
     for part in range(3):

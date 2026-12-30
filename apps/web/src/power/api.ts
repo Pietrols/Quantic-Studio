@@ -1,6 +1,6 @@
 import type { Network, Row } from "./model";
 import type { Diagrams } from "./diagram/layout";
-import type { Drawing, Item, SolarDoc, SolarFile } from "./solar/model";
+import type { Drawing, Item, Sketch, SolarDoc, SolarFile } from "./solar/model";
 
 export type LibraryType = { group: string; source: string; note: string; type: { id: string; name: string } & Record<string, unknown> };
 export type Library = { library_id: string; name: string; source: string; license: string; notes: string[]; types: LibraryType[] };
@@ -72,6 +72,8 @@ const solar = {
   search: (kind: "modules" | "inverters", words: string) => call<Found>(`/solar/equipment/${kind}?words=${p(words)}`),
   equipment: (kind: "modules" | "inverters", name: string) => call<{ value: Item; notes: string[] }>(`/solar/equipment/${kind}/${p(name)}`),
   equipmentFile: (kind: "pan" | "ond", text: string) => call<{ value: Item; notes: string[] }>("/solar/equipment-file", "POST", { kind, text }),
+  sketch: (body: { text: string; unit_m: number | null }) => call<Sketch>("/solar/sketch", "POST", body),
+  compare: (name: string, body: Record<string, unknown>) => call<Record<string, any>>(`${at(name)}/compare`, "POST", body),
   preview: (name: string, data: SolarDoc, design_id: string) => call<{ drawing: Drawing | null; diagnostics: Diagnostic[] }>(`${at(name)}/preview`, "POST", { data, design_id }),
   run: (name: string, study_id: string) => call<{ run_id: string }>(`${at(name)}/runs`, "POST", { study_id }),
   runs: (name: string, study: string) => call<{ runs: { envelope: Envelope; freshness: string; totals?: Record<string, number> }[] }>(`${at(name)}/studies/${p(study)}/runs`),

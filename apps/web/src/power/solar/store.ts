@@ -5,7 +5,7 @@ import { bench, describe } from "../store";
 import { EMPTY_SOLAR, inputKey, type Design, type Drawing, type SolarDoc, type SolarFile } from "./model";
 
 export type Tab = "plan" | "place" | "equipment" | "conditions" | "operation" | "studies";
-export type Tool = "select" | "area" | "obstacle" | "module" | "meter" | "inverter" | "measure" | "scale";
+export type Tool = "select" | "area" | "obstacle" | "module" | "meter" | "inverter" | "measure" | "scale" | "height";
 export type SolarRun = { envelope: Envelope; result: Record<string, any> | null; freshness: "current" | "stale" };
 export type Listed = { envelope: Envelope; freshness: string; totals?: Record<string, number> };
 type State = {

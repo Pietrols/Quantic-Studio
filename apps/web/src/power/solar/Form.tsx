@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { MONTHS, at, put } from "./model";
 
-export type F = { path: string; label: string; unit?: string; kind?: "number" | "text" | "select" | "check"; options?: [string, string][]; hint?: string; empty?: string; whole?: boolean; min?: number; max?: number };
+export type F = { path: string; label: string; unit?: string; kind?: "number" | "text" | "select" | "check"; options?: [string, string][]; hint?: string; empty?: string; whole?: boolean; min?: number; max?: number; usual?: number | string };
 
 /** A number that is taken over when the user leaves the field or presses Enter, so that each change is one step of undo. */
 export function NumberBox({ value, onChange, label, id, empty, whole, min, max, describedBy, disabled }: { value: number | null | undefined; onChange: (v: number | null) => void; label?: string; id?: string; empty?: boolean; whole?: boolean | undefined; min?: number | undefined; max?: number | undefined; describedBy?: string | undefined; disabled?: boolean }) {
@@ -26,7 +26,7 @@ function TextBox({ value, onChange, id }: { value: string; onChange: (v: string)
 }
 
 export function Field<T>({ f, value, onChange }: { f: F; value: T; onChange: (next: T) => void }) {
-  const id = useId(), now = at(value, f.path), set = (v: unknown) => onChange(put(value, f.path, v)), note = f.hint ? `${id}-note` : undefined;
+  const id = useId(), now = at(value, f.path) ?? f.usual, set = (v: unknown) => onChange(put(value, f.path, v)), note = f.hint ? `${id}-note` : undefined;
   return <div className="field">
     <label htmlFor={id}>{f.label}</label>
     {f.kind === "select" ? <select id={id} aria-describedby={note} value={now ?? ""} onChange={(e) => set(e.target.value || null)}>{f.empty && <option value="">{f.empty}</option>}{f.options!.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>

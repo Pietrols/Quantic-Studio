@@ -17,7 +17,7 @@ for (const name of ["power_plant", "power_edit", "power_paste", "power_other", "
 }
 rmSync(resolve(projects, "power_station"), { recursive: true, force: true });
 cpSync(resolve(repo, "examples/power_station_v1"), resolve(projects, "power_station"), { recursive: true });
-for (const name of ["solar_mine", "solar_edit", "solar_series"]) {
+for (const name of ["solar_mine", "solar_edit", "solar_series", "solar_site"]) {
   rmSync(resolve(projects, name), { recursive: true, force: true });
   cpSync(resolve(repo, "examples/solar_mine"), resolve(projects, name), { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
 }

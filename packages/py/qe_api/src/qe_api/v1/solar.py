@@ -136,6 +136,7 @@ def digest(design, files):
 
 class SolarJob(Job):
     study_type, engine, package = "solar.v1", ENGINE, "qe-pv"
+    parts = 5  # times the limit of a normal study: a large field on a hill takes minutes. The user sees the progress and can stop it
 
     def __init__(self, project, folder, payload, revision, study_id, files):
         self.study_id, self.files = study_id, files
@@ -155,7 +156,7 @@ class SolarJob(Job):
 class SeriesJob(SolarJob):
     def __init__(self, *args):
         super().__init__(*args)
-        self.parts = len(self.payload["series"]["values"])
+        self.parts = SolarJob.parts * len(self.payload["series"]["values"])
 
     def names(self):
         design = {"design": self.payload["design"], "series": self.payload["series"]}

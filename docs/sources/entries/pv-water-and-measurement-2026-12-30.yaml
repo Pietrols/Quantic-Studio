@@ -1,0 +1,9 @@
+id: pv-water-and-measurement-2026-12-30
+accessed: 2026-12-30
+sources:
+  - "Affinity laws of centrifugal pumps (flow with the speed, head with its square) and hydraulic power P = rho g Q H, standard fluid-machinery textbooks"
+  - "3rd CGPM (1901): standard acceleration of gravity 9.80665 m/s2"
+  - "Autodesk, DXF Reference: group codes of LWPOLYLINE, POLYLINE, VERTEX and CIRCLE, bulge as the tangent of a quarter of the angle, values of $INSUNITS"
+  - "L. L. Bucciarelli (1979), Power loss in photovoltaic arrays due to mismatch in cell characteristics, Solar Energy 23, 277-288: used only as a check of the size of the loss of modules that age apart"
+use: Pump, tank and CAD import of packages/py/qe_pv/plant. Water is taken with 1000 kg/m3. The heat balance with a store is the exact answer of a first-order equation for a light that stays constant within an interval; its capacity is an input of the user and has no default. Starting values on the screen for pump curve and optimiser efficiency are examples and are named so there.
+license_note: Methods and constants only. No text, tables, figures, code or product data copied.

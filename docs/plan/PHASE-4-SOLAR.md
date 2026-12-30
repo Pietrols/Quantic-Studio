@@ -24,12 +24,17 @@ workbench, on its own server. The new engine starts from the drawing, and solar 
 | Weather: EPW, TMY3, PVGIS, NSRDB, table, twelve monthly sums; checked against the sun | `adapters/pvlib/weather.py`, `plant/weather.py` | two real TMY3 files; files with a known shift |
 | Equipment: 21,535 modules and 3,264 inverters of the CEC list, PAN and OND files, typed data | `adapters/pvlib/library.py` | open and short circuit of the file must come out of the equation |
 | Operation: demand, outages, limits, battery, generator, tariff, years, exceedance | `plant/operation.py` | small cases by hand; no energy appears or vanishes in random years |
+| Pump with tank or sump, affinity laws, pipe curve | `plant/pump.py`, `plant/operation.py` | a pump written as formulas; balance of power and water in 5,760 intervals of chance plants |
+| Optimisers, stored heat, uneven ageing, power factor and kVA, direct-current output | `plant/simulate.py`, `plant/inverter.py` | each module of a walled field by hand; one-second steps of the heat balance; Bucciarelli; currents by hand |
+| Uneven ground from points | `plant/layout.py`, `plant/shade.py` | single rays on a slope, for rows, a wall and trackers |
+| Outlines from CAD (DXF as text) | `plant/cad.py` | files written by hand, and files of a CAD library in three versions |
+| Comparison with a meter | `plant/measured.py` | two days and a typical year by hand |
 | Series: one study again for each tilt, direction, row distance or inverter ratio | `plant/series.py` | a row equals the study run alone |
 | API, files, runs, exports (PDF, Markdown, CSV, DXF, SVG) | `qe_api/v1/solar.py`, `qe_report/pv` | HTTP tests with real worker processes; the DXF was opened with a CAD library without a finding |
-| Workbench: site, equipment, plan, conditions, operation, studies and results | `apps/web/src/power/solar` | five browser journeys, one from an empty project |
+| Workbench: site, equipment, plan, conditions, operation, studies and results | `apps/web/src/power/solar` | six browser journeys, one from an empty project, one from a CAD file and a hill to the comparison with a meter |
 | Link to the network: the plant at one moment as a generator, then a load flow | `POST solar/to-network` | supply equals load less sun plus losses |
 
-A plant of 5 MW with 14,000 modules takes 6 to 13 seconds for a year of hours on the build machine, with 1.1 GB of memory.
+A plant of 5 MW with 14,000 modules takes 6 to 13 seconds for a year of hours on the build machine, with 1.1 GB of memory. Where every module has other surroundings it takes longer: 4 MW on a hill with a wall took 94 seconds and 1.3 GB.
 
 ## Coverage of the 60 capabilities
 
@@ -37,13 +42,14 @@ The list is [the parity matrix](../research/pv/parity-matrix.md). "Part" says wh
 
 | State | Capabilities (PVC-) |
 |---|---|
-| Built | 001, 002, 003, 004, 005, 006, 008, 009, 010, 011, 012, 013, 014 (monthly), 015, 016, 017 (no spectrum), 018, 020, 021, 023, 025, 026, 027, 028, 029, 030, 032, 033, 034, 036, 037, 038, 041, 042, 043, 044, 045, 047, 048, 050, 051, 052, 053, 054, 055, 059 |
-| Part | 022: dust by month, not by place. 031: limit in kW, not in kVA. 046: PAN and OND in, DXF out, no project of another program. |
-| Not built | 007 CAD geometry in. 019 heat stored in the module, matters below 15 minutes. 024 modules that age differently. 035 battery that cuts export peaks. 039 pumping. 040 optimisers. 049 comparison with measured data. 056 uneven ground. 057 rights of each data set as a gate. 060 direct-current networks |
+| Built | 001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014 (monthly), 015, 016, 017 (no spectrum), 018, 019, 020, 021, 022 (by month and by area), 023, 024, 025, 026, 027, 028, 029, 030, 031, 032, 033, 034, 035, 036, 037, 038, 039, 040, 041, 042, 043, 044, 045, 047, 048, 049, 050, 051, 052, 053, 054, 055, 056, 057, 059, 060 (converter and cables, no load flow of the direct-current network) |
+| Part | 046: PAN, OND and DXF in, DXF out. No project file of another program is read. |
+| Not built | none |
 | Not ours | 058 concerns the inside of other products |
 
-Pumping, battery limits and the specialist bus exist in PR 91 as separate parts. They were not carried over untested; pumping is the
-first to come back, on the new engine.
+Limits of these parts, on purpose: rows on a hill are built in level pieces of up to 12 m, and the ground itself throws no shadow. An
+optimiser is taken as ideal apart from its efficiency; whether a real one can hold the string is a question for its maker. The converter
+for a direct-current network ends at the meter. A meter is compared hour by hour only when the weather is that of the same dates.
 
 ## Decisions taken here, for Peter to change
 
@@ -59,9 +65,9 @@ first to come back, on the new engine.
 
 ## What comes next
 
-1. Pumping for mine water on the new engine, then optimisers and the limit in kVA.
-2. Comparison with measured energy of a real plant. Until then no accuracy at a real site is claimed.
-3. Uneven ground, heat stored in the module for data below 15 minutes.
+1. A comparison with the meter of a real plant. The tool is built; the data is missing. Until then no accuracy at a real site is claimed.
+2. One try of the PVGIS button on a normal computer. The build machine cannot reach that server.
+3. Faster shadows for large fields on hills, and a ground that throws a shadow itself.
 4. Audit by ChatGPT as product manager. The points where a second look helps most: the weak-light rule, the string choice, the dispatch
    without a grid, and the assumption that outages follow a weekly plan.
 

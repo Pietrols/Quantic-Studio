@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NumberBox } from "../../../src/power/solar/Form";
-import { aligned, area, compass, fresh, identifier, inputKey, inside, moduleAt, newSegment, number, outline, put, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
+import { aligned, area, compass, fresh, heights, identifier, inputKey, inside, moduleAt, newSegment, number, onPlan, outline, put, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
 
 afterEach(cleanup);
 const field: XY[] = [[0, 0], [10, 0], [10, 4], [0, 4]];
@@ -28,6 +28,19 @@ describe("the plan", () => {
     expect(newSegment("a", field, "m", 48)).toMatchObject({ azimuth_deg: 180, tilt_deg: 35 });
     expect(withRacking(newSegment("a", field, "m", 5), "tracker").tracker).toEqual({ largest_angle_deg: 55, backtrack: true });
     expect(compass(-10)).toBe("N"); expect(compass(225)).toBe("SW");
+  });
+});
+describe("drawings and heights from outside", () => {
+  it("brings survey coordinates to the start of the plan and keeps them together", () => {
+    const far: XY[][] = [[[600000, 8590000], [600010, 8590000], [600010, 8590004]], [[600020, 8590001], [600021, 8590001], [600021, 8590002]]];
+    expect(onPlan(far, true)).toEqual([[[0, 0], [10, 0], [10, 4]], [[20, 1], [21, 1], [21, 2]]]);
+    expect(onPlan([field], true)).toEqual([field]);
+    expect(onPlan([[[5, 5], [9, 5], [9, 7]]], false)).toEqual([[[0, 0], [4, 0], [4, 2]]]);
+  });
+  it("reads heights with and without a heading and names the bad line", () => {
+    expect(heights("east,north,height\n0,0,1.5\n10;20;3\n")).toEqual([[0, 0, 1.5], [10, 20, 3]]);
+    expect(heights("1 2 3\n4\t5\t-6")).toEqual([[1, 2, 3], [4, 5, -6]]);
+    expect(heights("x,y,z\n1,2,3\n4,5")).toContain("Line 3"); expect(heights("")).toContain("no points"); expect(heights("600000,8590000,1")).toContain("Line 1");
   });
 });
 describe("small helpers", () => {
