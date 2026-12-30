@@ -77,3 +77,13 @@ def test_a_stored_program_uses_stored_functions_and_blocks(project):
     with pytest.raises(PlcError) as error:
         machine.scan({})
     assert locate(error.value, project).element_ref == {"element_type": "program_units", "element_id": "b1", "field": "body:3:10"}
+
+
+def test_a_warning_of_a_stored_program_names_its_unit(project):
+    unit = project["program_units"][0]
+    unit["variables"].append(var("Delay", "internal", "TON"))
+    unit["body"]["text"] = "Level := 0.0;\n  Delay(IN := Valve);"
+    built = build_project(project, "i1")
+    assert built.ok
+    assert [(d.code, d.severity, d.element_ref) for d in built.diagnostics] == [
+        ("INPUT_NEVER_GIVEN", "warning", {"element_type": "program_units", "element_id": "p1", "field": "body:2:3"})]

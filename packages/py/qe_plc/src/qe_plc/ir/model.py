@@ -11,11 +11,13 @@ import json
 
 from qe_core.automation.types import BITS, INTEGERS, MAX_ELEMENTS, MAX_TYPE_NESTING, REALS
 
+from .. import values as T
 from ..errors import PlcError
+from ..library import blocks as library
+from ..library.functions import result_type
 from ..parser import BLOCKS
-from . import types as T
 
-IR_VERSION = "2.1.0"
+IR_VERSION = "2.2.0"
 # Nested nodes along the deepest chain of calls: 200 operators, 64 statements and their lists, with a margin. The
 # machine uses about two interpreter frames for a node, so a program below the limit cannot exhaust the stack.
 MAX_DEPTH = 330
@@ -29,6 +31,8 @@ SECTIONS = {"program": ("input", "output", "internal", "temporary"),
             "function_block": ("input", "output", "in_out", "internal", "temporary"),
             "function": ("input", "output", "in_out", "temporary", "result")}
 SUBSET_LIBRARY = "quantic-0.1"
+# Each library: its blocks, and what an input that a call does not give becomes.
+LIBRARIES = {SUBSET_LIBRARY: (BLOCKS, "default_value"), library.LIBRARY: (library.BLOCKS, "previous_value")}
 
 
 class IrError(PlcError):
@@ -89,7 +93,9 @@ class Check:
             raise IrError("IR_INVALID", "The document must be an object", 0, 0)
         if doc.get("ir_version") != IR_VERSION:
             raise IrError("IR_VERSION", f"Version {str(doc.get('ir_version'))[:40]} is not supported; supported: {IR_VERSION}", 0, 0)
-        self.keys(doc, "ir_version", "profile", "source_sha256", "step_limit", "types", "units", "entry")
+        self.keys(doc, "ir_version", "profile", "source_sha256", "step_limit", "types", "units", "entry", "warnings")
+        for row in doc["warnings"]:
+            self.keys(row, "code", "message", "unit", "span")
         self.keys(doc["profile"], "profile_id", "version")
         if doc["step_limit"] is not None and not (type(doc["step_limit"]) is int and doc["step_limit"] > 0):
             _fail(doc, "The step limit is not valid")
@@ -244,12 +250,12 @@ class Check:
                 _fail(row, "The type is not a function block")
             return
         self.keys(kind, "block", "library")
-        if kind["library"] != SUBSET_LIBRARY or kind["block"] not in BLOCKS:
+        if kind["library"] not in LIBRARIES or kind["block"] not in LIBRARIES[kind["library"]][0]:
             _fail(row, "The function block is not known")
 
     def interface(self, kind):
         """(inputs, outputs, in-outs) of a block type, each name with its type."""
-        return (*BLOCKS[kind["block"]], {}) if "block" in kind else self.ports(kind["unit"])
+        return (*LIBRARIES[kind["library"]][0][kind["block"]], {}) if "block" in kind else self.ports(kind["unit"])
 
     def ports(self, key):
         rows = self.units[key]["variables"]
@@ -372,7 +378,7 @@ class Check:
         kind = self.place(node["instance"], depth)
         if not T.is_block(kind):
             _fail(node, "The instance is not a function block")
-        self.arguments(node, self.interface(kind), "default_value" if "block" in kind else "previous_value", depth)
+        self.arguments(node, self.interface(kind), LIBRARIES[kind["library"]][1] if "block" in kind else "previous_value", depth)
         if "unit" in kind:
             self.calls[self.key].append((depth, kind["unit"], node["span"][:2]))
 
@@ -474,6 +480,13 @@ class Check:
         self.arguments(node, self.ports(node["unit"]), "initial_value", depth)
         self.calls[self.key].append((depth, node["unit"], node["span"][:2]))
         return next(r["type"] for r in unit["variables"] if r["section"] == "result")
+
+    def ex_function(self, node, depth):
+        self.node(node, "type", "name", "arguments")
+        found = result_type(node["name"], [self.expression(a, depth) for a in node["arguments"]])
+        if found is None:
+            _fail(node, "The library has no such function for these values")
+        return found
 
     def ex_convert(self, node, depth):
         self.node(node, "type", "value")

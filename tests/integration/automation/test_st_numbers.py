@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from qe_plc import PlcError
 from qe_plc.ir import Machine
-from qe_plc.ir.types import ORDER, common, widens
 from qe_plc.st import build
+from qe_plc.values import ORDER, common, widens
 
 NUMPY = {"SINT": np.int8, "INT": np.int16, "DINT": np.int32, "LINT": np.int64, "USINT": np.uint8, "UINT": np.uint16,
          "UDINT": np.uint32, "ULINT": np.uint64, "BYTE": np.uint8, "WORD": np.uint16, "DWORD": np.uint32, "LWORD": np.uint64}

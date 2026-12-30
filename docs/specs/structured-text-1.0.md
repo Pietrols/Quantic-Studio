@@ -1,7 +1,7 @@
 # Structured Text, language quantic-st-1.0
 
-Status: types and expressions built with WP-5.05, functions, function blocks and loops with WP-5.06. The instruction library
-comes with WP-5.07. Until then the profile `quantic-st-1.0` is a draft. Code: `packages/py/qe_plc/src/qe_plc/st/`.
+Status: complete, version 1.0.0. Types and expressions were built with WP-5.05, functions, function blocks and loops with WP-5.06, and
+the instruction library (`instruction-library-1.0.md`) with WP-5.07. The profile `quantic-st-1.0` is released. Code: `packages/py/qe_plc/src/qe_plc/st/`.
 
 We do not own IEC 61131-3. This page describes our own language; it follows the owned books and public vendor pages where they
 state a rule, and says **(choice)** where the rule is ours. `quantic-st-0.1` keeps its own page and its own behaviour.
@@ -126,6 +126,9 @@ Parameters:
 Scope: a unit sees its own variables only. Global variables come with the runtime package. A variable cannot have the name of a
 program unit. `RETURN` leaves the unit. The result of a function that never sets it is the start value of its type.
 
+A function block instance that is never called, or an input that no call gives and that has no initial value of its own, gives a warning in
+the list `warnings` of the built program.
+
 A function that calls itself, directly or through others, and a block inside itself are refused before a run. Calls may be
 nested until the deepest path holds 330 operations.
 
@@ -148,7 +151,7 @@ The working of a scan keeps its first 2000 steps and a run its first 200,000; `s
 
 Before a run: the codes of `structured-text-subset.md` section 7, and `ARRAY_BOUNDS`, `TYPE_STRUCTURE`, `RESERVED_NAME`,
 `CONSTANT`, `RETAIN`, `NOT_CONSTANT`, `STRING_LENGTH`, `RECURSION`, `MISSING_ARGUMENT`, `BLOCK_SECTION`, `LOOP_VARIABLE`,
-`NOT_IN_LOOP`, `CASE_LABEL`, `MEMORY_LIMIT`. During a run: `EXECUTION_LIMIT`, `LOOP_STEP`, `INT_OVERFLOW`, `TIME_OVERFLOW`, `REAL_RANGE`, `DIVIDE_BY_ZERO`,
+`NOT_IN_LOOP`, `CASE_LABEL`, `MEMORY_LIMIT`. Warnings: `BLOCK_NOT_CALLED`, `INPUT_NEVER_GIVEN`. During a run: `EXECUTION_LIMIT`, `LOOP_STEP`, `TIMER_PRESET`, `TEXT_POSITION`, `SHIFT_COUNT`, `INT_OVERFLOW`, `TIME_OVERFLOW`, `REAL_RANGE`, `DIVIDE_BY_ZERO`,
 `INDEX_RANGE`, `CONVERSION_RANGE`, `STRING_LENGTH`. A program of a stored project names its program unit and `body:line:column`.
 
 Limits: 64 statements and 40 parts of an expression inside one another, 199 operators that depend on one another.
@@ -156,7 +159,7 @@ Limits: 64 statements and 40 parts of an expression inside one another, 199 oper
 ## 9. Not in the language
 
 Pointers and references, direct addresses (`%IX0.0`, AT), access to one bit (`W.3`), date types, LTIME, WSTRING, classes and
-methods, GOTO, global variables, EN and ENO. Each is refused by name.
+methods, GOTO, global variables, EN and ENO. Each is refused before a run.
 
 ## 10. Evidence
 
