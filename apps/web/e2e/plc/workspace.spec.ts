@@ -23,3 +23,27 @@ test("plc scan runs through the real API and preserves inputs", async ({page}) =
  await expect(input).toBeChecked({checked:initial});
  manifest.models.forEach((model: {file: string}, i: number) => expect(readFileSync(resolve(folder,model.file))).toEqual(before[i]));
 });
+test("a program error is saved, named with its line and corrected in the browser", async ({page}) => {
+ await page.goto("/");
+ await page.getByLabel("Project", {exact: true}).selectOption("phase2_plc");
+ const editor = page.getByLabel("Structured Text program");
+ const save = page.getByRole("button",{name:"Save suite model"});
+ const run = page.getByRole("button",{name:"Run suite study",exact:true});
+ const good = await editor.inputValue();
+ await editor.fill(good + "Fault := 1.0e999 > 1.0;\n");
+ await expect(run).toBeDisabled();
+ await save.click();
+ await run.click();
+ const lines = good.split("\n").length;
+ await expect(page.getByLabel("Execution diagnostics")).toContainText(`REAL_RANGE: line ${lines}, column 10`);
+ await expect(page.getByLabel("Suite result")).toContainText("failed");
+ await editor.fill(good);
+ await save.click();
+ await run.click();
+ await expect(page.getByLabel("Suite result")).toContainText("complete");
+ await expect(page.getByLabel("Study trace").getByRole("columnheader").first()).toHaveText("Time (s)");
+ const download = page.waitForEvent("download");
+ await page.getByRole("button",{name:"Download suite Markdown"}).click();
+ const report = readFileSync((await (await download).path())!, "utf8");
+ for (const heading of ["## Scan timeline","## Working","## Limitations","## Provenance"]) expect(report).toContain(heading);
+});
