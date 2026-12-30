@@ -38,15 +38,16 @@ class Converter:
                 + found[2] * (volts - a) * (volts - b) / ((c - a) * (c - b)))
 
     def rating(self, air_c):
-        """Largest output in kW at an air temperature, from the points of the data sheet, or the same at all temperatures."""
+        """Largest output in kW at an air temperature, from the points of the data sheet, or the same at all temperatures.
+
+        The heat takes its part of the largest power. The limit of the apparent power stands beside it, and the smaller of both holds."""
         most = self.kind.get("p_ac_max_kw") or self.kind["p_ac_kw"]
-        if self.kind.get("s_ac_max_kva"):
-            most = min(most, self.kind["s_ac_max_kva"] * self.power_factor)
+        ceiling = self.kind["s_ac_max_kva"] * self.power_factor if self.kind.get("s_ac_max_kva") else np.inf
         points = self.kind.get("derating")
         if not points:
-            return np.full_like(np.asarray(air_c, dtype=float), most)
+            return np.full_like(np.asarray(air_c, dtype=float), min(most, ceiling))
         t, p = zip(*sorted(points), strict=True)
-        return most * np.interp(air_c, t, np.array(p) / 100)
+        return np.minimum(most * np.interp(air_c, t, np.array(p) / 100), ceiling)
 
     def convert(self, dc, volts, air_c, limit=np.inf):
         """(output, input taken, input below the start, input that the power limit turns away), all in kW."""

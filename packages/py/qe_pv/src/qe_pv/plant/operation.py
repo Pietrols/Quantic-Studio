@@ -275,8 +275,8 @@ def through_inverters(flow, coupling=None, limit=None):
     return max(0.0, out) * (able / meter if meter > 0 and not held else 1.0)
 
 
-def sun_to_demand(operation, flows, state, hours, fade=1.0):
-    """kW of sun that reach the demand in each interval, straight or through the battery.
+def ways_of_the_sun(operation, flows, state, hours, fade=1.0):
+    """(kW of sun that reach the demand, kW of sun that are exported) in each interval, straight or through the battery.
 
     The sun serves first, then what comes out of the battery. A battery mixes sun with energy from the grid or the generator, so what comes
     out holds the same part of sun as what lies in it. Its charge at the start counts as not from the sun.
@@ -285,8 +285,10 @@ def sun_to_demand(operation, flows, state, hours, fade=1.0):
     sun = flows["served"] + flows["exported"] + flows["charged"] + flows["dumped"] - flows["imported"] - flows["generated"] - flows["discharged"]
     straight = np.minimum(flows["served"], np.maximum(0, sun))
     battery = operation["battery"]
+    # While the generator runs beside the grid no sun is left over, so what is exported then comes from the generator.
+    sold = np.where(flows["generated"] > 0, 0.0, flows["exported"])
     if not battery:
-        return straight
+        return straight, sold
     into, out_of = battery["charge_efficiency_percent"] / 100, battery["discharge_efficiency_percent"] / 100
     full = battery["capacity_kwh"] * fade * max(battery["lowest_percent"], battery["first_percent"]) / 100
     held, out = 0.0, straight.copy()
@@ -294,11 +296,13 @@ def sun_to_demand(operation, flows, state, hours, fade=1.0):
         h, gone = float(hours[k]), flows["discharged"][k]
         if gone > 0 and full > 0:
             part = min(1.0, held / full)
-            out[k] += part * min(gone, flows["served"][k] - straight[k])
+            home = min(gone, flows["served"][k] - straight[k])  # the site comes first, the rest of the battery goes to the grid
+            out[k] += part * home
+            sold[k] -= min(sold[k], (1 - part) * (gone - home))
             held -= part * gone / out_of * h
         held += min(flows["charged"][k], max(0.0, sun[k] - straight[k])) * into * h
         full = state[k]
-    return out
+    return out, sold
 
 
 def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda *_: None, year=1):
@@ -317,10 +321,8 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
     made = float(np.sum(np.maximum(sun, 0) * hours))
     whole = energy["served"] + energy["unmet"]  # with the pump and the own use of the plant
     vital = float(np.sum(demand * hours)) * operation["demand"]["critical_percent"] / 100  # of the site alone; a pump or the plant itself is no part of it
-    # While the generator runs beside the grid no sun is left over, so what is exported then comes from the generator.
-    sold = float(np.sum(np.where(flows["generated"] > 0, 0, flows["exported"]) * hours))
+    lit, sold = (float(np.sum(x * hours)) for x in ways_of_the_sun(operation, flows, state, hours, fade_in(year)))
     used = made - sold - energy["not_made"] - energy["no_voltage"]
-    lit = float(np.sum(sun_to_demand(operation, flows, state, hours, fade_in(year)) * hours))
     first = operation["battery"]["capacity_kwh"] * max(operation["battery"]["lowest_percent"], operation["battery"]["first_percent"]) / 100 * fade_in(year) if operation["battery"] else 0.0
     answer = {"energy": {"demand_kwh": float(np.sum(demand * hours)), "sun_kwh": made, **{f"{k}_kwh" if k != "fuel_l" else k: v for k, v in energy.items()}},
               "shares": {"own_use_percent": 100 * used / made if made else None, "covered_percent": 100 * lit / whole if whole else None,

@@ -6,7 +6,7 @@ import pytest
 from plant_cases import CONDITIONS, INVERTER, MODULE, SEGMENT, TRACKER, plant, wall, weather
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
-from qe_pv.plant.operation import export_limit, sun_to_demand, through_inverters
+from qe_pv.plant.operation import export_limit, through_inverters, ways_of_the_sun
 from qe_pv.plant.pump import Pump, PumpError
 from qe_pv.plant.results import _output_drop
 from qe_pv.plant.shade import kinds, shadows
@@ -156,7 +156,7 @@ def test_nothing_is_lost_between_power_water_and_battery():
         assert come == pytest.approx(f["served"] + f["exported"] + f["charged"] + f["dumped"] + f["pump_direct"], abs=1e-9), turn
         site = demand + f["pump"] - f["pump_direct"]
         assert f["unmet"] == pytest.approx(np.maximum(0, site - f["served"]), abs=1e-9) and np.all(f["served"] <= site + np.maximum(0, -sun) + 1e-9) and np.all(f["critical_unmet"] <= demand / 2 + 1e-9)
-        lit = sun_to_demand({"battery": battery}, f, state, np.ones(n))
+        lit = ways_of_the_sun({"battery": battery}, f, state, np.ones(n))[0]
         assert lit.min() >= 0 and np.all(lit <= f["served"] + 1e-9) and lit.sum() <= (np.maximum(sun, 0) - f["not_made"] - f["no_voltage"] - f["pump_direct"]).sum() + 1e-6
         other = np.array([pump["flow_m3_h"][k % 24] for k in range(n)])
         before = np.concatenate([[pump["first_percent"]], f["level"][:-1]])
@@ -173,6 +173,33 @@ def test_battery_shaves_the_export():
     assert f["exported"][0] == 30 and f["charged"][0] == 30 and state[0] == pytest.approx(77)
     assert f["discharged"][1] == 30 and f["exported"][1] == 30 and state[1] == pytest.approx(77 - 30 / 0.8)
     assert f["discharged"][2] == pytest.approx((77 - 37.5 - 10) * 0.8) and f["exported"][2] == pytest.approx(f["discharged"][2] - 20)
+
+
+def test_only_the_sun_counts_as_sold_sun():
+    """A battery with 50 kWh that are not from the sun, 5 kW of sun, no demand, export up to 30 kW: 5 kW of the 30 are sun (review of PR 102)."""
+    use = BATTERY | {"use": "export_peak", "export_peak_kw": 30}
+    f, state = solve([5], [0], [1], battery=use)
+    home, sold = ways_of_the_sun({"battery": use}, f, state, np.ones(1))
+    assert f["exported"][0] == 30 and home[0] == 0 and sold[0] == pytest.approx(5)
+    # An empty battery that the sun has filled gives sun back: 40 kW x 0.9 stored, and all that comes out is sun.
+    empty = use | {"first_percent": 10, "lowest_percent": 0, "reserve_percent": 0, "capacity_kwh": 100}
+    f, state = solve([70, 0], [0, 0], [1, 1], battery=empty)
+    _, sold = ways_of_the_sun({"battery": empty}, f, state, np.ones(2))
+    assert f["charged"][0] == 40 and f["discharged"][1] == 30 and sold.tolist() == pytest.approx([30, 30 * 36 / 46])
+    rng = np.random.default_rng(12)
+    for turn in range(60):
+        use = BATTERY | {"use": str(rng.choice(["own_use", "export_peak"])), "export_peak_kw": 25, "grid_charge_hours": [1, 2], "first_percent": float(rng.uniform(10, 100))}
+        sun = np.maximum(0, rng.normal(20, 40, 72))
+        f, state = solve(sun, rng.uniform(0, 40, 72), rng.random(72) < 0.8, battery=use)
+        home, sold = ways_of_the_sun({"battery": use}, f, state, np.ones(72))
+        used = sun.sum() - sold.sum() - f["not_made"].sum() - f["no_voltage"].sum()
+        assert sold.min() >= 0 and np.all(sold <= f["exported"] + 1e-9) and -1e-6 <= used <= sun.sum() + 1e-6 and home.sum() <= used + 1e-6, turn
+
+
+def test_heat_and_apparent_power_are_two_limits():
+    """100 kW, 100 kVA, power factor 0.8, half of the power at 60 degC: 80 kW in the cool, 50 kW in the heat, not 40 (review of PR 102)."""
+    machine = Converter(INVERTER | {"s_ac_max_kva": 100, "derating": [[45, 100], [60, 50]]}, 0.8)
+    assert machine.rating(np.array([20.0, 60.0])).tolist() == [80, 50]
 
 
 def test_apparent_power():
