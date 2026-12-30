@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../src/power/api";
 import { Equipment } from "../../../src/power/solar/Equipment";
 import { NumberBox } from "../../../src/power/solar/Form";
+import { Solar } from "../../../src/power/solar/Solar";
 import { solar } from "../../../src/power/solar/store";
 import { bench } from "../../../src/power/store";
 import { aligned, area, compass, fresh, identifier, inputKey, inside, moduleAt, newSegment, number, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
@@ -128,6 +129,32 @@ describe("a job of the project that was open before", () => {
       expect(solar.state.running, kind).toBeNull();
       vi.restoreAllMocks();
     }
+  });
+});
+describe("screens of the project that was open before", () => {
+  const doc = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/solar_mine/solar.json"), "utf8")) as SolarDoc, listed = { files: [] };
+  afterEach(() => vi.restoreAllMocks());
+  it("keep nothing for the next one", async () => {
+    vi.spyOn(api.solar, "files").mockResolvedValue(listed); vi.spyOn(api.solar, "runs").mockResolvedValue({ runs: [] });
+    bench.state = { ...bench.state, project: "first", doc: { solar: doc } as never, saved: { solar: doc } as never };
+    solar.set({ tab: "equipment" });
+    await act(async () => { render(<Solar />); });
+    fireEvent.change(screen.getByLabelText("Search modules"), { target: { value: "canadian" } });
+    await act(async () => { bench.set({ project: "second" }); });
+    expect((screen.getByLabelText("Search modules") as HTMLInputElement).value).toBe("");
+  });
+  it("get no answer of a series that was fetched for the last one", async () => {
+    let event!: (e: never) => void, arrive!: (v: never) => void;
+    vi.stubGlobal("EventSource", class { onmessage!: (m: { data: string }) => void; onerror = null; close() { /* nothing is open */ } constructor() { event = (e) => this.onmessage({ data: JSON.stringify(e) }); } });
+    vi.spyOn(api.solar, "startSeries").mockResolvedValue({ run_id: "r" }); vi.spyOn(bench, "dirty", "get").mockReturnValue(false);
+    vi.spyOn(api.solar, "series").mockImplementation(() => new Promise((r) => { arrive = r as typeof arrive; }));
+    bench.state = { ...bench.state, project: "first", doc: { solar: doc } as never };
+    const done = vi.fn();
+    await solar.series("ground", "tilt_deg", [5, 10], done);
+    event({ type: "finished" } as never); await Promise.resolve();
+    bench.state = { ...bench.state, project: "second" };
+    arrive({ envelope: {}, result: { rows: [] } } as never); await new Promise((r) => setTimeout(r, 0));
+    expect(done).not.toHaveBeenCalled(); vi.unstubAllGlobals();
   });
 });
 describe("whether a result is still current", () => {

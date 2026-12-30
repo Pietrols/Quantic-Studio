@@ -115,7 +115,7 @@ class Solar {
       const end = async () => {
         if (project !== bench.state.project) return;
         this.set({ running: null });
-        try { done({ ...(await api.solar.series(project, study, run_id)), key }); } catch (e) { this.complain(e); }
+        try { const found = await api.solar.series(project, study, run_id); if (project === bench.state.project) done({ ...found, key }); } catch (e) { this.complain(e); }
       };
       watch(project, run_id, (event) => {
         if (event.type === "progress" && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });

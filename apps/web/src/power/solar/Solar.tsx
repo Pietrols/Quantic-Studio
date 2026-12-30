@@ -20,6 +20,7 @@ export function Solar() {
     if (!placed(solar.doc.site)) solar.set({ tab: "place" });
   }, [project]);
   useEffect(() => { if (state.tab === "conditions" && !doc.conditions.length && bench.state.doc) solar.edit({ conditions: [newConditions("usual", "Usual conditions")] }); }, [state.tab]);
-  return <div className="solar"><Tabs label="Solar" tabs={TABS} value={state.tab} onChange={(tab) => solar.set({ tab })} />
+  // The key throws away all that a screen holds by itself (answers, open forms, checks) when another project is opened.
+  return <div className="solar" key={project}><Tabs label="Solar" tabs={TABS} value={state.tab} onChange={(tab) => solar.set({ tab })} />
     {state.tab === "place" ? <Place /> : state.tab === "equipment" ? <Equipment /> : state.tab === "plan" ? <Plan /> : state.tab === "conditions" ? <Conditions /> : state.tab === "operation" ? <Operation /> : <Studies />}</div>;
 }
