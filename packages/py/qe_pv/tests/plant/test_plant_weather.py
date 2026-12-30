@@ -121,4 +121,8 @@ def test_minutes_are_joined_and_broken_files_are_refused():
     a = arrays(fine, SITE)
     assert len(a["ghi"]) == 12 and np.all(a["ghi"] == 1) and a["hours"][0] == 0.25
     assert [p.code for p in validate_solar_file(d | {"air_c": [1.0]})] == ["LENGTH_MISMATCH"]
+    # One leap year of hours passes, one hour more does not, and neither do two years (review of PR 103).
+    for n, codes_ in ((8784, []), (8785, ["INPUT_LIMIT"]), (17520, ["INPUT_LIMIT"])):
+        long = d | {"step_minutes": 60, "ghi": [1.0] * n, "dhi": None, "air_c": [20.0] * n, "wind_ms": None}
+        assert [p.code for p in validate_solar_file(long)] == codes_
     assert [p.code for p in validate_solar_file(d | {"ghi": [1.0, "x"]})][0] == "VALUE_RANGE"

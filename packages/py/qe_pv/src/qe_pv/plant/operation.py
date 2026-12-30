@@ -233,7 +233,7 @@ def bill(operation, flows, when, hours):
             if day in p["days"] and month + 1 in p["months"] and _between(hour, p["from_h"], p["to_h"]):
                 rate[k] = p["import_rate"]
                 break
-    # Weather covers a year at most. A typical year that starts at midnight in Greenwich ends in the first hours of the next January at the
+    # Weather covers a year at most, see validate_solar_file. A typical year that starts at midnight in Greenwich ends in the first hours of the next January at the
     # site: these belong to the January that is there already, so a year has twelve bills and not thirteen.
     months = {}
     for (month, _, _), kw in zip(when, flows["imported"], strict=True):
