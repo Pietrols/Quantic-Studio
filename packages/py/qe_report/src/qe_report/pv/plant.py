@@ -17,10 +17,10 @@ def _table(head, rows):
 
 
 def render_solar(result, project, study, envelope, freshness):
-    t, p, site = result["totals"], result["plant"], project["site"]
+    t, p, about = result["totals"], result["plant"], result["about"]
     design = next((d for d in project["designs"] if d["id"] == study["design_id"]), None)
     conditions = next((c for c in project["conditions"] if c["id"] == study["conditions_id"]), None)
-    lines = [f"# Solar study: {study['name']}", "", f"Site: {site['name']}, latitude {site['latitude_deg']:.4f}, longitude {site['longitude_deg']:.4f}, {site['altitude_m']:.0f} m above the sea", ""]
+    lines = [f"# Solar study: {study['name']}", "", f"Site: {about['site']}, latitude {about['latitude_deg']:.4f}, longitude {about['longitude_deg']:.4f}, {about['altitude_m']:.0f} m above the sea", ""]
     if not t["complete_year"]:
         lines += [f"> The weather covers {t['hours'] / 24:.1f} days. All sums are for this time and not for a year.", ""]
     if freshness == "stale":
@@ -41,7 +41,7 @@ def render_solar(result, project, study, envelope, freshness):
     lines += [f"The best fixed plane here has a tilt of {best['tilt_deg']:.0f} degrees and looks to {best['azimuth_deg']:.0f} degrees from north. It catches {best['light_kwh_m2']:.0f} kWh/m2.", ""]
     lines += _table(("Area", "Racking", "Tilt", "Azimuth", "Modules", "kWp", "Rows", "Row distance m", "Light against the best plane %", "Lost to shadows %"), [
         (a["area"], RACKING[s["racking"]] if (s := areas.get(a["area"])) else "-", _n(s["tilt_deg"], 1) if s and s["racking"] != "tracker" else "-", _n(s["azimuth_deg"], 1) if s else "-", _n(a["modules"]), _n(a["dc_kw"], 1), a["rows"], _n(a["pitch_m"], 2), _n(a["orientation_percent"], 1), _n(a["shade_percent"], 2)) for a in result["areas"]])
-    lines += ["## Strings against the limits", "", f"Coldest cell {site['design_temperatures']['cold_cell_c']:g} degC, hottest cell {site['design_temperatures']['hot_cell_c']:g} degC.", ""]
+    lines += ["## Strings against the limits", "", f"Coldest cell {about['cold_cell_c']:g} degC, hottest cell {about['hot_cell_c']:g} degC.", ""]
     lines += _table(("Zone", "In series", "Allowed", "Open circuit, cold V", "Limit V", "Working, hot V", "Working, cold V", "Tracking range V", "Current of one input A", "Limit A"), [
         (z["zone"], z["modules_in_series"], f"{z['shortest']} to {z['longest']}", _n(z["open_cold_v"]), _n(z["voltage_limit_v"]), _n(z["best_hot_v"]), _n(z["best_cold_v"]), f"{z['tracking_from_v']:.0f} to {z['tracking_to_v']:.0f}", _n(z["working_current_a"], 1), _n(z["current_limit_a"], 1)) for z in result["zones"]])
     lines += ["## Inverters", ""]
@@ -65,7 +65,7 @@ def render_solar(result, project, study, envelope, freshness):
     for x in result["working"]:
         numbers = ", ".join(f"{n} = {v['value']:.6g} {v['unit']}" for n, v in x["substitutions"].items())
         lines += [f"- {x['equation']}: {numbers}; result {x['result']['value']:.6g} {x['result']['unit']}. {x['source']['citation']}, {x['source']['locator']}."]
-    lines += ["", "## Origin", "", f"- Engine: {result['engine']} {result['engine_version']}", f"- Input hash: {envelope['input_hash']}", f"- Run: {envelope['run_id']}", f"- Weather: {study['weather_id']}, {RIGHTS[result.get('weather_rights', 'unknown')]}", f"- Result state at export: {freshness}"]
+    lines += ["", "## Origin", "", f"- Engine: {result['engine']} {result['engine_version']}", f"- Input hash: {envelope['input_hash']}", f"- Run: {envelope['run_id']}", f"- Weather: {about['weather']} ({about['weather_id']}), {about['weather_source']}. {RIGHTS[result.get('weather_rights', 'unknown')].capitalize()}", f"- Result state at export: {freshness}"]
     return "\n".join(lines) + "\n"
 
 

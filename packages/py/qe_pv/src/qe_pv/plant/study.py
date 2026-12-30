@@ -28,6 +28,11 @@ def _notes(rows):
     return out
 
 
+def _about(site, weather):
+    """The place and the weather of this run. A report of an old result reads them here, because the project can have changed since."""
+    return {"site": site["name"], **{k: site[k] for k in ("latitude_deg", "longitude_deg", "altitude_m", "time_zone")}, **site["design_temperatures"], "weather_id": weather["id"], "weather": weather["name"], "weather_source": weather["source"]}
+
+
 def _refuse(exc):
     if isinstance(exc, (LayoutError, WiringError)):
         kind = "zone" if isinstance(exc, WiringError) else "area"
@@ -105,6 +110,6 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
             notes.append(("BATTERY_START", "info", f"The battery starts with {plan['battery']['first_kwh']:.0f} kWh and ends with {plan['battery']['last_kwh']:.0f} kWh", "operation", operation["id"]))
         if operation["uncertainty"] and complete:
             plan["exceedance"] = operate.exceedance(result["totals"]["energy_kwh"], operation["uncertainty"])
-    result = {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), **result, "operation": plan, "series": series(answer, weather, extra), "drawing": drawing(plant), "left_out": list(LEFT_OUT), "working": working(plant, answer, weather), "weather_rights": weather_document.get("rights", "unknown")}
+    result = {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), "about": _about(site, weather_document), **result, "operation": plan, "series": series(answer, weather, extra), "drawing": drawing(plant), "left_out": list(LEFT_OUT), "working": working(plant, answer, weather), "weather_rights": weather_document.get("rights", "unknown")}
     progress(1.0, "result")
     return result, _notes(notes)

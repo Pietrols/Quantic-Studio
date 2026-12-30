@@ -17,6 +17,55 @@
     "engine_version": {
       "type": "string"
     },
+    "about": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "site": {
+          "type": "string"
+        },
+        "latitude_deg": {
+          "type": "number"
+        },
+        "longitude_deg": {
+          "type": "number"
+        },
+        "altitude_m": {
+          "type": "number"
+        },
+        "time_zone": {
+          "type": "string"
+        },
+        "cold_cell_c": {
+          "type": "number"
+        },
+        "hot_cell_c": {
+          "type": "number"
+        },
+        "weather_id": {
+          "type": "string"
+        },
+        "weather": {
+          "type": "string"
+        },
+        "weather_source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "site",
+        "latitude_deg",
+        "longitude_deg",
+        "altitude_m",
+        "time_zone",
+        "cold_cell_c",
+        "hot_cell_c",
+        "weather_id",
+        "weather",
+        "weather_source"
+      ],
+      "description": "Place and weather of this run, as they were then"
+    },
     "totals": {
       "type": "object",
       "additionalProperties": false,
@@ -1373,6 +1422,7 @@
     "status",
     "engine",
     "engine_version",
+    "about",
     "totals",
     "plant",
     "months",

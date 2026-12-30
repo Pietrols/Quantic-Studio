@@ -127,17 +127,13 @@ def _best_plane(run, plant, weights):
         p = models.plane_light(float(tilt), float(azimuth) % 360, view, light, albedo, model)
         return float(np.sum((p["direct"] + p["ring"] + p["sky"] + p["ground"]) * weights))
 
-    north = plant.design["site"]["latitude_deg"] < 0
-    tilt, azimuth, best = 0.0, 0.0 if north else 180.0, -1.0
-    for step_t, step_a in ((10, 30), (3, 10), (1, 3)):
+    # Every direction and every tilt first: far from the equator, or in weather of one season, steep planes win.
+    best, tilt, azimuth = max((year(t, a), t, a) for t in range(0, 91, 10) for a in range(0, 360, 30))
+    for step_t, step_a in ((3, 10), (1, 3)):
         centre = tilt, azimuth
-        for i in range(-2, 3):
-            for j in range(-2, 3):
-                t, a = centre[0] + i * step_t + (20 if step_t == 10 else 0), centre[1] + j * step_a
-                if 0 <= t <= 90:
-                    found = year(t, a)
-                    if found > best:
-                        best, tilt, azimuth = found, t, a
+        for t, a in ((centre[0] + i * step_t, centre[1] + j * step_a) for i in range(-3, 4) for j in range(-3, 4)):
+            if 0 <= t <= 90 and (found := year(t, a)) > best:
+                best, tilt, azimuth = found, t, a
     return best, tilt, azimuth % 360
 
 
