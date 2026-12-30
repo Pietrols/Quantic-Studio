@@ -34,7 +34,7 @@ workbench, on its own server. The new engine starts from the drawing, and solar 
 | Workbench: site, equipment, plan, conditions, operation, studies and results | `apps/web/src/power/solar` | six browser journeys, one from an empty project, one from a CAD file and a hill to the comparison with a meter |
 | Link to the network: the plant at one moment as a generator, then a load flow | `POST solar/to-network` | supply equals load less sun plus losses |
 
-A plant of 5 MW with 14,000 modules takes 6 to 13 seconds for a year of hours on the build machine, with 1.1 GB of memory. Where every module has other surroundings it takes longer: 4 MW on a hill with a wall took 94 seconds and 1.3 GB.
+A plant of 5 MW with 14,000 modules takes 6 to 13 seconds for a year of hours on the build machine, with 1.1 GB of memory. Where every module has other surroundings it takes longer: 4 MW on a hill with a wall took 96 seconds and 1.7 GB.
 
 ## Coverage of the 60 capabilities
 
