@@ -1,4 +1,4 @@
-# Quantic Studio Solar | M4.0 through M4.3 preview
+# Quantic Studio Solar | M4.0 through M4.6 screening preview
 
 Isolated development against the [Phase 4 proposal](https://github.com/Pietrols/Quantic-Studio/pull/90) at power baseline `d510d0f`. No shared API, schema, shell or power changes. This is an engineering screening prototype. Its handoff creates no network case and gives no electrical compliance verdict.
 
@@ -26,7 +26,7 @@ The legacy command archives the three input files with their original bytes, has
 
 ## Input and accounting
 
-Supply contiguous half-open intervals with offsets. Use this CSV header and replace the fictional sample. Demand and critical load must both be means in kW or both use the corresponding `_kwh` columns for interval energy. Irradiances are interval means. Grid state is 1 when available and 0 during an outage. Align demand and weather before import. File import resets the permission fields. For pasted edits, verify the source and permissions manually. Local hashes identify the decoded CSV text and canonical records. They do not establish ownership.
+Supply contiguous half-open intervals with offsets. Use this CSV header and replace the fictional sample. Demand and critical load must both be means in kW or both use the corresponding `_kwh` columns for interval energy. Irradiances are interval means. Grid state is 1 when available and 0 during an outage. Align demand and weather before import, or use the local alignment command below. File import resets the permission fields. For pasted edits, verify the source and permissions manually. Local hashes identify the decoded CSV text and canonical records. They do not establish ownership.
 
 ```csv
 start,end,ghi_wm2,dni_wm2,dhi_wm2,air_c,demand_kw,critical_kw,grid
@@ -36,17 +36,47 @@ start,end,ghi_wm2,dni_wm2,dhi_wm2,air_c,demand_kw,critical_kw,grid
 - Use up to 40,000 rows, 100 strings, 500,000 row-string pairs and 8 million CSV characters within the 10 MB request limit. No silent resampling or imputation. The reporting timezone determines calendar boundaries. An incomplete local calendar never gets annual yield.
 - SPA at interval midpoint, isotropic sky and ground, supplied beam and spectral fractions, soiling, Ross steady target, PVWatts DC. See [CC-5 sources](../../docs/sources/entries/pv-cc5-contracts.yaml) and the pinned pvlib implementation. A first-order thermal option integrates a constant target per interval. The difference from equilibrium decays by exp(-duration/time constant). Use the exact interval mean for DC and carry the end temperature forward.
 - Each rectangle represents a whole series string. The first design supports one module type and one physical inverter. Geometry uses metres east and south from the upper left. Azimuth is clockwise from north. Check supplied cold open-circuit and hot/cold tracking voltages and aggregate maximum current by MPPT. Operating current is DC watts divided by the supplied series operating voltage. Resistive loss is current squared times the two-conductor resistance including rise. Constant conversion efficiency applies once to net DC before one shared AC ceiling.
-- Potential AC precedes grid outages. A grid outage disconnects all generation and auxiliary load. All mine demand becomes unmet. When online, subtract the transformer fraction, then auxiliary and mine loads. Positive remainder feeds export up to the meter limit. For kVA use the supplied power factor. Remaining excess is curtailed at the meter. Grid imports cover deficits. Avoided imports equal served demand less actual imports and may be negative. Never add self-use to served demand.
+- Potential AC precedes grid outages. Without explicit battery backup, a grid outage disconnects generation and auxiliary load. In that case all mine demand becomes unmet. When online, subtract the transformer fraction, then auxiliary and mine loads. Positive remainder feeds export up to the meter limit. For kVA use the supplied power factor. Remaining excess is curtailed at the meter. Grid imports cover deficits. Avoided imports equal served demand less actual imports and may be negative. Never add self-use to served demand.
 - Compare only matching site, resource, series and meter bases. Reported AC and specific yield are potential quantities. The operating point is mean net active injection at the delivery meter, positive for export, divided by 1,000 for MW. Reactive power is unknown. Do not combine the net injection with a second copy of the same demand.
 
-## Review gates still open
+## Additional study modes
 
-| Gate | Working in isolation | Required before sign-off |
-| --- | --- | --- |
-| M4.0 | Hashed resource checks, calendar splits, legacy archive and replay | Adopt shared versioned schemas, generated types, general migration and asset mappings. |
-| M4.1 | Editable designs, clone and undo, bounded jobs, comparison, diagrams and reports | Integrate shared job registry, durable run history and shell. Qualify incidence-angle and spectral models beyond supplied factors. |
-| M4.2 | Rectangular footprints and exclusions, voltage/current checks, thermal lag, DC wiring, shared clipping | Add arbitrary polygons, automatic row fill and detailed module placement, catalogue revisions, measured I-V curves, detailed MPPT and inverter response, AC routes and transformer no-load losses. |
-| M4.3 | Chronological aligned loads and outages, export constraints, comparisons, active power preview | Add independently timestamped meter inputs, critical-circuit allocation, verified terminal and reactive mappings, derived scenarios, stale checks and power-result links after Phase 3 acceptance. |
+- Layout supports simple concave site polygons and polygon exclusions. Use east and south coordinates in metres. Row placement uses the first string as template and validates overlap, rectangular site setback, polygon interior and MPPT limits. Polygon clearance must already be built into the entered polygon. Review actual wiring and route lengths. For one design, quantity results are also available from the CLI.
+- Optional IV interpolation requires a complete irradiance-temperature grid with currents at a common voltage grid starting at zero and ending at zero current. It searches maximum power analytically on piecewise-linear segments. Outside supplied nonzero irradiance or temperature range the study fails. One physical string per MPPT is required for this mode. The default remains PVWatts DC.
+- Optional balanced three-phase AC feeder loss uses supplied line voltage, power factor, one-way route and per-phase resistance. Transformer idle power is an energised-only consumption in addition to proportional loss. Detailed AC feeder or idle losses with storage are blocked pending combined model validation.
+- Optics supports circular horizon profiles, vertical obstruction prisms, sampled substring shadows, ideal bypass and optimiser approximations, regular horizontal-axis tracking with stops/backtracking, and infinite-row bifacial irradiance. The canvas presents sampled sun positions and horizon. Terrain, finite-edge and detailed cell-circuit qualification remain outside the model.
+- Battery studies support AC or DC coupling, PV-only charging, SOC and energy origin, power/reserve limits, self-use, peak, local-hour schedules and backup. A scheduled interval cannot cross a local hour boundary. Initial charge is supplied by the user. Storage calculations do not establish electrical islanding feasibility.
+- Tariffs are supplied per study, including currency, import, local peak hours, export and monthly demand charges. Lifetime projection repeats one complete year with seeded string ageing, replacement and recurring maintenance. It is a screening cash-flow model. Exceedance estimates require joint, equal-weight adjustment samples and a complete year. The source and horizon are user declarations, without a measured accuracy guarantee.
+- Standalone AC / regulated DC compares a separate bus without storage, with priority electrical load and an optional pump curve at one supplied head, tank and withdrawal schedule. Do not add standalone energy to the grid ledger. Monthly pre-sizing is explicitly labelled an energy-only estimate.
+- Batch studies accept a list of variants and preserve per-job results and failures. Projects and exports use resource permission flags. No online service, tariff, commercial catalogue or credential is bundled.
+
+### Optional command-line workflows
+
+```sh
+# Generate a project copy with up to four strings from the first string template.
+uv run --all-packages python -m apps.solar.layout apps/solar/demo.json /tmp/layout.json --count 4 --gap-east-m 1 --gap-south-m 1
+
+# Weather: start,end,ghi_wm2,dni_wm2,dhi_wm2,air_c
+# Demand: start,end,demand_kw,critical_kw
+# Availability: start,end,grid
+# Metadata: Resource fields except csv_text and alignment, as JSON.
+uv run --all-packages python -m apps.solar.align weather.csv demand.csv availability.csv metadata.json /tmp/resource.json
+# Replace the project's resource object with this resource JSON.
+# Each series must have identical coverage, no gaps, and explicit offsets.
+
+uv run --all-packages python -m apps.solar.batch variants.json --out /tmp/batch-results --cancel 1
+uv run --all-packages python -m apps.solar.batch sizing.json --sizing
+uv run --all-packages python -m apps.solar.interchange pack apps/solar/demo.json /tmp/study.zip
+uv run --all-packages python -m apps.solar.interchange unpack /tmp/study.zip /tmp/reopened.json
+# Sizing JSON contains monthly_demand_kwh and monthly_specific_kwh_kwp, each 12 positive values
+# (demand may be zero).
+uv run --all-packages python -m apps.solar.qualification --minutes 60
+uv run --all-packages python -m apps.solar.qualification --minutes 15
+```
+
+## Release status
+
+The local implementation covers every Phase 4 milestone at screening depth. The shared contracts, shell and power-scenario integration remain separate from this branch while Phase 3 is under review. Detailed model restrictions and remaining evidence are enumerated by WP in [QUALIFICATION.md](QUALIFICATION.md). Do not treat the standalone preview as an accepted production release.
 
 ## Reproduce the checks
 
@@ -59,4 +89,4 @@ cd apps/solar
 NODE_PATH="$PWD/../web/node_modules" uv run --all-packages node ../web/node_modules/@playwright/test/cli.js test -c playwright.config.ts
 ```
 
-Use SOLAR_CHROMIUM for an installed alternate Chromium executable. The development run used Node 26 and local Chromium. The original Python PV suite passed 15 tests, the original web suite passed four PV unit tests and one PV browser journey. The separate solar suite passed 26 Python checks and two browser journeys. The hourly synthetic production reference uses independent arithmetic for a horizontal diffuse-only case including a daily outage. A separate leap-year case tests coverage. These are synthetic and regression results only. No measured site validation, commercial-product comparison or live equipment testing was performed.
+Use SOLAR_CHROMIUM for an installed alternate Chromium executable. The development run used Node 26 and local Chromium. The original Python PV suite passed 15 tests, the original web suite passed four PV unit tests and one PV browser journey. See [QUALIFICATION.md](QUALIFICATION.md) for the updated local test evidence and benchmark. The hourly synthetic production reference uses independent arithmetic for a horizontal diffuse-only case including a daily outage. A separate leap-year case tests coverage. These are synthetic and regression results only. No measured site validation, commercial-product comparison or live equipment testing was performed.
