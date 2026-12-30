@@ -192,6 +192,7 @@ def test_ac_feeder_and_energised_transformer():
 def test_quality_flags_survive_reports_and_irregular_intervals():
     import csv
     import io
+
     from apps.solar.reports import export
 
     study = Study.model_validate(demo())

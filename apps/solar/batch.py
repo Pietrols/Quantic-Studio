@@ -3,9 +3,9 @@
 import argparse
 import json
 import signal
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
-from pathlib import Path
 
 from .design import Study
 from .engine import simulate

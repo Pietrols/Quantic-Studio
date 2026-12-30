@@ -81,6 +81,7 @@ def test_quality_is_declared_and_hash_distinguishes_flags():
 def test_spring_forward_and_half_hour_offset():
     from datetime import UTC, datetime
     from zoneinfo import ZoneInfo
+
     from apps.solar.resources import hour_boundary
 
     ny = ZoneInfo("America/New_York")
