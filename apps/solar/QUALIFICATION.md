@@ -1,6 +1,6 @@
 # Phase 4 local qualification and handover
 
-Requirements source is [PR #90](https://github.com/Pietrols/Quantic-Studio/pull/90). Isolated implementation branch is `build/phase4-solar` (draft [PR #91](https://github.com/Pietrols/Quantic-Studio/pull/91)). All changes are under `apps/solar/`. Phase 3 PR #89 is still draft and open when checked on 30 December 2026, so no shared schema, engine, job registry or shell integrations are undertaken. Keep the newer commits local as requested. No merge or retarget was performed.
+Requirements source is [PR #90](https://github.com/Pietrols/Quantic-Studio/pull/90). Isolated implementation branch is `build/phase4-solar` (draft [PR #91](https://github.com/Pietrols/Quantic-Studio/pull/91)). All changes are under `apps/solar/`. Phase 3 PR #89 is still draft and open when checked on 30 December 2026, so no shared schema, engine, job registry or shell integrations are undertaken. Peter subsequently requested publication to PR #91 in small commits. No merge or retarget was performed.
 
 The table below distinguishes exercised screening functionality from release findings. A finding is open until separately reviewed against the original plan. No milestone is declared commercially or electrically qualified.
 
@@ -9,20 +9,20 @@ The table below distinguishes exercised screening functionality from release fin
 | 4.00 | CC-5 archive/replay, existing PV regression, local fixture hashes, CLI/API and report tests | F01 Accept the shared baseline and replay on clean target installations. |
 | 4.01 | Strict versioned study object, IDs, variant copies and archived legacy bytes | F02 Shared schemas and code generation, full migration/asset references and installed catalogue revisions. |
 | 4.02 | Input preview, resource rights, strict CSV, raw/transformed hashes and optional alignment hashes | F03 Provider-specific provenance and independent validation of external datasets/licences. |
-| 4.03 | UTC offsets, duration, kW/kWh conversion, gaps, leap-year and monthly boundary tests | F04 Quality-flag schema and more DST/irregular interval reference cases. |
+| 4.03 | UTC offsets, duration, kW/kWh conversion, gaps, leap-year, monthly boundary, declared interval quality and DST/irregular interval tests | F04 Shared quality schema and provider-specific quality evidence. |
 | 4.04 | SPA, isotropic and supplied spectral/beam modifiers, optional horizon corrections | F05 Qualified incidence-angle and spectral response from appropriate equipment data. |
 | 4.05 | Ross, PVWatts, thermal lag, DC conversion and explicit interval residual guards | F06 Detailed inverter efficiency/MPPT response, measured temperature and conversion references. |
-| 4.06 | Two-worker bounded jobs, cancellation, stale variants, fixed run hash, 25-row pages | F07 Shared job registry, persisted immutable result history, command dispatch and integration tests. |
-| 4.07 | Site and equipment forms, edit/clone/undo/save/reopen, polygon editing | F08 Shared typed ports and desktop shell, keyboard/screen-reader audit. |
+| 4.06 | Two-worker bounded jobs, cancellation, stale variants, fixed run hash, 25-row pages and immutable portable replay archive | F07 Shared job registry, automatic persisted run history, command dispatch and integration tests. |
+| 4.07 | Site and equipment forms, edit/clone/undo/save/reopen, polygon editing | F08 Shared typed ports and desktop shell, complete keyboard/screen-reader audit. Basic keyboard opening and accessible tables tested. |
 | 4.08 | Period and monthly ledgers, comparison, capacity basis, four export types | F09 Shared report acceptance, printable and accessible report review. |
 | 4.09 | Local validated plant, module and string IDs, MPPT and meter references | F02 Shared equipment asset contract and catalogue lifecycle. |
-| 4.10 | Rectangles, polygons, exclusions, manual placement, row fill and quantities | F10 Arbitrary polygon setback calculation, terrain and geometric rack/route placement. |
+| 4.10 | Rectangles, polygons, exclusions, planar polygon setbacks, manual placement, row fill and quantities | F10 Terrain and geometric rack/route placement. Existing pre-inset polygon inputs may need revisiting because the declared setback now also applies to the polygon. |
 | 4.11 | Thermal lag, tabulated I-V grid, analytic piecewise MPP and no extrapolation | F11 Independent module curves and fit, physical mass inputs, field thermal restart and IV validation. |
 | 4.12 | Sourced user ratings, hot/cold limits, current and shared AC clipping | F06 Full inverter curves and multiple strings sharing an optimised IV operating point. |
 | 4.13 | DC one-way resistance/rise, AC feeder, transformer fraction and idle power | F12 Detailed route-derived lengths, standby/energisation assumptions and validation with storage. |
 | 4.14 | Independent weather/load/outage aligned by UTC boundary union, critical priority | F13 Circuit-level allocation and scheduled site outage data, site measurement checks. |
 | 4.15 | kW/kVA export constraints, signed meter balance, losses and curtailment | F14 Verified reactive mode and delivery-meter mapping in an accepted network. |
-| 4.16 | Read-only interval/peak active-injection preview with run ID and network labels | F14 Typed exchange, frozen network IDs, derived scenarios, stale/failure and bidirectional links after Phase 3 acceptance. |
+| 4.16 | Typed read-only interval/peak active-injection preview with run ID, UTC duration, preview hash and unverified network labels | F14 Shared exchange, validated network IDs, derived scenarios, stale/failure and bidirectional links after Phase 3 acceptance. |
 | 4.17 | Mine comparison report including storage-mode differences and operating points | F14 Attach actual power findings without replacing yield. |
 | 4.18 | Horizon and obstruction rays, local units, repeat-correction guard, sun-path plot | F15 Independent survey import, coordinate transforms and measured shadows. |
 | 4.19 | Beam sampling at substring centres, ideal bypass and optimiser approximations | F16 Detailed cell/diode topology, unequal wiring references, commercial comparison. |
@@ -35,7 +35,7 @@ The table below distinguishes exercised screening functionality from release fin
 | 4.26 | User currency, time-of-use, monthly observed peaks, export, discounted replacement cash flows | F22 Actual tariffs, financial suitability, tax/escalation and validation. |
 | 4.27 | Isolated loads, fixed-head pump curve, tank and separate water deficit | F23 Variable head/efficiency, real pump curves and calibrated hydraulic evidence. |
 | 4.28 | Regulated DC bus, ideal optimiser and monthly sizing distinct from chronology | F16/F23 Converter topology-specific independent qualification. |
-| 4.29 | Batch cancellation before start, independent failure recovery, strict portable archive manifest and rights, unknown field rejection | F24 Runtime batch cancellation and external formats with explicit mapping/loss ledgers. The current input-only archive deliberately omits results and rejects unsupported fields. |
+| 4.29 | Cooperative runtime batch cancellation, atomic per-job exports, independent failure recovery, strict portable input and replay archive manifests, rights and unknown-field rejection | F24 External formats with explicit mapping/loss ledgers and cancellation granularity inside long vectorised calls. The original input-only format remains supported; replay bundles include a fully verified result. |
 | 4.30 | Local test/guard/benchmark evidence and this finding register | F01/F03/F08 and all remaining findings. Repeat on accepted branch, with clean installs, measured field and licensed product references. |
 
 ## Reproduction and rollback
@@ -84,3 +84,25 @@ Both runs had zero critical unmet energy under the fictional dispatch inputs. Ag
 Clean installation was verified with `UV_PROJECT_ENVIRONMENT=/tmp/quantic-solar-clean-venv uv sync --locked --all-packages`. An offline-only attempt lacked a wheel; the normal locked dependency installation succeeded without lockfile changes. The final solar and existing-PV subset passed in that fresh environment. Full regression used the existing development environment at the tested power baseline. It started before the portable archive module and its two dedicated tests were added; the final fresh 70-test PV subset includes those tests. Full regression on the accepted Phase 3 baseline and other target platforms remains F01.
 
 Pinned runtime observed in the development environment was pvlib 0.16.1, numpy 2.4.6, pandas 2.3.3 and pydantic 2.13.5. No changes outside `apps/solar/` were made relative to the local Phase 3 baseline.
+
+## Follow-up qualification, 30 December 2026
+
+Small commits extend the standalone implementation without altering shared contracts or Phase 3 files.
+
+- F04: optional interval-wide source-declared measured/estimated/synthetic/unknown flags survive the canonical hash, results and exports. Missing or rejected values fail validation. Tests include irregular durations, local midnight, spring-forward and a half-hour offset transition. Independent source quality remains unverified.
+- F10: shortest planar footprint-to-boundary distance enforces the user-entered site setback on concave and sloping polygon edges. Row fill uses the polygon bounding box and validates each candidate. Terrain, exclusion buffers and physical rack routing remain separate.
+- F07/F24: cooperative runtime cancellation, staged atomic result-directory publication and a portable immutable input/result bundle. The verifier rejects a forged result even with a recomputed manifest hash, using exact model replay. No automatic shared result persistence is claimed.
+- F08/F09: keyboard project opening, named progress, live pagination and scoped table headers; one browser test covers the keyboard journey. Full assistive-technology and report audits remain open.
+- F14: local typed power preview specifies MW, UTC timestamps, interval duration, net injection and deterministic preview ID. Network labels remain unverified, reactive power is absent, and no network study is executed.
+
+| Check | Result |
+| --- | --- |
+| Fresh locked install on the Phase 4 branch | Passed |
+| Combined existing PV and solar subset before the last three new tests | 78 passed |
+| Final dedicated solar tests at local content corresponding to handoff commit | 66 passed |
+| Final Chromium browser journeys against fresh locked environment | 6 passed |
+| Fresh locked install on separate detached Phase 3 commit `6224907688db7570cb81900ec1f4ee1ef0608937` with only the solar directory overlaid | Passed |
+| Dedicated solar tests on that detached preview | 66 passed |
+| Text, references, import boundaries and solar Ruff checks | Passed |
+
+The combined preview establishes coexistence on the tested Phase 3 revision, not typed shared-network integration. The full repository suite has not been rerun on that combined revision. The private site, manufacturer and licensed-product references are still required. Existing work-package and release findings remain open until formally accepted; the items above narrow them rather than certify the suite.
