@@ -126,3 +126,15 @@ def test_outlines_that_can_and_cannot_be_built():
     modules, _ = build(plant({"polygon": u}))
     assert modules and all(not (20 < m.centre[0] < 40 and m.centre[1] > 15) for m in modules)  # nothing between the wings
     assert any(m.centre[0] < 20 and m.centre[1] > 20 for m in modules) and any(m.centre[0] > 40 and m.centre[1] > 20 for m in modules)
+
+
+@pytest.mark.parametrize("tilt", [90, 89.9999])
+@pytest.mark.parametrize("most", [None, 1])
+def test_an_upright_flush_area_is_refused_and_does_not_run_for_ever(tilt, most):
+    """Its rows have no depth on the plan, so the next row would never come (review of PR 103)."""
+    upright = {"racking": "flush", "tilt_deg": tilt} | ({"max_modules": most} if most else {})
+    with pytest.raises(LayoutError, match="cannot stand upright") as problem:
+        build(plant(upright))
+    assert problem.value.field == "tilt_deg"
+    steep, _ = build(plant({"racking": "flush", "tilt_deg": 80, "max_modules": 7}))
+    assert len(steep) == 7

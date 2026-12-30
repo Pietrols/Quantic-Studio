@@ -226,8 +226,10 @@ def _segment(number, segment, module, design, sun, modules, tables, terrain=None
     limit = segment.get("max_modules")
     lowest, highest = float(shape[:, 1].min()), float(shape[:, 1].max())
     edge = segment["setback_m"]
+    if highest - lowest > MOST * pitch:  # a wall seen from above has no depth, so its rows would never end
+        raise LayoutError(f"Seen from above the rows stand only {pitch:.2g} m apart, so more than {MOST} of them would fit. An outline is a plan: a flush area cannot stand upright", name, "tilt_deg" if racking == "flush" else "row_spacing")
     placed, row, b = 0, 0, lowest + edge + segment.get("shift_row_m", 0.0) % pitch
-    while b + unit <= highest - edge + 1e-9:
+    while b + unit <= highest - edge + 1e-9 and (limit is None or placed < limit):
         for start, end in _free(b, b + unit, shape, edge, blocks):
             count = int((end - start + between + 1e-9) // (width + between))
             if count < 1:
