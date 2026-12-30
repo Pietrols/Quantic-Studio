@@ -1,0 +1,1011 @@
+{
+ "schema_version": "1.0.0",
+ "library_id": "standard-types",
+ "name": "Common European types (pandapower)",
+ "frequency_hz": 50,
+ "source": "pandapower 3.5.6, Fraunhofer IEE and University of Kassel",
+ "license": "BSD 3-clause, see libraries/power/NOTICE.md",
+ "notes": [
+  "Typical data for planning. Replace them by the data sheet or the test report of the real equipment.",
+  "Resistance at 20 degC."
+ ],
+ "types": [
+  {
+   "id": "nayy-4x50-se",
+   "name": "NAYY 4x50 SE",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.642,
+    "x_ohm_per_km": 0.083,
+    "b_us_per_km": 65.9734,
+    "max_current_ka": 0.142
+   },
+   "source": "std_types, line, NAYY 4x50 SE",
+   "note": "Cross-section 50 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "nayy-4x120-se",
+   "name": "NAYY 4x120 SE",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.225,
+    "x_ohm_per_km": 0.08,
+    "b_us_per_km": 82.938,
+    "max_current_ka": 0.242
+   },
+   "source": "std_types, line, NAYY 4x120 SE",
+   "note": "Cross-section 120 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "nayy-4x150-se",
+   "name": "NAYY 4x150 SE",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.208,
+    "x_ohm_per_km": 0.08,
+    "b_us_per_km": 81.9956,
+    "max_current_ka": 0.27
+   },
+   "source": "std_types, line, NAYY 4x150 SE",
+   "note": "Cross-section 150 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x95-rm-25-12-20-kv",
+   "name": "NA2XS2Y 1x95 RM/25 12/20 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.313,
+    "x_ohm_per_km": 0.132,
+    "b_us_per_km": 67.8584,
+    "max_current_ka": 0.252
+   },
+   "source": "std_types, line, NA2XS2Y 1x95 RM/25 12/20 kV",
+   "note": "Cross-section 95 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x185-rm-25-12-20-kv",
+   "name": "NA2XS2Y 1x185 RM/25 12/20 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.161,
+    "x_ohm_per_km": 0.117,
+    "b_us_per_km": 85.7655,
+    "max_current_ka": 0.362
+   },
+   "source": "std_types, line, NA2XS2Y 1x185 RM/25 12/20 kV",
+   "note": "Cross-section 185 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x240-rm-25-12-20-kv",
+   "name": "NA2XS2Y 1x240 RM/25 12/20 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.122,
+    "x_ohm_per_km": 0.112,
+    "b_us_per_km": 95.5044,
+    "max_current_ka": 0.421
+   },
+   "source": "std_types, line, NA2XS2Y 1x240 RM/25 12/20 kV",
+   "note": "Cross-section 240 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x95-rm-25-6-10-kv",
+   "name": "NA2XS2Y 1x95 RM/25 6/10 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.313,
+    "x_ohm_per_km": 0.123,
+    "b_us_per_km": 98.9602,
+    "max_current_ka": 0.249
+   },
+   "source": "std_types, line, NA2XS2Y 1x95 RM/25 6/10 kV",
+   "note": "Cross-section 95 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x185-rm-25-6-10-kv",
+   "name": "NA2XS2Y 1x185 RM/25 6/10 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.161,
+    "x_ohm_per_km": 0.11,
+    "b_us_per_km": 127.5487,
+    "max_current_ka": 0.358
+   },
+   "source": "std_types, line, NA2XS2Y 1x185 RM/25 6/10 kV",
+   "note": "Cross-section 185 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x240-rm-25-6-10-kv",
+   "name": "NA2XS2Y 1x240 RM/25 6/10 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.122,
+    "x_ohm_per_km": 0.105,
+    "b_us_per_km": 143.2566,
+    "max_current_ka": 0.416
+   },
+   "source": "std_types, line, NA2XS2Y 1x240 RM/25 6/10 kV",
+   "note": "Cross-section 240 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x150-rm-25-12-20-kv",
+   "name": "NA2XS2Y 1x150 RM/25 12/20 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.206,
+    "x_ohm_per_km": 0.116,
+    "b_us_per_km": 78.5398,
+    "max_current_ka": 0.319
+   },
+   "source": "std_types, line, NA2XS2Y 1x150 RM/25 12/20 kV",
+   "note": "Cross-section 150 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x120-rm-25-12-20-kv",
+   "name": "NA2XS2Y 1x120 RM/25 12/20 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.253,
+    "x_ohm_per_km": 0.119,
+    "b_us_per_km": 72.2566,
+    "max_current_ka": 0.283
+   },
+   "source": "std_types, line, NA2XS2Y 1x120 RM/25 12/20 kV",
+   "note": "Cross-section 120 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x70-rm-25-12-20-kv",
+   "name": "NA2XS2Y 1x70 RM/25 12/20 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.443,
+    "x_ohm_per_km": 0.132,
+    "b_us_per_km": 59.6903,
+    "max_current_ka": 0.22
+   },
+   "source": "std_types, line, NA2XS2Y 1x70 RM/25 12/20 kV",
+   "note": "Cross-section 70 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x150-rm-25-6-10-kv",
+   "name": "NA2XS2Y 1x150 RM/25 6/10 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.206,
+    "x_ohm_per_km": 0.11,
+    "b_us_per_km": 113.0973,
+    "max_current_ka": 0.315
+   },
+   "source": "std_types, line, NA2XS2Y 1x150 RM/25 6/10 kV",
+   "note": "Cross-section 150 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x120-rm-25-6-10-kv",
+   "name": "NA2XS2Y 1x120 RM/25 6/10 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.253,
+    "x_ohm_per_km": 0.113,
+    "b_us_per_km": 106.8142,
+    "max_current_ka": 0.28
+   },
+   "source": "std_types, line, NA2XS2Y 1x120 RM/25 6/10 kV",
+   "note": "Cross-section 120 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "na2xs2y-1x70-rm-25-6-10-kv",
+   "name": "NA2XS2Y 1x70 RM/25 6/10 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.443,
+    "x_ohm_per_km": 0.123,
+    "b_us_per_km": 87.9646,
+    "max_current_ka": 0.217
+   },
+   "source": "std_types, line, NA2XS2Y 1x70 RM/25 6/10 kV",
+   "note": "Cross-section 70 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "n2xs-fl-2y-1x120-rm-35-64-110-kv",
+   "name": "N2XS(FL)2Y 1x120 RM/35 64/110 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.153,
+    "x_ohm_per_km": 0.166,
+    "b_us_per_km": 35.1858,
+    "max_current_ka": 0.366
+   },
+   "source": "std_types, line, N2XS(FL)2Y 1x120 RM/35 64/110 kV",
+   "note": "Cross-section 120 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "n2xs-fl-2y-1x185-rm-35-64-110-kv",
+   "name": "N2XS(FL)2Y 1x185 RM/35 64/110 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.099,
+    "x_ohm_per_km": 0.156,
+    "b_us_per_km": 39.2699,
+    "max_current_ka": 0.457
+   },
+   "source": "std_types, line, N2XS(FL)2Y 1x185 RM/35 64/110 kV",
+   "note": "Cross-section 185 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "n2xs-fl-2y-1x240-rm-35-64-110-kv",
+   "name": "N2XS(FL)2Y 1x240 RM/35 64/110 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.075,
+    "x_ohm_per_km": 0.149,
+    "b_us_per_km": 42.4115,
+    "max_current_ka": 0.526
+   },
+   "source": "std_types, line, N2XS(FL)2Y 1x240 RM/35 64/110 kV",
+   "note": "Cross-section 240 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "n2xs-fl-2y-1x300-rm-35-64-110-kv",
+   "name": "N2XS(FL)2Y 1x300 RM/35 64/110 kV",
+   "group": "cable",
+   "data": {
+    "r_ohm_per_km": 0.06,
+    "x_ohm_per_km": 0.144,
+    "b_us_per_km": 45.2389,
+    "max_current_ka": 0.588
+   },
+   "source": "std_types, line, N2XS(FL)2Y 1x300 RM/35 64/110 kV",
+   "note": "Cross-section 300 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "15-al1-3-st1a-0.4",
+   "name": "15-AL1/3-ST1A 0.4",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 1.8769,
+    "x_ohm_per_km": 0.35,
+    "b_us_per_km": 3.4558,
+    "max_current_ka": 0.105
+   },
+   "source": "std_types, line, 15-AL1/3-ST1A 0.4",
+   "note": "Cross-section 16 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "24-al1-4-st1a-0.4",
+   "name": "24-AL1/4-ST1A 0.4",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 1.2012,
+    "x_ohm_per_km": 0.335,
+    "b_us_per_km": 3.5343,
+    "max_current_ka": 0.14
+   },
+   "source": "std_types, line, 24-AL1/4-ST1A 0.4",
+   "note": "Cross-section 24 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "48-al1-8-st1a-0.4",
+   "name": "48-AL1/8-ST1A 0.4",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.5939,
+    "x_ohm_per_km": 0.3,
+    "b_us_per_km": 3.8327,
+    "max_current_ka": 0.21
+   },
+   "source": "std_types, line, 48-AL1/8-ST1A 0.4",
+   "note": "Cross-section 48 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "94-al1-15-st1a-0.4",
+   "name": "94-AL1/15-ST1A 0.4",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.306,
+    "x_ohm_per_km": 0.29,
+    "b_us_per_km": 4.1469,
+    "max_current_ka": 0.35
+   },
+   "source": "std_types, line, 94-AL1/15-ST1A 0.4",
+   "note": "Cross-section 94 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "34-al1-6-st1a-10.0",
+   "name": "34-AL1/6-ST1A 10.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.8342,
+    "x_ohm_per_km": 0.36,
+    "b_us_per_km": 3.0473,
+    "max_current_ka": 0.17
+   },
+   "source": "std_types, line, 34-AL1/6-ST1A 10.0",
+   "note": "Cross-section 34 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "48-al1-8-st1a-10.0",
+   "name": "48-AL1/8-ST1A 10.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.5939,
+    "x_ohm_per_km": 0.35,
+    "b_us_per_km": 3.173,
+    "max_current_ka": 0.21
+   },
+   "source": "std_types, line, 48-AL1/8-ST1A 10.0",
+   "note": "Cross-section 48 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "70-al1-11-st1a-10.0",
+   "name": "70-AL1/11-ST1A 10.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.4132,
+    "x_ohm_per_km": 0.339,
+    "b_us_per_km": 3.2673,
+    "max_current_ka": 0.29
+   },
+   "source": "std_types, line, 70-AL1/11-ST1A 10.0",
+   "note": "Cross-section 70 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "94-al1-15-st1a-10.0",
+   "name": "94-AL1/15-ST1A 10.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.306,
+    "x_ohm_per_km": 0.33,
+    "b_us_per_km": 3.3772,
+    "max_current_ka": 0.35
+   },
+   "source": "std_types, line, 94-AL1/15-ST1A 10.0",
+   "note": "Cross-section 94 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "122-al1-20-st1a-10.0",
+   "name": "122-AL1/20-ST1A 10.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.2376,
+    "x_ohm_per_km": 0.323,
+    "b_us_per_km": 3.4872,
+    "max_current_ka": 0.41
+   },
+   "source": "std_types, line, 122-AL1/20-ST1A 10.0",
+   "note": "Cross-section 122 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "149-al1-24-st1a-10.0",
+   "name": "149-AL1/24-ST1A 10.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.194,
+    "x_ohm_per_km": 0.315,
+    "b_us_per_km": 3.5343,
+    "max_current_ka": 0.47
+   },
+   "source": "std_types, line, 149-AL1/24-ST1A 10.0",
+   "note": "Cross-section 149 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "34-al1-6-st1a-20.0",
+   "name": "34-AL1/6-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.8342,
+    "x_ohm_per_km": 0.382,
+    "b_us_per_km": 2.8746,
+    "max_current_ka": 0.17
+   },
+   "source": "std_types, line, 34-AL1/6-ST1A 20.0",
+   "note": "Cross-section 34 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "48-al1-8-st1a-20.0",
+   "name": "48-AL1/8-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.5939,
+    "x_ohm_per_km": 0.372,
+    "b_us_per_km": 2.9845,
+    "max_current_ka": 0.21
+   },
+   "source": "std_types, line, 48-AL1/8-ST1A 20.0",
+   "note": "Cross-section 48 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "70-al1-11-st1a-20.0",
+   "name": "70-AL1/11-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.4132,
+    "x_ohm_per_km": 0.36,
+    "b_us_per_km": 3.0473,
+    "max_current_ka": 0.29
+   },
+   "source": "std_types, line, 70-AL1/11-ST1A 20.0",
+   "note": "Cross-section 70 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "94-al1-15-st1a-20.0",
+   "name": "94-AL1/15-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.306,
+    "x_ohm_per_km": 0.35,
+    "b_us_per_km": 3.1416,
+    "max_current_ka": 0.35
+   },
+   "source": "std_types, line, 94-AL1/15-ST1A 20.0",
+   "note": "Cross-section 94 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "122-al1-20-st1a-20.0",
+   "name": "122-AL1/20-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.2376,
+    "x_ohm_per_km": 0.344,
+    "b_us_per_km": 3.2358,
+    "max_current_ka": 0.41
+   },
+   "source": "std_types, line, 122-AL1/20-ST1A 20.0",
+   "note": "Cross-section 122 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "149-al1-24-st1a-20.0",
+   "name": "149-AL1/24-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.194,
+    "x_ohm_per_km": 0.337,
+    "b_us_per_km": 3.2987,
+    "max_current_ka": 0.47
+   },
+   "source": "std_types, line, 149-AL1/24-ST1A 20.0",
+   "note": "Cross-section 149 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "184-al1-30-st1a-20.0",
+   "name": "184-AL1/30-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.1571,
+    "x_ohm_per_km": 0.33,
+    "b_us_per_km": 3.3772,
+    "max_current_ka": 0.535
+   },
+   "source": "std_types, line, 184-AL1/30-ST1A 20.0",
+   "note": "Cross-section 184 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "243-al1-39-st1a-20.0",
+   "name": "243-AL1/39-ST1A 20.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.1188,
+    "x_ohm_per_km": 0.32,
+    "b_us_per_km": 3.4558,
+    "max_current_ka": 0.645
+   },
+   "source": "std_types, line, 243-AL1/39-ST1A 20.0",
+   "note": "Cross-section 243 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "48-al1-8-st1a-110.0",
+   "name": "48-AL1/8-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.5939,
+    "x_ohm_per_km": 0.46,
+    "b_us_per_km": 2.5133,
+    "max_current_ka": 0.21
+   },
+   "source": "std_types, line, 48-AL1/8-ST1A 110.0",
+   "note": "Cross-section 48 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "70-al1-11-st1a-110.0",
+   "name": "70-AL1/11-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.4132,
+    "x_ohm_per_km": 0.45,
+    "b_us_per_km": 2.6389,
+    "max_current_ka": 0.29
+   },
+   "source": "std_types, line, 70-AL1/11-ST1A 110.0",
+   "note": "Cross-section 70 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "94-al1-15-st1a-110.0",
+   "name": "94-AL1/15-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.306,
+    "x_ohm_per_km": 0.44,
+    "b_us_per_km": 2.7175,
+    "max_current_ka": 0.35
+   },
+   "source": "std_types, line, 94-AL1/15-ST1A 110.0",
+   "note": "Cross-section 94 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "122-al1-20-st1a-110.0",
+   "name": "122-AL1/20-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.2376,
+    "x_ohm_per_km": 0.43,
+    "b_us_per_km": 2.6704,
+    "max_current_ka": 0.41
+   },
+   "source": "std_types, line, 122-AL1/20-ST1A 110.0",
+   "note": "Cross-section 122 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "149-al1-24-st1a-110.0",
+   "name": "149-AL1/24-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.194,
+    "x_ohm_per_km": 0.41,
+    "b_us_per_km": 2.7489,
+    "max_current_ka": 0.47
+   },
+   "source": "std_types, line, 149-AL1/24-ST1A 110.0",
+   "note": "Cross-section 149 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "184-al1-30-st1a-110.0",
+   "name": "184-AL1/30-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.1571,
+    "x_ohm_per_km": 0.4,
+    "b_us_per_km": 2.7646,
+    "max_current_ka": 0.535
+   },
+   "source": "std_types, line, 184-AL1/30-ST1A 110.0",
+   "note": "Cross-section 184 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "243-al1-39-st1a-110.0",
+   "name": "243-AL1/39-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.1188,
+    "x_ohm_per_km": 0.39,
+    "b_us_per_km": 2.8274,
+    "max_current_ka": 0.645
+   },
+   "source": "std_types, line, 243-AL1/39-ST1A 110.0",
+   "note": "Cross-section 243 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "305-al1-39-st1a-110.0",
+   "name": "305-AL1/39-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.0949,
+    "x_ohm_per_km": 0.38,
+    "b_us_per_km": 2.8903,
+    "max_current_ka": 0.74
+   },
+   "source": "std_types, line, 305-AL1/39-ST1A 110.0",
+   "note": "Cross-section 305 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "490-al1-64-st1a-110.0",
+   "name": "490-AL1/64-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.059,
+    "x_ohm_per_km": 0.37,
+    "b_us_per_km": 3.0631,
+    "max_current_ka": 0.96
+   },
+   "source": "std_types, line, 490-AL1/64-ST1A 110.0",
+   "note": "Cross-section 490 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "679-al1-86-st1a-110.0",
+   "name": "679-AL1/86-ST1A 110.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.042,
+    "x_ohm_per_km": 0.36,
+    "b_us_per_km": 3.1259,
+    "max_current_ka": 1.15
+   },
+   "source": "std_types, line, 679-AL1/86-ST1A 110.0",
+   "note": "Cross-section 679 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "490-al1-64-st1a-220.0",
+   "name": "490-AL1/64-ST1A 220.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.059,
+    "x_ohm_per_km": 0.285,
+    "b_us_per_km": 3.1416,
+    "max_current_ka": 0.96
+   },
+   "source": "std_types, line, 490-AL1/64-ST1A 220.0",
+   "note": "Cross-section 490 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "679-al1-86-st1a-220.0",
+   "name": "679-AL1/86-ST1A 220.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.042,
+    "x_ohm_per_km": 0.275,
+    "b_us_per_km": 3.6757,
+    "max_current_ka": 1.15
+   },
+   "source": "std_types, line, 679-AL1/86-ST1A 220.0",
+   "note": "Cross-section 679 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "490-al1-64-st1a-380.0",
+   "name": "490-AL1/64-ST1A 380.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.059,
+    "x_ohm_per_km": 0.253,
+    "b_us_per_km": 3.4558,
+    "max_current_ka": 0.96
+   },
+   "source": "std_types, line, 490-AL1/64-ST1A 380.0",
+   "note": "Cross-section 490 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "679-al1-86-st1a-380.0",
+   "name": "679-AL1/86-ST1A 380.0",
+   "group": "line",
+   "data": {
+    "r_ohm_per_km": 0.042,
+    "x_ohm_per_km": 0.25,
+    "b_us_per_km": 4.5867,
+    "max_current_ka": 1.15
+   },
+   "source": "std_types, line, 679-AL1/86-ST1A 380.0",
+   "note": "Cross-section 679 mm2. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "160-mva-380-110-kv",
+   "name": "160 MVA 380/110 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 160,
+    "vn_hv_kv": 380.0,
+    "vn_lv_kv": 110.0,
+    "uk_percent": 12.2,
+    "pcu_kw": 400.0,
+    "vector_group": "Yy0",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 160 MVA 380/110 kV",
+   "note": "Iron losses 60 kW and no-load current 0.06 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "100-mva-220-110-kv",
+   "name": "100 MVA 220/110 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 100,
+    "vn_hv_kv": 220.0,
+    "vn_lv_kv": 110.0,
+    "uk_percent": 12.0,
+    "pcu_kw": 260.0,
+    "vector_group": "Yy0",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 100 MVA 220/110 kV",
+   "note": "Iron losses 55 kW and no-load current 0.06 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "63-mva-110-20-kv",
+   "name": "63 MVA 110/20 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 63,
+    "vn_hv_kv": 110.0,
+    "vn_lv_kv": 20.0,
+    "uk_percent": 18,
+    "pcu_kw": 201.6,
+    "vector_group": "YNd5",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 63 MVA 110/20 kV",
+   "note": "Iron losses 22 kW and no-load current 0.04 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "40-mva-110-20-kv",
+   "name": "40 MVA 110/20 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 40,
+    "vn_hv_kv": 110.0,
+    "vn_lv_kv": 20.0,
+    "uk_percent": 16.2,
+    "pcu_kw": 136.0,
+    "vector_group": "YNd5",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 40 MVA 110/20 kV",
+   "note": "Iron losses 18 kW and no-load current 0.05 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "25-mva-110-20-kv",
+   "name": "25 MVA 110/20 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 25,
+    "vn_hv_kv": 110.0,
+    "vn_lv_kv": 20.0,
+    "uk_percent": 12,
+    "pcu_kw": 102.5,
+    "vector_group": "YNd5",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 25 MVA 110/20 kV",
+   "note": "Iron losses 14 kW and no-load current 0.07 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "63-mva-110-10-kv",
+   "name": "63 MVA 110/10 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 63,
+    "vn_hv_kv": 110,
+    "vn_lv_kv": 10,
+    "uk_percent": 18,
+    "pcu_kw": 201.6,
+    "vector_group": "YNd5",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 63 MVA 110/10 kV",
+   "note": "Iron losses 22 kW and no-load current 0.04 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "40-mva-110-10-kv",
+   "name": "40 MVA 110/10 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 40,
+    "vn_hv_kv": 110,
+    "vn_lv_kv": 10,
+    "uk_percent": 16.2,
+    "pcu_kw": 136.0,
+    "vector_group": "YNd5",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 40 MVA 110/10 kV",
+   "note": "Iron losses 18 kW and no-load current 0.05 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "25-mva-110-10-kv",
+   "name": "25 MVA 110/10 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 25,
+    "vn_hv_kv": 110,
+    "vn_lv_kv": 10,
+    "uk_percent": 12,
+    "pcu_kw": 102.5,
+    "vector_group": "YNd5",
+    "tap_step_percent": 1.5,
+    "tap_min": -9,
+    "tap_max": 9,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 25 MVA 110/10 kV",
+   "note": "Iron losses 14 kW and no-load current 0.07 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "0.25-mva-20-0.4-kv",
+   "name": "0.25 MVA 20/0.4 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 0.25,
+    "vn_hv_kv": 20,
+    "vn_lv_kv": 0.4,
+    "uk_percent": 6,
+    "pcu_kw": 3.6,
+    "vector_group": "Yzn5",
+    "tap_step_percent": 2.5,
+    "tap_min": -2,
+    "tap_max": 2,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 0.25 MVA 20/0.4 kV",
+   "note": "Iron losses 0.8 kW and no-load current 0.32 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "0.4-mva-20-0.4-kv",
+   "name": "0.4 MVA 20/0.4 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 0.4,
+    "vn_hv_kv": 20,
+    "vn_lv_kv": 0.4,
+    "uk_percent": 6,
+    "pcu_kw": 5.7,
+    "vector_group": "Dyn5",
+    "tap_step_percent": 2.5,
+    "tap_min": -2,
+    "tap_max": 2,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 0.4 MVA 20/0.4 kV",
+   "note": "Iron losses 1.35 kW and no-load current 0.3375 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "0.63-mva-20-0.4-kv",
+   "name": "0.63 MVA 20/0.4 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 0.63,
+    "vn_hv_kv": 20,
+    "vn_lv_kv": 0.4,
+    "uk_percent": 6,
+    "pcu_kw": 7.5978,
+    "vector_group": "Dyn5",
+    "tap_step_percent": 2.5,
+    "tap_min": -2,
+    "tap_max": 2,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 0.63 MVA 20/0.4 kV",
+   "note": "Iron losses 1.65 kW and no-load current 0.2619 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "0.25-mva-10-0.4-kv",
+   "name": "0.25 MVA 10/0.4 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 0.25,
+    "vn_hv_kv": 10,
+    "vn_lv_kv": 0.4,
+    "uk_percent": 4,
+    "pcu_kw": 3.0,
+    "vector_group": "Dyn5",
+    "tap_step_percent": 2.5,
+    "tap_min": -2,
+    "tap_max": 2,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 0.25 MVA 10/0.4 kV",
+   "note": "Iron losses 0.6 kW and no-load current 0.24 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "0.4-mva-10-0.4-kv",
+   "name": "0.4 MVA 10/0.4 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 0.4,
+    "vn_hv_kv": 10,
+    "vn_lv_kv": 0.4,
+    "uk_percent": 4,
+    "pcu_kw": 5.3,
+    "vector_group": "Dyn5",
+    "tap_step_percent": 2.5,
+    "tap_min": -2,
+    "tap_max": 2,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 0.4 MVA 10/0.4 kV",
+   "note": "Iron losses 0.95 kW and no-load current 0.2375 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "0.63-mva-10-0.4-kv",
+   "name": "0.63 MVA 10/0.4 kV",
+   "group": "transformer_2w",
+   "data": {
+    "sn_mva": 0.63,
+    "vn_hv_kv": 10,
+    "vn_lv_kv": 0.4,
+    "uk_percent": 4,
+    "pcu_kw": 6.80022,
+    "vector_group": "Dyn5",
+    "tap_step_percent": 2.5,
+    "tap_min": -2,
+    "tap_max": 2,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo, 0.63 MVA 10/0.4 kV",
+   "note": "Iron losses 1.18 kW and no-load current 0.1873 % are in the source; the network model has no field for them. Zero-sequence data are not in the source."
+  },
+  {
+   "id": "63-25-38-mva-110-20-10-kv",
+   "name": "63/25/38 MVA 110/20/10 kV",
+   "group": "transformer_3w",
+   "data": {
+    "sn_hv_mva": 63,
+    "sn_lv_mva": 25,
+    "sn_tv_mva": 38,
+    "vn_hv_kv": 110,
+    "vn_lv_kv": 20,
+    "vn_tv_kv": 10,
+    "r_hl_pu": 0.0028,
+    "x_hl_pu": 0.1039623,
+    "r_lt_pu": 0.0032,
+    "x_lt_pu": 0.10395076,
+    "r_ht_pu": 0.0035,
+    "x_ht_pu": 0.10394109,
+    "vector_group": "YNyn0yn0",
+    "tap_step_percent": 1.2,
+    "tap_min": -10,
+    "tap_max": 10,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo3w, 63/25/38 MVA 110/20/10 kV",
+   "note": "Iron losses 35 kW and no-load current 0.89 % are in the source; the network model has no field for them."
+  },
+  {
+   "id": "63-25-38-mva-110-10-10-kv",
+   "name": "63/25/38 MVA 110/10/10 kV",
+   "group": "transformer_3w",
+   "data": {
+    "sn_hv_mva": 63,
+    "sn_lv_mva": 25,
+    "sn_tv_mva": 38,
+    "vn_hv_kv": 110,
+    "vn_lv_kv": 10,
+    "vn_tv_kv": 10,
+    "r_hl_pu": 0.0028,
+    "x_hl_pu": 0.1039623,
+    "r_lt_pu": 0.0032,
+    "x_lt_pu": 0.10395076,
+    "r_ht_pu": 0.0035,
+    "x_ht_pu": 0.10394109,
+    "vector_group": "YNyn0yn0",
+    "tap_step_percent": 1.2,
+    "tap_min": -10,
+    "tap_max": 10,
+    "tap_neutral": 0,
+    "tap_side": "hv"
+   },
+   "source": "std_types, trafo3w, 63/25/38 MVA 110/10/10 kV",
+   "note": "Iron losses 35 kW and no-load current 0.89 % are in the source; the network model has no field for them."
+  }
+ ]
+}

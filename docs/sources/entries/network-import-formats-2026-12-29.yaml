@@ -1,0 +1,29 @@
+id: network-import-formats-2026-12-29
+accessed: 2026-12-29
+wp: WP-3.41
+type: public-documentation
+purpose: Columns, units and codes of MATPOWER case files and PSS/E raw data, revision 33
+sources:
+  - title: caseformat.m, MATPOWER
+    url: https://github.com/MATPOWER/matpower
+    licence: BSD-3-Clause for the code; the case files are not covered by it
+    used_for: Columns of bus, gen, branch and gencost; side of the tap ratio; sign of the phase shift
+  - title: psse_convert.m and psse_convert_xfmr.m, MATPOWER
+    url: https://github.com/MATPOWER/matpower
+    licence: BSD-3-Clause
+    used_for: Sign of constant-admittance loads; meaning of CW = 3 and CZ = 3
+  - title: PowerFlowData.jl, API documentation
+    url: https://nickrobinson251.github.io/PowerFlowData.jl/dev/api.html
+    used_for: Meaning and defaults of the raw data fields, codes CW, CZ, CM, COD and MODSW
+  - title: PowSyBl, import of PSS/E files
+    url: https://powsybl.readthedocs.io/projects/powsybl-core/en/latest/grid_exchange_formats/psse/import.html
+    used_for: Star of three-winding transformers, status codes 2 to 4, reactive limits and remote control
+  - title: grg-pssedata, Los Alamos National Laboratory
+    url: https://github.com/lanl-ansi/grg-pssedata
+    licence: BSD-3-Clause
+    used_for: Order of the sections and fields of revision 33
+boundaries:
+  - The descriptions differ on the voltage base of CZ = 2 and 3 when a winding has another nominal voltage than its bus. The bus voltage is used and the import says so.
+  - No reader code was copied. The case files and raw files of these projects were read outside the repository for checking and are not included.
+  - The original Siemens format manual was not available.
+evidence: docs/log/2026-12-29-Claude-WP-3.41-changed-design.md

@@ -41,7 +41,7 @@ lock protects a single service process; this is not a multi-process transaction
 or protection against a trusted user's simultaneous filesystem edits. Loading
 and editing future-domain models are deliberately separate capabilities.
 
-Default operational limits: 30 seconds per worker (configurable --timeout), two
+Default operational limits: 120 seconds per worker (configurable --timeout), two
 concurrent workers, 2 MB per JSON file/request body, 500 JSON files per project,
 2000 buses per power model and 1000 load-flow iterations. These are configurable
 service resource policies, not engineering criteria. A timed-out worker is killed

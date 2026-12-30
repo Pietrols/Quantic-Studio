@@ -33,16 +33,14 @@ conservative import-source scan rather than a complete TypeScript parser.
 
 The workflow runs all workspace tests and does not suppress pytest's no-tests or
 failure exits. The CI guard tests themselves give this skeleton a meaningful suite.
-The plan-check step is skipped only while its Python entry point is absent. It supports
-either `tools/check_plan/__main__.py` or `tools/check_plan/check_plan/__main__.py` so
-WP-0.3 can supply the command without an unrelated workflow change.
+The job `work package paths` runs the ownership check on every branch except main.
 
 For acceptance, use a disposable test PR containing synthetic fixtures, never a real
 book: a tracked text file with U+2014, a core module importing `qe_power`, and `book.pdf`.
 The corresponding steps must fail. Remove the fixtures and confirm all steps pass.
 
 Workflow setup follows the [uv GitHub Actions guide](https://docs.astral.sh/uv/guides/integration/github/).
-The workflow uses `pull_request` and read-only repository permissions.
+CI and Web start on `push` only and have read-only repository permissions.
 
 Phase 2 adds `pvlib` to the named-engine map. It may be imported only below
 `qe_pv/src/qe_pv/adapters/pvlib/`; it is not allowed in core, power, PLC or API

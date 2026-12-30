@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "study": "harmonic",
+  "id": "harmonics",
+  "sources": [
+    {
+      "load_id": "concentrator",
+      "spectrum": [
+        {
+          "order": 5,
+          "percent": 8,
+          "angle_degree": 180
+        },
+        {
+          "order": 7,
+          "percent": 5,
+          "angle_degree": 0
+        },
+        {
+          "order": 11,
+          "percent": 3,
+          "angle_degree": 180
+        },
+        {
+          "order": 13,
+          "percent": 2,
+          "angle_degree": 0
+        }
+      ]
+    }
+  ],
+  "grid_level": "max",
+  "load_model": "parallel",
+  "scan_terminal_ids": [
+    "mill",
+    "pumps"
+  ],
+  "scan_from": 1,
+  "scan_to": 25,
+  "scan_step": 0.1,
+  "thd_limit_percent": 5
+}

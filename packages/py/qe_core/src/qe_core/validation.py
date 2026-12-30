@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Generic, TypeVar
 
@@ -38,6 +39,7 @@ def diagnostic(code, message, kind, identifier, field):
                                       "element_id": str(identifier), "field": str(field)})
 
 
+@lru_cache(maxsize=1)
 def contract_root() -> Path:
     for parent in Path(__file__).resolve().parents:
         if (parent / "contracts" / "common" / "diagnostic.schema.json").is_file():
@@ -81,12 +83,28 @@ def _reference(value, path, kind):
             "field": ".".join(map(str, path)) or "$"}
 
 
+def _load_registry(root):
+    schemas = [json.loads(p.read_text()) for p in sorted(root.rglob("*.schema.json"))]
+    return Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
+
+
+@lru_cache(maxsize=1)
+def _bundled_registry(root):
+    """Bundled contracts are fixed for a worker lifetime. Custom roots stay live."""
+    return _load_registry(root)
+
+
+@lru_cache(maxsize=96)
+def _bundled_validator(root, archive, name):
+    schema = json.loads((root / archive / f"{name}.schema.json").read_text())
+    return Draft202012Validator(schema, registry=_bundled_registry(root), format_checker=FormatChecker())
+
+
 def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
     """Validate only local Draft 2020-12 schemas; never retrieve remote references."""
     try:
+        bundled = root is None
         root = root or contract_root()
-        schemas = [json.loads(p.read_text()) for p in sorted(root.rglob("*.schema.json"))]
-        resources = [(s["$id"], Resource.from_contents(s)) for s in schemas]
         version = value.get("schema_version") if isinstance(value, dict) else None
         versions = {
             "power/network": ("0.1.0", "0.2.0"),
@@ -96,6 +114,23 @@ def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
             "power/shortcircuit-result": ("0.2.0", "0.3.0"),
             "power/motorstart-request": ("0.3.0",),
             "power/motorstart-result": ("0.3.0", "0.4.0"),
+            "studies/contingency-command": ("1.0.0",),
+            "studies/contingency-result": ("1.0.0",),
+            "studies/short-circuit-command": ("1.0.0",),
+            "studies/motor-starting-command": ("1.0.0",),
+            "studies/harmonic-command": ("1.0.0",),
+            "studies/protection-command": ("1.0.0",),
+            "studies/arc-flash-command": ("1.0.0",),
+            "studies/study-result": ("1.0.0",),
+            "studies/ansi-duty-command": ("1.0.0",),
+            "studies/voltage-stability-command": ("1.0.0",),
+            "studies/unbalanced-load-flow-command": ("1.0.0",),
+            "studies/transient-stability-command": ("1.0.0",),
+            "studies/optimal-power-flow-command": ("1.0.0",),
+            "studies/capacitor-placement-command": ("1.0.0",),
+            "studies/battery-sizing-command": ("1.0.0",),
+            "studies/short-circuit-result": ("1.0.0",),
+            "power/type-library": ("1.0.0",),
         }
         supported = versions.get(name, ("0.1.0",))
         if version is not None and version not in supported:
@@ -110,9 +145,12 @@ def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
                                  ("power/motorstart-result", "0.3.0")):
             # CC-7 archived these result versions byte for byte; old results stay valid.
             archive = "v" + version.removesuffix(".0")
-        schema = json.loads((root / archive / f"{name}.schema.json").read_text())
-        validator = Draft202012Validator(schema, registry=Registry().with_resources(resources),
-                                        format_checker=FormatChecker())
+        if bundled:
+            validator = _bundled_validator(root, archive, name)
+        else:
+            schema = json.loads((root / archive / f"{name}.schema.json").read_text())
+            validator = Draft202012Validator(schema, registry=_load_registry(root),
+                                            format_checker=FormatChecker())
         result = [Diagnostic("NONFINITE", "Numbers must be finite", _reference(value, p, name))
                   for p in _nonfinite(value)]
         for error in validator.iter_errors(value):

@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "study": "optimal_power_flow",
+  "id": "least-losses",
+  "objective": "losses",
+  "sources": [
+    {
+      "element_id": "utility",
+      "p_min_mw": 0,
+      "p_max_mw": 40,
+      "q_min_mvar": -20,
+      "q_max_mvar": 20,
+      "cost_quadratic": 0,
+      "cost_linear": 60
+    }
+  ],
+  "v_min_pu": 0.95,
+  "v_max_pu": 1.05,
+  "loading_percent": 100
+}

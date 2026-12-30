@@ -1,0 +1,13 @@
+id: ieee-four-node-feeder
+title: IEEE PES distribution test feeders, 4-bus cases
+authors:
+  - IEEE Power and Energy Society, Distribution System Analysis Subcommittee
+year: 2006
+type: public-benchmark
+wp: WP-3.30
+accessed: 2026-12-30
+url: https://cmte.ieee.org/pes-testfeeders/resources
+used_for: Line matrices, transformer, loads and published voltages of the step-down cases with unbalanced load
+read_from: https://simulationresearch.lbl.gov/modelica/releases/v7.0.0/help/Buildings_Electrical_AC_ThreePhasesUnbalanced_Validation_IEEETests_Test4NodesFeeder_UnbalancedStepDown.html
+tolerance: The publisher calls a match below 0.05 percent good
+evidence: packages/py/qe_power/tests/native/unbalanced/test_untransposed_lines.py

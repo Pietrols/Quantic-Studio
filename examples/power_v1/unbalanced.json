@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "study": "unbalanced_load_flow",
+  "id": "unbalanced",
+  "phase_loads": [
+    {
+      "load_id": "mcc",
+      "connection": "delta",
+      "share_a_percent": 50,
+      "share_b_percent": 25,
+      "share_c_percent": 25
+    }
+  ],
+  "max_unbalance_percent": 2
+}

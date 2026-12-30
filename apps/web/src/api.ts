@@ -37,7 +37,10 @@ export type ModelInfo = {
   etag: string;
   diagnostics: Diagnostic[];
 };
+export type InputEventRow = { time_ms: number; values: Record<string, boolean> };
 export type StudyResponse = {
+  input_events?: InputEventRow[];
+  preview?: boolean;
   study_type: string;
   model_id: string;
   result: LoadflowResult | ShortcircuitResult | MotorstartResult | PVYieldResult | PlcScanResult;
@@ -96,10 +99,11 @@ export const api = {
       etag: model.etag,
       data,
     }),
-  run: (path: string, id: string, format = "markdown") =>
+  run: (path: string, id: string, format = "markdown", event_preview?: InputEventRow[]) =>
     request<StudyResponse>("/api/studies/run", {
       project_path: path,
       study_id: id,
+      ...(event_preview ? {event_preview} : {}),
       ...(format === "pdf" ? { report_format: "pdf" } : {}),
     }),
 };

@@ -1,0 +1,178 @@
+{
+  "schema_version": "1.1.0",
+  "network_id": "power-station",
+  "base_mva": 100,
+  "types": {},
+  "grids": [
+    {
+      "id": "station",
+      "name": "Power station",
+      "frequency_hz": 50
+    }
+  ],
+  "terminals": [
+    {
+      "id": "gen-1",
+      "name": "Generator 1",
+      "grid_id": "station",
+      "nominal_kv": 11,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    },
+    {
+      "id": "gen-2",
+      "name": "Generator 2",
+      "grid_id": "station",
+      "nominal_kv": 11,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    },
+    {
+      "id": "yard",
+      "name": "220 kV yard",
+      "grid_id": "station",
+      "nominal_kv": 220,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    },
+    {
+      "id": "substation",
+      "name": "Grid substation",
+      "grid_id": "station",
+      "nominal_kv": 220,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    }
+  ],
+  "switches": [],
+  "lines": [
+    {
+      "id": "line-1",
+      "name": "Line 1",
+      "from": {
+        "terminal": "yard"
+      },
+      "to": {
+        "terminal": "substation"
+      },
+      "model": "direct",
+      "length_km": 120,
+      "r_ohm_per_km": 0.04,
+      "x_ohm_per_km": 0.4,
+      "b_us_per_km": 2.8,
+      "max_current_ka": 0.9
+    },
+    {
+      "id": "line-2",
+      "name": "Line 2",
+      "from": {
+        "terminal": "yard"
+      },
+      "to": {
+        "terminal": "substation"
+      },
+      "model": "direct",
+      "length_km": 120,
+      "r_ohm_per_km": 0.04,
+      "x_ohm_per_km": 0.4,
+      "b_us_per_km": 2.8,
+      "max_current_ka": 0.9
+    }
+  ],
+  "transformers_2w": [
+    {
+      "id": "GT1",
+      "name": "Generator transformer 1",
+      "hv": {
+        "terminal": "yard"
+      },
+      "lv": {
+        "terminal": "gen-1"
+      },
+      "model": "direct",
+      "sn_mva": 150,
+      "vn_hv_kv": 220,
+      "vn_lv_kv": 11,
+      "r_pu": 0.003,
+      "x_pu": 0.12
+    },
+    {
+      "id": "GT2",
+      "name": "Generator transformer 2",
+      "hv": {
+        "terminal": "yard"
+      },
+      "lv": {
+        "terminal": "gen-2"
+      },
+      "model": "direct",
+      "sn_mva": 80,
+      "vn_hv_kv": 220,
+      "vn_lv_kv": 11,
+      "r_pu": 0.003,
+      "x_pu": 0.12
+    }
+  ],
+  "transformers_3w": [],
+  "loads": [
+    {
+      "id": "town",
+      "name": "Town",
+      "bus": {
+        "terminal": "yard"
+      },
+      "model": "constant_power",
+      "p_mw": 60,
+      "q_mvar": 20
+    }
+  ],
+  "synchronous_machines": [
+    {
+      "id": "G1",
+      "name": "Unit 1",
+      "bus": {
+        "terminal": "gen-1"
+      },
+      "control": "voltage",
+      "p_mw": 110,
+      "v_setpoint_pu": 1.02,
+      "sn_mva": 140,
+      "vn_kv": 11,
+      "q_min_mvar": -42.0,
+      "q_max_mvar": 84.0
+    },
+    {
+      "id": "G2",
+      "name": "Unit 2",
+      "bus": {
+        "terminal": "gen-2"
+      },
+      "control": "voltage",
+      "p_mw": 60,
+      "v_setpoint_pu": 1.02,
+      "sn_mva": 75,
+      "vn_kv": 11,
+      "q_min_mvar": -22.5,
+      "q_max_mvar": 45.0
+    }
+  ],
+  "asynchronous_machines": [],
+  "static_generators": [],
+  "external_grids": [
+    {
+      "id": "grid",
+      "name": "National grid",
+      "bus": {
+        "terminal": "substation"
+      },
+      "control": "slack",
+      "v_setpoint_pu": 1.0,
+      "va_setpoint_degree": 0,
+      "s_sc_max_mva": 4000,
+      "rx_max": 0.1
+    }
+  ],
+  "shunts": [],
+  "series_reactors": [],
+  "scenarios": []
+}

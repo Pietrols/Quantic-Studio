@@ -1,0 +1,14 @@
+id: grainger-1994-power-system-analysis
+title: "Power System Analysis"
+edition: first
+authors:
+  - John J. Grainger
+  - William D. Stevenson
+publisher: McGraw-Hill, New York
+year: 1994
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: Equal incremental cost of machines without network limits (section 13.1, printed pages 535 to 537).
+purpose: WP-3.32 optimal power flow
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2026-12-29-Claude-WP-3.32-changed-design.md

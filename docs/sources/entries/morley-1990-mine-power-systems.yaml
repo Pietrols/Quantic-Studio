@@ -1,0 +1,13 @@
+id: morley-1990-ic-9258
+title: Mine Power Systems, Information Circular 9258
+authors:
+  - Lloyd A. Morley
+year: 1990
+publisher: US Bureau of Mines, United States Department of the Interior
+type: government-publication
+wp: WP-3.42
+accessed: 2026-12-30
+used_for: Resistance and reactance of trailing, feeder and shovel cables, tables 8.7, 8.8, 8.14 and 8.15
+terms: Publication of the United States government
+conversion: "Feet to metres; resistance from the temperature of the table to 20 degC with 0.004 per degree; reactance stays at 60 Hz in the file and is converted on use."
+evidence: libraries/power/mine-cables.json; packages/py/qe_core/tests/library/test_type_library.py

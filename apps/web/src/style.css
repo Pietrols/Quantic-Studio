@@ -749,3 +749,175 @@ details pre {
 .suite-workspace textarea { display: block; width: 100%; min-height: 160px; font-family: monospace; }
 .suite-actions { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; }
 .suite-workspace pre { white-space: pre-wrap; }
+
+/* Quantic's original Aero-era desktop theme. Deliberately distinct from OS chrome. */
+:root {
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  color: #203948;
+  background: #d7e8ee;
+  --aero-edge: #91acbb;
+  --aero-highlight: #eaffff;
+  --aero-glass: #c8e5ed;
+  --aero-dark: #285469;
+  --aero-focus: #006985;
+}
+.app-shell {
+  background: radial-gradient(ellipse at 75% 0, #e6f9eb 0, transparent 55%),
+    linear-gradient(135deg, #92bbd0, #e1f3f4 44%, #abcacb);
+  padding: 8px;
+  gap: 7px;
+}
+.app-shell > main {
+  border: 1px solid #7195a8;
+  border-radius: 7px;
+  background: #f4f8fa;
+  box-shadow: 0 1px 0 #fff inset, 0 3px 12px #21475640;
+  overflow: hidden;
+}
+.rail {
+  width: 218px;
+  padding: 14px 10px;
+  border: 1px solid #527b92;
+  border-radius: 7px;
+  background: linear-gradient(155deg, #42758b, #224d65 48%, #13394a 100%);
+  box-shadow: inset 0 1px 1px #d2f1fb, inset 0 0 0 2px #ffffff20, 0 3px 10px #23495740;
+  color: #e4f4ff;
+}
+.brand {
+  margin: 5px 7px 24px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 2px #081e2e;
+}
+.brand-mark {
+  border-radius: 12px;
+  border: 1px solid #b3e7ec;
+  background: linear-gradient(145deg, #d8fdf4 0%, #50c6c0 34%, #08788d 55%, #155372 100%);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 4px #092a40;
+  color: #fff;
+}
+.brand strong, .rail-label, .rail-field, .rail-footer small, .suite small, .suite span, .model small {
+  color: #c3e6ef;
+}
+.rail-label { letter-spacing: .7px; font-size: 10px; margin-bottom: 9px; }
+.suite, .model { border: 1px solid transparent; padding: 8px; }
+.suite.active, .model.active {
+  border: 1px solid #a6e7e8;
+  background: linear-gradient(#71bcca, #387e96 48%, #1b5d74 50%, #409cb0);
+  box-shadow: inset 0 1px 0 #dcffff, 0 1px 3px #0d334650;
+}
+.model { color: #e3f4fa; }
+.model:hover:not(:disabled) { background: #376e83; }
+.rail-field select { background: #f3fafc; color: #173d53; border-color: #9bbdce; }
+.workspace-header {
+  padding: 15px 20px;
+  background: linear-gradient(#f1fbff, #c8e3ed 49%, #b2d1e1 50%, #dbeff6);
+  border-bottom: 1px solid #8cabbc;
+  box-shadow: inset 0 1px 0 white;
+}
+.eyebrow { color: #3d6375; letter-spacing: .8px; }
+h1 { color: #183a4d; font-size: 20px; text-shadow: 0 1px #fff; }
+.toolbar {
+  padding: 9px 15px;
+  background: linear-gradient(#fff, #e8f1f6 45%, #d7e7ee 46%, #f1f7f9);
+  border-bottom: 1px solid #9db4bf;
+  box-shadow: inset 0 1px 0 #fff;
+}
+button, select {
+  border-radius: 4px;
+  border-color: #8da5b1;
+  background: linear-gradient(#fff, #f5fafc 48%, #dce8ee 50%, #edf5f7);
+  color: #244659;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 1px #3b616b1b;
+  font-weight: 500;
+}
+button:hover:not(:disabled) {
+  background: linear-gradient(#f4ffff, #d2f2fa 48%, #a9ddea 50%, #d1f4f6);
+  border-color: #43859b;
+  color: #103e50;
+}
+button:active:not(:disabled) { box-shadow: inset 0 2px 3px #31596c40; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible {
+  outline: 2px solid var(--aero-focus);
+  outline-offset: 2px;
+}
+.primary {
+  border-color: #0b6a79;
+  color: white;
+  background: linear-gradient(#54b9cc, #2799b2 48%, #087c93 50%, #1896a6);
+  box-shadow: inset 0 1px 0 #c7ffff;
+  text-shadow: 0 1px 1px #13566b;
+}
+.primary:hover:not(:disabled) {
+  background: linear-gradient(#6ac8d7, #2598ae 48%, #086a7e 50%, #1c8eaa);
+  color: #fff;
+}
+.status-line { color: #31596d; background: linear-gradient(#edf6f9, #dbe9ef); border-color: #abbdc8; }
+.layout-note { color: #476776; }
+.work-area { margin: 7px; border: 1px solid #90a8b4; border-radius: 4px; overflow: hidden; }
+.canvas-area { background: #f7fbfc; }
+.inspector { background: linear-gradient(90deg, #e2eef3, #f6fafb 12px); border-color: #90a8b4; padding: 12px; }
+.panel-title {
+  margin: -12px -12px 12px;
+  padding: 8px 12px;
+  color: #244d61;
+  background: linear-gradient(#f3fbff, #c9e0ea 50%, #bcd5e2 51%, #e4f1f5);
+  border-bottom: 1px solid #9ab5c4;
+  font-size: 10px;
+}
+.diagram-node { border-color: #86a4b5; box-shadow: 0 2px 5px #244a6133; }
+.diagram-node.selected { outline: 2px solid #117c98; outline-offset: 2px; }
+.diagnostics, .results, .suite-workspace {
+  background: #f9fcfd;
+  border: 1px solid #a4bbc7;
+  border-radius: 4px;
+  margin: 7px;
+  padding: 14px 17px;
+}
+.suite-workspace { width: auto; }
+thead th { color: #35576a; background: linear-gradient(#fff, #d7e7ee); border-bottom: 1px solid #92acba; }
+tbody tr:nth-child(even) { background: #edf5f8; }
+.workspace-footer { background: linear-gradient(#edf5f8, #d6e7ed); color: #476674; border-top: 1px solid #abbfc8; }
+.modal { border: 1px solid #658fa2; border-radius: 7px; box-shadow: 0 8px 30px #17384970, inset 0 1px 0 white; background: linear-gradient(#d7ebf3, #fbfdfd 95px); }
+textarea, input { border-color: #9eb6c2; color: #233f50; background: #fff; }
+@media (max-width: 760px) {
+  .app-shell { padding: 3px; gap: 4px; }
+  .rail { width: 100%; padding: 8px; }
+  .workspace-header { padding: 12px; }
+  .work-area { margin: 4px; }
+  .toolbar { padding: 8px; }
+  .suite-workspace, .diagnostics, .results { margin: 4px; padding: 10px; }
+  .suite-workspace .suite-graph { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+.study-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.study-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid #a7c2cf;
+  border-radius: 4px;
+  padding: 10px;
+  background: linear-gradient(#fcffff, #e3f0f4);
+  box-shadow: inset 0 1px 0 white;
+}
+.study-summary small { color: #466675; }
+.study-summary strong { color: #1a4a5c; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.suite-actions { flex-wrap: wrap; }
+.suite-workspace fieldset { min-width: 0; border: 1px solid #87a6bd; border-radius: 5px; margin: 10px 0; }
+.event-preview { background: linear-gradient(#edf8ff, #d3e6f4); }
+.event-preview legend { color: #16476a; font-weight: 600; }
+.event-preview .table-scroll { max-height: 240px; margin-bottom: 8px; }
+.event-preview input[type="checkbox"] { width: 17px; height: 17px; accent-color: #157495; }
+.event-preview input[type="number"] { width: 100px; }
+
+/* PV and PLC workspaces grow with their content, so results are not in a short scroll box. */
+.work-area.suite-view { height: auto; max-height: none; align-items: start; }
+.work-area.suite-view .inspector { align-self: stretch; }

@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "study": "voltage_stability",
+  "id": "voltage-stability",
+  "load_ids": null,
+  "generation": "slack",
+  "consider_q_limits": true,
+  "terminal_ids": null,
+  "margin_percent": 50
+}

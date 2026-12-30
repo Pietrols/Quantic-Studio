@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "id": "n-1",
+  "load_flow": {
+    "schema_version": "1.0.0",
+    "id": "lf",
+    "method": "ac_newton_raphson",
+    "initialization": "flat_start",
+    "consider_q_limits": true,
+    "automatic_tap_adjustment": "stepped",
+    "automatic_shunt_adjustment": false,
+    "load_voltage_dependency": true,
+    "distributed_slack": "none"
+  },
+  "n_minus_1": [
+    "lines",
+    "transformers_2w"
+  ],
+  "groups": [
+    {
+      "id": "both-mill-cables",
+      "element_ids": [
+        "F1",
+        "F2"
+      ]
+    }
+  ],
+  "monitored_element_ids": null,
+  "limits": {
+    "loading_percent": 100,
+    "v_min_pu": 0.95,
+    "v_max_pu": 1.05
+  },
+  "screening": "full_ac"
+}
