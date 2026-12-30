@@ -308,10 +308,16 @@ function draw() {
 }
 function table(headers, rows) {
   const t = document.createElement("table");
-  for (const [i, values] of [headers, ...rows].entries()) {
-    const tr = t.insertRow();
-    for (const v of values)
-      tr.append(text(i ? "td" : "th", typeof v === "number" ? fmt(v) : v));
+  const head = t.createTHead().insertRow();
+  for (const v of headers) {
+    const th = text("th", v);
+    th.scope = "col";
+    head.append(th);
+  }
+  const body = t.createTBody();
+  for (const values of rows) {
+    const tr = body.insertRow();
+    for (const v of values) tr.append(text("td", typeof v === "number" ? fmt(v) : v));
   }
   return t;
 }
@@ -723,6 +729,7 @@ $("save").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+$("choose-project").onclick = () => $("open").click();
 $("open").onchange = async (e) => {
   try {
     const data = JSON.parse(await e.target.files[0].text()),

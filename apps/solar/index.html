@@ -323,24 +323,23 @@
   <body>
     <main>
       <header>
-        <span class="logo">Q</span><b>Quantic Studio</b> | Solar design
+        <span class="logo">Q</span><h1 style="font: inherit; font-weight: bold; margin: 0">Quantic Studio | Solar design</h1>
         <span class="spacer"></span><small>PV & storage · Offline</small>
       </header>
-      <nav>
+      <nav aria-label="Project actions">
         <button id="new">New design</button
         ><button id="example">Teaching case</button>
-        <label class="file"
-          >Open project<input id="open" type="file" accept=".json" hidden
-        /></label>
+        <button id="choose-project">Open project</button>
+        <input id="open" type="file" accept=".json" hidden />
         <button id="save">Save project</button
         ><select aria-label="Active variant" id="variants"></select>
         <button id="clone">Clone variant</button
         ><button id="undo">Undo edit</button><span class="spacer"></span>
         <button id="run" class="primary">▶ Run study</button
-        ><progress id="progress" max="100" value="0" hidden></progress>
+        ><progress id="progress" aria-label="Study progress" max="100" value="0" hidden></progress>
       </nav>
       <button id="cancel" disabled style="float: right">Cancel</button>
-      <div id="status" role="status">Opening teaching case…</div>
+      <div id="status" role="status" aria-live="polite" aria-atomic="true">Opening teaching case…</div>
       <div class="workspace">
         <aside>
           <section>
@@ -463,7 +462,7 @@
             <h2>Interval ledger · UTC · kW</h2>
             <div class="scroll" id="ledger"></div>
             <div class="pad row">
-              <button id="previous">Previous</button><span id="page"></span
+              <button id="previous">Previous</button><span id="page" role="status" aria-atomic="true"></span
               ><button id="next">Next</button>
             </div>
             <details>

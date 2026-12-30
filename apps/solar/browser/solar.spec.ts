@@ -165,3 +165,22 @@ test("tabulated IV can be entered and rejects out-of-grid conditions", async ({
   await page.locator("#run").click();
   await expect(status).toContainText("outside supplied curve grid");
 });
+
+
+test("keyboard project action and accessible result structure", async ({ page }) => {
+  await page.goto("http://127.0.0.1:8766/");
+  await expect(page.locator("#status")).toContainText("Synthetic");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Solar design");
+  const open = page.getByRole("button", { name: "Open project" });
+  await open.focus();
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  await chooser;
+  const run = page.getByRole("button", { name: "Run study", exact: false });
+  await run.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#status")).toContainText("Study complete");
+  await expect(page.locator("#ledger thead th[scope=col]").first()).toBeVisible();
+  await expect(page.locator("#ledger tbody tr").first()).toBeVisible();
+  await expect(page.locator("#page")).toHaveAttribute("role", "status");
+});
