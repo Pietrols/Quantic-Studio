@@ -1342,3 +1342,21 @@ Owned paths: `docs/research/power/refresh-2026-10.md`
 
 Learning note: none.
 Change record: none
+
+---
+
+## 13. Planning for later phases
+
+### WP-5.90 Phase 5 plan: industrial automation and concentrator
+
+Status: [ ] Not started
+Lane: PO (Claude), first draft by ChatGPT
+Depends on: none
+Owned paths: `docs/plan/PHASE-5-AUTOMATION.md`, `docs/plan/PHASE-5-CONCENTRATOR.md`
+
+Authorized by Peter on 2026-12-30: deliver the reworked Phase 5 proposal from a branch of this WP, replacing PR #92, so that the ownership check passes. This WP covers the two planning documents only. It authorizes no implementation, contract change or queue entry: the Phase 5 WPs become buildable only when Peter approves them into this file.
+
+Acceptance: every CI check passes on the PR head, including the ownership check; every dependency in the plan comes earlier in its build order; Peter merges.
+
+Learning note: none.
+Change record: none
