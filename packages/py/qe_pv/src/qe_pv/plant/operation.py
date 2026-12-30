@@ -129,13 +129,15 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
                 brought += extra
         else:
             forms = b is not None and b["forms_island"] and state > low + 1e-9
-            have = min(b["discharge_kw"], max(0.0, state - low) * out_of / h) if forms else 0.0
+            ready = min(b["discharge_kw"], max(0.0, state - low) * out_of / h) if b else 0.0
+            have = ready if forms else 0.0
             if g and need > (s if forms else 0.0) + have + 1e-9:
                 # The generator carries what is missing, but never less than its lowest load. Then the sun has to step back.
                 least = g["p_kw"] * g["lowest_load_percent"] / 100
-                made = min(g["p_kw"], max(least, need - s - have))
+                # Once it runs there is a voltage, so a battery that cannot form one helps as well.
+                made = min(g["p_kw"], max(least, need - s - ready))
                 used = min(s, max(0.0, need - made))
-                discharge = min(have, max(0.0, need - made - used))
+                discharge = min(ready, max(0.0, need - made - used))
                 over = max(0.0, made - need)
                 charge = min(room, over + s - used) if b and discharge == 0 else 0.0
                 from_sun = max(0.0, charge - over)

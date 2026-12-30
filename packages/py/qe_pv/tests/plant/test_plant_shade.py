@@ -1,5 +1,6 @@
 """Shadows against a second program that throws single rays at every table and wall (Phase 4, shading)."""
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -78,6 +79,40 @@ def test_shaded_area_against_single_rays(name, segments, walls):
     # 36 rays find an area within about a twelfth. Walls and other planes are tested at twelve points of a module in the engine.
     assert np.abs(seen - by_hand).max() < (0.18 if exact else 0.45)
     assert abs((seen - by_hand).mean()) < (0.004 if exact else 0.012)
+
+
+def as_built(modules, tables):
+    """One rectangle for each module that is there."""
+    return [replace(tables[m.table], corner=tables[m.table].corner + m.u * tables[m.table].along + (0 if tables[m.table].tracker else m.v) * tables[m.table].up, length=m.width, height=m.height if not tables[m.table].tracker else tables[m.table].height) for m in modules]
+
+
+@pytest.mark.parametrize("name, segments", [("holes", [{"row_spacing": {"mode": "pitch", "pitch_m": 5.2}}]), ("other planes", [{"base_height_m": 0.5}, TURNED | {"base_height_m": 1.5}]), ("trackers", [TRACKER | {"row_spacing": {"mode": "pitch", "pitch_m": 3.2}}])])
+def test_modules_that_are_not_there_throw_no_shadow(name, segments):
+    """Two modules in five are taken out at random, some of them only in the upper or lower half of a row. Rays are thrown at the modules that stay."""
+    d = plant(*(SEGMENT | s for s in segments))
+    rng, whole = np.random.default_rng(8), build(d)[0]
+    for number, s in enumerate(d["segments"]):
+        s["removed"] = [m.key for m in whole if m.segment == number and rng.random() < 0.4]
+    modules, tables = build(d)
+    assert 0.5 < len(modules) / len(whole) < 0.7
+    which, stand = kinds(modules, tables, d["segments"], []), as_built(modules, tables)
+    directions, angle = suns(60, seed=5), math.radians(35)
+    linear, _ = shadows(which, modules, tables, d["segments"], {"M": MODULE}, directions, {0: np.full(60, angle)})
+    seen, by_hand, full = [], [], []
+    for m, k in [(m, k) for m in rng.integers(0, len(modules), 150) for k in rng.integers(0, 60, 2)]:
+        module, table = modules[m], tables[modules[m].table]
+        corner, up = turned(table, angle)
+        if np.cross(up, table.along) @ directions[k] < 0.02:
+            continue
+        steps = (np.arange(6) + 0.5) / 6
+        spots = [corner + (module.u + x * module.width) * table.along + (module.v + (table.height / 2 if table.tracker else 0) + y * module.height) * up for x in steps for y in steps]
+        near = [t for t in stand if np.hypot(*(t.corner - table.corner)[:2]) < 200]
+        by_hand.append(np.mean([ray_is_blocked(p, directions[k], near, [], -1, angle) for p in spots]))
+        full.append(np.mean([ray_is_blocked(p, directions[k], tables, [], module.table, angle) for p in spots]))
+        seen.append(float(linear[which.of[m], k]))
+    seen, by_hand, full = map(np.array, (seen, by_hand, full))
+    assert (by_hand > 0.05).sum() > 10 and full.mean() > 1.2 * by_hand.mean()  # with the whole rows the answer would be clearly another
+    assert np.abs(seen - by_hand).max() < (0.2 if name != "other planes" else 0.45) and abs((seen - by_hand).mean()) < (0.006 if name != "other planes" else 0.012)
 
 
 def test_worst_cell_by_counting_cells():
