@@ -24,11 +24,11 @@ def _between(hour, start, end):
 
 
 def calendar(weather):
-    """[(month 0 to 11, weekday 0 to 6, hour as a number, year and month)] at the middle of each interval, in local time."""
+    """[(month 0 to 11, weekday 0 to 6, hour as a number)] at the middle of each interval, in local time."""
     out = []
     for t, h in zip(weather["start"], weather["hours"], strict=True):
         local = (t + timedelta(hours=float(h) / 2)).astimezone(weather["zone"])
-        out.append((local.month - 1, local.weekday(), local.hour + local.minute / 60 + local.second / 3600, local.strftime("%Y-%m")))
+        out.append((local.month - 1, local.weekday(), local.hour + local.minute / 60 + local.second / 3600))
     return out
 
 
@@ -37,7 +37,7 @@ def demand_of(operation, when, weather, profiles):
     d = operation["demand"]
     if d["kind"] == "day":
         weekend = d["weekend_kw"] or d["weekday_kw"]
-        return np.array([(weekend if day > 4 else d["weekday_kw"])[int(hour)] * d["month_factor"][month] for month, day, hour, _ in when])
+        return np.array([(weekend if day > 4 else d["weekday_kw"])[int(hour)] * d["month_factor"][month] for month, day, hour in when])
     profile = profiles[d["profile_id"]]
     from datetime import UTC, datetime
 
@@ -65,7 +65,7 @@ def outages_of(operation, when):
     grid = operation["grid"]
     if grid is None:
         return np.zeros(len(when), dtype=bool)
-    return np.array([not any(day in o["days"] and month + 1 in o["months"] and _between(hour, o["from_h"], o["to_h"]) for o in grid["outages"]) for month, day, hour, _ in when])
+    return np.array([not any(day in o["days"] and month + 1 in o["months"] and _between(hour, o["from_h"], o["to_h"]) for o in grid["outages"]) for month, day, hour in when])
 
 
 def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery=True, headroom=None):
@@ -181,14 +181,16 @@ def bill(operation, flows, when, hours):
     """Money for one period: energy, highest import of each month, export, fuel."""
     t = operation["tariff"]
     rate = np.full(len(when), float(t["import_rate"]))
-    for k, (month, day, hour, _) in enumerate(when):
+    for k, (month, day, hour) in enumerate(when):
         for p in t["periods"]:
             if day in p["days"] and month + 1 in p["months"] and _between(hour, p["from_h"], p["to_h"]):
                 rate[k] = p["import_rate"]
                 break
+    # Weather covers a year at most. A typical year that starts at midnight in Greenwich ends in the first hours of the next January at the
+    # site: these belong to the January that is there already, so a year has twelve bills and not thirteen.
     months = {}
-    for (*_, name), kw in zip(when, flows["imported"], strict=True):
-        months[name] = max(months.get(name, 0.0), float(kw))
+    for (month, _, _), kw in zip(when, flows["imported"], strict=True):
+        months[month] = max(months.get(month, 0.0), float(kw))
     fuel = float(np.sum(flows["fuel_l"] * hours)) * operation["generator"]["fuel_price"] if operation["generator"] else 0.0
     parts = {"energy": float(np.sum(rate * flows["imported"] * hours)), "demand": sum(months.values()) * t["demand_charge"], "fixed": len(months) * t["fixed_monthly"], "export": -float(np.sum(flows["exported"] * hours)) * t["export_credit"], "fuel": fuel}
     return parts | {"total": sum(parts.values())}

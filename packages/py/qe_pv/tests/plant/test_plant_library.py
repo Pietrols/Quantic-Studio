@@ -160,3 +160,11 @@ def test_every_library_module_of_a_sample_fits():
         if complaints(module=m) or fit_diode(m)[1] > 2:
             bad.append(name)
     assert len(bad) <= len(names) // 15, bad
+
+
+def test_every_kind_of_cell_has_its_own_numbers():
+    """Energy gap and shunt exponent by technology, as the source entry lists them."""
+    from qe_pv.adapters.pvlib.models import GAP, SHUNT, fit_diode
+    module = {"i_sc_a": 1.9, "v_oc_v": 88.0, "i_mpp_a": 1.64, "v_mpp_v": 67.1, "p_mpp_w": 110.0, "alpha_isc_percent_per_k": 0.04, "beta_voc_percent_per_k": -0.28, "gamma_pmpp_percent_per_k": -0.29, "cells": {"in_series": 100}}
+    found = {t: fit_diode(module | {"technology": t})[0] for t in GAP}
+    assert {t: (m["gap_ev"], m["r_shunt_exponent"]) for t, m in found.items()} == {"mono": (1.121, 5.5), "poly": (1.121, 5.5), "cdte": (1.475, 2.0), "cis": (1.010, 5.5), "a_si": (1.75, 5.5)} and set(SHUNT) == set(GAP)
