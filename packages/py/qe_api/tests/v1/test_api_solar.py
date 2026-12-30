@@ -134,6 +134,14 @@ def test_series_over_http(client):
     assert client.get(f"{BASE}/solar/studies/trackers/series/none").status_code == 404
 
 
+@pytest.mark.parametrize(("parameter", "values", "named"), [("dc_ac_ratio", [0, 1], "0 is"), ("pitch_m", [5, -3, 0], "-3, 0"), ("tilt_deg", [10, 91], "91"), ("azimuth_deg", [0, 1e9], "1e+09"), ("tilt_deg", [10, float("nan")], "nan")])
+def test_series_values_outside_the_field_are_named_before_the_run(client, parameter, values, named):
+    refused = client.post(f"{BASE}/solar/series", content=json.dumps({"study_id": "ground", "parameter": parameter, "values": values}), headers={"content-type": "application/json"})
+    assert refused.status_code == 422, refused.text
+    found = refused.json()["diagnostics"][0]
+    assert found["code"] == "VALUE_RANGE" and named in found["message"] and parameter in found["element_ref"]["field"] and found["element_ref"]["element_id"] == "ground"
+
+
 def test_preview_and_problems(client):
     data = document(client)["data"]
     answer = client.post(f"{BASE}/solar/preview", json={"data": data, "design_id": "trackers"}).json()

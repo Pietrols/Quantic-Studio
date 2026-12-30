@@ -22,7 +22,7 @@ from qe_core.solar import resolve, resolve_design, validate_solar, validate_sola
 from qe_core.studies import canonical_input_hash
 from qe_pv.adapters.pvlib import library
 from qe_pv.adapters.pvlib.weather import average_days, read_profile, read_weather
-from qe_pv.plant.series import MOST, run_series
+from qe_pv.plant.series import MOST, refuse_values, run_series
 from qe_pv.plant.study import ENGINE, preview, run
 from qe_pv.plant.weather import WeatherError, arrays, check, thin
 from qe_report import PDFRenderError, render_pdf
@@ -402,6 +402,8 @@ def register(api, store, jobs, lock):
     @api.post("/projects/{project}/solar/series", status_code=202)
     def start_series(project: str, body: Series):
         """One study again and again with one value changed."""
+        if text := refuse_values(body.parameter, body.values):
+            raise fail(422, "VALUE_RANGE", text, body.study_id, f"values ({body.parameter})", "study")
         return launch(project, body.study_id, SeriesJob, {"series": {"parameter": body.parameter, "values": sorted(set(body.values))}})
 
     @api.get("/projects/{project}/solar/studies/{identifier}/series/{run_id}")

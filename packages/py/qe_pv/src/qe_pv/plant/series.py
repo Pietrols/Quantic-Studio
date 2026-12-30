@@ -20,6 +20,18 @@ MOST = 15
 PARAMETERS = {"tilt_deg": ("Tilt", "deg", ("fixed", "east_west")), "azimuth_deg": ("Direction", "deg", ("fixed", "east_west")), "pitch_m": ("Row distance", "m", ("fixed", "east_west", "tracker")), "dc_ac_ratio": ("Modules to inverters", "kWp per kW", None)}
 
 
+# Lowest and highest value: those of the field in contracts/pv/solar.schema.json. A direction may pass north on either side.
+LIMITS = {"tilt_deg": (0, 90), "azimuth_deg": (-360, 360), "pitch_m": (0.1, 200), "dc_ac_ratio": (0.2, 4)}
+
+
+def refuse_values(parameter, values):
+    """Why these values cannot be tried, or None. Such a value is a slip of the pen, so nothing is calculated."""
+    label, unit, _ = PARAMETERS[parameter]
+    low, high = LIMITS[parameter]
+    wrong = [v for v in values if not low <= v <= high]  # also true for a value that is no number
+    return f"{label}: {', '.join(f'{v:g}' for v in wrong)} is not between {low:g} and {high:g} {unit}" if wrong else None
+
+
 def changed(design, parameter, value):
     """A copy of the design with the value in every area or zone that it concerns. None when it concerns none."""
     out = copy.deepcopy(design)
@@ -42,6 +54,8 @@ def run_series(design, weather_document, profiles, parameter, values, progress=l
     from .study import _notes, _refuse, nothing_to_study, refuse_operation
 
     label, unit, _ = PARAMETERS[parameter]
+    if text := refuse_values(parameter, values):
+        return None, _notes([("VALUE_RANGE", "error", text)])
     if changed(design, parameter, values[0]) is None:
         return None, _notes([("NOTHING_TO_CHANGE", "error", f"No area of this design has a {label.lower()} that can change")])
     try:
