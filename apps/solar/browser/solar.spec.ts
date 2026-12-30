@@ -141,3 +141,27 @@ test("polygon layout, automatic placement and sun path", async ({ page }) => {
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("tabulated IV can be entered and rejects out-of-grid conditions", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:8766/");
+  const status = page.locator("#status");
+  await expect(status).toContainText("Synthetic");
+  await page.getByText("Module I-V curves", { exact: true }).click();
+  await page.getByLabel("Enable Module I-V curves").check();
+  const panel = page.locator("#setup-iv");
+  await panel
+    .getByLabel("Source", { exact: true })
+    .fill("Fictional curve grid");
+  await panel.getByLabel("Voltages v", { exact: true }).fill("0,40,50");
+  const curves = panel.getByLabel("Irradiance, cell temperature, currents (A)");
+  await curves.fill("1,0,8,8,0\n1,90,8,8,0\n1500,0,8,8,0\n1500,90,8,8,0");
+  await curves.blur();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  await curves.fill("1,0,8,8,0\n1,90,8,8,0\n2,0,8,8,0\n2,90,8,8,0");
+  await curves.blur();
+  await page.locator("#run").click();
+  await expect(status).toContainText("outside supplied curve grid");
+});
