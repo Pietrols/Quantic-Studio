@@ -39,7 +39,7 @@ export function CadImport({ design }: { design: Design }) {
 
 export function Ground({ design }: { design: Design }) {
   const points = design.ground ?? [], [error, setError] = useState(""), set = (ground: [number, number, number][]) => solar.editDesign({ ground });
-  const file = async (f: File) => { const found = heights(await f.text()); if (typeof found === "string") setError(found); else { setError(""); set(found); } };
+  const file = async (f: File) => { const still = solar.stay(), found = heights(await f.text()); if (!still() || solar.design?.id !== design.id) return; if (typeof found === "string") setError(found); else { setError(""); set(found); } };
   const z = points.map((p) => p[2]);
   return <details><summary>Heights of the ground{points.length ? ` (${points.length} points)` : ""}</summary><p className="note">Without points the ground is level. With points, rows are built in level pieces of up to 12 m that follow the ground, and shadows count the difference in height. Take the tool Set height and click, or read a table.</p>
     <p><label>Table with east, north, height in metres <input type="file" accept=".csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; if (f) void file(f); e.target.value = ""; }} /></label></p>{error && <p className="error" role="alert">{error}</p>}

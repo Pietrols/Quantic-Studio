@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiError, watch, type Diagnostic, type Envelope } from "../api";
 import { bench, describe } from "../store";
-import { EMPTY_SOLAR, inputKey, type Design, type Drawing, type SolarDoc, type SolarFile } from "./model";
+import { EMPTY_SOLAR, fresh, inputKey, newZone, type Design, type Drawing, type Item, type SolarDoc, type SolarFile } from "./model";
 
 export type Tab = "plan" | "place" | "equipment" | "conditions" | "operation" | "studies";
 export type Tool = "select" | "area" | "obstacle" | "module" | "meter" | "inverter" | "measure" | "scale" | "height";
@@ -26,6 +26,8 @@ class Solar {
   get doc(): SolarDoc { return bench.state.doc?.solar ?? EMPTY_SOLAR; }
   get project() { return bench.state.project!; }
   get design(): Design | undefined { return this.doc.designs.find((d) => d.id === this.state.designId) ?? this.doc.designs[0]; }
+  /** Asked before a wait, answers after it: is the same project still open? Work that waited must not edit another one. */
+  stay() { const project = bench.state.project; return () => project === bench.state.project; }
   complain(error: unknown) {
     if (!(error instanceof ApiError)) throw error;
     for (const d of error.diagnostics) bench.say("error", describe(d), d.element_ref?.element_id ?? null);
@@ -53,6 +55,15 @@ class Solar {
   editDesign(change: Partial<Design>) {
     const id = this.design!.id;
     this.edit({ designs: this.doc.designs.map((d) => (d.id === id ? { ...d, ...change } : d)) });
+  }
+
+  /** Adds a module or an inverter to the document as it is now, which can be newer than the screen that asked. Gives back its id. */
+  addEquipment(kind: "modules" | "inverters", value: Item): string {
+    const doc = this.doc, rows = doc[kind], id = rows.some((r) => r.id === value.id) ? fresh(rows, value.id) : value.id;
+    // Areas that were drawn before there was any inverter get their zone now.
+    const designs = kind === "modules" || rows.length ? doc.designs : doc.designs.map((d) => ({ ...d, zones: [...d.zones, ...d.segments.filter((s) => !d.zones.some((z) => z.segment_ids.includes(s.id))).map((s, k) => newZone(`zone-${d.zones.length + k + 1}`, [s.id], id))] }));
+    this.edit({ [kind]: [...rows, { ...value, id }], designs });
+    return id;
   }
 
   // The plan, drawn by the engine a moment after the last change ----------------

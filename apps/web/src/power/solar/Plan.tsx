@@ -199,10 +199,12 @@ function DesignHead({ design, drawing }: { design: Design; drawing: Drawing | nu
   const copy = () => { const id = fresh(doc.designs, "design"); solar.edit({ designs: [...doc.designs, { ...design, id, name: `${design.name}, copy` }] }); solar.set({ designId: id, selected: null }); };
   const drop = () => { solar.edit({ designs: doc.designs.filter((d) => d.id !== design.id), studies: doc.studies.filter((s) => s.design_id !== design.id) }); solar.set({ designId: "", selected: null }); };
   const picture = async (file: File) => {
-    const url = await shrink(file), id = fresh(state.files, "picture");
+    const still = solar.stay(), url = await shrink(file), id = fresh(solar.state.files, "picture");
+    if (!still()) return;
     const problem = await solar.file(api.solar.addFile(solar.project, { id, name: file.name, kind: "picture", text: `${url.aspect}|${url.data}` }), `Picture ${file.name} added`);
+    if (!still()) return;
     setError(problem);
-    if (!problem) { solar.edit({ site: { ...site, underlay: { picture_id: id, width_m: 100, at: [0, 0], turn_deg: 0 } } }); solar.set({ tool: "scale" }); }
+    if (!problem) { solar.edit({ site: { ...solar.doc.site, underlay: { picture_id: id, width_m: 100, at: [0, 0], turn_deg: 0 } } }); solar.set({ tool: "scale" }); }
   };
   return <section><div className="bar"><label>Design <select aria-label="Design" value={design.id} onChange={(e) => solar.set({ designId: e.target.value, selected: null })}>{doc.designs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label><button onClick={() => { const id = fresh(doc.designs, "design"); solar.edit({ designs: [...doc.designs, newDesign(id, `Design ${doc.designs.length + 1}`)] }); solar.set({ designId: id, selected: null }); }}>New</button><button onClick={copy}>Copy</button><button onClick={drop}>Delete</button></div>
     {drawing && <dl className="facts"><dt>Modules</dt><dd>{number(drawing.module_count)}{drawing.idle.length ? `, ${drawing.idle.length} left over` : ""}{drawing.removed_by_shade.length ? `, ${drawing.removed_by_shade.length} left out for shade` : ""}</dd><dt>Power</dt><dd>{number(drawing.dc_kw, 1)} kWp</dd><dt>Strings</dt><dd>{drawing.strings.length} on {drawing.inverters.length} inverter{drawing.inverters.length === 1 ? "" : "s"}</dd></dl>}
@@ -210,7 +212,7 @@ function DesignHead({ design, drawing }: { design: Design; drawing: Drawing | nu
     <details><summary>Name and background picture</summary><Form fields={[{ path: "name", label: "Name", kind: "text" }]} value={design} onChange={(d) => solar.editDesign({ name: d.name })} />
       <p><label>Site picture <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) void picture(f); }} /></label></p><p className="note">A drone photo, a map cut-out you may use, or a scanned plan with north up. Then click two points whose distance you know.</p>{error && <p className="error" role="alert">{error}</p>}
       {site.underlay && <><Form fields={[{ path: "width_m", label: "Width", unit: "m", min: 0.1 }, { path: "turn_deg", label: "Turn", unit: "deg" }, { path: "at.0", label: "Left edge", unit: "m" }, { path: "at.1", label: "Lower edge", unit: "m" }]} value={site.underlay} onChange={(underlay) => solar.edit({ site: { ...site, underlay } })} /><button onClick={() => solar.set({ tool: "scale" })}>Set scale with two points</button> <button onClick={() => solar.edit({ site: { ...site, underlay: null } })}>Remove picture</button></>}</details>
-    <CadImport design={design} /><Ground design={design} />
+    <CadImport key={`${solar.project}/${design.id}/cad`} design={design} /><Ground key={`${solar.project}/${design.id}/ground`} design={design} />
   </section>;
 }
 /** Phone photos are far larger than the plan needs. */

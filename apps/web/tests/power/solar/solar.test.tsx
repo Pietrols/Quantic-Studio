@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../src/power/api";
+import { Equipment } from "../../../src/power/solar/Equipment";
 import { NumberBox } from "../../../src/power/solar/Form";
 import { solar } from "../../../src/power/solar/store";
 import { bench } from "../../../src/power/store";
@@ -100,6 +101,32 @@ describe("answers that come late", () => {
     load(changed); await settle(2, "30 deg");
     expect((solar.state.drawing as unknown as { name: string }).name).toBe("30 deg"); expect(ask).toHaveBeenCalledTimes(3);
     ask.mockRestore(); vi.useRealTimers();
+  });
+});
+describe("equipment that arrives late", () => {
+  const module = { id: "new", name: "New" }, reply = { value: module, notes: [] }, doc = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/solar_mine/solar.json"), "utf8")) as SolarDoc;
+  const pending = async () => {
+    let answer!: (v: typeof reply) => void;
+    vi.spyOn(api.solar, "equipmentFile").mockImplementation(() => new Promise((r) => { answer = r as typeof answer; }));
+    const commit = vi.spyOn(bench, "commit").mockImplementation((change) => { bench.state = { ...bench.state, doc: { ...bench.state.doc!, ...change } }; });
+    bench.state = { ...bench.state, project: "first", doc: { solar: doc } as never };
+    render(<Equipment />);
+    fireEvent.change(screen.getByLabelText("PAN file"), { target: { files: [Object.assign(new Blob(["x"]), { text: async () => "x" })] } });
+    await act(async () => { await Promise.resolve(); });
+    return { commit, arrive: () => act(async () => { answer(reply); await Promise.resolve(); await Promise.resolve(); }) };
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it("does not touch another project", async () => {
+    const { commit, arrive } = await pending();
+    act(() => bench.set({ project: "second", doc: { solar: { ...doc, designs: [] } } as never }));
+    await arrive();
+    expect(commit).not.toHaveBeenCalled();
+  });
+  it("joins what was edited in the meantime", async () => {
+    const { arrive } = await pending();
+    act(() => bench.set({ doc: { solar: put(doc, "designs.0.name", "Edited while waiting") } as never }));
+    await arrive();
+    expect(solar.doc.designs[0]!.name).toBe("Edited while waiting"); expect(solar.doc.modules.map((m) => m.id)).toEqual([...doc.modules.map((m) => m.id), "new"]);
   });
 });
 describe("a job of the project that was open before", () => {
