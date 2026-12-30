@@ -102,6 +102,20 @@ describe("answers that come late", () => {
     ask.mockRestore(); vi.useRealTimers();
   });
 });
+describe("a job of the project that was open before", () => {
+  it("does not lock the project that is open now", async () => {
+    for (const kind of ["run", "series"] as const) {
+      let answer!: (v: { run_id: string }) => void;
+      const post = vi.spyOn(api.solar, kind === "run" ? "run" : "startSeries").mockImplementation(() => new Promise((r) => { answer = r; }));
+      bench.state = { ...bench.state, project: "first" }; vi.spyOn(bench, "dirty", "get").mockReturnValue(false);
+      const started = kind === "run" ? solar.run("s") : solar.series("s", "tilt_deg", [5, 10], () => undefined);
+      expect(post).toHaveBeenCalledTimes(1);
+      bench.state = { ...bench.state, project: "second" }; answer({ run_id: "r" }); await started;
+      expect(solar.state.running, kind).toBeNull();
+      vi.restoreAllMocks();
+    }
+  });
+});
 describe("whether a result is still current", () => {
   const doc = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/solar_mine/solar.json"), "utf8")) as SolarDoc, key = inputKey(doc, "ground");
   it("depends on what the study uses and on nothing else", () => {

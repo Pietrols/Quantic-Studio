@@ -79,6 +79,7 @@ class Solar {
     const project = this.project;
     try {
       const { run_id } = await api.solar.run(project, study);
+      if (project !== bench.state.project) return; // another project is open now; the job goes on and its result is stored
       this.set({ running: { id: run_id, study, done: 0, text: "waiting" } });
       const end = async () => {
         if (project !== bench.state.project) return;
@@ -98,6 +99,7 @@ class Solar {
     const project = this.project, key = inputKey(this.doc, study);
     try {
       const { run_id } = await api.solar.startSeries(project, { study_id: study, parameter, values });
+      if (project !== bench.state.project) return;
       this.set({ running: { id: run_id, study, done: 0, text: "waiting" } });
       const end = async () => {
         if (project !== bench.state.project) return;
