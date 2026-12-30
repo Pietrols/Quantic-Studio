@@ -1373,7 +1373,7 @@ Authorized by Peter on 2026-12-30: start Phase 5 isolated from Phase 4, then int
 
 ### WP-5.00 Automation baseline and research refresh
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit d16d56e | 2026-12-30
 Lane: E and V (Claude)
 Depends on: WP-2.6, WP-2.28 (Done, see archive), WP-5.90
 Owned paths: `tests/benchmarks/automation/**`, `docs/benchmarks/automation-baseline-2026-12.md`, `docs/research/automation/capability-register.md`, `docs/specs/structured-text-subset.md`, `docs/plan/PHASE-5-AUTOMATION.md`
