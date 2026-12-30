@@ -54,7 +54,18 @@ class Plant:
             self.wire()
 
     def wire(self):
-        self.strings, self.inverters, self.combiners, self.idle = connect(self.design, self.modules, self.volts)
+        self.strings, self.inverters, self.combiners, self.idle = connect(self.design, self.modules, self.volts, [self._light(k) for k in range(len(self.segments))])
+
+    def _light(self, number):
+        """What decides the light of an area beside its direction. A string is calculated with one light, so it stays among areas that agree here."""
+        s = self.segments[number]
+        table = next((t for t in self.tables if t.segment == number), None)
+        if table is None:
+            return ()
+        row = (round(table.height, 2), round(_pitch(self, number), 2))
+        turn = (s["tracker"]["largest_angle_deg"], s["tracker"]["backtrack"], *(row if s["tracker"]["backtrack"] else ())) if s["racking"] == "tracker" else ()
+        back = (*row, s["base_height_m"]) if self.types[s["module_id"]]["bifaciality_percent"] and s["racking"] in ("fixed", "tracker") else ()
+        return (*turn, -1, *back)
 
     def _faces(self):
         """All directions in which modules look: (segment, side)."""
