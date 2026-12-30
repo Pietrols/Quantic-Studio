@@ -1,0 +1,14 @@
+id: arrillaga-2003-power-system-harmonics
+title: "Power System Harmonics"
+edition: second
+authors:
+  - Jos Arrillaga
+  - Neville R. Watson
+publisher: Wiley, Chichester
+year: 2003
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: Load models, equations 7.88 and 7.89 (section 7.11, printed pages 299 and 300); total harmonic distortion (section 1.3.3).
+purpose: Plant studies of milestone M3.3
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2026-12-29-Claude-WP-3.25-changed-design.md

@@ -352,7 +352,11 @@ def validate_pv_result(value, *, request, site):
     if errors:
         return errors
     run = value["execution"]
-    errors.extend(validate_time_stepped_result(run, request=request["execution"]))
+    errors.extend(
+        validate_time_stepped_result(
+            run, request=request["execution"], schema_checked=True
+        )
+    )
     if errors:
         return errors
 

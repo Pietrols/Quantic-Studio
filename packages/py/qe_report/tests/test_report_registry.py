@@ -9,7 +9,7 @@ from qe_report import (
 from qe_report.registry import REPORTS, ReportUnavailable, render_study_report
 
 
-@pytest.mark.parametrize("kind", ["pv.yield", "plc.scan", "unregistered.module"])
+@pytest.mark.parametrize("kind", ["unregistered.module"])
 def test_unavailable_report_is_explicit(kind):
     with pytest.raises(ReportUnavailable) as caught:
         render_study_report(kind, result={})

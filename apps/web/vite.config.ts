@@ -10,6 +10,8 @@ export default defineConfig({
       "/health": "http://127.0.0.1:8765",
     },
   },
+  // Two entries: the first workspace, and the power workbench until it replaces it (WP-3.59).
+  build: { rollupOptions: { input: ["index.html", "power.html"] } },
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],

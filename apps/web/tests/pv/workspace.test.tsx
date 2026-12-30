@@ -43,3 +43,17 @@ it("uses named typed ports in the generic graph", () => {
    expect(graph.nodes.find(node => node.id === edge.target)?.data.ports.find(port => port.id === edge.targetHandle)?.direction).toBe("in");
  }
 });
+it("renders a completed study with coverage, units and energy rather than raw JSON only", async () => {
+ const [,,result] = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../packages/ts/contracts/tests/pv-fixture.json"), "utf8"));
+ vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+   study_type: "pv.yield", model_id: "solar", result, report_markdown: "# Solar report",
+   project_diagnostics: []
+ }), {status: 200})));
+ render(<PVWorkspace {...context()} />);
+ await userEvent.click(screen.getByRole("button", {name:"Run suite study"}));
+ expect(await screen.findByLabelText("Suite result")).toBeTruthy();
+ expect(screen.getByText("Covered AC energy (Wh)")).toBeTruthy();
+ expect(screen.getByText("Valid intervals")).toBeTruthy();
+ expect(screen.getByRole("table")).toBeTruthy();
+ expect(screen.getByRole("button", {name:"Download suite results"})).toBeTruthy();
+});

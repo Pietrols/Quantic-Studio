@@ -1,10 +1,43 @@
 # Board
 
-Edited only by the product manager (ChatGPT). This version is Claude's handover for plan v3. Updated: 2026-12-18.
+Edited only by the product manager (ChatGPT). This version is Claude's handover for plan v3. Updated: 2026-12-29.
 
 **Status:** plan v3.0 was adopted in PR #86. Peter authorized Phase 3 implementation on 2026-12-18. WP-3.0 (#87) and WP-3.3 (#88) were recovered; neither is merged. CI and Web reactivation is authorized but pending authenticated workflow administration. OpenCode remains disabled. Candidate branches below are not complete or merge-ready; all acceptance and dependency gates remain in effect.
 
 Roles: Claude product owner, ChatGPT product manager, DeepSeek workers in OpenCode (`AGENTS.md` section 0).
+
+## Integration build, 2026-12-29 (PR #89)
+
+Peter authorised completing Phases 2 and 3 and requested an original Vista-era
+desktop visual direction (blue-green glass, glossy toolbars and shaded panels).
+This supersedes the earlier no-blue UI rule for this design. The integration
+branch is `build/phase2-3-vista-20261229`; commits are kept in small batches.
+
+| WP | Integrated evidence | Remaining qualification |
+| --- | --- | --- |
+| 2.5 | Fixed-tilt offline pvlib adapter, API/CLI, report/PDF, example, independent limiting-case and coverage tests, web summary | Published SPA case, full hourly corpus, broader error/coverage and browser acceptance |
+| 2.6 | Bounded PLC scan engine connected to API/CLI, report/PDF, example, scan timeline | Input-event editing and real-browser acceptance |
+| 3.0, 3.3 | Recovered dry-run and reviewed family-map evidence | Workflow gate and formal acceptance |
+| 3.1, 3.2, 3.4, 3.5, 3.6, 3.10 | Recovered candidates from December 18 integrated and tested | All original board qualification gaps below still apply |
+| 3.7 | Immutable result store, canonical engineering hash and stale detection; preview of whitelisted scenario changes | API integration, more concurrency and update-model qualification |
+| 3.11 | GS and XB/BX fast-decoupled candidates, authored radial NR comparisons | Independent benchmark matrix and Q-limit/control handling |
+| 3.13 | Connected-component detection with explicit unsupplied status | Automatic reference choice and separate AC island solves |
+| 3.17 | DC B-theta candidate with sparse matrix, phase shifts and unavailable unsupplied voltages | Independent case9 to case118 reference comparison |
+| 3.50 | Aero-era theme applied to existing workbench and PV/PLC result panels | New v1 shell and complete workbench milestone |
+
+Local evidence: full Python sweep of the engine and results integration passed
+731 tests (before the additional leap-year coverage test); web build and
+23 unit tests passed. Contract generation check, repository text/references/
+boundaries and Ruff passed. CLI produced Markdown and PDF for both examples.
+Node v24 emitted an engine warning, as repository declares Node >=26.
+The Playwright browser install remained blocked; Chromium executable unavailable.
+GitHub CI and web workflows were verified manually disabled; authenticated
+workflow administration is required. OpenCode remains disabled.
+
+This is an integration draft, not a merged or engineering-qualified release.
+No WP is marked Done without its individual acceptance, green CI and review.
+The remaining Phase 3 milestones M3.U, M3.2 through M3.5, release qualification,
+and the listed acceptance gaps remain work. Do not silently bypass them.
 
 ## Recovery candidates (2026-12-18)
 

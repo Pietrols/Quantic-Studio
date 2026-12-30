@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0.0",
+  "study": "capacitor_placement",
+  "id": "capacitors",
+  "places": [
+    {
+      "terminal_id": "mill",
+      "max_steps": 4
+    },
+    {
+      "terminal_id": "pumps",
+      "max_steps": 4
+    }
+  ],
+  "step_mvar": 0.6,
+  "levels": [
+    {
+      "load_percent": 100,
+      "hours": 3000
+    },
+    {
+      "load_percent": 70,
+      "hours": 4000
+    },
+    {
+      "load_percent": 40,
+      "hours": 1760
+    }
+  ],
+  "energy_cost_per_mwh": 80,
+  "place_cost": 4000,
+  "step_cost": 2000,
+  "years": 10,
+  "interest_percent": 8,
+  "v_min_pu": 0.97,
+  "v_max_pu": 1.05
+}

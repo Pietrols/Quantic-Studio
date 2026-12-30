@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { mkdirSync, cpSync } from "node:fs";
+import { mkdirSync, cpSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 const repo = resolve(import.meta.dirname, "../..");
 const projects = resolve(import.meta.dirname, ".e2e-projects");
@@ -10,6 +10,14 @@ for (const name of ["multi_domain", "fourteen_bus"])
   });
 for (const suite of ["pv", "plc"])
   cpSync(resolve(import.meta.dirname, "e2e", suite, "fixture"), resolve(projects, `phase2_${suite}`), {recursive: true});
+// The power workbench tests edit their projects, so each run starts from the shipped example.
+for (const name of ["power_plant", "power_edit", "power_paste", "power_other", "power_overload", "power_fault", "power_iec", "power_controls", "power_plant_studies", "power_grid_studies", "power_library"]) {
+  rmSync(resolve(projects, name), { recursive: true, force: true });
+  cpSync(resolve(repo, "examples/power_v1"), resolve(projects, name), { recursive: true, filter: (path) => !/[\\/](out|results)$/.test(path) });
+}
+rmSync(resolve(projects, "power_station"), { recursive: true, force: true });
+cpSync(resolve(repo, "examples/power_station_v1"), resolve(projects, "power_station"), { recursive: true });
+for (const name of ["power_new", "case-small"]) rmSync(resolve(projects, name), { recursive: true, force: true });
 export default defineConfig({
   testDir: "e2e",
   workers: 1,

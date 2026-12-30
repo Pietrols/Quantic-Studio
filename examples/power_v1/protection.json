@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "study": "protection",
+  "id": "grading",
+  "case": "max",
+  "voltage_pu": 1,
+  "devices": [
+    {
+      "id": "t3-hv",
+      "name": "T3 feeder",
+      "element_id": "T3",
+      "side": "hv",
+      "curve": "iec_standard_inverse",
+      "pickup_a": 150,
+      "time_setting": 0.1,
+      "instantaneous_a": null,
+      "breaker_s": 0.06
+    },
+    {
+      "id": "f3",
+      "name": "Pump feeder F3",
+      "element_id": "F3",
+      "side": "from",
+      "curve": "iec_standard_inverse",
+      "pickup_a": 400,
+      "time_setting": 0.2,
+      "instantaneous_a": null,
+      "breaker_s": 0.06
+    },
+    {
+      "id": "t1-lv",
+      "name": "Incomer A",
+      "element_id": "T1",
+      "side": "lv",
+      "curve": "iec_standard_inverse",
+      "pickup_a": 1400,
+      "time_setting": 0.25,
+      "instantaneous_a": null,
+      "breaker_s": 0.06
+    }
+  ],
+  "pairs": [
+    {
+      "primary_id": "t3-hv",
+      "backup_id": "f3",
+      "fault_terminal_id": "lv-mcc"
+    },
+    {
+      "primary_id": "f3",
+      "backup_id": "t1-lv",
+      "fault_terminal_id": "pumps"
+    }
+  ],
+  "margin_s": 0.3
+}

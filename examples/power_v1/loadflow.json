@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "id": "lf",
+  "method": "ac_newton_raphson",
+  "initialization": "flat_start",
+  "consider_q_limits": true,
+  "automatic_tap_adjustment": "stepped",
+  "automatic_shunt_adjustment": false,
+  "load_voltage_dependency": true,
+  "distributed_slack": "none"
+}

@@ -1,0 +1,13 @@
+id: alstom-2011-network-protection-automation-guide
+title: "Network Protection and Automation Guide"
+edition: May 2011
+authors:
+  - Alstom Grid
+publisher: Alstom Grid
+year: 2011
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: Chapter 9, Tables 9.1 and 9.2 (printed page 9-4), read on the page image on 2026-12-29; grading margin, section 9.12.
+purpose: Plant studies of milestone M3.3
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2026-12-29-Claude-WP-3.25-changed-design.md

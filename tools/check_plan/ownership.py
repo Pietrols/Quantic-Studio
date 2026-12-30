@@ -3,9 +3,39 @@
 import fnmatch
 import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from .plan import BRANCH, parse_plan
+
+
+@dataclass(frozen=True)
+class IntegrationScope:
+    base: str
+    reviewed_head: str
+    paths: frozenset[str]
+
+
+# Owner-directed, one-off integration review. The pinned tree is the existing
+# Phase 2/3 integration under review, not an engineering acceptance. The only
+# extra permission is for the explicit follow-up files below. Do not generalise
+# this to all build/* branches or allow an integration branch to select its own
+# baseline. Subsequent changes outside this scope require a separate decision.
+INTEGRATION_SCOPES = {
+    "build/phase2-3-vista-20261229": IntegrationScope(
+        base="4b5e01d7bd75cbd1ff30c966bdcb465aa15d177e",
+        reviewed_head="6224907688db7570cb81900ec1f4ee1ef0608937",
+        paths=frozenset({
+            "packages/py/qe_power/src/qe_power/native/dynamics/__init__.py",
+            "packages/py/qe_power/tests/native/dynamics/test_transient_stability.py",
+            "packages/py/qe_power/src/qe_power/native/unbalanced/__init__.py",
+            "packages/py/qe_power/tests/native/unbalanced/test_untransposed_lines.py",
+            "tools/check_plan/ownership.py",
+            "tools/check_plan/tests/test_ownership.py",
+            "docs/log/2026-12-30-ChatGPT-PR-89-rework.md",
+        }),
+    ),
+}
 
 
 def git(root, *args):
@@ -93,7 +123,43 @@ def check_plan_edit(before, after, wp_id):
     return errors
 
 
+def check_integration_ownership(root, branch, base, head, scope):
+    """Check follow-up changes against a pinned, explicitly reviewed integration tree."""
+    base_sha, head_sha = resolve(root, base), resolve(root, head)
+    pin, original_base = resolve(root, scope.reviewed_head), resolve(root, scope.base)
+    if git(root, "merge-base", base_sha, pin).decode().strip() != original_base:
+        return [f"{branch}: integration baseline no longer matches the authorised main ancestry"]
+    if git(root, "merge-base", pin, head_sha).decode().strip() != pin:
+        return [f"{branch}: head must descend from reviewed integration commit {pin}"]
+    if git(root, "merge-base", base_sha, head_sha).decode().strip() != original_base:
+        return [f"{branch}: integration merge base changed; obtain a new scope review"]
+    # Preserve plan validation and fail closed on renames, deletions and non-regular files.
+    for ref in (original_base, pin, head_sha):
+        plan = parse_plan(git(root, "show", f"{ref}:PLAN.md").decode("utf-8"))
+        if plan.errors:
+            return [f"{branch}: {ref}: {error}" for error in plan.errors]
+    modes = {}
+    for record in git(root, "ls-tree", "-rz", head_sha).split(b"\0"):
+        if record:
+            meta, path = record.split(b"\t", 1)
+            modes[path.decode("utf-8")] = meta.split()[0]
+    changes = git(root, "diff", "--name-status", "-z", "--no-renames", pin, head_sha, "--").split(b"\0")
+    errors = []
+    for i in range(0, len(changes) - 1, 2):
+        status, raw_path = changes[i:i + 2]
+        path = raw_path.decode("utf-8")
+        if path not in scope.paths:
+            errors.append(f"{branch}: {path!r}: outside authorised integration follow-up paths")
+        elif status not in {b"A", b"M"} or modes.get(path) != b"100644":
+            errors.append(f"{branch}: {path!r}: integration follow-up must add or modify a regular non-executable file")
+        elif path.startswith("docs/log/") and status != b"A":
+            errors.append(f"{branch}: {path!r}: only new review records are allowed")
+    return errors
+
+
 def check_ownership(root, branch, base="origin/main", head="HEAD"):
+    if branch in INTEGRATION_SCOPES:
+        return check_integration_ownership(root, branch, base, head, INTEGRATION_SCOPES[branch])
     match = BRANCH.fullmatch(branch)
     if not match:
         raise ValueError("ownership requires branch wp-<id>-<short-name>; got " + repr(branch))

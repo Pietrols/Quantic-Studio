@@ -1,0 +1,132 @@
+{
+  "schema_version": "1.0.0",
+  "network_id": "ring",
+  "types": {},
+  "grids": [
+    {
+      "id": "g1",
+      "name": "g1",
+      "frequency_hz": 50
+    },
+    {
+      "id": "g2",
+      "name": "g2",
+      "frequency_hz": 50
+    }
+  ],
+  "terminals": [
+    {
+      "id": "t1",
+      "name": "t1",
+      "grid_id": "g1",
+      "nominal_kv": 11,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    },
+    {
+      "id": "t2",
+      "name": "t2",
+      "grid_id": "g1",
+      "nominal_kv": 11,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    },
+    {
+      "id": "t3",
+      "name": "t3",
+      "grid_id": "g2",
+      "nominal_kv": 11,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    }
+  ],
+  "switches": [
+    {
+      "id": "tie",
+      "name": "tie",
+      "from": {
+        "terminal": "t3"
+      },
+      "to": {
+        "terminal": "t1"
+      },
+      "kind": "coupler",
+      "closed": false
+    }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "name": "l1",
+      "from": {
+        "terminal": "t1"
+      },
+      "to": {
+        "terminal": "t2"
+      },
+      "model": "direct",
+      "length_km": 1,
+      "r_ohm_per_km": 0.1,
+      "x_ohm_per_km": 0.2
+    },
+    {
+      "id": "l2",
+      "name": "l2",
+      "from": {
+        "terminal": "t2"
+      },
+      "to": {
+        "terminal": "t3"
+      },
+      "model": "direct",
+      "length_km": 1,
+      "r_ohm_per_km": 0.1,
+      "x_ohm_per_km": 0.2
+    }
+  ],
+  "transformers_2w": [],
+  "transformers_3w": [],
+  "loads": [
+    {
+      "id": "load1",
+      "name": "load1",
+      "bus": {
+        "terminal": "t3"
+      },
+      "model": "constant_power",
+      "p_mw": 1,
+      "q_mvar": 0.2
+    }
+  ],
+  "synchronous_machines": [],
+  "asynchronous_machines": [],
+  "static_generators": [],
+  "external_grids": [
+    {
+      "id": "source",
+      "name": "source",
+      "bus": {
+        "terminal": "t1"
+      },
+      "control": "slack",
+      "v_setpoint_pu": 1,
+      "va_setpoint_degree": 0
+    }
+  ],
+  "shunts": [],
+  "series_reactors": [],
+  "scenarios": [
+    {
+      "id": "s1",
+      "name": "s1",
+      "overrides": [
+        {
+          "element_id": "load1",
+          "fields": {
+            "p_mw": 2
+          }
+        }
+      ]
+    }
+  ]
+}

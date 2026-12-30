@@ -36,7 +36,7 @@ def client(folder, **options):
     return TestClient(create_app(folder.parent, **options), base_url="http://127.0.0.1")
 
 
-def test_api_and_cli_unavailable_preserve_every_file(project, capsys):
+def test_api_and_cli_preserve_every_input_file(project, capsys):
     folder, manifest = project
     before = {p.name: p.read_bytes() for p in folder.iterdir()}
     study = manifest["studies"][0]
@@ -45,12 +45,25 @@ def test_api_and_cli_unavailable_preserve_every_file(project, capsys):
         "/api/studies/run",
         json={"project_path": folder.name, "study_id": study["study_id"]},
     )
-    assert response.status_code == 422
-    assert response.json()["diagnostics"][0]["code"] == "ENGINE_UNAVAILABLE"
-    assert run_study(folder, study["study_id"], "pandapower", VoltageLimits()) == 2
-    assert "ENGINE_UNAVAILABLE" in capsys.readouterr().err
-    assert before == {p.name: p.read_bytes() for p in folder.iterdir()}
-    assert not (folder / "out").exists()
+    if folder.name == "plc":
+        assert response.status_code == 200, response.json()
+        result = response.json()["result"]
+        assert result["execution"]["status"] == "complete"
+        assert len(result["scans"]) == 4
+        assert run_study(folder, study["study_id"], "pandapower", VoltageLimits()) == 0
+        cli_result = json.loads((folder / "out/results.json").read_bytes())
+        assert cli_result["scans"] == result["scans"]
+        assert "Scan timeline" in (folder / "out/report.md").read_text()
+    else:
+        assert response.status_code == 200, response.json()
+        result = response.json()["result"]
+        assert result["execution"]["status"] == "complete"
+        assert result["coverage"]["valid_intervals"] == 2
+        assert result["annual"] is None
+        assert run_study(folder, study["study_id"], "pandapower", VoltageLimits()) == 0
+        cli_result = json.loads((folder / "out/results.json").read_bytes())
+        assert cli_result["period"] == result["period"]
+    assert before == {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
 
 
 def test_atomic_save_versions_assets_and_etag(project):

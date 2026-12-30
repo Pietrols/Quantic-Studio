@@ -1,0 +1,11 @@
+id: private-study-notes
+title: Private study notes on established power system programs
+authors:
+  - Peter Kabamba and agents
+year: 2026
+type: private-verification
+location: Peter's private reference repository
+citation: "Engine families: load flow, short circuit (IEC), arc flash. Used on 2026-12-30 to compare our results with stored results of those programs for the same nameplate data, and to find conventions (voltage factor in the low-voltage corrections, impedance tolerance, one-cycle minimum of a relay in arc flash)."
+purpose: Reference behaviour as benchmark, PLAN.md section 2
+terms: Private. No text, table, figure, project file or number of the notes is in this repository; public documents give agreement in percent only.
+evidence: docs/log/2026-12-30-Claude-CC-17-changed-design.md

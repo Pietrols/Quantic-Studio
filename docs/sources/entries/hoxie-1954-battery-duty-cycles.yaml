@@ -1,0 +1,11 @@
+id: hoxie-1954
+title: Some Discharge Characteristics of Lead-Acid Batteries
+authors:
+  - E. A. Hoxie
+year: 1954
+publisher: AIEE Transactions, Applications and Industry, volume 73
+type: paper
+wp: WP-3.34
+used_for: Sizing by sections of a duty cycle. The method is known from public descriptions; the paper itself was not read
+gap: IEEE 485 is not owned. No factor or curve of it is in the program; the user enters them
+evidence: packages/py/qe_power/tests/native/planning/test_battery.py

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:studies:load-flow-command",
+  "title": "LoadFlowCommandV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "method": {
+      "enum": [
+        "ac_newton_raphson",
+        "ac_newton_raphson_current",
+        "ac_gauss_seidel",
+        "ac_fast_decoupled_xb",
+        "ac_fast_decoupled_bx",
+        "dc"
+      ]
+    },
+    "initialization": {
+      "enum": [
+        "flat_start",
+        "from_previous"
+      ]
+    },
+    "tolerance_mva": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 0.001,
+      "description": "PLAN.md WP-3.5, step 3"
+    },
+    "max_iterations_inner": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 25,
+      "description": "PLAN.md WP-3.5, step 3"
+    },
+    "max_iterations_outer": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 20,
+      "description": "PLAN.md WP-3.5, step 3"
+    },
+    "consider_q_limits": {
+      "type": "boolean"
+    },
+    "automatic_tap_adjustment": {
+      "enum": [
+        "off",
+        "stepped",
+        "continuous"
+      ]
+    },
+    "automatic_shunt_adjustment": {
+      "type": "boolean"
+    },
+    "load_voltage_dependency": {
+      "type": "boolean"
+    },
+    "distributed_slack": {
+      "enum": [
+        "none",
+        "by_generation",
+        "by_load"
+      ]
+    },
+    "gs_acceleration": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 1.47,
+      "description": "PLAN.md WP-3.5, step 3"
+    },
+    "fd_angle_cap_rad": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 0.4,
+      "description": "PLAN.md WP-3.5, step 3"
+    },
+    "fd_voltage_cap_pu": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 0.3,
+      "description": "PLAN.md WP-3.5, step 3"
+    },
+    "nr_max_voltage_step_pu": {
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "PLAN.md WP-3.5, step 3"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "method",
+    "initialization",
+    "consider_q_limits",
+    "automatic_tap_adjustment",
+    "automatic_shunt_adjustment",
+    "load_voltage_dependency",
+    "distributed_slack"
+  ]
+}

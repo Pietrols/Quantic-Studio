@@ -19,6 +19,10 @@ from qe_report import (
 
 def execute(payload):
     kind = payload["study_type"]
+    if kind == "power.v1":
+        from .v1.execute import execute as execute_v1
+
+        return execute_v1(payload)
     if kind in ("pv.yield", "plc.scan"):
         from .handlers import HANDLERS
 
