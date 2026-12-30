@@ -1360,3 +1360,107 @@ Acceptance: every CI check passes on the PR head, including the ownership check;
 
 Learning note: none.
 Change record: none
+
+---
+
+## 14. Milestone M5.0: Automation foundation
+
+Authorized by Peter on 2026-12-30: start Phase 5 isolated from Phase 4, then integrate when Phase 4 is ready. Claude builds, Peter approves contract changes and merges. Requirements and reasons are in `docs/plan/PHASE-5-AUTOMATION.md`; this section makes the first milestone buildable. Later milestones are added here one at a time.
+
+**Isolation rule.** Phase 4 (PR #94) works in the shared API jobs, the workbench shell and the web entry pages. Until it is merged, a Phase 5 WP changes none of these: `packages/py/qe_api/**`, `packages/py/qe_core/src/qe_core/results/**`, `apps/web/**`, `examples/solar*/**`, `contracts/pv/**`, `packages/py/qe_pv/**`. WP-5.00 to WP-5.02 stay outside them. WP-5.03 and WP-5.04 are the integration step and start only after that merge.
+
+**Integration check.** Before each Phase 5 merge, the branch is merged with the current Phase 4 branch in a scratch worktree and the PLC tests run there. The result goes in the PR.
+
+### WP-5.00 Automation baseline and research refresh
+
+Status: [ ] Not started
+Lane: E and V (Claude)
+Depends on: WP-2.6, WP-2.28 (Done, see archive), WP-5.90
+Owned paths: `tests/benchmarks/automation/**`, `docs/benchmarks/automation-baseline-2026-12.md`, `docs/research/automation/capability-register.md`, `docs/specs/structured-text-subset.md`, `docs/plan/PHASE-5-AUTOMATION.md`
+
+1. Freeze the behaviour of `quantic-st-0.1`: authored programs that use every operator, type, statement and block and raise every diagnostic code, with their complete traces stored in the repository. Label them as a freeze against change, not as proof of correctness, and name the handwritten tables that are the proof.
+2. Record the baseline: revision, versions, input hashes and the result of every legacy PLC test group (contracts, parser, blocks, scan, plant, event preview, CLI, API, report, browser), with passed, failed, skipped and not run kept apart.
+3. Write the capability register: every finding AF1 to AF12 and gap AG1 to AG9 with its status (supported, limited, missing, deferred), its evidence and the WP that closes it, with the rights of each source.
+4. Add the limits of WP-2.6 to the language specification.
+5. Refresh section 1 of the Phase 5 plan against main and write down the isolation from Phase 4.
+
+Acceptance:
+
+- `uv run pytest tests/benchmarks/automation` passes; a changed trace, a removed case or a missing diagnostic code fails it.
+- Every operator, type, block and diagnostic code of the parser, scanner and blocks is covered, checked by a test that reads them from the code.
+- The register names all 21 items, each with a status and an owner WP.
+- No product code changes.
+
+Learning note: none.
+Change record: none
+
+### WP-5.01 Contract Change CC-22: automation model v1
+
+Status: [ ] Not started
+Lane: D (Claude), runs alone on `contracts/automation/`
+Depends on: WP-5.00, Peter's approval of the CC-22 proposal
+Owned paths: `contracts/automation/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/tests/automation/**`, `packages/ts/contracts/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-22-automation-v1.md`
+
+Versioned contracts for project, controller, resource, task, program organisation unit, tag, instance, I/O and diagram, with stable IDs, typed units and named capability profiles. The CC-6 files stay readable and unchanged. The proposal document comes first, for Peter's approval.
+
+Acceptance:
+
+- A CC-6 model migrates on a copy and gives the frozen traces of WP-5.00; the original bytes are unchanged.
+- Duplicate IDs, missing links and unsupported major versions are refused with the element and field.
+- Python and TypeScript bindings are generated and checked in CI; every existing contract test passes.
+
+Learning note: `docs/learning/automation-project-model.md`, explaining controller, resource, task, program and I/O, and why each has its own identity.
+Change record: none
+
+### WP-5.02 Typed intermediate representation for PLC programs
+
+Status: [ ] Not started
+Lane: E (Claude)
+Depends on: WP-5.01
+Owned paths: `packages/py/qe_plc/**`, `docs/specs/automation-ir.md`
+
+Lexer, syntax tree and type checker that produce a versioned intermediate representation with source spans, stable node IDs and a declared execution order, so that ST, LD, FBD and SFC share one engine. The old parser and its results stay as they are.
+
+Acceptance:
+
+- Every program frozen in WP-5.00 gives the same trace through the new representation as through the old engine.
+- The same program always gives the same representation; every node maps back to its source position.
+- Name collisions, wrong types and unsupported features stop at build time with line and column; an unknown instruction is never skipped.
+
+Learning note: `docs/learning/plc-intermediate-representation.md`, explaining how four languages become one program.
+Change record: none
+
+### WP-5.03 Automation studies in the shared job system
+
+Status: [ ] Not started
+Lane: D (Claude), integration with Phase 4
+Depends on: WP-5.01, WP-5.02, the merge of the Phase 4 workbench (PR #94)
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/src/qe_cli/plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `docs/api/v1.md`
+
+Automation runs through the merged `/api/v1` jobs and result store, with explicit dispatch by domain, an immutable snapshot, bounded trace pages, cancellation and replay.
+
+Acceptance:
+
+- An unknown command and a stale revision are refused before any engine runs; a cancelled run never looks successful.
+- Every power and solar v1 test passes unchanged.
+- The same run through CLI and API gives the same result and input hash.
+
+Learning note: none.
+Change record: none
+
+### WP-5.04 Automation workspace in the workbench
+
+Status: [ ] Not started
+Lane: U (Claude), integration with Phase 4
+Depends on: WP-5.02, WP-5.03
+Owned paths: `apps/web/**`, `examples/automation/**`
+
+The automation workspace inside the merged workbench shell: controller, tag and task editors, typed validation, save, open and undo. Every dialog also has a JSON tab.
+
+Acceptance:
+
+- A browser journey builds a minimal program from fields, runs the legacy example, follows an error to its source and keeps unsaved changes while moving around.
+- Every power and solar journey passes unchanged; the old PLC page keeps working until WP-5.10.
+
+Learning note: none.
+Change record: none
