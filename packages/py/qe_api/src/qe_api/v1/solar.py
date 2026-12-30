@@ -517,7 +517,10 @@ def register(api, store, jobs, lock):
         if not 0 <= k < len(kw):
             raise fail(422, "NO_SUCH_HOUR", "The result has no such interval", str(k), "moment", "study")
         # With an operation: what sun, battery and generator together put in at the terminal, beside the demand that the network has as a load.
-        net = columns["served_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] + min(0.0, kw[k]) if "served_kw" in columns else kw[k]
+        # The demand that is met, not all that is served: the own use of the plant at night never leaves it.
+        # A pump that takes its power from the network of the site is a load of that network as well.
+        load = columns["demand_kw"][k] + (columns["pump_kw"][k] - columns["pump_direct_kw"][k] if "pump_kw" in columns else 0.0) if "demand_kw" in columns else None
+        net = load - columns["unmet_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] if "served_kw" in columns else kw[k]
         plant = found["result"]["plant"]
         row, design = study(value, body.study_id), resolve(value, body.study_id)
         delivery = design["conditions"]["delivery"]
@@ -534,4 +537,4 @@ def register(api, store, jobs, lock):
         if problems:
             raise StoreError(422, problems)
         start = found["result"]["series"]["start_utc"]
-        return {"network": network, "generator": row, "interval": k, "start_utc": start, "step_minutes": found["result"]["series"]["step_minutes"], "demand_kw": columns["demand_kw"][k] if "demand_kw" in columns else None, "sun_kw": kw[k], "grid_on": bool(columns.get("grid_on", [1] * len(kw))[k])}
+        return {"network": network, "generator": row, "interval": k, "start_utc": start, "step_minutes": found["result"]["series"]["step_minutes"], "demand_kw": load, "sun_kw": kw[k], "grid_on": bool(columns.get("grid_on", [1] * len(kw))[k])}

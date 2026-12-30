@@ -5,8 +5,10 @@
     spread, hour by hour             root of the mean square of the differences / mean of the measured power
     hours apart                      sun in the calculation, nothing on the meter: outage, fault, or a meter that failed
 
-A typical year has no real dates. Then only the months can be compared, and part of the difference is simply another year.
+A typical year has no real dates. Then only the months can be compared, and part of the difference is simply another year. Both sides must
+cover the month whole. A February of 28 days beside one of 29 is stretched by 29 / 28.
 """
+from calendar import monthrange
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
@@ -28,6 +30,34 @@ def _means(profile, start, step, count):
     total = np.interp(at, np.arange(len(edges)) * own, edges)
     inside = (at[:-1] >= -1e-6) & (at[1:] <= len(kw) * own + 1e-6)
     return np.where(inside, np.diff(total) / step, np.nan)
+
+
+def _typical_days(times, power, seconds):
+    """{month 1 to 12: mean kWh of one day} of the months that a typical year covers whole.
+
+    A file that starts at midnight in Greenwich ends some hours into the January of the next year in local time. Those hours belong to the
+    same typical January, so the parts of one month are counted together.
+    """
+    kwh, covered, parts = {}, {}, {}
+    for t, x in zip(times, power, strict=True):
+        kwh[t.month], covered[t.month] = kwh.get(t.month, 0.0) + float(x) * seconds / 3600, covered.get(t.month, 0) + seconds
+        parts[t.year, t.month] = parts.get((t.year, t.month), 0) + seconds
+    full = {}
+    for (year, month), held in parts.items():
+        days = monthrange(year, month)[1]
+        if held > days * 86400 / 2:
+            full[month] = full.get(month, 0) + days * 86400
+    return {m: kwh[m] * 86400 / covered[m] for m in kwh if m in full and abs(covered[m] - full[m]) <= 3700}
+
+
+def _by_month(times, power, seconds):
+    """{year and month: (kWh, days)} of the months that the data covers whole. An hour may be missing where clocks change."""
+    kwh, covered, length = {}, {}, {}
+    for t, x in zip(times, power, strict=True):
+        key = t.strftime("%Y-%m")
+        kwh[key], covered[key] = kwh.get(key, 0.0) + float(x) * seconds / 3600, covered.get(key, 0) + seconds
+        length[key] = monthrange(t.year, t.month)[1]
+    return {k: (kwh[k], length[k]) for k in kwh if abs(covered[k] - length[k] * 86400) <= 3700}
 
 
 def compare(series, profile, zone, real_dates):
@@ -55,19 +85,14 @@ def compare(series, profile, zone, real_dates):
     else:
         first, own = _time(profile["start_utc"]), profile["step_minutes"] * 60
         kw = np.asarray(profile["kw"], dtype=float)
-        names = months(first, len(kw), own)
-        # Only months that the meter covers whole can stand beside a typical month.
-        sums, seconds, whole = {}, {}, {}
-        for t, x in zip(names, kw, strict=True):
-            key = t.strftime("%Y-%m")
-            sums[key], seconds[key] = sums.get(key, 0.0) + x * own / 3600, seconds.get(key, 0) + own
-            whole[key] = ((t.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day * 86400
-        typical = {}
-        for t, x in zip(months(start, count, step), calculated, strict=True):
-            typical[t.month] = typical.get(t.month, 0.0) + x * hours
-        rows = [{"month": k, "calculated_kwh": float(typical[int(k[5:])]), "measured_kwh": float(sums[k]), "hours": seconds[k] / 3600} for k in sorted(sums) if abs(seconds[k] - whole[k]) <= 3700 and int(k[5:]) in typical]
-        if not rows:
+        meter, typical = _by_month(months(first, len(kw), own), kw, own), _typical_days(months(start, count, step), calculated, step)
+        if not meter:
             raise MeasuredError("The meter covers no whole month, so it cannot stand beside a typical year")
+        if not typical:
+            raise MeasuredError("The study covers no whole month, so it cannot stand beside a meter of other dates. Use weather of a whole month at least, or weather of the same dates as the meter")
+        rows = [{"month": k, "calculated_kwh": float(typical[int(k[5:])] * days), "measured_kwh": float(kwh), "hours": 24.0 * days} for k, (kwh, days) in sorted(meter.items()) if int(k[5:]) in typical]
+        if not rows:
+            raise MeasuredError("The study and the meter have no whole month of the same name")
         hourly, covered = None, sum(r["hours"] for r in rows)
     a, b = (sum(r[k] for r in rows) for k in ("calculated_kwh", "measured_kwh"))
     if b <= 0:

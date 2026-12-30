@@ -87,7 +87,8 @@ def test_nothing_is_lost_between_power_water_and_battery():
         f, state = solve(sun, demand, rng.random(n) < 0.7, battery=battery, generator=generator, pump=pump, grid={"import_limit_kw": limit(), "export_limit_kw": limit(), "outages": []})
         come = np.maximum(sun, 0) - f["not_made"] - f["no_voltage"] + f["imported"] + f["generated"] + f["discharged"]
         assert come == pytest.approx(f["served"] + f["exported"] + f["charged"] + f["dumped"] + f["pump_direct"], abs=1e-9), turn
-        assert f["served"] + f["unmet"] == pytest.approx(demand + np.maximum(0, -sun) + f["pump"] - f["pump_direct"], abs=1e-9)
+        site = demand + f["pump"] - f["pump_direct"]
+        assert f["unmet"] == pytest.approx(np.maximum(0, site - f["served"]), abs=1e-9) and np.all(f["served"] <= site + np.maximum(0, -sun) + 1e-9) and np.all(f["critical_unmet"] <= demand / 2 + 1e-9)
         lit = sun_to_demand({"battery": battery}, f, state, np.ones(n))
         assert lit.min() >= 0 and np.all(lit <= f["served"] + 1e-9) and lit.sum() <= (np.maximum(sun, 0) - f["not_made"] - f["no_voltage"] - f["pump_direct"]).sum() + 1e-6
         other = np.array([pump["flow_m3_h"][k % 24] for k in range(n)])

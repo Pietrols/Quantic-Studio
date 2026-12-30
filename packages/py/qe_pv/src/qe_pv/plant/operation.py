@@ -102,7 +102,7 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
         s, need = float(sun[k]), float(demand[k])
         if s < 0:  # at night the plant itself is a small load
             need, s = need - s, 0.0
-        whole = must = need
+        whole = need
         forms = b is not None and b["forms_island"] and state > low + 1e-9
         if tank:
             most, urgent = tank.needs(k, h)
@@ -199,8 +199,10 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
             state += charge * into * h - discharge / out_of * h
             flows["battery_loss"][k] = charge * (1 - into) + discharge * (1 / out_of - 1)
         served = whole - need
+        # The site comes first. What the plant itself cannot get at night is switched off: nobody on the site misses it.
+        need -= min(need, max(0.0, -float(sun[k])))
         flows["served"][k], flows["unmet"][k] = served, need
-        flows["critical_unmet"][k] = max(0.0, must * critical - served)
+        flows["critical_unmet"][k] = max(0.0, float(demand[k]) * critical - served)
         flows["imported"][k], flows["exported"][k] = brought, sent
         flows["charged"][k], flows["discharged"][k], flows["generated"][k] = charge, discharge, made
         flows["fuel_l"][k] = (g["fuel_idle_l_per_h"] + g["fuel_l_per_kwh"] * made) if g and (made > 0 or running) else 0.0  # litres per hour, also when it only gives the voltage
@@ -281,6 +283,7 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
     energy = {k: float(np.sum(flows[k] * hours)) for k in FLOWS}
     made = float(np.sum(np.maximum(sun, 0) * hours))
     whole = energy["served"] + energy["unmet"]  # with the pump and the own use of the plant
+    vital = float(np.sum(demand * hours)) * operation["demand"]["critical_percent"] / 100  # of the site alone; a pump or the plant itself is no part of it
     # While the generator runs beside the grid no sun is left over, so what is exported then comes from the generator.
     sold = float(np.sum(np.where(flows["generated"] > 0, 0, flows["exported"]) * hours))
     used = made - sold - energy["not_made"] - energy["no_voltage"]
@@ -288,7 +291,7 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
     first = operation["battery"]["capacity_kwh"] * max(operation["battery"]["lowest_percent"], operation["battery"]["first_percent"]) / 100 * fade_in(year) if operation["battery"] else 0.0
     answer = {"energy": {"demand_kwh": float(np.sum(demand * hours)), "sun_kwh": made, **{f"{k}_kwh" if k != "fuel_l" else k: v for k, v in energy.items()}},
               "shares": {"own_use_percent": 100 * used / made if made else None, "covered_percent": 100 * lit / whole if whole else None,
-                         "critical_covered_percent": 100 * (1 - energy["critical_unmet"] / (float(np.sum((demand + np.maximum(0, -sun)) * hours)) * operation["demand"]["critical_percent"] / 100)) if whole and operation["demand"]["critical_percent"] else None},
+                         "critical_covered_percent": 100 * (1 - energy["critical_unmet"] / vital) if vital else None},
               "water": _water(operation, flows, before, hours) if operation.get("pump") else None,
               "outage_hours": float(np.sum(hours[~on])), "dark_hours": float(np.sum(hours[flows["unmet"] > 1e-6])), "dark_hours_before": float(np.sum(hours[before["unmet"] > 1e-6])),
               "before": {f"{k}_kwh" if k != "fuel_l" else k: float(np.sum(before[k] * hours)) for k in ("imported", "generated", "unmet", "critical_unmet", "fuel_l")},

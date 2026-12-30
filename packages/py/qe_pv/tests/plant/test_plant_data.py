@@ -93,6 +93,34 @@ def test_a_typical_year_only_by_whole_months():
     assert r["hourly"] is None and r["difference_percent"] == pytest.approx(-50)
 
 
+def always(kw, start, days_):
+    return {"start_utc": start, "step_minutes": 60, "kw": [float(kw)] * (24 * days_)}
+
+
+def test_part_of_a_month_is_never_set_beside_a_whole_one():
+    """The case of the review: one day of 1 kW beside a February of 1 kW is no deficit of 96 percent. It is refused. Two whole months beside a longer meter count alone."""
+    february = always(1, "2025-01-31T22:00:00Z", 28)
+    for hours in (24, 24 * 20, 24 * 27):
+        with pytest.raises(MeasuredError, match="study covers no whole month"):
+            compare(series([1.0] * hours, "2025-01-31T22:00:00Z"), february, ZONE, False)
+    r = compare(series([1.0] * 24 * (28 + 20), "2025-01-31T22:00:00Z"), always(1, "2025-01-31T22:00:00Z", 59), ZONE, False)
+    assert [m["month"] for m in r["months"]] == ["2025-02"] and r["difference_percent"] == pytest.approx(0)
+    with pytest.raises(MeasuredError, match="of the same name"):
+        compare(series([1.0] * 24 * 28, "2025-01-31T22:00:00Z"), always(1, "2025-05-31T22:00:00Z", 30), ZONE, False)
+
+
+def test_leap_day_and_a_year_that_starts_in_greenwich():
+    """A steady 1 kW must give no difference: not for the 29 February of 2024, and not when the file starts at midnight in Greenwich, two hours into the local January."""
+    for start in ("2024-12-31T22:00:00Z", "2005-01-01T00:00:00Z"):
+        r = compare(series([1.0] * 8760, start), always(1, "2023-12-31T22:00:00Z", 366), ZONE, False)
+        assert len(r["months"]) == 12 and r["months"][1]["calculated_kwh"] == pytest.approx(29 * 24) and r["hours"] == 366 * 24
+        assert all(m["calculated_kwh"] == pytest.approx(m["measured_kwh"]) for m in r["months"])
+    # Clocks that change: March of 743 hours in Berlin is a whole month.
+    berlin = ZoneInfo("Europe/Berlin")
+    r = compare(series([1.0] * 8760, "2024-12-31T23:00:00Z"), always(1, "2024-12-31T23:00:00Z", 365), berlin, False)
+    assert len(r["months"]) == 12 and max(abs(m["calculated_kwh"] / m["measured_kwh"] - 1) for m in r["months"]) < 0.0015
+
+
 def test_what_cannot_be_compared():
     meter = {"start_utc": "2024-03-01T00:00:00Z", "step_minutes": 60, "kw": [1.0] * 48}
     with pytest.raises(MeasuredError, match="less than one day"):

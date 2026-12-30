@@ -108,6 +108,32 @@ def test_best_plane_far_from_the_equator():
         assert latitude > 0 or best["tilt_deg"] > 55
 
 
+SHORT = {"schema_version": "1.0.0", "kind": "weather", "id": "avg", "name": "Short", "source": "Made up", "nature": "measured", "latitude_deg": None, "longitude_deg": None, "altitude_m": None, "start_utc": "2025-03-01T09:00:00Z", "dhi": None, "wind_ms": None, "notes": []}
+
+
+@pytest.mark.parametrize(("step", "count", "minutes", "left"), [(5, 2, None, 0), (1, 14, None, 0), (10, 1, None, 0), (5, 3, 15, 0), (5, 4, 15, 5), (1, 44, 30, 14), (10, 5, 40, 10), (15, 1, 15, 0), (60, 2, 120, 0)])
+def test_very_short_weather(step, count, minutes, left):
+    """Data finer than a quarter of an hour is averaged. Too little of it is refused with the reason, and a rest is named, never lost in silence."""
+    from qe_core.solar import validate_solar_file
+    from qe_pv.plant.series import run_series
+    from qe_pv.plant.weather import WeatherError, thin
+    w = SHORT | {"step_minutes": step, "ghi": [700.0] * count, "air_c": [25.0] * count}
+    assert validate_solar_file(w) == []
+    for result, notes in (run(resolve(document(), "S"), w), run_series(resolve(document(), "S"), w, {}, "tilt_deg", [10, 20])):
+        if minutes is None:
+            assert result is None and notes[0]["code"] == "WEATHER_REFUSED" and f"covers {step * count} minutes" in notes[0]["message"] and notes[0]["element_ref"]["field"] == "ghi"
+            continue
+        assert result is not None, notes
+        assert ("WEATHER_TAIL" in {n["code"] for n in notes}) == (left > 0) and (not left or f"last {left} minutes" in next(n["message"] for n in notes if n["code"] == "WEATHER_TAIL"))
+        assert result.get("totals", {"hours": minutes / 60})["hours"] == pytest.approx(minutes / 60)
+    if minutes is None:
+        with pytest.raises(WeatherError, match="At least"):
+            thin(w)
+    else:
+        kept = thin(w)
+        assert len(kept["ghi"]) * kept["step_minutes"] == minutes and any("left out" in n for n in kept["notes"]) == (left > 0) and validate_solar_file(kept) == []
+
+
 def test_weather_without_light_is_refused(weather):
     """Six hours of one night, and a day whose light is zero everywhere: a reason that names the weather, for a study and for a series."""
     from qe_pv.plant.series import run_series
@@ -210,6 +236,19 @@ def test_all_extras_together_can_be_followed(weather):
     assert [p.to_dict() for p in validate(result, "pv/solar-result")] == []
     assert any(x["equation"].startswith("T_mean") for x in result["working"]) and max(result["series"]["columns"]["meter_kw"]) <= 171 + 1e-6
     assert result["losses"][-1]["before"] - result["losses"][-1]["lost"] == pytest.approx(result["totals"]["energy_kwh"])
+
+
+@pytest.mark.parametrize(("site", "critical", "own", "expected"), [(0, 50, True, None), (0, 50, False, None), (0, 0, False, None), (20, 0, False, None), (20, 50, False, "share")])
+def test_shares_without_a_site_or_a_critical_part(weather, site, critical, own, expected):
+    """A plant that only drives a pump has no critical demand, so there is no share of it: nothing, and neither an error nor a number."""
+    o = OPERATION | {"pump": PUMP | {"own_drive": own}, "money": None, "demand": OPERATION["demand"] | {"weekday_kw": [float(site)] * 24, "critical_percent": critical}}
+    result, notes = run(resolve(document(operation=o), "S"), weather)
+    assert result is not None, notes
+    share = result["operation"]["shares"]["critical_covered_percent"]
+    assert share is None if expected is None else 0 <= share <= 100
+    covered = result["operation"]["shares"]["covered_percent"]
+    assert covered is None or 0 <= covered <= 100
+    assert result["operation"]["water"]["moved_m3"] > 0 and [p.to_dict() for p in validate(result, "pv/solar-result")] == []
 
 
 def test_a_direct_current_plant(weather):
