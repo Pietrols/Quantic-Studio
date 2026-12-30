@@ -41,12 +41,17 @@ def _refuse(exc):
 
 
 def nothing_to_study(plant):
-    """The refusal for a drawing without any string, or None. For a study and for a series."""
+    """The refusal for a drawing without any string, or with parts that do not go together, or None. For a study and for a series."""
+    conditions = plant.design["conditions"]
+    if conditions["delivery"]["transformer"] and any(i.get("output") == "dc" for i in plant.design["inverters"]):
+        return [diagnostic("NOT_SUPPORTED", "A direct-current network has no transformer. Take it out of the conditions", "conditions", conditions["id"], "delivery.transformer").to_dict()]
     return None if plant.strings else [diagnostic("NOTHING_TO_STUDY", "The design has no string. Draw an area and give it a zone with an inverter", "design", "design", "zones").to_dict()]
 
 
 def refuse_operation(exc, operation):
     """The refusal for an operation whose inputs cannot be used. For a study and for a series."""
+    if isinstance(exc, PumpError):
+        return [diagnostic("PUMP_CURVE", str(exc), "operation", operation["id"], "pump.curve").to_dict()]
     return [diagnostic("OPERATION_INPUT", str(exc), "operation", operation["id"], "demand").to_dict()]
 
 
@@ -72,8 +77,6 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
     try:
         weather = arrays(weather_document, site)
         notes = check(weather, weather_document, site)
-        if conditions["delivery"]["transformer"] and any(i.get("output") == "dc" for i in design["inverters"]):
-            return None, [diagnostic("NOT_SUPPORTED", "A direct-current network has no transformer. Take it out of the conditions", "conditions", conditions["id"], "delivery.transformer").to_dict()]
         plant = Plant(design)
         if nothing := nothing_to_study(plant):
             return None, nothing
@@ -101,8 +104,6 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
     if operation:
         try:
             plan, extra = operate.evaluate(operation, answer["year"], weather, profiles or {}, complete, lambda part, text: progress(0.85 + 0.13 * part, text), conditions["year"])
-        except PumpError as exc:
-            return None, [diagnostic("PUMP_CURVE", str(exc), "operation", operation["id"], "pump.curve").to_dict()]
         except ValueError as exc:
             return None, refuse_operation(exc, operation)
         if operation["money"] and not complete:
