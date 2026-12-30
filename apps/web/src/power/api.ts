@@ -1,11 +1,12 @@
 import type { Network, Row } from "./model";
 import type { Diagrams } from "./diagram/layout";
+import type { Drawing, Item, SolarDoc, SolarFile } from "./solar/model";
 
 export type LibraryType = { group: string; source: string; note: string; type: { id: string; name: string } & Record<string, unknown> };
 export type Library = { library_id: string; name: string; source: string; license: string; notes: string[]; types: LibraryType[] };
 export type Diagnostic = { code: string; message: string; severity: string; element_ref: { element_type: string; element_id: string; field?: string } | null };
 export type Studies = { schema_version: string; cases: Row[]; commands: Record<string, any>[] };
-export type Documents = { network: Network; diagrams: Diagrams; studies: Studies };
+export type Documents = { network: Network; diagrams: Diagrams; studies: Studies; solar: SolarDoc };
 export type Kind = keyof Documents;
 export type Envelope = {
   run_id: string; study_case_id: string; command_id: string; input_hash: string; engine: string; engine_version: string;
@@ -38,6 +39,7 @@ const call = async <T>(path: string, method?: string, body?: unknown) => (await 
 const p = encodeURIComponent;
 
 export const api = {
+  get solar() { return solar; },
   report: async (project: string, run: Envelope, format: "markdown" | "pdf", stale: boolean) =>
     (await send(`/projects/${p(project)}/cases/${p(run.study_case_id)}/runs/${p(run.run_id)}/report?format=${format}${stale ? "&allow_stale=true" : ""}`)).blob(),
   projects: () => call<{ projects: string[] }>("/projects"),
@@ -56,6 +58,29 @@ export const api = {
     call<{ network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] }>(`/projects/${p(name)}/cases/${p(case_id)}/runs/${p(run)}/update-model`, "POST", {}),
 };
 
+type Found = { total: number; rows: { name: string; watt: number; note: string }[] };
+export type ExportFormat = "pdf" | "markdown" | "csv" | "dxf" | "svg";
+const at = (project: string) => `/projects/${p(project)}/solar`;
+const solar = {
+  files: (name: string) => call<{ files: SolarFile[] }>(`${at(name)}/files`),
+  file: (name: string, id: string) => call<Record<string, any>>(`${at(name)}/files/${p(id)}`),
+  addFile: (name: string, body: Record<string, unknown>) => call<SolarFile>(`${at(name)}/files`, "POST", body),
+  averageDays: (name: string, body: Record<string, unknown>) => call<SolarFile>(`${at(name)}/average-days`, "POST", body),
+  pvgis: (name: string, body: Record<string, unknown>) => call<SolarFile>(`${at(name)}/pvgis`, "POST", body),
+  removeFile: (name: string, id: string) => call(`${at(name)}/files/${p(id)}/remove`, "POST", {}),
+  checkFile: (name: string, id: string, data: SolarDoc) => call<{ diagnostics: Diagnostic[] }>(`${at(name)}/files/${p(id)}/check`, "POST", { data }),
+  search: (kind: "modules" | "inverters", words: string) => call<Found>(`/solar/equipment/${kind}?words=${p(words)}`),
+  equipment: (kind: "modules" | "inverters", name: string) => call<{ value: Item; notes: string[] }>(`/solar/equipment/${kind}/${p(name)}`),
+  equipmentFile: (kind: "pan" | "ond", text: string) => call<{ value: Item; notes: string[] }>("/solar/equipment-file", "POST", { kind, text }),
+  preview: (name: string, data: SolarDoc, design_id: string) => call<{ drawing: Drawing | null; diagnostics: Diagnostic[] }>(`${at(name)}/preview`, "POST", { data, design_id }),
+  run: (name: string, study_id: string) => call<{ run_id: string }>(`${at(name)}/runs`, "POST", { study_id }),
+  runs: (name: string, study: string) => call<{ runs: { envelope: Envelope; freshness: string; totals?: Record<string, number> }[] }>(`${at(name)}/studies/${p(study)}/runs`),
+  result: (name: string, study: string, run: string) => call<{ envelope: Envelope; result: Record<string, any> | null; freshness: "current" | "stale" }>(`${at(name)}/studies/${p(study)}/runs/${p(run)}`),
+  startSeries: (name: string, body: { study_id: string; parameter: string; values: number[] }) => call<{ run_id: string }>(`${at(name)}/series`, "POST", body),
+  series: (name: string, study: string, run: string) => call<{ envelope: Envelope; result: Record<string, any> | null }>(`${at(name)}/studies/${p(study)}/series/${p(run)}`),
+  export: async (name: string, study: string, run: string, format: ExportFormat, stale: boolean) => (await send(`${at(name)}/studies/${p(study)}/runs/${p(run)}/export?format=${format}${stale ? "&allow_stale=true" : ""}`)).blob(),
+  toNetwork: (name: string, body: Record<string, unknown>) => call<{ network: Network; generator: Record<string, any>; interval: number; start_utc: string; step_minutes: number; demand_kw: number | null; sun_kw: number; grid_on: boolean }>(`${at(name)}/to-network`, "POST", body),
+};
 /** Live events of one run. Calls lost() once if the connection ends before the run does. */
 export function watch(project: string, run: string, seen: (event: RunEvent) => void, lost: () => void) {
   const source = new EventSource(`/api/v1/projects/${p(project)}/runs/${p(run)}/events`);
@@ -69,4 +94,21 @@ export function watch(project: string, run: string, seen: (event: RunEvent) => v
     lost();
   };
   return () => source.close();
+}
+
+/** Follows a job to its end and gives back what `ask` then reads, or null when `still` says that nobody waits any more.
+ *  A lost connection is not the end of the job: ask whether the result is stored, else connect again. The service sends all events from the start. */
+export async function follow<T>(project: string, run: string, seen: (event: RunEvent) => void, ask: () => Promise<T>, still: () => boolean, pause = 1500): Promise<T | null> {
+  for (let unknown = 0; ; ) {
+    const ended = await new Promise<boolean>((done) => watch(project, run, (event) => { unknown = 0; seen(event); if (event.type === "finished") done(true); }, () => done(false)));
+    if (!ended) await new Promise((r) => setTimeout(r, pause));
+    if (!still()) return null;
+    try { const found = await ask(); return still() ? found : null; }
+    catch (e) {
+      if (!still()) return null;
+      // Without a stored result the job still runs, or the service is away. When it answers again and again that it knows neither, the job is gone.
+      const waiting = e instanceof ApiError && !ended && (e.status !== 404 || ++unknown < 4);
+      if (!waiting) throw e;
+    }
+  }
 }

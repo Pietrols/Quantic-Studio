@@ -1533,7 +1533,7 @@ Peter handed Phase 4 to Claude on 2026-12-30. The scope and its evidence are in 
 
 ### WP-4.90 Contract Change CC-21 and the solar workbench
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit be65c97 | 2026-12-30
 Lane: Product owner (Claude), reviewed by ChatGPT
 Depends on: none
 Owned paths: `contracts/pv/solar*.schema.json`, `packages/py/qe_pv/**`, `packages/py/qe_core/src/qe_core/solar.py`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/src/qe_core/results/__init__.py`, `packages/py/qe_api/**`, `packages/py/qe_report/src/qe_report/pv/**`, `apps/web/**`, `examples/solar_mine/**`, `docs/api/v1.md`, `docs/contracts/solar-v1.md`, `docs/plan/PHASE-4-SOLAR.md`, `docs/release/**`, `README.md`

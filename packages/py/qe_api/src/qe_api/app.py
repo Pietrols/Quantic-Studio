@@ -26,6 +26,8 @@ from .inputs import InputError, check_project, context
 from .runner import Runner, WorkerError
 from .v1 import register as register_v1
 
+SOLAR_BYTES = 24_000_000
+
 
 class EventRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -115,9 +117,11 @@ def create_app(
         # Bound the body before Pydantic parses it; ASGI chunked bodies are bounded too.
         if request.method in ("POST", "PUT"):
             body = bytearray()
+            # A year of weather is larger than any drawing. Only its own address takes that much.
+            limit = max(max_file_bytes, SOLAR_BYTES) if request.url.path.startswith("/api/v1/projects/") and "/solar/" in request.url.path else max_file_bytes
             async for chunk in request.stream():
                 body.extend(chunk)
-                if len(body) > max_file_bytes:
+                if len(body) > limit:
                     return JSONResponse(
                         {
                             "diagnostics": [

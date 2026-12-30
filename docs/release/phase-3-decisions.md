@@ -17,6 +17,7 @@ changed. "Cost to change" is how much work it is to go the other way.
 | 10 | Old example files stay where they are (WP-3.6) | the old workbench and command line read them until WP-3.59 | small |
 | 11 | Every push to the web workflow records the case9 demo and keeps it with the run | Phase 3 asks for a recorded demo; it runs on push only | one line |
 | 12 | Packages with evidence are marked Done on the integration branch (WP-3.60) | the working rules ask for it; it counts only when the manager merges | none |
+| 13 | The new workbench is the start page now; the first workspace moved to `classic.html` (WP-3.59) | Peter approved the switch on 30 December; the old power files go after the audit | three lines |
 
 ## Not decided, because they are yours
 

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { api, ApiError, watch, type Diagnostic, type Documents, type Envelope, type Kind, type Method, type RunEvent, type StoredRun } from "./api";
 import { autoLayout, makeSymbol, placeFor, snap, withConnections, type Diagram, type Sym } from "./diagram/layout";
 import { CLASSES, CONTROLLERS, allIds, classOf, find, freshId, putRow, removeElements, rowsOf, scenarioValue, setOverride, terminalsOf, type Network, type Row } from "./model";
+import { EMPTY_SOLAR } from "./solar/model";
 
 export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null };
 export type Shown = StoredRun & { key: string | null };
@@ -17,7 +18,7 @@ export type DialogState =
   | { kind: "plant"; study: PlantStudy }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
-export type View = "diagram" | "data" | "results";
+export type View = "diagram" | "data" | "results" | "solar";
 
 type State = {
   projects: string[]; methods: Method[]; online: boolean; project: string | null;
@@ -27,9 +28,9 @@ type State = {
   running: Running | null; shown: Shown | null; runs: { envelope: Envelope; freshness: string }[];
   messages: Message[]; problems: Diagnostic[]; saving: boolean; focus: { id: string; tick: number } | null;
 };
-const KINDS: Kind[] = ["network", "diagrams", "studies"];
+const KINDS: Kind[] = ["network", "diagrams", "studies", "solar"];
 const EMPTY: State = {
-  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "" }, past: [], future: [], selection: [],
+  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "" }, past: [], future: [], selection: [],
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
@@ -108,10 +109,10 @@ export class Workbench {
       const network = documents.network.data;
       let diagrams = documents.diagrams.data;
       if (!diagrams.diagrams.length) diagrams = { ...diagrams, diagrams: [autoLayout(network)] };
-      const doc = { network, diagrams, studies: documents.studies.data };
+      const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR };
       this.set({
         ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc,
-        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag },
+        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "" },
         caseId: doc.studies.cases[0]?.id ?? "", diagramId: diagrams.diagrams[0]!.id, view: this.state.view,
       });
       history.replaceState(null, "", `?project=${encodeURIComponent(name)}`);

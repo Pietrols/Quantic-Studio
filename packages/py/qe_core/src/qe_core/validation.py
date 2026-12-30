@@ -131,6 +131,7 @@ def validate(value, name: str, root: Path | None = None) -> list[Diagnostic]:
             "studies/battery-sizing-command": ("1.0.0",),
             "studies/short-circuit-result": ("1.0.0",),
             "power/type-library": ("1.0.0",),
+            **dict.fromkeys(("pv/solar", "pv/solar-weather", "pv/solar-profile", "pv/solar-picture", "pv/solar-result", "pv/solar-series"), ("1.0.0",)),
         }
         supported = versions.get(name, ("0.1.0",))
         if version is not None and version not in supported:

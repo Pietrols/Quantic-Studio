@@ -14,7 +14,7 @@ The first install loads packages. After that every study runs without a network;
     uv run qe-api --project-root <folder with your projects>
     pnpm --filter qe-web dev
 
-Open <http://127.0.0.1:5173/power.html>. Without the workbench: `uv run qe power --help`.
+Open <http://127.0.0.1:5173>. Solar PV and PLC projects are under Window, Solar PV and PLC workspaces. Without the workbench: `uv run qe power --help`.
 
 ## Where your work is
 

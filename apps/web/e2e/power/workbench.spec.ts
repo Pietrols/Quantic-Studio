@@ -26,7 +26,7 @@ test("UI-09: every region is present, panels resize, persist and restore", async
 });
 
 test("UI-01, UI-02, UI-10: draw a radial feeder from nothing, solve it, reopen it", async ({ page }) => {
-  await page.goto("/power.html");
+  await page.goto("/");
   await page.getByRole("menuitem", { name: "File" }).click();
   await page.getByRole("menuitem", { name: "New project" }).click();
   await page.getByLabel("Name", { exact: true }).fill("power_new");

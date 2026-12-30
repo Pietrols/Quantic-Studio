@@ -23,6 +23,7 @@ from qe_report.native import (
 from qe_api.runner import WorkerError
 
 from .jobs import ENGINE, Job, Jobs
+from .solar import register as register_solar
 from .store import (
     ProjectStore,
     StoreError,
@@ -157,7 +158,7 @@ def register(app: FastAPI, root, runner, max_bytes):
             return {"etag": store.save(project, kind, body.etag, body.data)}
 
     @api.post("/projects/{project}/validate/{kind}")
-    def validate(project: str, kind: Literal["network", "studies", "diagrams"], body: Draft):
+    def validate(project: str, kind: Literal["network", "studies", "diagrams", "solar"], body: Draft):
         """Check an unsaved draft with the same rules as saving. Nothing is written."""
         network = body.data if kind == "network" else store.read(project)["network"]["data"]
         return {"diagnostics": [d.to_dict() for d in validate_document(kind, body.data, network)]}
@@ -266,4 +267,5 @@ def register(app: FastAPI, root, runner, max_bytes):
             raise fail(409, "UPDATE_REFUSED", str(exc), run_id, "scenario_id", "run") from exc
         return {"network": network, "diff": diff, "not_stored": not_stored}
 
+    register_solar(api, store, jobs, lock)
     app.include_router(api)

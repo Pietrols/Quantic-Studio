@@ -23,6 +23,11 @@ def execute(payload):
         from .v1.execute import execute as execute_v1
 
         return execute_v1(payload)
+    if kind == "solar.v1":
+        from .v1.solar import execute as execute_solar
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            return execute_solar(payload)
     if kind in ("pv.yield", "plc.scan"):
         from .handlers import HANDLERS
 

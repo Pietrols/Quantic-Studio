@@ -1,0 +1,1347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:pv:solar-result",
+  "title": "SolarResultV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "status": {
+      "const": "completed"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "about": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "site": {
+          "type": "string"
+        },
+        "latitude_deg": {
+          "type": "number"
+        },
+        "longitude_deg": {
+          "type": "number"
+        },
+        "altitude_m": {
+          "type": "number"
+        },
+        "time_zone": {
+          "type": "string"
+        },
+        "cold_cell_c": {
+          "type": "number"
+        },
+        "hot_cell_c": {
+          "type": "number"
+        },
+        "weather_id": {
+          "type": "string"
+        },
+        "weather": {
+          "type": "string"
+        },
+        "weather_source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "site",
+        "latitude_deg",
+        "longitude_deg",
+        "altitude_m",
+        "time_zone",
+        "cold_cell_c",
+        "hot_cell_c",
+        "weather_id",
+        "weather",
+        "weather_source"
+      ],
+      "description": "Place and weather of this run, as they were then"
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "energy_kwh": {
+          "type": "number"
+        },
+        "yield_kwh_per_kw": {
+          "type": "number"
+        },
+        "performance_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ghi_kwh_m2": {
+          "type": "number"
+        },
+        "plane_kwh_m2": {
+          "type": "number"
+        },
+        "highest_kw": {
+          "type": "number"
+        },
+        "capacity_factor_percent": {
+          "type": "number"
+        },
+        "hours": {
+          "type": "number"
+        },
+        "complete_year": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "energy_kwh",
+        "yield_kwh_per_kw",
+        "performance_ratio",
+        "ghi_kwh_m2",
+        "plane_kwh_m2",
+        "highest_kw",
+        "capacity_factor_percent",
+        "hours",
+        "complete_year"
+      ],
+      "description": "For the time that the weather covers"
+    },
+    "plant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "modules": {
+          "type": "integer"
+        },
+        "modules_left": {
+          "type": "integer"
+        },
+        "strings": {
+          "type": "integer"
+        },
+        "inverters": {
+          "type": "integer"
+        },
+        "dc_kw": {
+          "type": "number"
+        },
+        "ac_kw": {
+          "type": "number"
+        },
+        "dc_ac_ratio": {
+          "type": "number"
+        },
+        "module_area_m2": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "modules",
+        "modules_left",
+        "strings",
+        "inverters",
+        "dc_kw",
+        "ac_kw",
+        "dc_ac_ratio",
+        "module_area_m2"
+      ]
+    },
+    "months": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "ghi_kwh_m2": {
+            "type": "number"
+          },
+          "plane_kwh_m2": {
+            "type": "number"
+          },
+          "air_c": {
+            "type": "number"
+          },
+          "dc_kwh": {
+            "type": "number"
+          },
+          "energy_kwh": {
+            "type": "number"
+          },
+          "performance_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "ghi_kwh_m2",
+          "plane_kwh_m2",
+          "air_c",
+          "dc_kwh",
+          "energy_kwh",
+          "performance_ratio"
+        ]
+      },
+      "minItems": 0
+    },
+    "losses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "group": {
+            "enum": [
+              "light",
+              "dc",
+              "ac"
+            ]
+          },
+          "before": {
+            "type": "number"
+          },
+          "lost": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "group",
+          "before",
+          "lost",
+          "percent"
+        ]
+      },
+      "minItems": 0,
+      "description": "In their order. before and lost are kWh/m2 in the group light and kWh in the others; percent refers to before"
+    },
+    "areas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "modules": {
+            "type": "integer"
+          },
+          "wired": {
+            "type": "integer"
+          },
+          "dc_kw": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "light_kwh_m2": {
+            "type": "number"
+          },
+          "shade_percent": {
+            "type": "number"
+          },
+          "orientation_percent": {
+            "type": "number"
+          },
+          "pitch_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "area",
+          "modules",
+          "wired",
+          "dc_kw",
+          "rows",
+          "light_kwh_m2",
+          "shade_percent",
+          "orientation_percent",
+          "pitch_m"
+        ]
+      },
+      "minItems": 0
+    },
+    "zones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "zone": {
+            "type": "string"
+          },
+          "modules_in_series": {
+            "type": "integer"
+          },
+          "shortest": {
+            "type": "integer"
+          },
+          "longest": {
+            "type": "integer"
+          },
+          "strings": {
+            "type": "integer"
+          },
+          "strings_per_input": {
+            "type": "integer"
+          },
+          "inverters": {
+            "type": "integer"
+          },
+          "dc_kw": {
+            "type": "number"
+          },
+          "ac_kw": {
+            "type": "number"
+          },
+          "dc_ac_ratio": {
+            "type": "number"
+          },
+          "open_cold_v": {
+            "type": "number"
+          },
+          "voltage_limit_v": {
+            "type": "number"
+          },
+          "best_hot_v": {
+            "type": "number"
+          },
+          "best_cold_v": {
+            "type": "number"
+          },
+          "tracking_from_v": {
+            "type": "number"
+          },
+          "tracking_to_v": {
+            "type": "number"
+          },
+          "working_current_a": {
+            "type": "number"
+          },
+          "current_limit_a": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "short_circuit_a": {
+            "type": "number"
+          },
+          "short_circuit_limit_a": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "zone",
+          "modules_in_series",
+          "shortest",
+          "longest",
+          "strings",
+          "strings_per_input",
+          "inverters",
+          "dc_kw",
+          "ac_kw",
+          "dc_ac_ratio",
+          "open_cold_v",
+          "voltage_limit_v",
+          "best_hot_v",
+          "best_cold_v",
+          "tracking_from_v",
+          "tracking_to_v",
+          "working_current_a",
+          "current_limit_a",
+          "short_circuit_a",
+          "short_circuit_limit_a"
+        ]
+      },
+      "minItems": 0
+    },
+    "inverters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "inverter_id": {
+            "type": "string"
+          },
+          "strings": {
+            "type": "integer"
+          },
+          "dc_kw": {
+            "type": "number"
+          },
+          "dc_ac_ratio": {
+            "type": "number"
+          },
+          "energy_kwh": {
+            "type": "number"
+          },
+          "lost_at_limit_kwh": {
+            "type": "number"
+          },
+          "hours_at_limit": {
+            "type": "number"
+          },
+          "efficiency_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ac_cable_m": {
+            "type": "number"
+          },
+          "ac_drop_percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "number",
+          "zone",
+          "inverter_id",
+          "strings",
+          "dc_kw",
+          "dc_ac_ratio",
+          "energy_kwh",
+          "lost_at_limit_kwh",
+          "hours_at_limit",
+          "efficiency_percent",
+          "ac_cable_m",
+          "ac_drop_percent"
+        ]
+      },
+      "minItems": 0
+    },
+    "strings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "inverter": {
+            "type": "integer"
+          },
+          "input": {
+            "type": "integer"
+          },
+          "modules": {
+            "type": "integer"
+          },
+          "cable_m": {
+            "type": "number"
+          },
+          "drop_percent": {
+            "type": "number"
+          },
+          "shade_percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "number",
+          "inverter",
+          "input",
+          "modules",
+          "cable_m",
+          "drop_percent",
+          "shade_percent"
+        ]
+      },
+      "minItems": 0
+    },
+    "best_plane": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tilt_deg": {
+          "type": "number"
+        },
+        "azimuth_deg": {
+          "type": "number"
+        },
+        "light_kwh_m2": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "tilt_deg",
+        "azimuth_deg",
+        "light_kwh_m2"
+      ]
+    },
+    "material": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "detail",
+          "quantity",
+          "unit"
+        ]
+      },
+      "minItems": 0
+    },
+    "modules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light_left_percent": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 0
+        },
+        "orientation_percent": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 0
+        },
+        "string": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "light_left_percent",
+        "orientation_percent",
+        "string"
+      ]
+    },
+    "operation": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "energy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "demand_kwh": {
+                  "type": "number"
+                },
+                "sun_kwh": {
+                  "type": "number"
+                },
+                "served_kwh": {
+                  "type": "number"
+                },
+                "unmet_kwh": {
+                  "type": "number"
+                },
+                "critical_unmet_kwh": {
+                  "type": "number"
+                },
+                "imported_kwh": {
+                  "type": "number"
+                },
+                "exported_kwh": {
+                  "type": "number"
+                },
+                "not_made_kwh": {
+                  "type": "number"
+                },
+                "no_voltage_kwh": {
+                  "type": "number"
+                },
+                "charged_kwh": {
+                  "type": "number"
+                },
+                "discharged_kwh": {
+                  "type": "number"
+                },
+                "battery_loss_kwh": {
+                  "type": "number"
+                },
+                "generated_kwh": {
+                  "type": "number"
+                },
+                "dumped_kwh": {
+                  "type": "number"
+                },
+                "fuel_l": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "demand_kwh",
+                "sun_kwh",
+                "served_kwh",
+                "unmet_kwh",
+                "critical_unmet_kwh",
+                "imported_kwh",
+                "exported_kwh",
+                "not_made_kwh",
+                "no_voltage_kwh",
+                "charged_kwh",
+                "discharged_kwh",
+                "battery_loss_kwh",
+                "generated_kwh",
+                "dumped_kwh",
+                "fuel_l"
+              ]
+            },
+            "shares": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "own_use_percent": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "covered_percent": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "critical_covered_percent": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "own_use_percent",
+                "covered_percent",
+                "critical_covered_percent"
+              ]
+            },
+            "outage_hours": {
+              "type": "number"
+            },
+            "dark_hours": {
+              "type": "number"
+            },
+            "dark_hours_before": {
+              "type": "number"
+            },
+            "before": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "imported_kwh": {
+                  "type": "number"
+                },
+                "generated_kwh": {
+                  "type": "number"
+                },
+                "unmet_kwh": {
+                  "type": "number"
+                },
+                "critical_unmet_kwh": {
+                  "type": "number"
+                },
+                "fuel_l": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "imported_kwh",
+                "generated_kwh",
+                "unmet_kwh",
+                "critical_unmet_kwh",
+                "fuel_l"
+              ]
+            },
+            "battery": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cycles": {
+                      "type": "number"
+                    },
+                    "first_kwh": {
+                      "type": "number"
+                    },
+                    "last_kwh": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "cycles",
+                    "first_kwh",
+                    "last_kwh"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "highest_import_kw": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "before": {
+                  "type": "number"
+                },
+                "after": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "before",
+                "after"
+              ]
+            },
+            "bill": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "before": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "energy": {
+                          "type": "number"
+                        },
+                        "demand": {
+                          "type": "number"
+                        },
+                        "fixed": {
+                          "type": "number"
+                        },
+                        "export": {
+                          "type": "number"
+                        },
+                        "fuel": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "energy",
+                        "demand",
+                        "fixed",
+                        "export",
+                        "fuel",
+                        "total"
+                      ]
+                    },
+                    "after": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "energy": {
+                          "type": "number"
+                        },
+                        "demand": {
+                          "type": "number"
+                        },
+                        "fixed": {
+                          "type": "number"
+                        },
+                        "export": {
+                          "type": "number"
+                        },
+                        "fuel": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "energy",
+                        "demand",
+                        "fixed",
+                        "export",
+                        "fuel",
+                        "total"
+                      ]
+                    },
+                    "saving": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "currency",
+                    "before",
+                    "after",
+                    "saving"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "years": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "year": {
+                        "type": "integer"
+                      },
+                      "sun_kwh": {
+                        "type": "number"
+                      },
+                      "useful_kwh": {
+                        "type": "number"
+                      },
+                      "saving": {
+                        "type": "number"
+                      },
+                      "cost": {
+                        "type": "number"
+                      },
+                      "cash": {
+                        "type": "number"
+                      },
+                      "sum": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "year",
+                      "sun_kwh",
+                      "useful_kwh",
+                      "saving",
+                      "cost",
+                      "cash",
+                      "sum"
+                    ]
+                  },
+                  "minItems": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "money": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "present_value": {
+                      "type": "number"
+                    },
+                    "return_percent": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "payback_years": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "cost_per_kwh": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "currency",
+                    "present_value",
+                    "return_percent",
+                    "payback_years",
+                    "cost_per_kwh"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "exceedance": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "sigma_percent": {
+                      "type": "number"
+                    },
+                    "levels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "probability_percent": {
+                            "type": "number"
+                          },
+                          "energy_kwh": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "probability_percent",
+                          "energy_kwh"
+                        ]
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "sigma_percent",
+                    "levels"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "energy",
+            "shares",
+            "outage_hours",
+            "dark_hours",
+            "dark_hours_before",
+            "before",
+            "battery",
+            "highest_import_kw",
+            "bill",
+            "years",
+            "money",
+            "exceedance"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "series": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start_utc": {
+          "type": "string"
+        },
+        "step_minutes": {
+          "type": "number"
+        },
+        "columns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array"
+          },
+          "description": "One value for each interval; null where there is none"
+        }
+      },
+      "required": [
+        "start_utc",
+        "step_minutes",
+        "columns"
+      ]
+    },
+    "drawing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "module_columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 0
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "array"
+          },
+          "minItems": 0,
+          "description": "One row for each module in the order of module_columns; string is -1 for a module without one"
+        },
+        "removed_by_shade": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 0
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "zone": {
+                "type": "string"
+              },
+              "inverter": {
+                "type": "integer"
+              },
+              "input": {
+                "type": "integer"
+              },
+              "combiner": {
+                "type": "integer"
+              },
+              "modules": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 0
+              },
+              "cable_m": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "zone",
+              "inverter",
+              "input",
+              "combiner",
+              "modules",
+              "cable_m"
+            ]
+          },
+          "minItems": 0
+        },
+        "inverters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "zone": {
+                "type": "string"
+              },
+              "inverter_id": {
+                "type": "string"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "strings": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 0
+              },
+              "cable_m": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "zone",
+              "inverter_id",
+              "at",
+              "strings",
+              "cable_m"
+            ]
+          },
+          "minItems": 0
+        },
+        "combiners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "inverter": {
+                "type": "integer"
+              },
+              "strings": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 0
+              },
+              "cable_m": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "at",
+              "inverter",
+              "strings",
+              "cable_m"
+            ]
+          },
+          "minItems": 0
+        },
+        "idle": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "module_columns",
+        "modules",
+        "removed_by_shade",
+        "strings",
+        "inverters",
+        "combiners",
+        "idle"
+      ]
+    },
+    "left_out": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 0
+    },
+    "working": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "equation",
+          "source",
+          "substitutions",
+          "result"
+        ],
+        "properties": {
+          "equation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "citation",
+              "locator"
+            ],
+            "properties": {
+              "citation": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locator": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "substitutions": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "unit"
+            ],
+            "properties": {
+              "value": {
+                "type": [
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      },
+      "description": "The interval with the highest power at the meter, for the first string: equation, numbers, result and source of each step"
+    }
+  },
+  "required": [
+    "schema_version",
+    "status",
+    "engine",
+    "engine_version",
+    "about",
+    "totals",
+    "plant",
+    "months",
+    "losses",
+    "areas",
+    "zones",
+    "inverters",
+    "strings",
+    "best_plane",
+    "material",
+    "modules",
+    "operation",
+    "series",
+    "drawing",
+    "left_out",
+    "working"
+  ]
+}

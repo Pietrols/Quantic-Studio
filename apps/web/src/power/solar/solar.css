@@ -1,0 +1,106 @@
+/* Solar screens. Colours come from the tokens; the tones of strings and shade are listed in Plan.tsx. */
+.solar { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.solar > .page { padding: 10px 14px 40px; }
+.solar h2 { font-size: 15px; margin: 18px 0 8px; }
+.solar h2:first-child { margin-top: 0; }
+.solar h3 { font-size: 13px; margin: 14px 0 6px; }
+.plan { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: minmax(0, 1fr) auto; }
+.plan .properties { grid-row: 1 / 3; grid-column: 2; overflow: auto; border-left: 1px solid var(--line); background: var(--panel); padding: 8px 10px 30px; }
+.hintbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; padding: 5px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+.canvas.site svg:first-child { cursor: default; outline-offset: -2px; }
+.canvas.site.drawing svg:first-child { cursor: crosshair; }
+.site .area { fill: #f7f4ee; stroke: var(--strong-line); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.site .obstacle { stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.site .selected { stroke: var(--accent); stroke-width: 2.5; }
+.site .modules path { stroke: #4a443c; stroke-width: .6; vector-effect: non-scaling-stroke; pointer-events: none; }
+.site .modules.old { opacity: .35; }
+.site .chain { fill: none; stroke: var(--ink); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.site .sketch { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.site .corner { fill: var(--canvas); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.site .inverter-mark rect, .site .meter-mark circle { fill: var(--ink); stroke: var(--canvas); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.site .inverter-mark text, .site .meter-mark text { fill: var(--canvas); font-weight: 700; }
+.site .box-mark { fill: var(--canvas); stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.site .shape-name { fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.canvas.site .north { position: absolute; right: 12px; top: 44px; width: 24px; height: 34px; fill: var(--ink); font-size: 11px; pointer-events: none; }
+.canvas.site .reading { position: absolute; left: 8px; bottom: 6px; margin: 0; padding: 2px 8px; background: rgb(255 255 255 / .88); min-height: 1.4em; max-width: 80%; }
+.canvas.site .ruler { position: absolute; right: 12px; bottom: 8px; border: 1px solid var(--ink); border-top: 0; height: 9px; text-align: center; line-height: 0; font-size: 11px; }
+.canvas.site .key { position: absolute; left: 8px; top: 8px; margin: 0; padding: 5px 9px; list-style: none; background: rgb(255 255 255 / .92); border: 1px solid var(--line); }
+.key i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--strong-line); }
+.scale-box { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--canvas); border: 1px solid var(--accent); }
+.scale-box input { width: 80px; }
+.properties section { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.properties .bar { padding: 0; gap: 5px; }
+.properties .bar select { max-width: 130px; }
+.facts { grid-template-columns: 78px 1fr; margin: 6px 0; gap: 2px 8px; }
+.shapes { list-style: none; margin: 0; padding: 0; }
+.shapes button { display: flex; width: 100%; border: 0; background: none; padding: 2px 5px; }
+.shapes button.current { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.solar-fields { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 5px 26px; }
+.properties .solar-fields { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.solar .field { grid-template-columns: 190px minmax(0, 150px) minmax(0, 1fr); align-items: start; max-width: 560px; }
+.properties .field { grid-template-columns: 112px minmax(0, 1fr) auto; }
+.solar .field label { padding-top: 3px; }
+.solar .field .unit { padding-top: 4px; }
+.solar .field select, .solar .field input[type=text] { width: 100%; }
+.solar .field input[type=checkbox] { margin-top: 5px; }
+.solar .field:has(select) select, .solar .field > input:not([type=checkbox]) { grid-column: 2 / 4; max-width: 330px; }
+.solar .field:has(select) .unit:empty, .solar .field > input:not([type=checkbox]) ~ .unit:empty { display: none; }
+.box { display: block; }
+.box small.error { display: block; }
+.notices { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 5px; }
+.notices li { border-left: 3px solid var(--line); padding-left: 8px; max-width: 900px; }
+.notices .warning { border-color: var(--warning); }
+.notices .error { border-color: var(--error); color: var(--text); }
+.notices .error b { color: var(--error); }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 12px 0; align-items: start; }
+.way { border: 1px solid var(--line); background: var(--panel); padding: 10px 12px; display: grid; gap: 8px; justify-items: start; }
+.way h3, .way p { margin: 0; }
+.way.wide { grid-column: span 2; }
+.way .shelf { width: 100%; background: var(--canvas); max-height: 280px; }
+.way form { padding: 0; }
+.data-sheet { border: 1px solid var(--accent); padding: 10px 14px; margin: 8px 0; }
+.curves { display: flex; flex-wrap: wrap; gap: 20px; }
+.curves input, .properties table input, .page td input[inputmode] { width: 78px; }
+.series .cells { display: grid; grid-template-columns: repeat(12, minmax(48px, 1fr)); gap: 4px; margin-bottom: 6px; max-width: 900px; }
+.series .cells label { display: grid; margin: 0; color: var(--muted); }
+.series .cells input { width: 100%; color: var(--text); }
+.choice { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.choice label { margin: 0; }
+.part legend { font-weight: 600; }
+.line { margin-top: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 10px 0; }
+.tile { border: 1px solid var(--line); padding: 8px 12px; background: var(--panel); }
+.tile b { display: block; font-size: 20px; font-weight: 600; }
+.tile span { color: var(--muted); }
+.studies .buttons { white-space: nowrap; }
+.studies .buttons button { margin-right: 4px; }
+.studies select { width: 118px; }
+.studies input { width: 150px; }
+.studies td { white-space: nowrap; }
+.studies th, .studies td { padding: 3px 5px; }
+.solar td.number { text-align: right; }
+.solar-result { border-top: 2px solid var(--strong-line); margin-top: 16px; padding-top: 8px; }
+.solar-result > .bar { padding: 0; }
+.solar-result > .bar h2 { margin: 0; }
+.solar-result .running { flex-wrap: wrap; }
+.solar-result details { border-bottom: 1px solid var(--line); padding: 5px 0; }
+.losses { width: min(820px, 100%); margin-bottom: 8px; }
+.losses th[scope=row] { font-weight: 400; width: 240px; }
+.losses .bar-cell { width: 45%; }
+.losses td.bar-cell { white-space: nowrap; font-size: 0; }
+.losses span { display: inline-block; height: 12px; vertical-align: middle; }
+.losses .left-over { background: #d8c3a5; }
+.losses .lost { background: var(--series-1); border-left: 2px solid var(--canvas); min-width: 4px; }
+.losses .gained { background: var(--series-2); border-left: 2px solid var(--canvas); min-width: 4px; }
+@media (max-width: 900px) {
+  .plan { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 50vh) auto auto; overflow: auto; }
+  .plan .properties { grid-row: auto; grid-column: 1; border-left: 0; overflow: visible; }
+  .way.wide { grid-column: auto; }
+  .series .cells { grid-template-columns: repeat(6, minmax(44px, 1fr)); }
+  .solar .field { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+}
+.series-box { border: 1px solid var(--line); padding: 8px 12px; margin: 14px 0; }
+.series-box summary h3 { display: inline; margin: 0; }
+.series-box .bar { padding: 6px 0; }
+.series-box .short input { width: 64px; }
+.working li { margin: 6px 0; overflow-wrap: anywhere; }

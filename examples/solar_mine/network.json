@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.1.0",
+  "network_id": "solar-mine",
+  "base_mva": 100,
+  "grids": [
+    {
+      "id": "mine",
+      "name": "Example mine",
+      "frequency_hz": 50
+    }
+  ],
+  "terminals": [
+    {
+      "id": "mv",
+      "name": "11 kV board",
+      "grid_id": "mine",
+      "nominal_kv": 11,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    },
+    {
+      "id": "lv",
+      "name": "400 V board",
+      "grid_id": "mine",
+      "nominal_kv": 0.4,
+      "phase_technology": "ABC",
+      "usage": "busbar"
+    }
+  ],
+  "types": {
+    "transformer_2w": [
+      {
+        "id": "tx-1.6",
+        "name": "11/0.4 kV 1.6 MVA",
+        "sn_mva": 1.6,
+        "vn_hv_kv": 11,
+        "vn_lv_kv": 0.4,
+        "uk_percent": 6,
+        "pcu_kw": 16,
+        "vector_group": "Dyn11",
+        "uk0_percent": 5.5,
+        "ur0_percent": 1
+      }
+    ]
+  },
+  "switches": [],
+  "transformers_2w": [
+    {
+      "id": "TX",
+      "name": "Mill transformer",
+      "hv": {
+        "terminal": "mv"
+      },
+      "lv": {
+        "terminal": "lv"
+      },
+      "model": "type",
+      "type_id": "tx-1.6"
+    }
+  ],
+  "lines": [],
+  "loads": [
+    {
+      "id": "mill",
+      "name": "Mill",
+      "bus": {
+        "terminal": "lv"
+      },
+      "model": "constant_power",
+      "p_mw": 0.42,
+      "q_mvar": 0.2
+    }
+  ],
+  "asynchronous_machines": [],
+  "synchronous_machines": [],
+  "static_generators": [],
+  "transformers_3w": [],
+  "series_reactors": [],
+  "shunts": [],
+  "external_grids": [
+    {
+      "id": "utility",
+      "name": "Utility",
+      "bus": {
+        "terminal": "mv"
+      },
+      "control": "slack",
+      "v_setpoint_pu": 1.0,
+      "s_sc_max_mva": 150,
+      "s_sc_min_mva": 90,
+      "rx_max": 0.1,
+      "rx_min": 0.1,
+      "x2x1_max": 1,
+      "x2x1_min": 1,
+      "x0x1_max": 1.5,
+      "x0x1_min": 1.5,
+      "r0x0_max": 0.2,
+      "r0x0_min": 0.2
+    }
+  ],
+  "earthing_transformers": [],
+  "scenarios": []
+}
