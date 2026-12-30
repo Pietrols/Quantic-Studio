@@ -19,7 +19,8 @@ and H = 30.7 m. The water itself takes 9.80665 x 31.1 x 30.7 / 3600 = 2.6 kW. Di
 
 **The tank is a battery.** Water that is pumped at noon is there at night, and a tank costs less than a battery and does not fade. So the
 pump takes the surplus sun first, and the battery gets what is left. Only when the tank falls below its alarm (or a sump rises above it)
-does the pump take power from any source, because then the water matters more than the bill.
+does the pump take power from any source, because then the water matters more than the bill. In an outage a generator that runs for the
+site gives the voltage as well, so the pump takes the free sun then too, but never makes the generator burn more.
 
 ## 2. Optimisers
 

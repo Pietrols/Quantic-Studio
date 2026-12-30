@@ -6,6 +6,7 @@ import { api, ApiError, follow } from "../../../src/power/api";
 import { Equipment } from "../../../src/power/solar/Equipment";
 import { NumberBox } from "../../../src/power/solar/Form";
 import { Solar } from "../../../src/power/solar/Solar";
+import { CadImport } from "../../../src/power/solar/Terrain";
 import { solar } from "../../../src/power/solar/store";
 import { bench } from "../../../src/power/store";
 import { aligned, area, bounds, compass, fresh, heights, identifier, inputKey, inside, moduleAt, newSegment, number, onPlan, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
@@ -174,6 +175,20 @@ describe("screens of the project that was open before", () => {
     bench.state = { ...bench.state, project: "second" };
     arrive({ envelope: {}, result: { rows: [] } } as never); await asked;
     expect(done).not.toHaveBeenCalled(); vi.unstubAllGlobals();
+  });
+});
+describe("the unit of a drawing", () => {
+  it("is the one that the outlines on the screen were read with, also for a second file", async () => {
+    const read = vi.spyOn(api.solar, "sketch").mockImplementation(({ unit_m }) => Promise.resolve({ unit_m: unit_m ?? 1, unit_known: false, skipped: {}, shapes: [{ layer: "ROOF", closed: true, points: [[0, 0], [30, 0], [30, 12]] }] }));
+    render(<CadImport design={{ id: "d", segments: [], keepouts: [], zones: [] } as never} />);
+    const choose = (name: string) => fireEvent.change(screen.getByLabelText("DXF file"), { target: { files: [Object.assign(new File(["0"], name), { text: () => Promise.resolve("0") })] } });
+    choose("first.dxf");
+    const unit = await screen.findByLabelText<HTMLSelectElement>("Unit of the drawing"); expect(unit.value).toBe("1");
+    fireEvent.change(unit, { target: { value: "0.001" } });
+    expect((await screen.findByLabelText<HTMLSelectElement>("Unit of the drawing")).value).toBe("0.001");
+    choose("second.dxf"); await screen.findByText(/second.dxf/);
+    expect(read.mock.lastCall![0].unit_m).toBeNull(); expect(screen.getByLabelText<HTMLSelectElement>("Unit of the drawing").value).toBe("1");
+    read.mockRestore();
   });
 });
 describe("following a job", () => {

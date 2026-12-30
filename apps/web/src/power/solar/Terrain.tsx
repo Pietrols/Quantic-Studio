@@ -8,10 +8,14 @@ import { solar, useSolar } from "./store";
 const UNITS: [string, string][] = [["1", "metres"], ["0.001", "millimetres"], ["0.01", "centimetres"], ["0.3048", "feet"], ["0.0254", "inches"]];
 
 export function CadImport({ design }: { design: Design }) {
-  const { doc } = useSolar(), [text, setText] = useState(""), [name, setName] = useState(""), [sketch, setSketch] = useState<Sketch | null>(null), [unit, setUnit] = useState("1"), [use, setUse] = useState<Record<string, "" | "area" | "obstacle">>({}), [error, setError] = useState(""), turn = useRef(0);
-  const read = async (content: string, unit_m: number | null) => {
+  const { doc } = useSolar(), [text, setText] = useState(""), [name, setName] = useState(""), [sketch, setSketch] = useState<Sketch | null>(null), [use, setUse] = useState<Record<string, "" | "area" | "obstacle">>({}), [error, setError] = useState(""), turn = useRef(0);
+  /** `unit_m` null: a new file, in the unit that it names, or in metres until the user says otherwise. Only the last question counts. */
+  const read = async (source: string | File, unit_m: number | null) => {
     const mine = (turn.current += 1);
     setSketch(null); // outlines in the old unit must not be added while the new ones are on their way
+    const content = typeof source === "string" ? source : await source.text();
+    if (mine !== turn.current) return;
+    if (typeof source !== "string") { setText(content); setName(source.name); setUse({}); }
     try { const found = await api.solar.sketch({ text: content, unit_m }); if (mine === turn.current) { setSketch(found); setError(""); } } catch (e) { if (!(e instanceof ApiError)) throw e; if (mine !== turn.current) return; setError(e.diagnostics.map((d) => d.message).join(". ")); }
   };
   const layers = sketch ? [...new Set(sketch.shapes.map((s) => s.layer))].sort() : [], of = (layer: string) => sketch!.shapes.filter((s) => s.layer === layer), usable = (s: Sketch["shapes"][number]) => s.closed && s.points.length > 2 && s.points.length <= 200 && area(s.points) > 0.05;
@@ -27,10 +31,10 @@ export function CadImport({ design }: { design: Design }) {
     solar.editDesign({ segments, keepouts, zones });
     setSketch(null); setText(""); setUse({});
   };
-  return <details><summary>Outlines from a CAD file</summary><p><label>DXF file <input type="file" accept=".dxf,.DXF" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then((t) => { setText(t); setName(f.name); setUse({}); return read(t, null); }); e.target.value = ""; }} /></label></p>
+  return <details><summary>Outlines from a CAD file</summary><p><label>DXF file <input type="file" accept=".dxf,.DXF" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f, null); e.target.value = ""; }} /></label></p>
     <p className="note">Closed lines become areas or obstacles. The upper edge of the drawing must be north.</p>{error && <p className="error" role="alert">{error}</p>}
     {sketch && <><p>{name}: {sketch.shapes.length} outlines{Object.keys(sketch.skipped).length ? `. Not read: ${Object.entries(sketch.skipped).map(([k, n]) => `${n} ${k}`).join(", ")}` : ""}.</p>
-      {!sketch.unit_known && <label>The file does not say its unit. One unit is <select aria-label="Unit of the drawing" value={unit} onChange={(e) => { setUnit(e.target.value); void read(text, Number(e.target.value)); }}>{UNITS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>}
+      {!sketch.unit_known && <label>The file does not say its unit. One unit is <select aria-label="Unit of the drawing" value={String(sketch.unit_m)} onChange={(e) => void read(text, Number(e.target.value))}>{UNITS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>}
       <table><thead><tr><th>Layer</th><th>Outlines</th><th>Largest</th><th>Use as</th></tr></thead><tbody>{layers.map((l) => { const good = of(l).filter(usable), bad = of(l).length - good.length; return <tr key={l}><td>{l}</td><td>{good.length}{bad ? `, ${bad} open or too complex` : ""}</td><td>{good.length ? `${number(Math.max(...good.map((s) => area(s.points))))} m2` : "-"}</td><td><select aria-label={`Use of layer ${l}`} disabled={!good.length} value={use[l] ?? ""} onChange={(e) => setUse({ ...use, [l]: e.target.value as "" })}><option value="">nothing</option><option value="area">areas</option><option value="obstacle">obstacles</option></select></td></tr>; })}</tbody></table>
       {needs && <p className="message">Choose a module under Equipment first. An area is filled with modules of one kind.</p>}
       <button className="primary" disabled={!chosen.length || needs} onClick={add}>Add {chosen.length} outline{chosen.length === 1 ? "" : "s"}</button></>}

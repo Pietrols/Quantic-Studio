@@ -99,6 +99,28 @@ def test_a_generator_beside_a_weak_grid_feeds_the_pump():
     assert f["pump"][0] == 0 and f["generated"][0] == 0
 
 
+def test_the_sun_reaches_the_pump_while_a_generator_gives_the_voltage():
+    """Outage, no battery, tank above its alarm. The generator runs at its lowest 20 kW for a demand of 20, and 50 kW of sun are free (review of PR 102)."""
+    full = Pump(PUMP).rated_power
+    f, _ = solve([50], [20], [0], pump=PUMP, generator=GENERATOR)
+    assert f["pump"][0] == pytest.approx(full) and f["generated"][0] == 20 and f["not_made"][0] == pytest.approx(50 - full) and f["unmet"][0] == 0
+    # A demand of 60 with 50 kW of sun: the generator gives its 20, so 10 kW are free. With 80 nothing is, and the pump waits.
+    f, _ = solve([50], [60], [0], pump=PUMP, generator=GENERATOR)
+    assert f["pump"][0] == pytest.approx(full) and f["generated"][0] == 20
+    assert solve([50], [80], [0], pump=PUMP, generator=GENERATOR)[0]["pump"][0] == 0
+    # Nothing to supply: no generator, no voltage, no pump.
+    assert solve([50], [0], [0], pump=PUMP, generator=GENERATOR)[0]["pump"][0] == 0
+    rng, ran = np.random.default_rng(21), 0
+    for turn in range(400):  # a pump that is not urgent never burns more fuel and never takes from the site
+        battery = BATTERY | {"forms_island": bool(rng.random() < 0.5), "first_percent": float(rng.uniform(10, 100)), "coupling": str(rng.choice(["ac", "dc"]))} if rng.random() < 0.6 else None
+        sun, demand = [float(rng.uniform(0, 90))], [float(rng.uniform(0, 70))]
+        pump = PUMP | {"speed": str(rng.choice(["variable", "fixed"]))}
+        f, before = (solve(sun, demand, [0], battery=battery, generator=GENERATOR, **more)[0] for more in ({"pump": pump}, {}))
+        assert f["fuel_l"][0] <= before["fuel_l"][0] + 1e-9 and f["unmet"][0] <= before["unmet"][0] + 1e-9 and f["discharged"][0] <= before["discharged"][0] + 1e-9, turn
+        ran += f["pump"][0] > 0
+    assert 100 < ran < 400
+
+
 def test_a_drive_of_its_own_needs_its_least_power_as_well():
     """A fixed pump cannot run on 1 kW of the grid. With sun and grid together it may (review of PR 102)."""
     full = Pump(PUMP).rated_power

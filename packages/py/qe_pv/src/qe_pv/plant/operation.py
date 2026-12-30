@@ -128,6 +128,9 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
                 need += more
             else:
                 free = max(0.0, s - need) if on[k] or forms else 0.0
+                if not on[k] and g and need > (s + stored if forms else 0.0) + 1e-9:
+                    # The generator has to run for the site, so there is a voltage. Below its lowest load it leaves room that costs no more fuel.
+                    free = max(free, s + g["p_kw"] * g["lowest_load_percent"] / 100 - need)
                 if urgent:
                     free = max(free, supply - need)
                 pumping = tank.usable(free, most)
