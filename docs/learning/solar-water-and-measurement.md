@@ -62,6 +62,18 @@ they are outages or a dead meter, and would otherwise look like a bad model.
 With a typical year only whole months can be compared, because its Tuesday never existed. Part of the difference is then the weather of the
 other year. For a fair test use weather measured on the same dates.
 
+Both sides must cover the month whole. One day of a study beside a whole February on the meter would look like a loss of 96 percent, and
+nothing is wrong with the plant. So a part of a month is never compared.
+
+## 7. The same result again
+
+A report says what was found. An archive lets somebody else find it again: it holds the inputs, the result and the hashes of both. Hashes
+find damage, but who changes a number can also write a new hash. The proof is the second calculation:
+
+    same result  <=>  engine(inputs of the archive) = result of the archive, number by number
+
+Send the archive with a study that others must rely on.
+
 ## Try it
 
 1. In `solar_mine`, give the operation a pump that empties a sump at 40 m3/h. Compare "Overflow" with and without the plant.

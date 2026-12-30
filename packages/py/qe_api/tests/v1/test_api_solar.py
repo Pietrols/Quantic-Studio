@@ -1,5 +1,6 @@
 """Solar projects over HTTP: real files, real worker processes, the shipped example (Phase 4)."""
 import copy
+import hashlib
 import json
 import math
 import re
@@ -188,6 +189,41 @@ def freshness(client, run_id):
     return next(r["freshness"] for r in client.get(f"{BASE}/solar/studies/ground/runs").json()["runs"] if r["envelope"]["run_id"] == run_id)
 
 
+def test_archive_of_a_run_is_calculated_again(client, solved):
+    """Out of one project and into the check of another empty one, over HTTP and with a real worker. A changed number is named."""
+    import base64
+    import io
+    from zipfile import ZipFile
+    at = f"{BASE}/solar/studies/ground/runs/{solved}/export?format=archive"
+    data = client.get(at).content
+    assert data[:2] == b"PK" and client.get(at).headers["content-type"] == "application/zip"
+    assert client.post("/api/v1/projects", json={"name": "elsewhere", "frequency_hz": 50}).status_code == 201
+    def check(raw):
+        started = client.post("/api/v1/projects/elsewhere/solar/replay", json={"data": base64.b64encode(raw).decode()})
+        if started.status_code != 202:
+            return started
+        run_id = started.json()["run_id"]
+        client.get(f"/api/v1/projects/elsewhere/runs/{run_id}/events")
+        return client.get(f"/api/v1/projects/elsewhere/solar/replay/{run_id}").json()
+    fine = check(data)
+    assert fine["result"]["same"] and fine["envelope"]["limit_assessment"] == "passed" and fine["result"]["run_id"] == solved
+    with ZipFile(io.BytesIO(data)) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    result, manifest = json.loads(parts["result.json"]), json.loads(parts["manifest.json"])
+    result["operation"]["bill"]["saving"] += 1000
+    parts["result.json"] = json.dumps(result).encode()
+    manifest["sha256"]["result.json"] = hashlib.sha256(parts["result.json"]).hexdigest()
+    parts["manifest.json"] = json.dumps(manifest).encode()
+    forged = io.BytesIO()
+    with ZipFile(forged, "w") as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+    found = check(forged.getvalue())
+    assert not found["result"]["same"] and [d["path"] for d in found["result"]["differences"]] == ["operation.bill.saving"] and found["envelope"]["limit_assessment"] == "violated"
+    assert check(b"nothing").json()["diagnostics"][0]["code"] == "ARCHIVE_REFUSED"
+    assert client.get("/api/v1/projects/elsewhere").json()["documents"]["solar"]["data"]["designs"] == [] and client.get("/api/v1/projects/elsewhere/solar/replay/none").status_code == 404
+
+
 def test_change_makes_results_old(client, solved):
     documents = document(client)
     data = copy.deepcopy(documents["data"])
@@ -204,6 +240,8 @@ def test_change_makes_results_old(client, solved):
     data["site"] = data["site"] | {"name": "Moved away", "latitude_deg": -11.5, "design_temperatures": {"cold_cell_c": -9, "hot_cell_c": 81}}
     etag = client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": data}).json()["etag"]
     old = client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=markdown&allow_stale=true").text
+    gone = client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=archive&allow_stale=true")
+    assert gone.status_code == 409 and "inputs of this run are gone" in gone.json()["diagnostics"][0]["message"]
     assert "historical" in old and "Moved away" not in old and "-11.5" not in old and "hottest cell 81" not in old
     assert f"Site: {before['name']}, latitude {before['latitude_deg']:.4f}" in old and f"Coldest cell {before['design_temperatures']['cold_cell_c']:g} degC" in old
     assert client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": documents["data"]}).status_code == 200
@@ -309,6 +347,7 @@ def test_new_parts_over_http(client):
     at = f"{BASE}/solar/studies/hill/runs/{run_id}/export?format="
     head = client.get(at + "csv").text.splitlines()[0].split(",")
     assert "light_level_ground_w_m2" not in head and "air_deg_c" not in head and "meter_kw" in head and "tank_m3" in head
+    assert client.get(at + "archive").json()["diagnostics"][0]["code"] == "WEATHER_RIGHTS"
     text = client.get(at + "markdown").text
     for part in ("### Water", "For own use only", "0.9, take reactive power", "The ground is given by 4 points"):
         assert part in text
@@ -333,5 +372,7 @@ def test_sketch_from_a_cad_file(client):
     r = client.post("/api/v1/solar/sketch", json={"text": text}).json()
     assert r["shapes"] == [{"layer": "ROOF", "closed": True, "points": [[0, 0], [20, 0], [20, 9]]}] and not r["unit_known"]
     assert client.post("/api/v1/solar/sketch", json={"text": text, "unit_m": 0.3048}).json()["shapes"][0]["points"][1] == [6.096, 0]
+    large = text.replace("0\nENDSEC", "0\nTEXT\n1\n" + "x" * 3_000_000 + "\n0\nENDSEC")  # real drawings are larger than the usual limit of 2 MB
+    assert client.post("/api/v1/solar/sketch", json={"text": large}).status_code == 200
     refused = client.post("/api/v1/solar/sketch", json={"text": "no drawing\nat all"})
     assert refused.status_code == 422 and "DXF" in refused.json()["diagnostics"][0]["message"]

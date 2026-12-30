@@ -285,5 +285,13 @@ test("a real site: outlines from CAD, a hill, optimisers, a pump and a meter", a
   const beside = page.getByRole("region", { name: "Comparison with the meter" });
   await expect(beside).toContainText("only whole months are compared"); await expect(beside.getByRole("row")).toHaveCount(3);
   await expect(beside.getByRole("row", { name: /^2025-02/ })).toContainText("13,440");
+
+  // The run goes into an archive and is calculated again from it.
+  const [file] = await Promise.all([page.waitForEvent("download"), result.getByRole("button", { name: "Archive (ZIP)" }).click()]);
+  await page.getByText("Check an archive").click();
+  await page.getByLabel("Archive (ZIP)", { exact: true }).setInputFiles((await file.path())!);
+  await expect(page.getByRole("region", { name: "Answer of the check" })).toContainText("The same result.", { timeout: 90000 });
+  await page.getByLabel("Archive (ZIP)", { exact: true }).setInputFiles({ name: "x.zip", mimeType: "application/zip", buffer: Buffer.from("no archive") });
+  await expect(page.getByRole("alert")).toContainText("damaged or is no ZIP file");
   expect(seen).toEqual([]);
 });

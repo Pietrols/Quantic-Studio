@@ -7,6 +7,7 @@ import { bench } from "../store";
 import { MONTHS, fresh, number, type Study } from "./model";
 import { Series } from "./Series";
 import { Meter } from "./Meter";
+import { Replay } from "./Replay";
 import { solar, useSolar, type SolarRun } from "./store";
 
 export function Studies() {
@@ -25,6 +26,7 @@ export function Studies() {
         <td className="buttons">{mine ? <button onClick={() => void api.cancel(solar.project, running!.id)}>Stop</button> : <button className="primary" disabled={!!running} onClick={() => void solar.run(s.id)}>Run</button>}<button disabled={!last} onClick={() => void solar.show(s.id, last!.envelope.run_id)}>Result</button><button onClick={() => add(s)}>Copy</button><button aria-label={`Delete ${s.name}`} onClick={() => solar.edit({ studies: doc.studies.filter((x) => x.id !== s.id) })}>Delete</button></td></tr>; })}</tbody></table></div>}
     <button disabled={missing.length > 0} className={doc.studies.length ? "" : "primary"} onClick={() => add()}>New study</button>
     {doc.studies.length > 0 && missing.length === 0 && <Series />}
+    <Replay />
     {shown && doc.studies.some((s) => s.id === shown.study) && <Result key={shown.run.envelope.run_id} study={doc.studies.find((s) => s.id === shown.study)!} run={shown.run} />}
   </div>;
 }
@@ -37,12 +39,12 @@ function Result({ study, run }: { study: Study; run: SolarRun }) {
   const save = async (format: ExportFormat) => {
     try {
       const url = URL.createObjectURL(await api.solar.export(solar.project, study.id, run.envelope.run_id, format, old)), a = document.createElement("a");
-      a.href = url; a.download = `${solar.project}-${study.id}.${format === "markdown" ? "md" : format}`; a.click(); URL.revokeObjectURL(url); setError("");
+      a.href = url; a.download = `${solar.project}-${study.id}.${format === "markdown" ? "md" : format === "archive" ? "zip" : format}`; a.click(); URL.revokeObjectURL(url); setError("");
     } catch (e) { setError((e as Error).message); }
   };
   const t = r.totals, p = r.plant, o = r.operation;
   return <section className="solar-result" aria-label={`Result of ${study.name}`}>
-    <div className="bar"><h2>{study.name}</h2>{old && <span className="badge stale">Inputs changed since this run</span>}<span className="running"><button className="primary" onClick={() => void save("pdf")}>Report (PDF)</button><button onClick={() => void save("csv")}>Hours (CSV)</button><button onClick={() => void save("dxf")}>Layout (DXF)</button><button onClick={() => void save("svg")}>Single-line diagram (SVG)</button><button disabled={old || bench.dirty} onClick={() => setAsking(true)}>Use in the load flow</button></span></div>
+    <div className="bar"><h2>{study.name}</h2>{old && <span className="badge stale">Inputs changed since this run</span>}<span className="running"><button className="primary" onClick={() => void save("pdf")}>Report (PDF)</button><button onClick={() => void save("csv")}>Hours (CSV)</button><button onClick={() => void save("dxf")}>Layout (DXF)</button><button onClick={() => void save("svg")}>Single-line diagram (SVG)</button><button disabled={old || bench.dirty} title="Inputs and result together, to calculate again on another computer" onClick={() => void save("archive")}>Archive (ZIP)</button><button disabled={old || bench.dirty} onClick={() => setAsking(true)}>Use in the load flow</button></span></div>
     {error && <p className="error" role="alert">{error}</p>}{!t.complete_year && <p className="message">The weather covers {number(t.hours / 24, 1)} days. All sums are for this time and not for a year.</p>}
     <div className="tiles"><Tile value={`${number(t.energy_kwh / 1000, 1)} MWh`} name={t.complete_year ? "energy in a year" : "energy"} /><Tile value={number(t.yield_kwh_per_kw)} name="kWh for each kWp" /><Tile value={`${number(100 * (t.performance_ratio ?? 0), 1)} %`} name="performance ratio" /><Tile value={`${number(p.dc_kw, 1)} kWp`} name={`${number(p.modules)} modules, ${number(p.ac_kw)} kW of inverters`} />{o?.bill && <Tile value={`${number(o.bill.saving)} ${o.bill.currency}`} name="saved on the bill" />}{o?.money && <Tile value={o.money.payback_years ? `${number(o.money.payback_years, 1)} years` : "never"} name="until it is paid back" />}</div>
     {messages}

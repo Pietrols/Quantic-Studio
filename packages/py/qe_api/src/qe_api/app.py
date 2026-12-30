@@ -117,8 +117,9 @@ def create_app(
         # Bound the body before Pydantic parses it; ASGI chunked bodies are bounded too.
         if request.method in ("POST", "PUT"):
             body = bytearray()
-            # A year of weather is larger than any drawing. Only its own address takes that much.
-            limit = max(max_file_bytes, SOLAR_BYTES) if request.url.path.startswith("/api/v1/projects/") and "/solar/" in request.url.path else max_file_bytes
+            # A year of weather, a CAD drawing and an archive are larger than any other request. Only the solar addresses take that much.
+            solar = request.url.path.startswith("/api/v1/solar/") or (request.url.path.startswith("/api/v1/projects/") and "/solar/" in request.url.path)
+            limit = max(max_file_bytes, SOLAR_BYTES) if solar else max_file_bytes
             async for chunk in request.stream():
                 body.extend(chunk)
                 if len(body) > limit:

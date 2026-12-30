@@ -3,6 +3,8 @@
 solar/<id>.json   weather, demand profile or picture; written once, never changed
 results/solar.<study>/   runs of one study, beside the runs of the network
 """
+import base64
+import binascii
 import hashlib
 import json
 import math
@@ -26,6 +28,7 @@ from qe_pv.adapters.pvlib import library
 from qe_pv.adapters.pvlib.weather import average_days, read_profile, read_weather
 from qe_pv.plant.cad import DrawingError, read_dxf
 from qe_pv.plant.measured import MeasuredError, compare
+from qe_pv.plant.replay import ReplayError, pack, report, unpack
 from qe_pv.plant.series import MOST, run_series
 from qe_pv.plant.study import ENGINE, preview, run
 from qe_pv.plant.weather import WeatherError, arrays, check, thin
@@ -111,6 +114,10 @@ class Compare(Study):
     profile_id: str
 
 
+class Archive(Strict):
+    data: str = Field(max_length=2 * MOST_BYTES)
+
+
 class ToNetwork(Strict):
     study_id: str
     run_id: str
@@ -123,7 +130,11 @@ def execute(payload):
     def progress(part, text):
         print(PROGRESS + json.dumps({"done": round(part * 100), "total": 100, "text": text}), file=sys.stderr, flush=True)
 
-    if payload.get("series"):
+    if payload.get("replay"):
+        result, notes = run(payload["design"], payload["weather"], payload["profiles"], progress)
+        if result is not None:
+            result = report(payload["replay"]["result"], result, payload["replay"]["manifest"])
+    elif payload.get("series"):
         result, notes = run_series(payload["design"], payload["weather"], payload["profiles"], payload["series"]["parameter"], payload["series"]["values"], progress)
     else:
         result, notes = run(payload["design"], payload["weather"], payload["profiles"], progress)
@@ -166,6 +177,18 @@ class SeriesJob(SolarJob):
         envelope.update(lifecycle="completed", convergence="converged", diagnostics=answer["diagnostics"], limit_assessment="not_evaluated", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
         # The calculation of one interval and the bill of each value lie in the trace.
         return answer["result"], {"working": answer["result"].pop("working")}
+
+
+class ReplayJob(SolarJob):
+    """An archive calculated again. Its answer belongs to no study of the project."""
+
+    def names(self):
+        return "replay.solar", self.study_id, digest(self.payload["design"], self.files)
+
+    def judge(self, envelope, answer):
+        same = answer["result"]["same"]
+        envelope.update(lifecycle="completed", convergence="converged", diagnostics=answer["diagnostics"], limit_assessment="passed" if same else "violated", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
+        return answer["result"], []
 
 
 class Files:
@@ -451,16 +474,25 @@ def register(api, store, jobs, lock):
         return stored(project, identifier, run_id)[1]
 
     @api.get("/projects/{project}/solar/studies/{identifier}/runs/{run_id}/export")
-    def export(project: str, identifier: str, run_id: str, format: Literal["markdown", "pdf", "csv", "dxf", "svg"] = "pdf", allow_stale: bool = False):
-        """Report, hours as a table, layout as DXF, or the single-line diagram as SVG."""
+    def export(project: str, identifier: str, run_id: str, format: Literal["markdown", "pdf", "csv", "dxf", "svg", "archive"] = "pdf", allow_stale: bool = False):
+        """Report, hours as a table, layout as DXF, the single-line diagram as SVG, or inputs and result together to calculate again elsewhere."""
         value, found = stored(project, identifier, run_id)
         if found["result"] is None:
             raise fail(409, "NO_RESULT", "This run has no result to export", run_id, "run_id", "run")
         if found["freshness"] == "stale" and not allow_stale:
             raise fail(409, "STALE_RESULT", "The inputs changed after this run; confirm to export the historical result", run_id, "allow_stale", "run")
         r, row = found["result"], study(value, identifier)
-        ending = {"markdown": "md", "svg": "svg"}.get(format, format)
+        ending = {"markdown": "md", "archive": "zip"}.get(format, format)
         head = {"Content-Disposition": f'attachment; filename="{project}-{identifier}-{run_id}.{ending}"'}
+        if format == "archive":
+            if found["freshness"] != "current":
+                raise fail(409, "STALE_RESULT", "The inputs of this run are gone, so nobody could calculate it again. Run the study and take the new result", run_id, "format", "run")
+            folder = Files(store.folder(project))
+            needed = {n: folder.raw(n) for n in folder.hashes(row, resolve(value, identifier)["operation"])}
+            try:
+                return Response(pack(value, identifier, needed, r, found["envelope"]), media_type="application/zip", headers=head)
+            except ReplayError as exc:
+                raise fail(409, "WEATHER_RIGHTS", str(exc), identifier, "weather_id", "study") from exc
         if format == "csv":
             closed = WEATHER if r.get("weather_rights") == "own_use" else ()
             columns = {title: r["series"]["columns"][k] for k, title in COLUMNS.items() if k in r["series"]["columns"] and k not in closed}
@@ -480,6 +512,33 @@ def register(api, store, jobs, lock):
             return Response(render_pdf(text), media_type="application/pdf", headers=head)
         except PDFRenderError as exc:
             raise fail(500, "REPORT_EXPORT", str(exc), run_id, "format", "run") from exc
+
+    @api.post("/projects/{project}/solar/replay", status_code=202)
+    def replay(project: str, body: Archive):
+        """Calculates the run of an archive again and compares every number. The project itself is not touched."""
+        folder = store.folder(project)
+        try:
+            found = unpack(base64.b64decode(body.data, validate=True))
+        except (ReplayError, binascii.Error) as exc:
+            raise fail(422, "ARCHIVE_REFUSED", str(exc) if isinstance(exc, ReplayError) else "The archive did not arrive whole", "archive", "data", "archive") from exc
+        weather = found["files"][found["weather_id"]]
+        payload = {"design": found["design"], "weather": weather, "profiles": {n: f for n, f in found["files"].items() if f["kind"] == "profile"}, "replay": {"result": found["result"], "manifest": found["manifest"]}}
+        if digest(found["design"], found["hashes"]) != found["manifest"].get("input_hash"):
+            raise fail(422, "ARCHIVE_REFUSED", "The inputs of this archive are not those of the run that it names, or another method made it", "archive", "input_hash", "archive")
+        job = ReplayJob(project, folder, payload, "archive", found["manifest"]["study_id"], found["hashes"])
+        try:
+            jobs.start(job)
+        except WorkerError as exc:
+            raise fail(exc.status, exc.code, exc.message, "archive", "execution", "archive") from exc
+        return {"run_id": job.id}
+
+    @api.get("/projects/{project}/solar/replay/{run_id}")
+    def replayed(project: str, run_id: str):
+        try:
+            found = ResultStore(store.folder(project)).get("replay.solar", run_id, None)
+        except (OSError, ValueError) as exc:
+            raise fail(404, "UNKNOWN_RUN", "No stored check with this id", run_id, "run_id", "run") from exc
+        return {"envelope": found["envelope"], "result": found["result"]}
 
     @api.post("/projects/{project}/solar/compare")
     def beside_the_meter(project: str, body: Compare):

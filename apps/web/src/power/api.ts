@@ -59,7 +59,7 @@ export const api = {
 };
 
 type Found = { total: number; rows: { name: string; watt: number; note: string }[] };
-export type ExportFormat = "pdf" | "markdown" | "csv" | "dxf" | "svg";
+export type ExportFormat = "pdf" | "markdown" | "csv" | "dxf" | "svg" | "archive";
 const at = (project: string) => `/projects/${p(project)}/solar`;
 const solar = {
   files: (name: string) => call<{ files: SolarFile[] }>(`${at(name)}/files`),
@@ -74,6 +74,8 @@ const solar = {
   equipmentFile: (kind: "pan" | "ond", text: string) => call<{ value: Item; notes: string[] }>("/solar/equipment-file", "POST", { kind, text }),
   sketch: (body: { text: string; unit_m: number | null }) => call<Sketch>("/solar/sketch", "POST", body),
   compare: (name: string, body: Record<string, unknown>) => call<Record<string, any>>(`${at(name)}/compare`, "POST", body),
+  startReplay: (name: string, data: string) => call<{ run_id: string }>(`${at(name)}/replay`, "POST", { data }),
+  replay: (name: string, run: string) => call<{ envelope: Envelope; result: Record<string, any> | null }>(`${at(name)}/replay/${p(run)}`),
   preview: (name: string, data: SolarDoc, design_id: string) => call<{ drawing: Drawing | null; diagnostics: Diagnostic[] }>(`${at(name)}/preview`, "POST", { data, design_id }),
   run: (name: string, study_id: string) => call<{ run_id: string }>(`${at(name)}/runs`, "POST", { study_id }),
   runs: (name: string, study: string) => call<{ runs: { envelope: Envelope; freshness: string; totals?: Record<string, number> }[] }>(`${at(name)}/studies/${p(study)}/runs`),

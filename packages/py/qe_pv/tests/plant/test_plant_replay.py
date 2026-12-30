@@ -1,0 +1,105 @@
+"""An archived run that is calculated again: the same is found the same, and nothing false gets through (Phase 4)."""
+import copy
+import hashlib
+import io
+import json
+from zipfile import ZipFile
+
+import pytest
+from qe_core.validation import validate
+from qe_pv.adapters.pvlib.weather import average_days
+from qe_pv.plant.replay import ReplayError, differences, pack, report, unpack
+from qe_pv.plant.study import run
+from test_plant_study import document
+from test_plant_weather import AIR, GHI
+
+ENVELOPE = {"run_id": "run-1", "input_hash": "x" * 64, "engine": "qe_pv.plant", "engine_version": "1"}
+
+
+@pytest.fixture(scope="module")
+def made():
+    d = document()
+    d["designs"].append(copy.deepcopy(d["designs"][0]) | {"id": "other"})  # what the study does not use stays at home
+    d["site"]["underlay"] = None
+    weather = average_days("Kitwe", "avg", d["site"], GHI, AIR, 12)
+    files = {"avg": json.dumps(weather).encode()}
+    from qe_core.solar import resolve
+    result, _ = run(resolve(d, "S"), weather)
+    result = json.loads(json.dumps(result))
+    return d, files, result, pack(d, "S", files, result, ENVELOPE)
+
+
+def again(found):
+    return report(found["result"], run(found["design"], found["files"][found["weather_id"]], {})[0], found["manifest"])
+
+
+def rebuilt(data, honest=True, add=(), **change):
+    """The same archive with some files changed by a function, and with hashes that fit again, as a forger would do it."""
+    with ZipFile(io.BytesIO(data)) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    for name, new in change.items():
+        name = {"solar": "solar.json", "result": "result.json", "weather": "solar/avg.json", "manifest": "manifest.json"}[name]
+        value = json.loads(parts[name])
+        new(value)
+        parts[name] = json.dumps(value).encode()
+    parts |= dict(add)
+    if honest:
+        manifest = json.loads(parts["manifest.json"])
+        manifest["sha256"] = {n: hashlib.sha256(b).hexdigest() for n, b in parts.items() if n != "manifest.json"}
+        parts["manifest.json"] = json.dumps(manifest).encode()
+    out = io.BytesIO()
+    with ZipFile(out, "w") as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+    return out.getvalue()
+
+
+def test_the_same_run_is_the_same(made):
+    d, files, result, data = made
+    found = unpack(data)
+    with ZipFile(io.BytesIO(data)) as z:
+        assert sorted(z.namelist()) == ["manifest.json", "result.json", "solar.json", "solar/avg.json"] and z.read("solar/avg.json") == files["avg"]
+        assert [x["id"] for x in json.loads(z.read("solar.json"))["designs"]] == ["D"]
+    r = again(found)
+    assert r["same"] and r["count"] == 0 and r["energy_kwh"] == result["totals"]["energy_kwh"] and validate(r, "pv/solar-replay") == []
+
+
+def test_a_forged_result_is_found_although_its_hashes_fit(made):
+    def forge(result):
+        result["totals"]["energy_kwh"] *= 1.02
+        result["series"]["columns"]["meter_kw"][500] = 7.0
+    r = again(unpack(rebuilt(made[3], result=forge)))
+    assert not r["same"] and {"totals.energy_kwh", "series.columns.meter_kw.500"} == {x["path"] for x in r["differences"]} and r["count"] == 2 and validate(r, "pv/solar-replay") == []
+    # Changed inputs beside the old result are found as well.
+    r = again(unpack(rebuilt(made[3], solar=lambda p: p["designs"][0]["segments"][0].update(tilt_deg=16))))
+    assert not r["same"] and r["count"] > 40 and len(r["differences"]) == 40
+    # What JSON lets through, but no result can hold.
+    r = again(unpack(rebuilt(made[3], result=lambda x: x["totals"].update(energy_kwh=float("nan"), yield_kwh_per_kw=10 ** 400))))
+    assert not r["same"] and r["archived_energy_kwh"] is None and json.dumps(r, allow_nan=False)
+
+
+def test_archives_that_are_refused(made):
+    data = made[3]
+    cases = [(b"no zip", "damaged"), (data[:-200], "damaged"), (rebuilt(data, honest=False, result=lambda r: r["totals"].update(energy_kwh=1)), "SHA-256"), (rebuilt(data, manifest=lambda m: m.update(format="quantic-solar-replay-v1")), "Unknown kind"),
+             (rebuilt(data, add={"../evil.json": b"{}"}.items()), "unknown"), (rebuilt(data, add={"solar/a.json": b"{}", "solar/b.json": b"{}"}.items()), "unknown"), (rebuilt(data, add={"solar/a.json": b"{}"}.items()), "File a"),
+             (rebuilt(data, solar=lambda p: p["studies"][0].update(weather_id="none")), "makes no sense"), (rebuilt(data, manifest=lambda m: m.update(study_id="T")), "one study"), (rebuilt(data, weather=lambda w: w["ghi"].__setitem__(5, 9e9)), "File avg")]
+    for bad, says in cases:
+        with pytest.raises(ReplayError, match=says):
+            unpack(bad)
+
+
+def test_size_and_rights(made, monkeypatch):
+    from qe_pv.plant import replay
+    monkeypatch.setitem(replay.LIMITS, "result.json", 1000)
+    with pytest.raises(ReplayError, match="larger than"):
+        unpack(made[3])
+    d, files, result, _ = made
+    own = {"avg": json.dumps(json.loads(files["avg"]) | {"rights": "own_use"}).encode()}
+    with pytest.raises(ReplayError, match="own use only"):
+        pack(d, "S", own, result, ENVELOPE)
+
+
+def test_differences_by_hand():
+    assert differences({"a": 1.0, "b": [1, 2]}, {"a": 1.0 + 1e-12, "b": [1, 2]}) == []
+    assert differences({"a": 1, "b": [1, 2], "c": None}, {"a": 2, "b": [1], "d": 1}) == [("a", 1, 2), ("b.length", 2, 1), ("c", None, "missing"), ("d", "missing", 1)]
+    assert differences({"a": True}, {"a": 1}) == [("a", True, 1)] and differences([{"x": "a"}], [{"x": "b"}]) == [("0.x", "a", "b")]

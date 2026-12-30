@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:pv:solar-replay",
+  "title": "SolarReplayV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "status": {
+      "const": "completed"
+    },
+    "same": {
+      "type": "boolean"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "study_id": {
+      "type": "string"
+    },
+    "archived_version": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "archived_energy_kwh": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "energy_kwh": {
+      "type": "number"
+    },
+    "count": {
+      "type": "integer"
+    },
+    "differences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "archived": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ]
+          },
+          "now": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "archived",
+          "now"
+        ]
+      },
+      "minItems": 0,
+      "description": "The first of them"
+    }
+  },
+  "required": [
+    "schema_version",
+    "status",
+    "same",
+    "run_id",
+    "study_id",
+    "archived_version",
+    "version",
+    "archived_energy_kwh",
+    "energy_kwh",
+    "count",
+    "differences"
+  ],
+  "description": "An archived run calculated again: is every number the same?"
+}

@@ -1557,4 +1557,4 @@ What the coverage table of WP-4.90 names as missing: pumping, comparison with me
 Acceptance: each capability is tested against a reference that shares no code with it; every CI check passes on the PR head, the ownership check included; Peter merges.
 
 Learning note: `docs/learning/solar-water-and-measurement.md`
-Change record: none
+Change record: [!] Changed design | due to CC-22 being the number of the automation model of WP-5.01, while original was CC-22 for these additions, as it was better for one number to mean one change: they are CC-23 | Claude | 2026-12-30

@@ -123,6 +123,19 @@ class Solar {
       }, () => setTimeout(() => void end(), 1500));
     } catch (e) { this.complain(e); }
   }
+  /** Calculates the run of an archive again. Gives back the answer, or null when another project was opened meanwhile. */
+  async replay(data: string): Promise<{ envelope: Envelope; result: Record<string, any> | null } | null> {
+    const project = this.project, still = this.stay(), { run_id } = await api.solar.startReplay(project, data);
+    if (!still()) return null;
+    this.set({ running: { id: run_id, study: "", done: 0, text: "waiting" } });
+    return new Promise((resolve, reject) => {
+      const end = () => { if (!still()) { resolve(null); return; } this.set({ running: null }); api.solar.replay(project, run_id).then((r) => resolve(still() ? r : null), reject); };
+      watch(project, run_id, (event) => {
+        if (event.type === "progress" && still() && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });
+        if (event.type === "finished") end();
+      }, () => setTimeout(end, 1500));
+    });
+  }
   async show(study: string, run: string, speak = false) {
     const project = this.project, turn = (this.opened += 1);
     try {

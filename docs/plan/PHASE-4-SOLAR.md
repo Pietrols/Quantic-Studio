@@ -29,6 +29,7 @@ workbench, on its own server. The new engine starts from the drawing, and solar 
 | Uneven ground from points | `plant/layout.py`, `plant/shade.py` | single rays on a slope, for rows, a wall and trackers |
 | Outlines from CAD (DXF as text) | `plant/cad.py` | files written by hand, and files of a CAD library in three versions |
 | Comparison with a meter | `plant/measured.py` | two days and a typical year by hand |
+| Archive of a run that is calculated again elsewhere | `plant/replay.py`, `qe_api/v1/solar.py` | forged results with fitting hashes, damaged and hostile archives |
 | Series: one study again for each tilt, direction, row distance or inverter ratio | `plant/series.py` | a row equals the study run alone |
 | API, files, runs, exports (PDF, Markdown, CSV, DXF, SVG) | `qe_api/v1/solar.py`, `qe_report/pv` | HTTP tests with real worker processes; the DXF was opened with a CAD library without a finding |
 | Workbench: site, equipment, plan, conditions, operation, studies and results | `apps/web/src/power/solar` | six browser journeys, one from an empty project, one from a CAD file and a hill to the comparison with a meter |
@@ -50,6 +51,21 @@ The list is [the parity matrix](../research/pv/parity-matrix.md). "Part" says wh
 Limits of these parts, on purpose: rows on a hill are built in level pieces of up to 12 m, and the ground itself throws no shadow. An
 optimiser is taken as ideal apart from its efficiency; whether a real one can hold the string is a question for its maker. The converter
 for a direct-current network ends at the meter. A meter is compared hour by hour only when the weather is that of the same dates.
+
+## What became of the first implementation (PR 91)
+
+Checked on 30 December 2026 against `apps/solar/QUALIFICATION.md` of that branch, before it is closed.
+
+| Function of PR 91 | Now |
+|---|---|
+| Replay archive: inputs and result, checked by calculating again | rebuilt here, with a button and in the API. Archives of the old format cannot be read, because the old engine is not carried over |
+| Archive of inputs alone | part of the same archive; `solar.json` and `solar/` have the layout of a project folder |
+| Repeat of the Phase 2 result (CC-5, `legacy.py`) | the Phase 2 engine and its tests are still in `qe_pv`, unchanged |
+| Batch of designs, each with its own error | the series, for one changed value; several studies are started one by one |
+| Load, weather and outage files with different intervals (`align.py`) | the operation averages a demand file over the weather. Outages are a weekly plan, not a file |
+| Typed module curves from a table (`iv.py`) | not carried over: PAN, CEC list or data sheet |
+| Storage, tariff, lifetime, pump, layout, shading | rebuilt in `qe_pv/plant` |
+| Register of open findings F01 to F24 | stays the record of that branch. Open here as well: measured data of a site (F05, F11, F15, F18, F21), clean installation on other systems (F01), full audit with a screen reader (F08) |
 
 ## Decisions taken here, for Peter to change
 
