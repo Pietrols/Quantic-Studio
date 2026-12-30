@@ -9,11 +9,13 @@ import math
 
 from qe_core.automation.types import BITS, INTEGERS, RANGES, REALS
 
+from .. import values as T
 from ..blocks import BLOCK_TYPES
 from ..errors import PlcError
+from ..library.blocks import LibraryBlock
+from ..library.functions import FunctionFault, evaluate
 from ..scan import InputPort
-from . import types as T
-from .model import SYMBOLS, load_ir
+from .model import LIBRARIES, SUBSET_LIBRARY, SYMBOLS, load_ir
 
 SHOWN = 64  # a larger array or structure is reported by its size in a step
 STEPS_IN_SCAN, STEPS_IN_RUN = 2000, 200_000  # steps of the working that are kept; the others are counted
@@ -103,7 +105,7 @@ class Machine:
             row = frame.code.rows[key]
             name = frame.path + row["name"]
             for path, item in [(name, value)] if not isinstance(value, list) else zip((f"{name}[{i}]" for i in T.labels(row["type"])), value):
-                if isinstance(item, (Frame, SubsetBlock)) and len(self.instances) < SHOWN * 4:
+                if isinstance(item, (Frame, SubsetBlock, LibraryBlock)) and len(self.instances) < SHOWN * 4:
                     self.instances[path] = item
                     if isinstance(item, Frame):
                         self.find_instances(item)
@@ -166,7 +168,9 @@ class Code:
         return self.instance(kind, f"{path}{row['name']}.") if T.is_block(kind) else T.copy(row["initial"])
 
     def instance(self, kind, path):
-        return Frame(self.machine.code(kind["unit"]), path) if "unit" in kind else SubsetBlock(kind["block"])
+        if "unit" in kind:
+            return Frame(self.machine.code(kind["unit"]), path)
+        return (SubsetBlock if kind["library"] == SUBSET_LIBRARY else LibraryBlock)(kind["block"])
 
     def run(self, frame):
         for row in self.fresh:
@@ -374,6 +378,17 @@ class Code:
             return frame.values[result]
         return call
 
+    def ex_function(self, node):
+        values, name, result = [self.expression(a) for a in node["arguments"]], node["name"], node["type"]
+        kinds, where = [a["type"] for a in node["arguments"]], node["span"][:2]
+
+        def call(f):
+            try:
+                return evaluate(name, [value(f) for value in values], kinds, result)
+            except FunctionFault as fault:
+                raise PlcError(fault.code, str(fault), *where) from None
+        return call
+
     # statements: node -> function(frame) that returns None, or "exit", "continue" or "return" to leave the list
     def block(self, body):
         machine, limit = self.machine, self.machine.step_limit
@@ -527,7 +542,7 @@ class Code:
 
     def do_call_block(self, node):
         kind, place, where = node["instance"]["type"], self.place(node["instance"]), node["span"][:2]
-        evaluate, name, machine = self.arguments(node), self.shown_place(node["instance"]), self.machine
+        evaluate_arguments, name, machine = self.arguments(node), self.shown_place(node["instance"]), self.machine
         fixed = {"line": where[0], "node": node["id"], "kind": "call", "instance": name, "block": T.text(kind)}
         if "unit" in kind:
             code = machine.code(kind["unit"])
@@ -536,7 +551,7 @@ class Code:
             def run(f):
                 container, key = place(f)
                 instance = container[key]
-                values, references = evaluate(f)
+                values, references = evaluate_arguments(f)
                 instance.values.update(values)
                 instance.references = references
                 code.run(instance)
@@ -545,11 +560,15 @@ class Code:
                                    "inputs": {code.rows[k]["name"]: shown(v) for k, v in values.items()}, "outputs": {k: shown(v) for k, v in instance.outputs().items()}})
             return run
 
-        def run_subset(f):
-            arguments = evaluate(f)[0]
+        move_outputs = self.results(node, LIBRARIES[kind["library"]][0][kind["block"]][1])
+
+        def run_library(f):
+            arguments = evaluate_arguments(f)[0]
             if arguments.get("PT", 0) < 0:
                 raise PlcError("TIMER_PRESET", f"{name} has a negative preset PT", *where)
             container, key = place(f)
-            container[key].call(machine.time_ms, arguments)
-            machine.record(f, {**fixed, "inputs": arguments, "outputs": container[key].outputs()})
-        return run_subset
+            block = container[key]
+            block.call(machine.time_ms, arguments)
+            move_outputs(f, block.values)
+            machine.record(f, {**fixed, "inputs": arguments, "outputs": block.outputs()})
+        return run_library

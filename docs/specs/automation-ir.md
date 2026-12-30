@@ -1,6 +1,7 @@
 # Intermediate representation of PLC programs (IR)
 
-Status: version 2.1.0. WP-5.02 built 1.0.0 for the first subset, WP-5.05 added types and WP-5.06 program units, calls and loops.
+Status: version 2.2.0. WP-5.02 built 1.0.0 for the first subset, WP-5.05 added types, WP-5.06 program units, calls and loops, and
+WP-5.07 the instruction library and warnings.
 The engine reads the newest version only: no older document was ever stored in a project. Code: `packages/py/qe_plc/src/qe_plc/ir/`. The IR is internal to the engine. It is
 plain JSON data, so it can be stored, compared and checked, but it is not a repository contract.
 
@@ -25,6 +26,7 @@ ladder, blocks, charts --> (later)      ------------------+
 | `types` | enumerations and structures, with their start values |
 | `units` | program units by name in capitals: `variables` and `body` |
 | `entry` | the program to run |
+| `warnings` | `code`, `message`, `unit`, `span`: the program runs, but rarely as intended |
 | `step_limit` | statements and turns that one scan may run, or null |
 
 Every operation has `op`, `id` and `span`. `span` is `[line, column, end line, end column]` in the source. `id` is the path to
@@ -46,6 +48,7 @@ above does. The body list is the execution order.
 | --- | --- |
 | `const`, `load` | a value; the value of a place |
 | `call` | `unit` and the arguments below |
+| `function` | `name` and `arguments`, a function of the library |
 | `convert`, `neg`, `not` | `value` |
 | `mul_time`, `div_time` | TIME scaled by a whole number |
 | `add sub mul div mod pow`, `eq ne lt gt le ge`, `and or xor` | `left`, `right`, both of one type |
@@ -62,8 +65,8 @@ name such as `INT`, or `{"string": 20}`, `{"array": [[1, 10]], "of": "REAL"}`, `
    mixes types. The subset rule "REAL is calculated in binary64 and rounded to binary32 when stored" is therefore visible in
    the IR and needs no switch in the machine.
 2. **Given and omitted inputs are told apart.** `omitted` names each input that the call leaves out, and the rule for it. In
-   `quantic-st-0.1` the rule is `default_value`; for a function block of the program it is `previous_value`, for a function
-   `initial_value`.
+   `quantic-st-0.1` the rule is `default_value`; for a block of `quantic-iec-1.0` or of the program it is `previous_value`, for
+   a function `initial_value`.
 3. **Nothing is skipped.** An unknown operation gives `IR_UNKNOWN_OPERATION` with its line and column before the first scan.
 4. **The check trusts nobody.** `load_ir` verifies every field, name, type and value again, also for a document that our own
    front end wrote.

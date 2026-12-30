@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "profile_id": "quantic-st-1.0",
   "version": "1.0.0",
-  "status": "draft",
+  "status": "released",
   "languages": [
     "st"
   ],
@@ -70,8 +70,51 @@
   "library": {
     "library_id": "quantic-iec-1.0",
     "version": "1.0.0",
-    "blocks": [],
-    "functions": []
+    "blocks": [
+      "R_TRIG",
+      "F_TRIG",
+      "SR",
+      "RS",
+      "TON",
+      "TOF",
+      "TP",
+      "CTU",
+      "CTD",
+      "CTUD"
+    ],
+    "functions": [
+      "MAX",
+      "MIN",
+      "LIMIT",
+      "SEL",
+      "MUX",
+      "ABS",
+      "SQRT",
+      "LN",
+      "LOG",
+      "EXP",
+      "SIN",
+      "COS",
+      "TAN",
+      "ASIN",
+      "ACOS",
+      "ATAN",
+      "EXPT",
+      "TRUNC",
+      "SHL",
+      "SHR",
+      "ROL",
+      "ROR",
+      "LEN",
+      "LEFT",
+      "RIGHT",
+      "MID",
+      "CONCAT",
+      "INSERT",
+      "DELETE",
+      "REPLACE",
+      "FIND"
+    ]
   },
   "limits": {
     "max_scans": 100000,
@@ -88,6 +131,7 @@
     "timer_clock": "scan_time_at_call"
   },
   "notes": [
-    "The language of docs/specs/structured-text-1.0.md. It names no edition of IEC 61131-3 and claims no conformance."
+    "The language of docs/specs/structured-text-1.0.md. It names no edition of IEC 61131-3 and claims no conformance.",
+    "Blocks and functions: docs/specs/instruction-library-1.0.md. An omitted block input keeps the value of the previous call."
   ]
 }

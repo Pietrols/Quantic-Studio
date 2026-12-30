@@ -8,8 +8,8 @@ from __future__ import annotations
 import hashlib
 
 from ..parser import BLOCKS, Assign, Binary, If, Literal, Member, Name, Unary, parse
+from ..values import round32
 from .model import IR_VERSION, SUBSET_LIBRARY, load_ir, number
-from .types import round32
 
 PROFILE = {"profile_id": "quantic-st-0.1", "version": "0.1.0"}
 OPERATIONS = {"+": "add", "-": "sub", "*": "mul", "/": "div", "MOD": "mod", "**": "pow", "=": "eq", "<>": "ne",
@@ -92,7 +92,7 @@ def build_subset(source: str) -> dict:
                   "constant": False, "retain": False,
                   "initial": round32(float(d.initial)) if d.type == "REAL" else d.initial} for d in program.decls.values()]
     document = {"ir_version": IR_VERSION, "profile": dict(PROFILE), "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
-                "step_limit": None, "types": {}, "entry": program.name.upper(),
+                "step_limit": None, "warnings": [], "types": {}, "entry": program.name.upper(),
                 "units": {program.name.upper(): {"name": program.name, "kind": "program", "variables": variables,
                                                  "body": _statements(program.body, program.decls)}}}
     return load_ir(number(document))

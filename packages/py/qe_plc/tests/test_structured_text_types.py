@@ -48,7 +48,7 @@ def test_literals(kind, text, value):
     ("X := Y + Z;", "X : LREAL; Y : LINT; Z : REAL;", "TYPE_MISMATCH", 8), ("X := Y AND 1.0;", "X : WORD; Y : WORD;", "TYPE_MISMATCH", 8),
     ("X := Y + 1;", "X : WORD; Y : WORD;", "TYPE_MISMATCH", 8), ("X := TRUE < FALSE;", "X : BOOL;", "TYPE_MISMATCH", 11), ("X := -Y;", "X : UINT; Y : UINT;", "TYPE_MISMATCH", 6),
     ("X := T#1s * 1.5;", "X : TIME;", "TYPE_MISMATCH", 11), ("X := T#1s / T#1s;", "X : TIME;", "TYPE_MISMATCH", 11), ("X := T#1s + 5;", "X : TIME;", "TYPE_MISMATCH", 11),
-    ("X := Q;", "X : INT;", "UNKNOWN_NAME", 6), ("X := SIN(1.0);", "X : REAL;", "UNKNOWN_NAME", 6), ("X := INT_TO_DATE(1);", "X : INT;", "UNKNOWN_NAME", 6),
+    ("X := Q;", "X : INT;", "UNKNOWN_NAME", 6), ("X := HYPOT(1.0);", "X : REAL;", "UNKNOWN_NAME", 6), ("X := INT_TO_DATE(1);", "X : INT;", "UNKNOWN_NAME", 6),
     ("X := INT_TO_REAL(70000);", "X : REAL;", "INT_OVERFLOW", 18), ("X := A[3];", "X : INT; A : ARRAY[0..2] OF INT;", "INDEX_RANGE", 8),
     ("X := A[1.0];", "X : INT; A : ARRAY[0..2] OF INT;", "TYPE_MISMATCH", 8), ("X := A[1, 1];", "X : INT; A : ARRAY[0..2] OF INT;", "TYPE_MISMATCH", 6),
     ("X := A;", "X : INT; A : ARRAY[0..2] OF INT;", "TYPE_MISMATCH", 6), ("X := A = A;", "X : BOOL; A : ARRAY[0..2] OF INT;", "TYPE_MISMATCH", 8),
@@ -68,7 +68,7 @@ def test_refused_before_a_run(body, outputs, code, column):
     ("X : S;", "TYPE S : STRUCT A : S; END_STRUCT; END_TYPE", "TYPE_STRUCTURE"), ("X : A;", "TYPE A : B; B : A; END_TYPE", "TYPE_STRUCTURE"),
     ("X : S;", "TYPE S : STRUCT A : INT; a : INT; END_STRUCT; END_TYPE", "DUPLICATE_NAME"), ("X : E;", "TYPE E : (A, a); END_TYPE", "DUPLICATE_NAME"),
     ("X : E := C;", "TYPE E : (A, B); END_TYPE", "UNKNOWN_NAME"), ("X : S := (Z := 1);", "TYPE S : STRUCT A : INT; END_STRUCT; END_TYPE", "UNKNOWN_NAME"),
-    ("X : INT;", "TYPE INT : (A); END_TYPE", "RESERVED_NAME"), ("X : POINTER;", "", "UNSUPPORTED_SYNTAX"), ("X : TON;", "", "UNKNOWN_TYPE"),
+    ("X : INT;", "TYPE INT : (A); END_TYPE", "RESERVED_NAME"), ("X : POINTER;", "", "UNSUPPORTED_SYNTAX"), ("X : TONR;", "", "UNKNOWN_TYPE"),
 ])
 def test_wrong_declarations(outputs, types, code):
     assert refused("", outputs, types=types)[0] == code

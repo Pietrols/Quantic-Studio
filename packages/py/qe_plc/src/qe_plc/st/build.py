@@ -20,9 +20,10 @@ from qe_core.automation.types import (
     fits_real,
 )
 
+from .. import values as T
 from ..errors import PlcError
-from ..ir import types as T
-from ..ir.model import IR_VERSION, MAX_MEMORY, load_ir, number
+from ..ir.model import IR_VERSION, LIBRARIES, MAX_MEMORY, load_ir, number
+from ..library import functions
 from .parser import Parser
 
 LANGUAGE = "quantic-st-1.0"
@@ -48,14 +49,15 @@ class Names:
         self.units = {u.key: u for u in units}
         for u in units:
             source, _, target = u.key.partition("_TO_")
-            if source in profile["types"] and target in profile["types"]:
-                fail(u, "RESERVED_NAME", f"{u.name} is a conversion of the language")
+            library = profile["library"]
+            if source in profile["types"] and target in profile["types"] or u.key in library["blocks"] or u.key in library["functions"]:
+                fail(u, "RESERVED_NAME", f"{u.name} belongs to the language or its library")
         self.values = {}  # enumeration value -> types that have it
         for row in declared:
             if row.key in self.rows or row.key in self.units:
                 fail(row, "DUPLICATE_NAME", f"{row.name} is declared twice")
-            if row.key in RANGES or row.key in REALS or row.key in ("BOOL", "STRING"):
-                fail(row, "RESERVED_NAME", f"{row.name} is the name of a type of the language")
+            if row.key in RANGES or row.key in REALS or row.key in ("BOOL", "STRING") or row.key in profile["library"]["blocks"]:
+                fail(row, "RESERVED_NAME", f"{row.name} is the name of a type of the language or its library")
             self.rows[row.key] = row
         self.open = []
         for row in declared:
@@ -147,6 +149,8 @@ class Names:
             if self.units[key].kind != "function_block":
                 fail(node, "TYPE_MISMATCH", f"{node.name} is a {self.units[key].kind}, not a type")
             return {"unit": key}
+        if key in self.profile["library"]["blocks"]:
+            return {"block": key, "library": self.profile["library"]["library_id"]}
         fail(node, "UNKNOWN_TYPE", f"Type {node.name} is not declared")
 
     def measure(self, kind, node):
@@ -433,6 +437,8 @@ class Expressions:
 
     def interface(self, kind):
         """(inputs, outputs, in-outs) of a block type."""
+        if "block" in kind:
+            return (*LIBRARIES[kind["library"]][0][kind["block"]], {})
         return self.names.built[kind["unit"]].ports()
 
     def ex_unary(self, node, want):
@@ -533,6 +539,8 @@ class Expressions:
     def call(self, node, want):
         """A function of the program."""
         target = node.target
+        if target.kind == "name" and target.key in self.names.profile["library"]["functions"] and target.key not in self.variables:
+            return self.function(node, target.key, want)
         unit = self.names.built.get(target.key) if target.kind == "name" else None
         if unit is None or unit.row.kind != "function":
             name = getattr(target, "name", "This")
@@ -540,6 +548,59 @@ class Expressions:
             fail(node, "TYPE_MISMATCH" if block else "UNKNOWN_NAME", f"{name} is not a function" + ("; a function block is called as a statement" if block else ""))
         result = {"op": "call", "span": node.span, "type": unit.result, "unit": target.key}
         return result | self.arguments(node, unit.ports(), "initial_value", unit.row.name)
+
+    def function(self, node, name, want):
+        """A function of the library. The arguments widen like the operands of an operator."""
+        given = [a.name is not None for a in node.arguments]
+        expected = functions.names(name, len(given))
+        if expected is None:
+            fail(node, "MISSING_ARGUMENT", f"{name} takes ({', '.join(functions.PARAMETERS[name])})")
+        if any(a.way != ":=" for a in node.arguments) or any(given) and not all(given):
+            fail(node, "SYNTAX", f"Name all inputs of {name} or none")
+        rows = node.arguments
+        if any(given):
+            by_name = {a.name.value: a for a in rows}
+            if sorted(by_name) != sorted(expected) or len(by_name) != len(rows):
+                fail(node, "UNKNOWN_NAME", f"The inputs of {name} are {', '.join(expected)}")
+            rows = [by_name[key] for key in expected]
+        nodes = [a.value for a in rows]
+        real = name in functions.REAL_FUNCTIONS or name == "EXPT"
+        values = [self.value(n, want if name not in ("TRUNC", "LEN", "FIND") else None) for n in nodes]
+        first = {"SEL": 1, "MUX": 1}.get(name, 0)
+        if name in ("MAX", "MIN", "LIMIT", "SEL", "MUX") or real:
+            together = values[first:]
+            kind = self.together(node, name, together, want, real)
+            values[first:] = [self.to(v, kind, n) for v, n in zip(together, nodes[first:])]
+        values = [self.settle(v, want if name == "ABS" and want in (*REALS, *INTEGERS) and self.fits(v, want) else self.natural(v))
+                  if v["type"] in UNTYPED else v for v in values]
+        result = functions.result_type(name, [v["type"] for v in values])
+        if result is None:
+            fail(node, "TYPE_MISMATCH", f"{name} is not defined for {', '.join(T.text(v['type']) for v in values)}")
+        return {"op": "function", "span": node.span, "type": result, "name": name, "arguments": values}
+
+    def together(self, node, name, values, want, real):
+        """The type in which several values meet."""
+        kind = "REAL" if real else None
+        for value in (v for v in values if v["type"] not in UNTYPED):
+            found = value["type"] if kind is None else T.common(kind, value["type"])
+            if found is None:
+                fail(node, "TYPE_MISMATCH", f"{name} cannot combine {T.text(kind)} and {T.text(value['type'])} without a conversion")
+            kind = found
+        free = [v for v in values if v["type"] in UNTYPED]
+        if len(free) == len(values):
+            if real or any(v["type"] == REAL for v in free):
+                return want if want in tuple(REALS) else "LREAL"
+            return max((self.natural(v) for v in free), key=("INT", "DINT", "LINT", "ULINT").index)
+        for value in free:
+            if not isinstance(kind, str):
+                fail(node, "TYPE_MISMATCH", f"{name} cannot combine {T.text(kind)} with a number")
+            if value["type"] == REAL and kind in INTEGERS:
+                kind = T.common(kind, "REAL")
+            elif not self.fits(value, kind):
+                kind = T.common(kind, self.natural(value)) if value["type"] == INT else None
+            if kind is None:
+                fail(node, "TYPE_MISMATCH", f"{name} cannot combine these values without a conversion")
+        return kind
 
     def arguments(self, node, interface, rule, name):
         """The arguments of a call, in the order in which the program gives them."""
@@ -597,7 +658,7 @@ class Unit:
 
     def __init__(self, row, names):
         self.row, self.names, self.variables, self.result = row, names, {}, None
-        self.loops, self.control = 0, []
+        self.loops, self.control, self.called = 0, [], []
         if row.kind not in names.profile["program_unit_kinds"]:
             fail(row, "UNSUPPORTED_SYNTAX", f"The profile {names.profile['profile_id']} has no {row.kind.upper()}")
         self.expressions = Expressions(names, self.variables, self)
@@ -616,6 +677,24 @@ class Unit:
     @staticmethod
     def has_block(kind):
         return T.is_block(kind) or isinstance(kind, dict) and "array" in kind and T.is_block(kind["of"])
+
+    def warnings(self):
+        """Function blocks that are never called, and inputs that no call gives. The program runs, but rarely as intended."""
+        given, first = {}, {}
+        for target, place, names in self.called:
+            while target.kind != "name":
+                target = target.base
+            given.setdefault(target.key, set()).update(names)
+            first.setdefault(target.key, (target, place["type"]))
+        for key, row in self.variables.items():
+            if self.has_block(row["type"]) and key not in given:
+                yield "BLOCK_NOT_CALLED", f"{row['name']} is never called; its outputs keep their first values", row["span"]
+        for key, (target, kind) in first.items():
+            for name in self.expressions.interface(kind)[0]:
+                own = self.names.units[kind["unit"]] if "unit" in kind else None
+                if name in given[key] or own and next(v for v in own.variables if v.key == name).initial is not None:
+                    continue
+                yield "INPUT_NEVER_GIVEN", f"No call gives input {name} of {target.name}; it stays at its first value", target.span
 
     def ports(self):
         return tuple({k: v["type"] for k, v in self.variables.items() if v["section"] == s} for s in ("input", "output", "in_out"))
@@ -686,6 +765,7 @@ class Unit:
                 fail(node, "SYNTAX", "The value of this function is not used")
             return {"op": "evaluate", "span": node.span, "value": value, "text": node.text}
         place = self.expressions.place(call.target)
+        self.called.append((call.target, place, {a.name.value for a in call.arguments if a.name is not None}))
         if not T.is_block(place["type"]):
             fail(node, "TYPE_MISMATCH", f"{T.text(place['type'])} is not a function block")
         return {"op": "call_block", "span": node.span, "instance": place, "text": node.text} | self.expressions.arguments(
@@ -839,6 +919,8 @@ def assemble(types, units, program, profile, fingerprint):
     no_recursion(names.units, built)
     document = {"ir_version": IR_VERSION, "profile": {"profile_id": profile["profile_id"], "version": profile["version"]},
                 "source_sha256": fingerprint, "step_limit": profile["limits"]["max_steps_per_scan"], "types": names.entries,
+                "warnings": [{"code": code, "message": message, "unit": key, "span": list(span)}
+                             for key, unit in built.items() for code, message, span in unit.warnings()],
                 "units": {key: {"name": unit.row.name, "kind": unit.row.kind, "variables": list(unit.variables.values()), "body": unit.body}
                           for key, unit in built.items()}, "entry": program.key}
     if T.elements({"unit": program.key}, names.entries, document["units"]) > MAX_MEMORY:

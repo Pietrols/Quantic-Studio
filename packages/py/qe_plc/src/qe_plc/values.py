@@ -1,4 +1,4 @@
-"""Types of the IR: which exist, which widen without loss, which convert, and their start values.
+"""Types and values of PLC programs: which types exist, which widen without loss, which convert, and start values.
 
 A type is a name ("INT") or one of {"string": n}, {"array": [[low, high], ...], "of": type},
 {"enumeration": KEY}, {"structure": KEY}, {"block": KEY, "library": id}, {"unit": KEY}.

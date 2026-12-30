@@ -61,6 +61,13 @@ def locate(error: PlcError, project) -> Diagnostic:
                       f"body:{error.line}:{error.column}")
 
 
+def _warning(row, project):
+    error = PlcError(row["code"], row["message"], *row["span"][:2])
+    error.unit = row["unit"]
+    found = locate(error, project)
+    return Diagnostic(found.code, found.message, found.element_ref, "warning")
+
+
 def build_project(project, instance_id) -> Outcome:
     """IR of the program behind a program instance, with the profile of its controller."""
     errors = [d for d in validate_project(project) if d.severity == "error"]
@@ -75,7 +82,8 @@ def build_project(project, instance_id) -> Outcome:
     try:
         units = [_unit(u) for u in project["program_units"]]
         program = units[next(k for k, u in enumerate(project["program_units"]) if u["id"] == instance["unit_id"])]
-        return Outcome(assemble([_declared(t) for t in project["data_types"]], units, program, load_profile(**controller["profile"]),
-                                fingerprint([project["data_types"], project["program_units"]])))
+        document = assemble([_declared(t) for t in project["data_types"]], units, program, load_profile(**controller["profile"]),
+                            fingerprint([project["data_types"], project["program_units"]]))
+        return Outcome(document, [_warning(row, project) for row in document["warnings"]])
     except PlcError as error:
         return Outcome(diagnostics=[locate(error, project)])
