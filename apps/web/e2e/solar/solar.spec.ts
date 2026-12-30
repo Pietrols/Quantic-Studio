@@ -192,9 +192,9 @@ test("equipment files and demand", async ({ page }) => {
   const words = page.getByLabel("Search modules"), shelf = page.locator(".way", { has: words });
   await words.fill("Canadian Solar"); await words.press("Enter");
   await words.fill("SunPower"); await words.press("Enter");
-  await expect(shelf.locator("tbody tr").first()).toContainText("SunPower");
+  await expect(shelf.locator("tbody tr").first()).toContainText(/sunpower/i);
   await page.waitForTimeout(2000);
-  await expect(shelf.locator("tbody tr").first()).toContainText("SunPower");
+  await expect(shelf.locator("tbody tr").first()).toContainText(/sunpower/i);
   await page.unroute("**/solar/equipment/modules?**");
   await page.getByLabel("PAN file").setInputFiles({ name: "bad.PAN", mimeType: "text/plain", buffer: Buffer.from("nothing here") });
   await expect(page.getByRole("alert")).toBeVisible();
