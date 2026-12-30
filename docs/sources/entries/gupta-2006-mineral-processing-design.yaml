@@ -1,0 +1,16 @@
+id: gupta-2006-mineral-processing-design
+title: "Introduction to Mineral Processing Design and Operation"
+edition: first
+authors:
+  - Ashok Gupta
+  - Denis S. Yan
+publisher: Elsevier
+year: 2006
+isbn: 0-444-51636-7
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: "Tank level balance eq. 18.51 p. 645, checked on the page image. Section starts located for planning, equations not yet checked: hydrocyclone models 12.7 p. 386; continuous thickeners 13.3 p. 406; flotation kinetics 16.4 p. 564; material balance 17.3 p. 608; thickener control 18.9.4 p. 651."
+purpose: WP-5.90 Phase 5 plan, sources for the flotation level, hydrocyclone and thickener models
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+gaps: The copy lacks title, copyright and contents pages; edition taken from the ISBN in the file properties and the preface date (January 2006).
+evidence: docs/plan/PHASE-5-CONCENTRATOR.md

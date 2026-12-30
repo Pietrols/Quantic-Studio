@@ -56,7 +56,7 @@ The first flotation deliverable (5.44) is level control of cells in series, beca
 - Flow through the level valve: `Q_out,i = K * Cv(u_i) * sqrt(y_i - y_(i+1) + h_i)`
 - Coupling: `Q_in,(i+1) = Q_out,i`, so a disturbance in one cell travels down the bank
 
-Here `y` is pulp level, `A` cell area, `u` valve signal, `Cv` valve coefficient, `h` the height difference between neighbouring cells and `K` a constant that carries units and slurry density. The form follows Jamsa-Jounela et al. (2003) in the register below. That paper, as read, does not give numeric controller gains, valve coefficients or cell areas, so the public example uses authored synthetic values and says so.
+Here `y` is pulp level, `A` cell area, `u` valve signal, `Cv` valve coefficient, `h` the height difference between neighbouring cells and `K` a constant that carries units and slurry density. The form follows Jamsa-Jounela et al. (2003) in the register below. The single-tank form of the level balance agrees with Gupta and Yan (2006), eq. 18.51, p. 645. The flotation paper, as read, does not give numeric controller gains, valve coefficients or cell areas, so the public example uses authored synthetic values and says so.
 
 Independent checks: the steady state solved by hand, a separately written integration of the same equations, timestep refinement and slurry volume closure. The laboratory bank in the 2023 Brunel record gives gains and delays that could become a published comparison. Resolve one point first: its printed process gain, 0.001018 cm/s per L/min, is about 18 times smaller than 0.0185 cm/s per L/min, which follows from its 300 x 300 mm cells (1000/60/900). Do not use it as an expected value until that is explained.
 
@@ -85,9 +85,10 @@ Public official scope summaries reviewed 30 December 2026; full normative conten
 | IEC 61131-3:2025 | Language semantics, ST/LD/FBD and SFC structuring | [IEC catalogue](https://webstore.iec.ch/en/publication/68533) |
 | Metso flotation control public article | Evidence for instrumentation and control variable selection: slurry level, air, pH, reagent and slurry flow; not equations, equipment IP or validated process model | [Public industry explanation](https://www.metso.com/insights/blog/mining-and-metals/your-path-to-optimized-flotation-control/) |
 | Jamsa-Jounela, Dietrich, Halmevaara and Tiili (2003), Control Engineering Practice 11, 73-81 | Level balance and valve relation for cells in series; PI and feed-forward comparison | [Aalto accepted manuscript](https://acris.aalto.fi/ws/portalfiles/portal/6354117/control_of_pulp_levels_in_flotation_cells.pdf). Copyright; research and educational copying only, so cite the method and copy no text, figures or tables |
+| Gupta and Yan (2006), Introduction to Mineral Processing Design and Operation, first edition | Hydrocyclones (section 12.7), thickeners (13.3), flotation kinetics (16.4), material balance (17.3) and control of level, thickeners and cyclones (18.9) | Private library id `gupta-2006-mineral-processing-design`. Reference use only; its text has recognition errors in equations, so check the page image |
 | Level control of a three-cell laboratory flotation bank (2023), doi 10.1016/j.mex.2023.102081 | Integrating-process model with delay, PI tuning and feed-forward values; gain to be reconciled first | [Brunel record](https://bura.brunel.ac.uk/bitstream/2438/28888/1/FullText.pdf), CC BY 4.0 |
 
-Additional research tasks: open or authorized mineral-processing textbooks and data for conservation, classification and separation models; documented device characteristics for instrumentation and virtual communication; model calibration rights; industrial cybersecurity and safe segregation for simulation, plus the relevant standards if later live deployment is approved.
+Additional research tasks: plant or laboratory data that may be used to calibrate classification and separation models; documented device characteristics for instrumentation and virtual communication; model calibration rights; industrial cybersecurity and safe segregation for simulation, plus the relevant standards if later live deployment is approved.
 
 ## Acceptance and scope
 
