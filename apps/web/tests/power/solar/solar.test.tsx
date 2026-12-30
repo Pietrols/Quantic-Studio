@@ -8,7 +8,7 @@ import { NumberBox } from "../../../src/power/solar/Form";
 import { Solar } from "../../../src/power/solar/Solar";
 import { solar } from "../../../src/power/solar/store";
 import { bench } from "../../../src/power/store";
-import { aligned, area, compass, fresh, identifier, inputKey, inside, moduleAt, newSegment, number, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
+import { aligned, area, bounds, compass, fresh, identifier, inputKey, inside, moduleAt, newSegment, number, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
 
 afterEach(cleanup);
 const field: XY[] = [[0, 0], [10, 0], [10, 4], [0, 4]];
@@ -21,6 +21,10 @@ describe("the plan", () => {
     expect(aligned([0, 0], [10, 1])).toEqual([Math.hypot(10, 1), 0]);
     const [x, y] = aligned([10, 0], [10.5, 8], [0, 0]);
     expect(x).toBeCloseTo(10); expect(y).toBeCloseTo(Math.hypot(0.5, 8));
+  });
+  it("measures drawings with more corners than a function takes arguments", () => {
+    const many = Array.from({ length: 300000 }, (_, k): XY => [k % 700, (k % 300) - 100]);
+    expect(bounds(many)).toEqual([0, -100, 699, 199]);
   });
   it("draws a module where the engine put it, north up", () => {
     const row = ["A/0/0-0", 1, 2, 3, 0, 0, 4, 0, 1] as Drawing["modules"][number];

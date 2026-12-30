@@ -98,7 +98,8 @@ class Plant:
             with_wall = shadows(found, self.modules, self.tables, self.segments, self.types, to_sun, slopes)[0].sum(axis=1)
             without = shadows(blank, self.modules, self.tables, self.segments, self.types, to_sun, slopes)[0].sum(axis=1)
             keep = [m for m in range(len(self.modules)) if with_wall[found.of[m]] <= without[blank.of[m]] + 1e-3]
-            self.removed += [self.modules[m].key for m in range(len(self.modules)) if m not in set(keep)]
+            stay = set(keep)
+            self.removed += [module.key for m, module in enumerate(self.modules) if m not in stay]
             self.modules = [self.modules[m] for m in keep]
             self.faces, self.face_of = self._faces()
 

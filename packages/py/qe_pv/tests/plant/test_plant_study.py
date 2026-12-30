@@ -198,7 +198,18 @@ def test_preview_without_weather():
     assert preview(resolve(bare, "S"))[0]["module_count"] == 500
 
 
+def test_a_corner_that_is_given_twice_changes_nothing():
+    """Many programs close a ring by repeating the first corner (review of PR 103)."""
+    once, twice = document(keepouts=[wall(20, 15, 5, 5, 4)]), document(keepouts=[wall(20, 15, 5, 5, 4)])
+    for row in (*twice["designs"][0]["segments"], *twice["designs"][0]["keepouts"]):
+        row["polygon"] = [row["polygon"][0], *row["polygon"], row["polygon"][0]]
+    assert validate_solar(twice) == [] and resolve(twice, "S") == resolve(once, "S")
+    drawn, _ = preview(resolve(twice, "S"))
+    assert drawn == preview(resolve(once, "S"))[0] and drawn["module_count"] > 50
+
+
 @pytest.mark.parametrize(("change", "code"), [
+    (lambda d: d["designs"][0]["segments"][0].update(polygon=[[0, 0], [10, 0], [0, 0]]), "POLYGON"), (lambda d: d["designs"][0]["keepouts"].append(wall(5, 5, 2, 2, 3) | {"name": "W", "polygon": [[1, 1], [1, 1], [1, 1]]}), "POLYGON"),
     (lambda d: d["designs"][0]["segments"][0].update(module_id="X"), "UNKNOWN_REFERENCE"), (lambda d: d["designs"][0]["segments"][0]["row_spacing"].pop("pitch_m"), "MISSING_FIELD"), (lambda d: d["modules"][0].update(v_mpp_v=60), "EQUIPMENT_DATA"),
     (lambda d: d["inverters"][0].update(v_mpp_max_v=1200), "EQUIPMENT_DATA"), (lambda d: d["studies"][0].update(weather_id="none"), "UNKNOWN_FILE"), (lambda d: d["designs"].append(copy.deepcopy(d["designs"][0])), "DUPLICATE_ID"),
     (lambda d: d["designs"][0]["zones"].append(d["designs"][0]["zones"][0] | {"id": "Y"}), "DOUBLE_OWNER"), (lambda d: d["operations"][0].update(grid=None, generator=None, battery=d["operations"][0]["battery"] | {"forms_island": False}), "NO_VOLTAGE"),

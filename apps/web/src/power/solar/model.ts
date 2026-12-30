@@ -110,6 +110,12 @@ export function aligned(from: XY, to: XY, before?: XY): XY {
   return [from[0] + long * Math.cos(angle), from[1] + long * Math.sin(angle)];
 }
 export const tidy = (p: XY): XY => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100];
+/** [left, low, right, high]. Point by point, because a drawing can hold more corners than a function takes arguments. */
+export function bounds(points: XY[]): [number, number, number, number] {
+  let [left, low, right, high] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) { left = Math.min(left, x); low = Math.min(low, y); right = Math.max(right, x); high = Math.max(high, y); }
+  return [left, low, right, high];
+}
 export function frameOf(design: Design | undefined, site: Site): { x: number; y: number; w: number; h: number } {
   const points = design ? [...design.segments, ...design.keepouts].flatMap((s) => s.polygon) : [];
   if (design?.meter_at) points.push(design.meter_at);
@@ -117,8 +123,7 @@ export function frameOf(design: Design | undefined, site: Site): { x: number; y:
     const u = site.underlay;
     return u ? { x: u.at[0], y: u.at[1], w: u.width_m, h: u.width_m } : { x: -10, y: -10, w: 120, h: 80 };
   }
-  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys);
-  const w = Math.max(...xs) - x, h = Math.max(...ys) - y, edge = Math.max(w, h, 5) * 0.08;
+  const [x, y, right, high] = bounds(points), w = right - x, h = high - y, edge = Math.max(w, h, 5) * 0.08;
   return { x: x - edge, y: y - edge, w: w + 2 * edge, h: h + 2 * edge };
 }
 /** One path for many modules: thousands of rectangles stay fast when they are not thousands of elements. */
