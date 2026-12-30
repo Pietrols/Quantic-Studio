@@ -115,6 +115,30 @@ def test_modules_that_are_not_there_throw_no_shadow(name, segments):
     assert np.abs(seen - by_hand).max() < (0.2 if name != "other planes" else 0.45) and abs((seen - by_hand).mean()) < (0.006 if name != "other planes" else 0.012)
 
 
+def test_shadows_of_two_rows_side_by_side():
+    """The two rows before a module keep every second column. Low sun from the side moves their shadows by one column, so they fill each other's gaps."""
+    d = plant(SEGMENT | {"azimuth_deg": 0, "tilt_deg": 25, "row_spacing": {"mode": "pitch", "pitch_m": 5}})
+    whole = build(d)[0]
+    column = {c: k for k, c in enumerate(sorted({m.column for m in whole}))}
+    d["segments"][0]["removed"] = [m.key for m in whole if m.row in (0, 1) and column[m.column] % 2]
+    modules, tables = build(d)
+    which, stand = kinds(modules, tables, d["segments"], []), as_built(modules, tables)
+    h, b = np.radians([4, 8, 6]), np.radians([13, 20, 6.5])
+    directions = np.stack([np.cos(h) * np.sin(b), np.cos(h) * np.cos(b), np.sin(h)], axis=1)
+    linear, worst = shadows(which, modules, tables, d["segments"], {"M": MODULE}, directions)
+    rng, gained = np.random.default_rng(3), []
+    for m in [m for m, x in enumerate(modules) if x.row == 2 and 24 < column[x.column] < 27 and x.key.endswith("-0")]:
+        module, table = modules[m], tables[modules[m].table]
+        # One point at random in each of 24 x 24 fields: a regular grid would count the gap of 2 cm between two modules as a whole line.
+        spots = [table.corner + (module.u + (i + rng.random()) / 24 * module.width) * table.along + (module.v + (j + rng.random()) / 24 * module.height) * table.up for i in range(24) for j in range(24)]
+        for k, sun in enumerate(directions):
+            each = [np.array([ray_is_blocked(p, sun, [t for t in stand if t.row == row], [], -1, 0) for p in spots]) for row in (0, 1)]
+            assert linear[which.of[m], k] == pytest.approx((each[0] | each[1]).mean(), abs=0.025)
+            assert worst[which.of[m], k].max() >= linear[which.of[m], k] - 1e-6
+            gained.append((each[0] | each[1]).mean() - max(e.mean() for e in each))
+    assert max(gained) > 0.15  # the larger of the two shadows alone would be clearly too small
+
+
 def test_worst_cell_by_counting_cells():
     """A shadow that covers the lowest 60 mm of a module: the worst cell is covered as far as 60 mm go into it."""
     d = plant({"row_spacing": {"mode": "pitch", "pitch_m": 5.0}, "tilt_deg": 20})
