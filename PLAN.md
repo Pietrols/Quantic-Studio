@@ -885,7 +885,7 @@ Change record: none
 
 ### WP-3.59 Milestone M3.U audit and old workbench retirement
 
-Status: [ ] Not started
+Status: [!] Changed design | due to Peter's approval on 30 December to switch while the audit still runs, while original was audit first and then switch and removal, as it was better for trying the new start page at once; the first workspace stays at classic.html until the audit has passed | Claude | 2026-12-30
 Lane: Manager (ChatGPT), with product owner acceptance by Claude
 Depends on: WP-3.50 to WP-3.58
 Owned paths: `docs/log/**`, `apps/web/src/App.tsx`, `apps/web/src/GraphCanvas.tsx`, `apps/web/src/Symbol.tsx`, `apps/web/src/main.tsx`, `apps/web/tests/app.test.tsx`, `apps/web/tests/project-switch.test.tsx`, `apps/web/tests/power.test.ts`, `apps/web/e2e/workspace.spec.ts`
@@ -895,7 +895,7 @@ ChatGPT audits as for WP-3.16, then switches `main.tsx` to the new power workben
 Acceptance: every journey of section 7.5 passes; audit and acceptance logs; old workbench tests removed or migrated; CI green.
 
 Learning note: none.
-Change record: none
+Change record: [!] Changed design | due to Peter's approval on 30 December to switch while the audit still runs, while original was audit first and then switch and removal, as it was better for trying the new start page at once; the first workspace stays at classic.html until the audit has passed | Claude | 2026-12-30
 
 ---
 
@@ -1523,4 +1523,38 @@ Acceptance:
 - The register of WP-5.00 is updated for AF5 to AF8 and AG8.
 
 Learning note: `docs/learning/plc-instruction-library.md`, explaining edges, timers, counters and what happens when a call is skipped.
+Change record: none
+
+---
+
+## 16. Phase 4: solar plants
+
+Peter handed Phase 4 to Claude on 2026-12-30. The scope and its evidence are in `docs/plan/PHASE-4-SOLAR.md`, which replaces the draft of PR #90 and the stand-alone app of PR #91.
+
+### WP-4.90 Contract Change CC-21 and the solar workbench
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: none
+Owned paths: `contracts/pv/solar*.schema.json`, `packages/py/qe_pv/**`, `packages/py/qe_core/src/qe_core/solar.py`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/src/qe_core/results/__init__.py`, `packages/py/qe_api/**`, `packages/py/qe_report/src/qe_report/pv/**`, `apps/web/**`, `examples/solar_mine/**`, `docs/api/v1.md`, `docs/contracts/solar-v1.md`, `docs/plan/PHASE-4-SOLAR.md`, `docs/release/**`, `README.md`
+
+Solar plants inside the workbench: contracts, engine, weather and equipment, operation of a mine, API, exports, screens, and the link to the load flow. CC-21 adds the schemas `pv/solar*`; no existing schema changes. The start page switch of WP-3.59 travels in the same branch, because the screens stand on it.
+
+Acceptance: every CI check passes on the PR head, the ownership check included; every finding of the independent review is fixed or answered with evidence; Peter merges.
+
+Learning note: `docs/learning/solar-plant-engine.md`
+Change record: none
+
+### WP-4.91 Contract Change CC-22 and the remaining solar capabilities
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: WP-4.90
+Owned paths: `contracts/pv/solar*.schema.json`, `packages/py/qe_pv/**`, `packages/py/qe_core/src/qe_core/solar.py`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_api/**`, `packages/py/qe_report/src/qe_report/pv/**`, `apps/web/**`, `examples/solar_mine/**`, `docs/api/v1.md`, `docs/contracts/solar-v1.md`, `docs/plan/PHASE-4-SOLAR.md`, `README.md`
+
+What the coverage table of WP-4.90 names as missing: pumping, comparison with measured energy, uneven ground, optimisers, limits in kVA, drawings in, export peaks cut by the battery, modules that age differently, heat stored in modules, direct-current networks, rights of each data set, dust that differs from area to area. CC-22 only adds optional fields and new schemas `pv/solar*`, so projects of WP-4.90 stay valid.
+
+Acceptance: each capability is tested against a reference that shares no code with it; every CI check passes on the PR head, the ownership check included; Peter merges.
+
+Learning note: `docs/learning/solar-water-and-measurement.md`
 Change record: none
