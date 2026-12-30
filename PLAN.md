@@ -1547,7 +1547,7 @@ Change record: none
 
 ### WP-4.91 Contract Change CC-22 and the remaining solar capabilities
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 3018352 | 2026-12-30
 Lane: Product owner (Claude), reviewed by ChatGPT
 Depends on: WP-4.90
 Owned paths: `contracts/pv/solar*.schema.json`, `packages/py/qe_pv/**`, `packages/py/qe_core/src/qe_core/solar.py`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_api/**`, `packages/py/qe_report/src/qe_report/pv/**`, `apps/web/**`, `examples/solar_mine/**`, `docs/api/v1.md`, `docs/contracts/solar-v1.md`, `docs/plan/PHASE-4-SOLAR.md`, `README.md`
