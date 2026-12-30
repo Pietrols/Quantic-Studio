@@ -3,7 +3,8 @@ import copy
 import hashlib
 import io
 import json
-from zipfile import ZipFile
+import random
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 from qe_core.validation import validate
@@ -33,7 +34,7 @@ def again(found):
     return report(found["result"], run(found["design"], found["files"][found["weather_id"]], {})[0], found["manifest"])
 
 
-def rebuilt(data, honest=True, add=(), **change):
+def rebuilt(data, honest=True, add=(), packed=False, **change):
     """The same archive with some files changed by a function, and with hashes that fit again, as a forger would do it."""
     with ZipFile(io.BytesIO(data)) as z:
         parts = {n: z.read(n) for n in z.namelist()}
@@ -48,7 +49,7 @@ def rebuilt(data, honest=True, add=(), **change):
         manifest["sha256"] = {n: hashlib.sha256(b).hexdigest() for n, b in parts.items() if n != "manifest.json"}
         parts["manifest.json"] = json.dumps(manifest).encode()
     out = io.BytesIO()
-    with ZipFile(out, "w") as z:
+    with ZipFile(out, "w", ZIP_DEFLATED if packed else ZIP_STORED) as z:
         for n, b in parts.items():
             z.writestr(n, b)
     return out.getvalue()
@@ -86,6 +87,22 @@ def test_archives_that_are_refused(made):
     for bad, says in cases:
         with pytest.raises(ReplayError, match=says):
             unpack(bad)
+
+
+def test_any_damaged_byte_gives_a_reason_and_no_crash(made):
+    """The packed content itself is damaged, not only the directory at the end (review of PR 102)."""
+    rng = random.Random(4)
+    small = rebuilt(made[3], packed=True, result=lambda r: r.pop("drawing"))
+    refused = 0
+    for _ in range(400):
+        bad = bytearray(small)
+        for _ in range(rng.choice([1, 3, 40])):
+            bad[rng.randrange(len(bad))] = rng.randrange(256)
+        try:
+            unpack(bytes(bad))
+        except ReplayError:
+            refused += 1
+    assert refused > 350
 
 
 def test_size_and_rights(made, monkeypatch):

@@ -13,6 +13,8 @@ import io
 import json
 import math
 import re
+import zlib
+from lzma import LZMAError
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from qe_core.solar import pick, resolve, validate_solar, validate_solar_file
@@ -69,7 +71,7 @@ def unpack(data):
                     raise ReplayError(f"{name} is larger than {most // 1_000_000} MB")
         manifest, result, project = (json.loads(raw[n]) for n in ("manifest.json", "result.json", "solar.json"))
         files = {FILE.fullmatch(n)[1]: json.loads(raw[n]) for n in extra}
-    except (BadZipFile, UnicodeDecodeError, json.JSONDecodeError, NotImplementedError, RuntimeError, EOFError, OSError, RecursionError) as exc:
+    except (BadZipFile, zlib.error, LZMAError, UnicodeDecodeError, json.JSONDecodeError, NotImplementedError, RuntimeError, EOFError, OSError, RecursionError) as exc:
         raise ReplayError("The archive is damaged or is no ZIP file") from exc
     if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
         raise ReplayError(f"Unknown kind of archive. This program reads {FORMAT}")

@@ -66,7 +66,7 @@ class Plant:
         row = (round(table.height, 2), round(_pitch(self, number), 2))
         turn = (s["tracker"]["largest_angle_deg"], s["tracker"]["backtrack"], *(row if s["tracker"]["backtrack"] else ())) if s["racking"] == "tracker" else ()
         back = (*row, s["base_height_m"]) if self.types[s["module_id"]]["bifaciality_percent"] and s["racking"] in ("fixed", "tracker") else ()
-        return (*turn, -1, *back)
+        return (*turn, -1, *back, -1, s.get("extra_dust_percent", 0))
 
     def _faces(self):
         """All directions in which modules look: (segment, side)."""

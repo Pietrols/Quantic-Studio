@@ -74,6 +74,36 @@ def test_a_low_tank_and_a_full_sump_call_for_the_grid():
     assert f["missing"].tolist() == [0, 0, 0, 0, 0, 10]
 
 
+def test_a_battery_feeds_the_pump_when_the_tank_is_nearly_empty():
+    """Night, no grid, no generator. The battery holds 50 kWh, 40 of them for use at 80 percent, and gives at most 30 kW (review of PR 102)."""
+    low, full = PUMP | {"first_percent": 10}, Pump(PUMP).rated_power
+    for own in (False, True):
+        f, state = solve([0], [20], [0], battery=BATTERY, pump=low | {"own_drive": own})
+        assert f["pump"][0] == pytest.approx(full) and f["discharged"][0] == pytest.approx(20 + full) and f["unmet"][0] == 0
+        assert state[0] == pytest.approx(50 - (20 + full) / 0.8) and f["level"][0] == pytest.approx(10 + Pump(PUMP).rated_flow - 10)
+    # The site comes first. What is left of the 30 kW is less than the pump needs to lift the water at all.
+    f, _ = solve([0], [30 - 0.9 * float(Pump(PUMP).powers[0])], [0], battery=BATTERY, pump=low)
+    assert f["pump"][0] == 0 and f["unmet"][0] == 0
+    # No voltage, no pump. And a tank above its alarm waits for the sun.
+    assert solve([0], [20], [0], battery=BATTERY | {"forms_island": False}, pump=low)[0]["pump"][0] == 0
+    assert solve([0], [20], [0], battery=BATTERY, pump=PUMP)[0]["pump"][0] == 0
+
+
+def test_an_urgent_pump_takes_nothing_from_the_site():
+    """The same chance plants with and without the pump: in the first interval the site gets what it got before. Only a drive of its own takes sun first, by its nature."""
+    rng = np.random.default_rng(8)
+    ran = 0
+    for turn in range(400):
+        pump = PUMP | {"first_percent": 5, "own_drive": bool(rng.random() < 0.4), "speed": str(rng.choice(["variable", "fixed"]))}
+        battery = BATTERY | {"use": str(rng.choice(["own_use", "peak", "export_peak", "outage_only"])), "coupling": str(rng.choice(["ac", "dc"])), "export_peak_kw": 25, "peak_kw": 10, "forms_island": bool(rng.random() < 0.7), "first_percent": float(rng.uniform(10, 100))} if rng.random() < 0.8 else None
+        more = {"battery": battery, "generator": GENERATOR | {"with_grid": bool(rng.random() < 0.5)} if rng.random() < 0.4 else None, "grid": {"import_limit_kw": float(rng.choice([0, 10, 60])), "export_limit_kw": None, "outages": []}, "clipped": [float(rng.uniform(0, 5) * (rng.random() < 0.5))]}
+        sun, demand, on = rng.uniform(0, 60, 1) * (rng.random() < 0.6), rng.uniform(0, 50, 1), rng.random(1) < 0.5
+        f, g = solve(sun, demand, on, pump=pump, **more)[0], solve(sun, demand, on, **more)[0]
+        assert f["unmet"][0] <= g["unmet"][0] + f["pump_direct"][0] + 1e-9, turn
+        ran += f["pump"][0] > 0
+    assert 100 < ran < 400
+
+
 def test_nothing_is_lost_between_power_water_and_battery():
     """Balance of power and of water in every interval, for chance plants. The sums are written here."""
     rng = np.random.default_rng(5)
@@ -161,6 +191,13 @@ def test_every_module_with_an_optimiser_by_hand():
     _, plain = run({}, keepouts=walls, conditions=NOTHING, inverter=wide, when=weather(days=(172,), cloud=0.5))
     lost = [next(x[3].sum() for x in q["ledger"].lines if x[0] == "electrical_shade") for q in (r, plain)]
     assert 0 < lost[0] < 0.7 * lost[1]
+
+
+def test_a_dusty_area_shares_no_string_with_a_clean_one():
+    field = lambda x: [[x, 0], [x + 14, 0], [x + 14, 40], [x, 40]]  # noqa: E731
+    for dust, shared in ((0, True), (10, False)):
+        p = run({"id": "A", "polygon": field(0)}, {"id": "B", "polygon": field(30), "extra_dust_percent": dust}, zone={"modules_per_string": 17}, when=weather(days=(80,)))[0]
+        assert any(len({p.modules[m].segment for m in s.modules}) > 1 for s in p.strings) == shared
 
 
 SLOPE = [[-200.0, -200.0, -16.0], [200.0, -200.0, 24.0], [200.0, 200.0, 12.0], [-200.0, 200.0, -28.0]]  # z = 0.1 x - 0.03 y - 2

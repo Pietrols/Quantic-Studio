@@ -106,17 +106,22 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
         forms = b is not None and b["forms_island"] and state > low + 1e-9
         if tank:
             most, urgent = tank.needs(k, h)
+            # What can feed a pump whose tank is nearly empty. With the grid the battery keeps its reserve; in an outage it is there for this.
+            stored = min(b["discharge_kw"], max(0.0, state - (keep if on[k] else low)) * out_of / h) if b else 0.0
+            if on[k] and b and b["coupling"] == "dc" and clipped[k] > 0:
+                stored = 0.0  # this hour the battery takes in what the inverter turns away, so it gives nothing
+            supply = s + most_in + stored if on[k] else s + stored + g["p_kw"] if g else s + stored if forms else 0.0
             if tank.own:
                 direct = tank.usable(s, most)
                 s -= direct
-                more = min(most - direct, max(0.0, s + most_in - need)) if urgent and on[k] else 0.0
+                more = min(most - direct, max(0.0, supply - direct - need)) if urgent else 0.0
                 flows["pump_direct"][k] = direct
                 pumping = direct + more
                 need += more
             else:
                 free = max(0.0, s - need) if on[k] or forms else 0.0
-                if urgent and (on[k] or g):
-                    free = max(free, (s + most_in if on[k] else (s if forms else 0.0) + g["p_kw"]) - need)
+                if urgent:
+                    free = max(free, supply - need)
                 pumping = tank.usable(free, most)
                 need += pumping
             whole = need
