@@ -1,5 +1,10 @@
 // Original, fictional teaching inputs. Opt-in only.
 const presets = {
+  iv: [
+    "Module I-V curves",
+    { source: "", voltages_v: [], curves: [] },
+    "Supply a common increasing voltage grid beginning at zero. Enter irradiance W/m², cell temperature °C, then a current A for each voltage. Each curve must end at zero current. Out-of-grid conditions are rejected. Use one string per MPPT.",
+  ],
   optics: [
     "Shading & trackers",
     {
@@ -109,6 +114,7 @@ const choices = {
   limit_unit: ["kW", "kVA"],
 };
 const vectors = {
+  curves: "Irradiance, cell temperature, currents (A)",
   horizon: "Azimuth, elevation (°)",
   obstacles: "East, south, width, depth, height (m)",
   joint_samples: "Variability, bias, measurement, model",
@@ -123,7 +129,9 @@ function vectorInput(parent, obj, k) {
   input.style.height = vectors[k] ? "74px" : "42px";
   input.placeholder = vectors[k]
     ? "One row per line"
-    : "Hours, comma separated";
+    : k === "voltages_v"
+      ? "Volts, comma separated"
+      : "Hours, comma separated";
   input.value = vectors[k]
     ? obj[k]
         .map((v) =>
@@ -163,7 +171,7 @@ function vectorInput(parent, obj, k) {
             ? values.map((v) =>
                 Object.fromEntries(obstacleFields.map((f, i) => [f, v[i]])),
               )
-            : length
+            : length || k === "curves"
               ? values
               : values.flat()),
     );

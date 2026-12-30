@@ -61,7 +61,7 @@ def export(run, kind):
         ),
         "Specific potential yield (kWh/kWp) " + str(run["specific_kwh_kwp"]),
         "AC is potential before outage and delivery limits. DC charging precedes inverter clipping.",
-        "Fixed DC operating voltage, one inverter efficiency, optional AC feeder and transformer idle loss.",
+        "Default fixed DC operating voltage or optional tabulated IV, one inverter efficiency, optional AC feeder and transformer idle loss.",
         "Scalar optical factors. No reactive study or network validation.",
         "## Period energy",
         "| Stage | kWh |",
@@ -154,7 +154,15 @@ def compare(a, b, kind):
         "Changed options "
         + ", ".join(
             k
-            for k in ("battery", "life", "tariff", "uncertainty", "island", "optics")
+            for k in (
+                "battery",
+                "life",
+                "tariff",
+                "uncertainty",
+                "island",
+                "optics",
+                "iv",
+            )
             if a["inputs"][k] != b["inputs"][k]
         ),
         "Positive difference means B exceeds A. Energy in kWh for covered intervals only.",

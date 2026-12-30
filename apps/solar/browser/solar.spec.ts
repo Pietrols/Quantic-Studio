@@ -112,3 +112,32 @@ test("optional studies run, persist and export battery state", async ({
   await page.getByText("Standalone comparison", { exact: true }).click();
   await expect(page.getByText("Pumped m3", { exact: true })).toBeVisible();
 });
+
+test("polygon layout, automatic placement and sun path", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  await page.goto("http://127.0.0.1:8766/");
+  const status = page.locator("#status");
+  await expect(status).toContainText("Synthetic");
+  await page.getByText("Polygon geometry and row placement").click();
+  await page.locator("#boundary").fill("0,0\n30,0\n30,14\n0,14");
+  await page.locator("#apply-polygons").click();
+  await expect(page.locator("#site polygon")).toHaveCount(1);
+  // Strict interior means rows on the setback remain inside the site polygon.
+  await page.locator("#fill-count").fill("3");
+  await page.locator("#fill-layout").click();
+  await expect(status).toContainText("Placed 2 strings of 3");
+  await expect(page.locator("#wiring")).toContainText("F1");
+  await page.getByText("Shading & trackers", { exact: true }).click();
+  await page.getByLabel("Enable Shading & trackers").check();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  await page.getByText("Sun path and shading · current page").click();
+  await expect(
+    page.getByRole("img", {
+      name: "Solar elevation against azimuth",
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from .iv import IV
 from .layout import Polygon
 from .lifetime import Life, Tariff, Uncertainty
 from .optics import Optics
@@ -188,6 +189,7 @@ class Study(Record):
     albedo: Fraction
     design: Design
     optics: Optics | None = None
+    iv: IV | None = None
     battery: Battery | None = None
     tariff: Tariff | None = None
     life: Life | None = None
@@ -196,6 +198,14 @@ class Study(Record):
 
     @model_validator(mode="after")
     def check_modes(self):
+        if self.iv and self.iv.voltages_v[-1] > self.design.cold_voc_v:
+            raise ValueError(
+                "IV grid maximum exceeds supplied cold open-circuit rating"
+            )
+        if self.iv and len({s.mppt for s in self.design.strings}) != len(
+            self.design.strings
+        ):
+            raise ValueError("Tabulated IV requires one string per MPPT")
         if self.battery and (self.design.ac_route_m or self.design.transformer_idle_kw):
             raise ValueError(
                 "Detailed AC feeder and idle transformer losses are supported only without storage"

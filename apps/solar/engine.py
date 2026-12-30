@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
+from .iv import interpolate
 from .lifetime import evaluate
 from .optics import optics
 from .resources import digest, hour_boundary, parse
@@ -16,7 +17,7 @@ from .specialist import standalone
 from .storage import Storage
 
 METHOD = (
-    "solar-4.0.4 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
+    "solar-4.0.5 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
 )
 
 
@@ -194,11 +195,27 @@ def simulate(study, progress=lambda *_: None):
                 effective, cell, s.modules * d.module_w, d.gamma_per_c
             ),
         )
+        operating_v = np.full_like(dc, d.operating_vmp_v)
+        if study.iv:
+            module_power, operating_v, module_current = interpolate(
+                study.iv, effective, cell
+            )
+            dc = module_power * s.modules
+            active = dc > 0
+            series_v = operating_v * s.modules
+            if np.any(
+                active & ((series_v < d.mppt_min_v) | (series_v > d.mppt_max_v))
+            ) or np.any(module_current > d.max_string_a):
+                raise ValueError(
+                    f"{s.id}: tabulated I-V MPP outside rated operating limits"
+                )
         optimiser_loss = np.zeros_like(dc)
         if study.optics and study.optics.shade_model == "optimiser":
             optimiser_loss = dc * (1 - study.optics.optimiser_efficiency)
             dc = dc - optimiser_loss
-        amps = dc / (s.modules * d.operating_vmp_v)
+        amps = np.divide(
+            dc, s.modules * operating_v, out=np.zeros_like(dc), where=operating_v > 0
+        )
         wire = amps**2 * 2 * (s.route_m + s.rise_m) * d.ohm_per_m
         if (
             np.any(amps > d.max_string_a)
@@ -223,6 +240,8 @@ def simulate(study, progress=lambda *_: None):
             "soiling_loss_wm2": optical - effective,
             "dc_w": dc,
             "wire_w": wire,
+            "operating_vmp_v": operating_v,
+            "string_current_a": amps,
         }
     battery = Storage(study.battery, study.resource.timezone) if study.battery else None
     output = []
@@ -277,6 +296,7 @@ def simulate(study, progress=lambda *_: None):
         not in (
             "design",
             "optics",
+            "iv",
             "battery",
             "life",
             "tariff",
@@ -293,6 +313,8 @@ def simulate(study, progress=lambda *_: None):
             key=lambda i, k=key: output[i]["kw"][k],
             default=None,
         )
+    if study.iv:
+        version += " / tabulated IV instead of PVWatts DC"
     if study.optics:
         version += " / " + study.optics.shade_model + " shade"
     if d.transient:
