@@ -6,7 +6,7 @@ import pytest
 from plant_cases import CONDITIONS, INVERTER, MODULE, SEGMENT, TRACKER, plant, wall, weather
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
-from qe_pv.plant.operation import export_limit
+from qe_pv.plant.operation import export_limit, sun_to_demand
 from qe_pv.plant.pump import Pump, PumpError
 from qe_pv.plant.results import _output_drop
 from qe_pv.plant.shade import kinds, shadows
@@ -88,6 +88,8 @@ def test_nothing_is_lost_between_power_water_and_battery():
         come = np.maximum(sun, 0) - f["not_made"] - f["no_voltage"] + f["imported"] + f["generated"] + f["discharged"]
         assert come == pytest.approx(f["served"] + f["exported"] + f["charged"] + f["dumped"] + f["pump_direct"], abs=1e-9), turn
         assert f["served"] + f["unmet"] == pytest.approx(demand + np.maximum(0, -sun) + f["pump"] - f["pump_direct"], abs=1e-9)
+        lit = sun_to_demand({"battery": battery}, f, state, np.ones(n))
+        assert lit.min() >= 0 and np.all(lit <= f["served"] + 1e-9) and lit.sum() <= (np.maximum(sun, 0) - f["not_made"] - f["no_voltage"] - f["pump_direct"]).sum() + 1e-6
         other = np.array([pump["flow_m3_h"][k % 24] for k in range(n)])
         before = np.concatenate([[pump["first_percent"]], f["level"][:-1]])
         sign = 1 if use == "fill" else -1

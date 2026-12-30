@@ -161,6 +161,196 @@
         ]
       },
       "minItems": 0
+    },
+    "working": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "equation",
+                "source",
+                "substitutions",
+                "result"
+              ],
+              "properties": {
+                "equation": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "source": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "citation",
+                    "locator"
+                  ],
+                  "properties": {
+                    "citation": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "locator": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "substitutions": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "properties": {
+                      "value": {
+                        "type": [
+                          "number",
+                          "boolean"
+                        ]
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                "result": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "unit"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": [
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            },
+            "description": "The interval with the highest power at the meter, for the first string: equation, numbers, result and source of each step"
+          },
+          "bill": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string"
+                  },
+                  "before": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "energy": {
+                        "type": "number"
+                      },
+                      "demand": {
+                        "type": "number"
+                      },
+                      "fixed": {
+                        "type": "number"
+                      },
+                      "export": {
+                        "type": "number"
+                      },
+                      "fuel": {
+                        "type": "number"
+                      },
+                      "total": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "energy",
+                      "demand",
+                      "fixed",
+                      "export",
+                      "fuel",
+                      "total"
+                    ]
+                  },
+                  "after": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "energy": {
+                        "type": "number"
+                      },
+                      "demand": {
+                        "type": "number"
+                      },
+                      "fixed": {
+                        "type": "number"
+                      },
+                      "export": {
+                        "type": "number"
+                      },
+                      "fuel": {
+                        "type": "number"
+                      },
+                      "total": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "energy",
+                      "demand",
+                      "fixed",
+                      "export",
+                      "fuel",
+                      "total"
+                    ]
+                  },
+                  "saving": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "before",
+                  "after",
+                  "saving"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "steps",
+          "bill"
+        ]
+      },
+      "description": "For each value that could be built: the interval of highest power step by step, and the bill that the saving comes from"
     }
   },
   "required": [
@@ -173,7 +363,8 @@
     "unit",
     "currency",
     "complete_year",
-    "rows"
+    "rows",
+    "working"
   ],
   "description": "One study calculated again for several values of one setting"
 }

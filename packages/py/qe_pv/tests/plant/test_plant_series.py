@@ -25,6 +25,9 @@ def test_a_row_is_the_study_itself(weather):
     alone, _ = run(design, weather)  # its tilt is 15
     row = result["rows"][1]
     assert row["energy_kwh"] == pytest.approx(alone["totals"]["energy_kwh"]) and row["saving"] == pytest.approx(alone["operation"]["bill"]["saving"])
+    # What the energy and the saving rest on is kept for each value, and it is that of the study itself.
+    trace = result["working"][1]
+    assert [t["value"] for t in result["working"]] == [5, 15, 40] and trace["steps"] == alone["working"] and trace["bill"]["before"]["total"] - trace["bill"]["after"]["total"] == pytest.approx(row["saving"])
     # Kitwe lies near the equator: a steep tilt catches less.
     assert result["rows"][2]["yield_kwh_per_kw"] < row["yield_kwh_per_kw"]
 
@@ -35,6 +38,7 @@ def test_closer_rows_hold_more_and_yield_less(weather):
     assert "do not fit" in low["problem"] and low["energy_kwh"] is None
     assert [r["modules"] for r in rows] == sorted((r["modules"] for r in rows), reverse=True) and rows[0]["modules"] > rows[2]["modules"]
     assert [r["shade_percent"] for r in rows] == sorted((r["shade_percent"] for r in rows), reverse=True)
+    assert [t["value"] for t in result["working"]] == [5, 6, 9] and result["working"][0]["bill"] is None
     assert result["currency"] is None and rows[0]["saving"] is None
 
 

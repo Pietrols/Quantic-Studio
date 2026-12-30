@@ -126,6 +126,9 @@ def test_series_over_http(client):
     assert lines[-1]["envelope"]["lifecycle"] == "completed", lines[-1]
     result = client.get(f"{BASE}/solar/studies/trackers/series/{run_id}").json()["result"]
     assert [r["value"] for r in result["rows"]] == [5, 7] and result["currency"] == "USD"
+    for row, kept in zip(result["rows"], result["working"], strict=True):
+        assert kept["value"] == row["value"] and len(kept["steps"]) > 8 and all(x["source"]["citation"] for x in kept["steps"])
+        assert kept["bill"]["before"]["total"] - kept["bill"]["after"]["total"] == pytest.approx(row["saving"])
     assert client.get(f"{BASE}/solar/studies/trackers/runs").json()["runs"] == []  # a series is not a result of the study
     assert client.post(f"{BASE}/solar/series", json={"study_id": "trackers", "parameter": "pitch_m", "values": [5]}).status_code == 422
     assert client.get(f"{BASE}/solar/studies/trackers/series/none").status_code == 404

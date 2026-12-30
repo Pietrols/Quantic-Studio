@@ -164,7 +164,8 @@ class SeriesJob(SolarJob):
 
     def judge(self, envelope, answer):
         envelope.update(lifecycle="completed", convergence="converged", diagnostics=answer["diagnostics"], limit_assessment="not_evaluated", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
-        return answer["result"], []
+        # The calculation of one interval and the bill of each value lie in the trace.
+        return answer["result"], {"working": answer["result"].pop("working")}
 
 
 class Files:
@@ -435,6 +436,8 @@ def register(api, store, jobs, lock):
             found = ResultStore(store.folder(project)).get(f"series.{identifier}", run_id, None)
         except (OSError, ValueError) as exc:
             raise fail(404, "UNKNOWN_RUN", "No stored series with this id", run_id, "run_id", "run") from exc
+        if found["result"] is not None:
+            found["result"] |= found["trace"]
         return {"envelope": found["envelope"], "result": found["result"]}
 
     @api.get("/projects/{project}/solar/studies/{identifier}/runs")
