@@ -31,6 +31,13 @@ class InputEvent:
     value: object
 
 
+@dataclass(frozen=True)
+class InputPort:
+    """What a run must know about an input: its declared name and type."""
+    name: str
+    type: str
+
+
 def _real(value):
     """REAL is IEEE 754 binary32: results are rounded to single precision on assignment."""
     if not math.isfinite(value):
@@ -192,9 +199,15 @@ def run_program(source: str, *, period_ms: int, duration_ms: int, events=(), pro
     A program error stops the run at that scan, as a PLC faults, and is reported with its line and
     column; scans completed before it are kept. Nothing here touches files, the network or hardware.
     """
+    return drive(lambda: ScanEngine(source, period_ms), period_ms=period_ms, duration_ms=duration_ms, events=events,
+                 program_id=program_id)
+
+
+def drive(build, *, period_ms, duration_ms, events=(), program_id="program") -> dict:
+    """Send events to the engine that `build` makes, scan by scan. Used by every engine of this package."""
     result = {"status": "success", "period_ms": period_ms, "scans": [], "diagnostics": [], "reached_time_ms": 0}
     try:
-        engine = ScanEngine(source, period_ms)
+        engine = build()
     except PlcError as error:
         result.update(status="failed", diagnostics=[error.diagnostic(program_id).to_dict()])
         return result
