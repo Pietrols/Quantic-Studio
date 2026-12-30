@@ -24,7 +24,8 @@ test("plc scan runs through the real API and preserves inputs", async ({page}) =
  manifest.models.forEach((model: {file: string}, i: number) => expect(readFileSync(resolve(folder,model.file))).toEqual(before[i]));
 });
 test("a program error is saved, named with its line and corrected in the browser", async ({page}) => {
- await page.goto("/");
+ // Served at / today and at classic.html once the new workbench is the start page; / is the fallback of the first.
+ await page.goto("/classic.html");
  await page.getByLabel("Project", {exact: true}).selectOption("phase2_plc");
  const editor = page.getByLabel("Structured Text program");
  const save = page.getByRole("button",{name:"Save suite model"});
