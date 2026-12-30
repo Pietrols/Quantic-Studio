@@ -1,12 +1,20 @@
 """Pump and tank, optimisers, uneven ground, stored heat, uneven ageing, apparent power and direct-current output, against cases worked by hand (Phase 4)."""
 import math
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
 from plant_cases import CONDITIONS, INVERTER, MODULE, SEGMENT, TRACKER, plant, wall, weather
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
-from qe_pv.plant.operation import export_limit, through_inverters, ways_of_the_sun
+from qe_pv.plant.operation import (
+    evaluate,
+    export_limit,
+    rescued,
+    through_inverters,
+    ways_of_the_sun,
+)
 from qe_pv.plant.pump import Pump, PumpError
 from qe_pv.plant.results import _output_drop
 from qe_pv.plant.shade import kinds, shadows
@@ -216,6 +224,28 @@ def test_only_the_sun_counts_as_sold_sun():
         home, sold = ways_of_the_sun({"battery": use}, f, state, np.ones(72))
         used = sun.sum() - sold.sum() - f["not_made"].sum() - f["no_voltage"].sum()
         assert sold.min() >= 0 and np.all(sold <= f["exported"] + 1e-9) and -1e-6 <= used <= sun.sum() + 1e-6 and home.sum() <= used + 1e-6, turn
+
+
+def test_sun_that_the_battery_rescues_is_sun():
+    """1 kW at the meter is used, 3 kW that a full inverter turned away are stored without loss and sold later: a quarter of 4 kWh is used on site (review of PR 102)."""
+    battery = BATTERY | {"use": "export_peak", "export_peak_kw": 1, "coupling": "dc", "first_percent": 0, "lowest_percent": 0, "reserve_percent": 0, "charge_efficiency_percent": 100, "discharge_efficiency_percent": 100}
+    operation = {"demand": {"kind": "day", "weekday_kw": [1.0] + [0.0] * 23, "weekend_kw": None, "month_factor": [1] * 12, "critical_percent": 50}, "grid": {"import_limit_kw": None, "export_limit_kw": None, "outages": []}, "battery": battery, "generator": None, "tariff": None, "money": None, "uncertainty": None}
+    start = datetime(2025, 6, 2, tzinfo=UTC)  # a Monday
+    four = {"start": [start + timedelta(hours=k) for k in range(4)], "hours": np.ones(4), "zone": ZoneInfo("UTC")}
+    answer, columns = evaluate(operation, lambda y: (np.array([1.0, 0, 0, 0]), np.array([3.0, 0, 0, 0]), np.array([0.0, 1, 1, 1])), four, {}, False)
+    assert columns["charged_kw"].tolist() == [3, 0, 0, 0] and columns["exported_kw"].tolist() == [0, 1, 1, 1]
+    assert answer["shares"]["own_use_percent"] == pytest.approx(25) and answer["energy"]["sun_kwh"] == 1
+    rng = np.random.default_rng(33)
+    for turn in range(120):  # with an empty battery at the start, everything adds up between 0 and 100 percent
+        n = 72
+        sun, clipped = np.maximum(-0.5, rng.normal(15, 40, n)), rng.uniform(0, 20, n) * (rng.random(n) < 0.3)
+        use = battery | {"use": str(rng.choice(["own_use", "export_peak"])), "export_peak_kw": 25, "coupling": str(rng.choice(["ac", "dc"])), "charge_efficiency_percent": 90, "discharge_efficiency_percent": 90, "forms_island": bool(rng.random() < 0.5)}
+        f, state = solve(sun, rng.uniform(0, 40, n), rng.random(n) < 0.8, clipped=clipped.tolist(), headroom=rng.uniform(0, 30, n), battery=use, generator=GENERATOR if rng.random() < 0.4 else None)
+        extra = rescued(f, sun)
+        assert np.all(extra <= clipped + 1e-9) and (use["coupling"] == "dc" or extra.max() == 0), turn
+        caught = np.maximum(sun, 0).sum() + extra.sum()
+        used = caught - ways_of_the_sun({"battery": use}, f, state, np.ones(n))[1].sum() - f["not_made"].sum() - f["no_voltage"].sum()
+        assert -1e-6 <= used <= caught + 1e-6, turn
 
 
 def test_heat_and_apparent_power_are_two_limits():

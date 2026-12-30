@@ -308,6 +308,15 @@ def ways_of_the_sun(operation, flows, state, hours, fade=1.0):
     return out, sold
 
 
+def rescued(flows, sun):
+    """kW that a battery before the inverters took from what these turned away. It never was at the meter, so the balance shows it: what goes
+    somewhere, less everything that the meter saw coming."""
+    out = flows["served"] + flows["exported"] + flows["charged"] + flows["dumped"] + flows["pump_direct"]
+    seen = np.maximum(sun, 0) - flows["not_made"] - flows["no_voltage"] + flows["imported"] + flows["generated"] + flows["discharged"]
+    more = out - seen
+    return np.where(more > 1e-9, more, 0.0)
+
+
 def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda *_: None, year=1):
     """`plant_year(year)` -> (power at the meter, input power turned away by the inverters, what the inverters could give beside it), for a year of operation.
 
@@ -325,10 +334,11 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
     whole = energy["served"] + energy["unmet"]  # with the pump and the own use of the plant
     vital = float(np.sum(demand * hours)) * operation["demand"]["critical_percent"] / 100  # of the site alone; a pump or the plant itself is no part of it
     lit, sold = (float(np.sum(x * hours)) for x in ways_of_the_sun(operation, flows, state, hours, fade_in(year)))
-    used = made - sold - energy["not_made"] - energy["no_voltage"]
+    caught = made + float(np.sum(rescued(flows, sun) * hours))  # all sun that the plant could use, also what went into the battery before the inverters
+    used = caught - sold - energy["not_made"] - energy["no_voltage"]
     first = operation["battery"]["capacity_kwh"] * max(operation["battery"]["lowest_percent"], operation["battery"]["first_percent"]) / 100 * fade_in(year) if operation["battery"] else 0.0
     answer = {"energy": {"demand_kwh": float(np.sum(demand * hours)), "sun_kwh": made, **{f"{k}_kwh" if k != "fuel_l" else k: v for k, v in energy.items()}},
-              "shares": {"own_use_percent": 100 * used / made if made else None, "covered_percent": 100 * lit / whole if whole else None,
+              "shares": {"own_use_percent": 100 * used / caught if caught else None, "covered_percent": 100 * lit / whole if whole else None,
                          "critical_covered_percent": 100 * (1 - energy["critical_unmet"] / vital) if vital else None},
               "water": _water(operation, flows, before, hours) if operation.get("pump") else None,
               "outage_hours": float(np.sum(hours[~on])), "dark_hours": float(np.sum(hours[flows["unmet"] > 1e-6])), "dark_hours_before": float(np.sum(hours[before["unmet"] > 1e-6])),
@@ -356,7 +366,7 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
             cost = money["yearly_maintenance"] * cost_rise + sum(r["cost"] for r in money["replacements"] if r["year"] == y)
             cash.append(saving - cost)
             kwh = float(np.sum(np.maximum(now, 0) * hours))
-            useful = kwh - float(np.sum((own["not_made"] + own["no_voltage"]) * hours))
+            useful = kwh + float(np.sum((rescued(own, now) - own["not_made"] - own["no_voltage"]) * hours))
             sunny.append((useful, cost))
             years.append({"year": y, "sun_kwh": kwh, "useful_kwh": useful, "saving": saving, "cost": cost, "cash": saving - cost, "sum": sum(cash)})
         rate = 1 + money["discount_percent"] / 100
