@@ -206,7 +206,14 @@ test("find the best row distance and make a design of it", async ({ page }) => {
   await expect(page.getByText("do not fit into a pitch of 4.00 m")).toBeVisible();
   const row = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "8", exact: true }) });
   await expect(row).toContainText(/[0-9]+ highest/);
-  await row.getByRole("button", { name: "Make a design of it" }).click();
+  // Other inputs make these values old, saved or not. The same inputs make them valid again.
+  const take = row.getByRole("button", { name: "Make a design of it" }), operation = page.getByLabel("Operation of Rows on the ground", { exact: true });
+  await operation.selectOption({ label: "none" });
+  await expect(page.getByText("Old: the inputs of this study have changed")).toBeVisible();
+  await expect(take).toBeDisabled();
+  await operation.selectOption({ label: "Mill with load shedding" });
+  await expect(page.getByText("Old: the inputs of this study have changed")).toHaveCount(0);
+  await take.click();
   await expect(page.getByLabel(/^Name of Rows on the ground, row distance 8 m$/)).toBeVisible();
   await page.getByRole("tab", { name: "3 Plan" }).click();
   await page.getByLabel("Design", { exact: true }).selectOption({ label: "Rows on the ground, row distance 8 m" });

@@ -90,16 +90,16 @@ class Solar {
     } catch (e) { this.complain(e); }
   }
   /** Many studies in one job. The answer goes to the screen that asked and is stored on the server beside the studies. */
-  async series(study: string, parameter: string, values: number[], done: (answer: { envelope: Envelope; result: Record<string, any> | null }) => void) {
+  async series(study: string, parameter: string, values: number[], done: (answer: { envelope: Envelope; result: Record<string, any> | null; key: string | null }) => void) {
     if (this.state.running || (bench.dirty && !(await bench.save()))) return;
-    const project = this.project;
+    const project = this.project, key = inputKey(this.doc, study);
     try {
       const { run_id } = await api.solar.startSeries(project, { study_id: study, parameter, values });
       this.set({ running: { id: run_id, study, done: 0, text: "waiting" } });
       const end = async () => {
         if (project !== bench.state.project) return;
         this.set({ running: null });
-        try { done(await api.solar.series(project, study, run_id)); } catch (e) { this.complain(e); }
+        try { done({ ...(await api.solar.series(project, study, run_id)), key }); } catch (e) { this.complain(e); }
       };
       watch(project, run_id, (event) => {
         if (event.type === "progress" && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });
