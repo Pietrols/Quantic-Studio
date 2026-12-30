@@ -156,6 +156,10 @@ def _design(design, names, issue):
                 issue("MISSING_FIELD", "A tracker needs its largest angle", "area", s["id"], "tracker")
             if spacing["mode"] == "shade_free":
                 issue("NOT_SUPPORTED", "Give the distance or the ground cover of trackers. They avoid shade by turning back", "area", s["id"], "row_spacing.mode")
+    for kind, rows in (("area", design["segments"]), ("obstacle", design["keepouts"])):
+        for row in rows:
+            if len({tuple(corner) for corner in row["polygon"]}) < 3:
+                issue("POLYGON", "An outline needs three different corners", kind, row["id"], "polygon")
     for k in design["keepouts"]:
         if k.get("clear") and k["clear"]["from_h"] >= k["clear"]["to_h"]:
             issue("RANGE", "The hours without shade must rise", "obstacle", k["id"], "clear.to_h")
@@ -214,9 +218,18 @@ def resolve(value, study_id):
     return resolve_design(value, study["design_id"]) | {"conditions": pick(value["conditions"], study["conditions_id"]), "operation": pick(value["operations"], study["operation_id"]) if study["operation_id"] else None}
 
 
+def _ring(row):
+    """The outline without a corner that repeats the one before it. Many programs close a ring by giving the first corner again at the end."""
+    corners = row["polygon"]
+    kept = [corner for k, corner in enumerate(corners) if k == 0 or corner != corners[k - 1]]
+    while len(kept) > 1 and kept[-1] == kept[0]:
+        kept.pop()
+    return row if len(kept) == len(corners) else row | {"polygon": kept}
+
+
 def resolve_design(value, design_id):
     """The part of it that the drawing needs."""
     design = pick(value["designs"], design_id)
-    return {"site": {k: v for k, v in value["site"].items() if k != "underlay"} | {"meter_at": design["meter_at"]}, "segments": design["segments"], "keepouts": design["keepouts"], "zones": design["zones"],
+    return {"site": {k: v for k, v in value["site"].items() if k != "underlay"} | {"meter_at": design["meter_at"]}, "segments": [_ring(s) for s in design["segments"]], "keepouts": [_ring(k) for k in design["keepouts"]], "zones": design["zones"],
             "modules": [m for m in value["modules"] if m["id"] in {s["module_id"] for s in design["segments"]}],
             "inverters": [i for i in value["inverters"] if i["id"] in {z["inverter_id"] for z in design["zones"]}]} | ({"ground": design["ground"]} if design.get("ground") else {})
