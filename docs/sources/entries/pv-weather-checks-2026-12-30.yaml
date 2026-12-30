@@ -1,0 +1,17 @@
+id: pv-weather-checks-2026-12-30
+accessed: 2026-12-30
+sources:
+  - citation: Long and Dutton, BSRN Global Network recommended QC tests, V2.0 (2010), PANGAEA 30083
+    url: https://epic2-clone.awi.de/30083/1/BSRN_recommended_QC_tests_V2.pdf
+    use: >-
+      Physically possible limits of GHI, DHI and DNI, the extremely rare limit of DNI with the sun at the horizon (10 W/m2), and the
+      tolerance of the balance GHI against DNI x cos(zenith) + DHI, 8 % below 75 degrees zenith and 15 % up to 93 degrees, for sums above 50 W/m2.
+    applied_in: packages/py/qe_pv/src/qe_pv/plant/weather.py
+    note: Written for one-minute means. Applied to the highest sun of each interval, which only makes the limits wider.
+  - citation: pvlib python 0.16.1, pvlib.iam.physical and pvlib.bifacial.infinite_sheds
+    use: Incidence-angle loss of a glass cover (default n 1.526, 4 per metre, 2 mm; the pages cite De Soto and others, 2006) and shading between endless regular rows.
+    applied_in: packages/py/qe_pv/src/qe_pv/adapters/pvlib/models.py
+    license_note: BSD-3-Clause, used as a library, nothing copied.
+independent_reference: >-
+  Shaded part of a row, direct light on a tilted plane and the loss of a glass cover are written out in packages/py/qe_pv/tests/plant.
+  Two typical years of the National Solar Radiation Data Base that come with pvlib are read by its tests, to see that real data passes.

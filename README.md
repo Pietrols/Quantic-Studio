@@ -8,6 +8,10 @@ Phase 3, power systems: built and under review. Load flow, contingency, short ci
 arc flash, stability, unbalanced and optimal power flow, with a workbench, reports and import from other programs.
 [Evidence and open points](docs/release/phase-3-evidence.md), [operating notes](docs/release/operating.md).
 
+Phase 4, solar plants: built on its branch and open for review. Draw a site, fill it with modules, check the strings, run a year, and see what the plant
+does for a mine with load shedding, battery and generator. [Plan and open points](docs/plan/PHASE-4-SOLAR.md),
+[how it is calculated](docs/learning/solar-plant-engine.md).
+
 ## Tests
 
 Run the test suite from the repository root:
@@ -32,7 +36,7 @@ pnpm --filter qe-web dev
 ```
 
 Then open <http://127.0.0.1:5173>, choose the project `power_v1` and press F10 for a load flow,
-or Short circuit for a fault study.
+or Short circuit for a fault study. For a solar plant choose `solar_mine` and the tab Solar.
 [API reference](docs/api/v1.md), [study cases and scenarios](docs/learning/study-cases-and-scenarios.md),
 [sequence networks and faults](docs/learning/sequence-networks-and-faults.md).
 

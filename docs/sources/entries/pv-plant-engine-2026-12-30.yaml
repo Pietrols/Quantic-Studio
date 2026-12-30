@@ -11,6 +11,10 @@ sources:
   - "H. C. Hottel, crossed-strings method for view factors between long surfaces (standard heat-transfer textbooks)"
   - "L. L. Bucciarelli (1979), Power loss in photovoltaic arrays due to mismatch in cell characteristics, Solar Energy 23, 277-288: used only as a check of the size of the loss"
   - "HelioScope help centre, https://help-center.helioscope.com: public description of field segments, keep-outs, wiring zones, conditions and reports, used for the list of capabilities only"
+  - "M. Collares-Pereira and A. Rabl (1979), The average distribution of solar radiation, Solar Energy 22, 155-164: shape of the average day"
+  - "California Energy Commission lists of modules and inverters as shipped with SAM (NREL, BSD-3-Clause) and bundled with pvlib, version of 2019"
+  - "D. King and others (2007), Performance model for grid-connected photovoltaic inverters, SAND2007-5036: curves of the inverters in that list"
+  - "PVGIS 5.3, European Commission, Joint Research Centre, https://re.jrc.ec.europa.eu/pvg_tools/en/: typical year on request of the user; no PVGIS data is stored in this repository"
   - "CODATA 2018: Boltzmann constant 1.380649e-23 J/K, elementary charge 1.602176634e-19 C"
 use: Physical models and constants of packages/py/qe_pv/plant and adapters/pvlib. Forward voltage of a bypass diode (0.5 V) and conductor temperature (60 degC) are stated engineering assumptions, not quoted values.
 license_note: Methods and constants only. No text, tables, figures, code or product data copied.
