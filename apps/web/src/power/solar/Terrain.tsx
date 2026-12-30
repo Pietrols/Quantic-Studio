@@ -7,6 +7,9 @@ import { solar, useSolar } from "./store";
 
 const UNITS: [string, string][] = [["1", "metres"], ["0.001", "millimetres"], ["0.01", "centimetres"], ["0.3048", "feet"], ["0.0254", "inches"]];
 
+/** The most that one design can hold: contracts/pv/solar.schema.json. */
+export const ROOM = { segments: 200, zones: 200, keepouts: 500 };
+
 export function CadImport({ design }: { design: Design }) {
   const { doc } = useSolar(), [text, setText] = useState(""), [name, setName] = useState(""), [sketch, setSketch] = useState<Sketch | null>(null), [use, setUse] = useState<Record<string, "" | "area" | "obstacle">>({}), [error, setError] = useState(""), turn = useRef(0);
   /** `unit_m` null: a new file, in the unit that it names, or in metres until the user says otherwise. Only the last question counts. */
@@ -20,6 +23,8 @@ export function CadImport({ design }: { design: Design }) {
   };
   const layers = sketch ? [...new Set(sketch.shapes.map((s) => s.layer))].sort() : [], of = (layer: string) => sketch!.shapes.filter((s) => s.layer === layer), usable = (s: Sketch["shapes"][number]) => s.closed && s.points.length > 2 && s.points.length <= 200 && area(s.points) > 0.05;
   const chosen = sketch ? sketch.shapes.filter((s) => use[s.layer] && usable(s)) : [], module = design.segments[0]?.module_id ?? doc.modules[0]?.id, needs = Object.values(use).includes("area") && !module;
+  const areas = chosen.filter((s) => use[s.layer] === "area").length, walls = chosen.length - areas, spare = Math.max(0, Math.min(ROOM.segments - design.segments.length, ROOM.zones - design.zones.length)), free = Math.max(0, ROOM.keepouts - design.keepouts.length);
+  const full = [areas > spare ? `${areas} areas are chosen and this design has room for ${spare}` : "", walls > free ? `${walls} obstacles are chosen and this design has room for ${free}` : ""].filter(Boolean).join(". ");
   const add = () => {
     const moved = onPlan(chosen.map((s) => s.points), design.segments.length + design.keepouts.length > 0), segments = [...design.segments], keepouts = [...design.keepouts], zones = [...design.zones], inverter = design.zones[0]?.inverter_id ?? doc.inverters[0]?.id;
     chosen.forEach((s, k) => {
@@ -37,7 +42,8 @@ export function CadImport({ design }: { design: Design }) {
       {!sketch.unit_known && <label>The file does not say its unit. One unit is <select aria-label="Unit of the drawing" value={String(sketch.unit_m)} onChange={(e) => void read(text, Number(e.target.value))}>{UNITS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>}
       <table><thead><tr><th>Layer</th><th>Outlines</th><th>Largest</th><th>Use as</th></tr></thead><tbody>{layers.map((l) => { const good = of(l).filter(usable), bad = of(l).length - good.length; return <tr key={l}><td>{l}</td><td>{good.length}{bad ? `, ${bad} open or too complex` : ""}</td><td>{good.length ? `${number(Math.max(...good.map((s) => area(s.points))))} m2` : "-"}</td><td><select aria-label={`Use of layer ${l}`} disabled={!good.length} value={use[l] ?? ""} onChange={(e) => setUse({ ...use, [l]: e.target.value as "" })}><option value="">nothing</option><option value="area">areas</option><option value="obstacle">obstacles</option></select></td></tr>; })}</tbody></table>
       {needs && <p className="message">Choose a module under Equipment first. An area is filled with modules of one kind.</p>}
-      <button className="primary" disabled={!chosen.length || needs} onClick={add}>Add {chosen.length} outline{chosen.length === 1 ? "" : "s"}</button></>}
+      {full && <p className="error" role="alert">{full}. Choose fewer layers, or divide the drawing among several designs.</p>}
+      <button className="primary" disabled={!chosen.length || needs || !!full} onClick={add}>Add {chosen.length} outline{chosen.length === 1 ? "" : "s"}</button></>}
   </details>;
 }
 

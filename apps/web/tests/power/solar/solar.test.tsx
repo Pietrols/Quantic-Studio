@@ -6,7 +6,7 @@ import { api, ApiError, follow } from "../../../src/power/api";
 import { Equipment } from "../../../src/power/solar/Equipment";
 import { NumberBox } from "../../../src/power/solar/Form";
 import { Solar } from "../../../src/power/solar/Solar";
-import { CadImport } from "../../../src/power/solar/Terrain";
+import { CadImport, ROOM } from "../../../src/power/solar/Terrain";
 import { solar } from "../../../src/power/solar/store";
 import { bench } from "../../../src/power/store";
 import { aligned, area, bounds, compass, fresh, heights, identifier, inputKey, inside, moduleAt, newSegment, number, onPlan, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
@@ -188,6 +188,24 @@ describe("the unit of a drawing", () => {
     expect((await screen.findByLabelText<HTMLSelectElement>("Unit of the drawing")).value).toBe("0.001");
     choose("second.dxf"); await screen.findByText(/second.dxf/);
     expect(read.mock.lastCall![0].unit_m).toBeNull(); expect(screen.getByLabelText<HTMLSelectElement>("Unit of the drawing").value).toBe("1");
+    read.mockRestore();
+  });
+});
+describe("a drawing with many outlines", () => {
+  it("adds no more than a design can hold, and says so", async () => {
+    const limits = (JSON.parse(readFileSync(resolve(__dirname, "../../../../../contracts/pv/solar.schema.json"), "utf-8"))).properties.designs.items.properties;
+    expect(ROOM).toEqual({ segments: limits.segments.maxItems, zones: limits.zones.maxItems, keepouts: limits.keepouts.maxItems });
+    const square = { closed: true, points: [[0, 0], [30, 0], [30, 12], [0, 12]] as XY[] };
+    const read = vi.spyOn(api.solar, "sketch").mockResolvedValue({ unit_m: 1, unit_known: true, skipped: {}, shapes: [...Array.from({ length: 199 }, () => ({ layer: "ROOF", ...square })), { layer: "SHED", ...square }, { layer: "SHED", ...square }] });
+    render(<CadImport design={{ id: "d", segments: [{ id: "one", module_id: "m" }], keepouts: [], zones: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("DXF file"), { target: { files: [Object.assign(new File(["0"], "many.dxf"), { text: () => Promise.resolve("0") })] } });
+    const use = async (layer: string, as: string) => fireEvent.change(await screen.findByLabelText(`Use of layer ${layer}`), { target: { value: as } });
+    await use("ROOF", "area");
+    expect(screen.getByRole("button", { name: "Add 199 outlines" })).toHaveProperty("disabled", false);
+    await use("SHED", "area");
+    expect(screen.getByRole("alert").textContent).toContain("201 areas are chosen and this design has room for 199"); expect(screen.getByRole("button", { name: "Add 201 outlines" })).toHaveProperty("disabled", true);
+    await use("SHED", "obstacle"); // the choice is still there, and obstacles have room of their own
+    expect(screen.getByRole("button", { name: "Add 201 outlines" })).toHaveProperty("disabled", false);
     read.mockRestore();
   });
 });
