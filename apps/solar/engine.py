@@ -16,7 +16,7 @@ from .specialist import standalone
 from .storage import Storage
 
 METHOD = (
-    "solar-4.0.3 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
+    "solar-4.0.4 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
 )
 
 
@@ -24,14 +24,24 @@ def dispatch(ac, demand, critical, grid, d):
     """All powers in kW. Curtailment measured after the delivery loss."""
     limit = d.export_limit * (d.pf if d.limit_unit == "kVA" else 1)
     online = ac if grid else 0.0
-    loss = online * d.transformer_loss
-    available = online - loss
+    # Balanced three-phase feeder, constant supplied line voltage and power factor.
+    cable = 0.0
+    if d.ac_route_m:
+        amps = online * 1000 / (math.sqrt(3) * d.ac_line_voltage_v * d.pf)
+        cable = 3 * amps**2 * d.ac_route_m * d.ac_ohm_per_m / 1000
+        if cable > online:
+            raise ValueError("Calculated AC feeder loss exceeds available power")
+    loss = (online - cable) * d.transformer_loss
+    available = online - cable - loss
+    idle = d.transformer_idle_kw if grid else 0.0
     aux = d.auxiliary_kw if grid else 0.0
     served = demand if grid else 0.0
-    balance = available - aux - served
+    balance = available - aux - idle - served
     exported = min(limit, max(0.0, balance))
     return {
         "transformer": loss,
+        "ac_cable": cable,
+        "transformer_idle": idle,
         "outage_loss": ac - online,
         "auxiliary": aux,
         "demand": demand,
@@ -42,7 +52,7 @@ def dispatch(ac, demand, critical, grid, d):
         "grid_import": max(0.0, -balance),
         "grid_export": exported,
         "curtailed": max(0.0, balance - exported),
-        "self_use": min(served, max(0.0, available - aux)),
+        "self_use": min(served, max(0.0, available - aux - idle)),
     }
 
 
@@ -105,7 +115,9 @@ def check_balance(p, storage, hours):
                 "curtailed",
             )
         )
-        + p.get("charge_ac", 0),
+        + p.get("charge_ac", 0)
+        + p.get("ac_cable", 0)
+        + p.get("transformer_idle", 0),
         "AC",
     )
     equal(p["demand"], p["served"] + p["unmet"], "Demand")

@@ -78,6 +78,10 @@ class Design(Record):
     soiling: Fraction
     ohm_per_m: Nonnegative
     operating_vmp_v: Positive
+    ac_route_m: Nonnegative = 0
+    ac_ohm_per_m: Nonnegative = 0
+    ac_line_voltage_v: Positive | None = None
+    transformer_idle_kw: Nonnegative = 0
     transformer_loss: Fraction
     auxiliary_kw: Nonnegative
     export_limit: Nonnegative
@@ -86,6 +90,12 @@ class Design(Record):
 
     @model_validator(mode="after")
     def validate_plant(self):
+        if self.ac_route_m and (
+            self.ac_line_voltage_v is None or not self.ac_ohm_per_m
+        ):
+            raise ValueError(
+                "AC route needs line voltage and positive conductor resistance per metre"
+            )
         if self.transient and (not self.time_constant_s or self.initial_cell_c is None):
             raise ValueError(
                 "Transient mode needs a positive time constant and initial cell temperature"
@@ -186,6 +196,10 @@ class Study(Record):
 
     @model_validator(mode="after")
     def check_modes(self):
+        if self.battery and (self.design.ac_route_m or self.design.transformer_idle_kw):
+            raise ValueError(
+                "Detailed AC feeder and idle transformer losses are supported only without storage"
+            )
         if self.island and self.battery:
             raise ValueError(
                 "Standalone comparison requires a variant without a battery"

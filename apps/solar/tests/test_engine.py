@@ -166,3 +166,24 @@ def test_hourly_mine_against_independent_equations():
     assert totals["critical_unmet"] == 365
     assert totals["curtailed"] == pytest.approx((5 * 0.985 - 2 - 0.05 - 1) * 11 * 365)
     assert sum(m["served"] for m in result["monthly_kwh"].values()) == 23 * 365 * 2
+
+
+def test_ac_feeder_and_energised_transformer():
+    d = Study.model_validate(demo()).design
+    d.ac_route_m = 100
+    d.ac_ohm_per_m = 0.01
+    d.ac_line_voltage_v = 400
+    d.transformer_idle_kw = 0.1
+    d.pf = 1
+    p = dispatch(4, 2, 1, True, d)
+    # P=4000 W, balanced 400 V line-to-line, R=1 ohm per phase.
+    assert p["ac_cable"] == pytest.approx(0.1)
+    assert p["transformer"] == pytest.approx(3.9 * d.transformer_loss)
+    assert p["transformer_idle"] == 0.1
+    assert dispatch(0, 0, 0, True, d)["grid_import"] == pytest.approx(
+        d.auxiliary_kw + 0.1
+    )
+    assert dispatch(4, 2, 1, False, d)["transformer_idle"] == 0
+    data = demo()
+    data["design"] = d.model_dump()
+    simulate(Study.model_validate(data))

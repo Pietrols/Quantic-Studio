@@ -89,7 +89,7 @@ function fields(parent, obj, keys) {
     if (choices[k]) input.append(...choices[k].map((v) => new Option(v, v)));
     else
       input.type =
-        typeof v === "number"
+        typeof v === "number" || k === "ac_line_voltage_v"
           ? "number"
           : typeof v === "boolean"
             ? "checkbox"
@@ -101,6 +101,12 @@ function fields(parent, obj, keys) {
     }
     input.onchange = () => {
       if (input.type === "number" && !Number.isFinite(input.valueAsNumber)) {
+        if (k === "ac_line_voltage_v" && !input.value) {
+          edit(() => {
+            obj[k] = null;
+          });
+          return;
+        }
         input.value = v;
         return;
       }
@@ -497,7 +503,16 @@ function show() {
   $("next").disabled = offset + page.length >= s.provenance.intervals;
 }
 function reset(values) {
-  designs = values;
+  designs = values.map((v) => {
+    v.design = {
+      ac_route_m: 0,
+      ac_ohm_per_m: 0,
+      ac_line_voltage_v: null,
+      transformer_idle_kw: 0,
+      ...v.design,
+    };
+    return v;
+  });
   active = selected = 0;
   previous = [];
   results.clear();

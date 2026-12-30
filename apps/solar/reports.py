@@ -61,7 +61,7 @@ def export(run, kind):
         ),
         "Specific potential yield (kWh/kWp) " + str(run["specific_kwh_kwp"]),
         "AC is potential before outage and delivery limits. DC charging precedes inverter clipping.",
-        "Fixed operating voltage, one efficiency, fixed transformer loss fraction.",
+        "Fixed DC operating voltage, one inverter efficiency, optional AC feeder and transformer idle loss.",
         "Scalar optical factors. No reactive study or network validation.",
         "## Period energy",
         "| Stage | kWh |",
