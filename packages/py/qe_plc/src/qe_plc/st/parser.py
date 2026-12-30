@@ -262,7 +262,9 @@ class Parser:
         return node
 
     def label_ahead(self):
-        return False
+        """No statement starts with a number or a sign, and none has , : .. or # behind its first name."""
+        token, after = self.peek(), self.peek(1)
+        return token.kind == "INTEGER" or self.at("-") or token.kind == "NAME" and after.kind == "OP" and after.text in (",", ":", "..", "#")
 
     def assignment(self):
         first = self.peek()
@@ -293,6 +295,77 @@ class Parser:
         self.expect("END_IF")
         self.expect(";")
         return Node("if", self.span(first), branches=branches, otherwise=otherwise)
+
+    def st_case(self):
+        first = self.take()
+        start = self.peek()
+        selector = self.expression()
+        text = self.words(start)
+        self.expect("OF")
+        branches = []
+        while self.label_ahead():
+            labels = [self.label()]
+            while self.accept(","):
+                labels.append(self.label())
+            self.expect(":")
+            branches.append((labels, self.statements({"ELSE", "END_CASE"}, labels=True)))
+        if not branches:
+            self.fail("A CASE needs a label")
+        otherwise = self.statements({"END_CASE"}) if self.accept("ELSE") else None
+        self.expect("END_CASE")
+        self.expect(";")
+        return Node("case", self.span(first), selector=selector, text=text, branches=branches, otherwise=otherwise)
+
+    def label(self):
+        first = self.peek()
+        low = self.unary()
+        high = self.unary() if self.accept("..") else None
+        return Node("label", self.span(first), low=low, high=high)
+
+    def st_for(self):
+        first = self.take()
+        name, start = self.name(), self.peek()
+        self.expect(":=")
+        low = self.expression()
+        self.expect("TO")
+        high = self.expression()
+        step = self.expression() if self.accept("BY") else None
+        text = f"{name.text} {self.words(start)}"
+        self.expect("DO")
+        body = self.statements({"END_FOR"})
+        self.expect("END_FOR")
+        self.expect(";")
+        variable = Node("name", self.span(name, name), key=name.value, name=name.text)
+        return Node("for", self.span(first), variable=variable, low=low, high=high, step=step, text=text, body=body)
+
+    def st_while(self):
+        first, start = self.take(), self.peek()
+        condition = self.expression()
+        text = self.words(start)
+        self.expect("DO")
+        body = self.statements({"END_WHILE"})
+        self.expect("END_WHILE")
+        self.expect(";")
+        return Node("while", self.span(first), condition=condition, text=text, body=body)
+
+    def st_repeat(self):
+        first = self.take()
+        body = self.statements({"UNTIL"})
+        self.expect("UNTIL")
+        start = self.peek()
+        condition = self.expression()
+        text = self.words(start)
+        self.accept(";")  # both forms are in use before END_REPEAT
+        self.expect("END_REPEAT")
+        self.expect(";")
+        return Node("repeat", self.span(first), condition=condition, text=text, body=body)
+
+    def jump(self):
+        first = self.take()
+        self.expect(";")
+        return Node(first.text.lower(), self.span(first, first))
+
+    st_exit = st_continue = st_return = jump
 
     # expressions
     def enter(self, token):

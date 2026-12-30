@@ -177,7 +177,7 @@ def test_an_unknown_operation_is_never_skipped():
         assert error.value.code == "IR_UNKNOWN_OPERATION" and error.value.line == 8
 
 
-@pytest.mark.parametrize("version", ["3.0.0", "1.0.0", None, 1])
+@pytest.mark.parametrize("version", ["3.0.0", "2.0.0", None, 1])
 def test_another_version_is_refused(version):
     with pytest.raises(IrError) as error:
         load_ir({**build_subset(STARTER), "ir_version": version})

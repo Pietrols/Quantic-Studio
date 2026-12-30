@@ -15,14 +15,19 @@ from ..errors import PlcError
 from ..parser import BLOCKS
 from . import types as T
 
-IR_VERSION = "2.0.0"
-MAX_DEPTH = 330  # nested nodes: 200 operators, 64 statements and their lists, with a margin
+IR_VERSION = "2.1.0"
+# Nested nodes along the deepest chain of calls: 200 operators, 64 statements and their lists, with a margin. The
+# machine uses about two interpreter frames for a node, so a program below the limit cannot exhaust the stack.
+MAX_DEPTH = 330
+MAX_MEMORY = 2**20  # single values in one program, with all its instances
 ARITHMETIC = {"add": "+", "sub": "-", "mul": "*", "div": "/", "mod": "MOD", "pow": "**"}
 TIMES = {"mul_time": "*", "div_time": "/"}
 COMPARE = {"eq": "=", "ne": "<>", "lt": "<", "gt": ">", "le": "<=", "ge": ">="}
 LOGIC = {"and": "AND", "or": "OR", "xor": "XOR"}
 SYMBOLS = {**ARITHMETIC, **TIMES, **COMPARE, **LOGIC, "neg": "-", "not": "NOT"}
-SECTIONS = ("input", "output", "internal", "temporary")
+SECTIONS = {"program": ("input", "output", "internal", "temporary"),
+            "function_block": ("input", "output", "in_out", "internal", "temporary"),
+            "function": ("input", "output", "in_out", "temporary", "result")}
 SUBSET_LIBRARY = "quantic-0.1"
 
 
@@ -84,22 +89,57 @@ class Check:
             raise IrError("IR_INVALID", "The document must be an object", 0, 0)
         if doc.get("ir_version") != IR_VERSION:
             raise IrError("IR_VERSION", f"Version {str(doc.get('ir_version'))[:40]} is not supported; supported: {IR_VERSION}", 0, 0)
-        self.keys(doc, "ir_version", "profile", "source_sha256", "types", "units", "entry")
+        self.keys(doc, "ir_version", "profile", "source_sha256", "step_limit", "types", "units", "entry")
         self.keys(doc["profile"], "profile_id", "version")
+        if doc["step_limit"] is not None and not (type(doc["step_limit"]) is int and doc["step_limit"] > 0):
+            _fail(doc, "The step limit is not valid")
         self.types = doc["types"]
         for key in self.types:
             self.declared(key, ())
         for key, unit in self.types.items():
             self.starts(key, unit)
-        units = doc["units"]
+        self.units = units = doc["units"]
         if doc["entry"] not in units or units[doc["entry"]]["kind"] != "program":
             _fail(doc, "The entry must be a program")
         for key, unit in units.items():
             self.header(key, unit)
-        for unit in units.values():
-            self.unit = unit
+        for key in units:
+            self.contents(key, ())
+        known = {}
+        for key, unit in units.items():
+            if T.elements({"unit": key}, self.types, units, known) > MAX_MEMORY:
+                _fail(unit, "The program unit needs too much memory")
+        self.deepest, self.calls = dict.fromkeys(units, 0), {key: [] for key in units}
+        for key, unit in units.items():
+            self.unit, self.key, self.loops, self.control = unit, key, 0, []
             self.variables = {v["key"]: v for v in unit["variables"]}
             self.statements(unit["body"], 0)
+        self.chains = {}
+        for key in units:
+            self.chain(key, ())
+
+    def contents(self, key, open_units):
+        """A function block does not contain itself."""
+        if key in open_units or len(open_units) > MAX_TYPE_NESTING:
+            _fail(self.units[key], "The function block contains itself or is nested too deeply")
+        for row in self.units[key]["variables"]:
+            kind = row["type"]
+            kind = kind["of"] if isinstance(kind, dict) and "array" in kind else kind
+            if isinstance(kind, dict) and "unit" in kind:
+                self.contents(kind["unit"], (*open_units, key))
+
+    def chain(self, key, open_units):
+        """Nodes along the deepest chain of calls that starts in a unit. No unit calls itself."""
+        if key not in self.chains:
+            self.chains[key] = self.deepest[key]
+            for depth, callee, where in self.calls[key]:
+                if callee in (*open_units, key):
+                    raise IrError("RECURSION", f"{self.units[callee]['name']} calls itself", *where)
+                total = depth + self.chain(callee, (*open_units, key))
+                if total > MAX_DEPTH:
+                    raise IrError("NESTING_LIMIT", f"The calls below {self.units[callee]['name']} are nested too deeply", *where)
+                self.chains[key] = max(self.chains[key], total)
+        return self.chains[key]
 
     # types
     def name(self, row, key):
@@ -150,7 +190,10 @@ class Check:
                     _fail(row, "The array bounds are not valid")
             if isinstance(kind["of"], dict) and "array" in kind["of"]:
                 _fail(row, "An array of arrays needs a declared type")
-            self.type(kind["of"], row, open_types)
+            if T.is_block(kind["of"]):
+                self.instance(kind["of"], row)
+            else:
+                self.type(kind["of"], row, open_types)
         elif set(kind) in ({"enumeration"}, {"structure"}) and self.types[next(iter(kind.values()))]["kind"] == next(iter(kind)):
             if "structure" in kind:
                 self.declared(kind["structure"], open_types)
@@ -162,8 +205,11 @@ class Check:
     def header(self, key, unit):
         self.keys(unit, "name", "kind", "variables", "body")
         self.name(unit, key)
-        if unit["kind"] != "program":
+        if unit["kind"] not in SECTIONS:
             _fail(unit, "The kind of the program unit is not known")
+        results = [row["key"] for row in unit["variables"] if row["section"] == "result"]
+        if results != ([key] if unit["kind"] == "function" else []):
+            _fail(unit, "A function, and only a function, has one result with its own name")
         seen = set()
         for row in unit["variables"]:
             self.variable(row, unit)
@@ -174,25 +220,40 @@ class Check:
     def variable(self, row, unit):
         self.keys(row, "key", "name", "section", "type", "constant", "retain", "initial", "span")
         self.name(row, row["key"])
-        if row["section"] not in SECTIONS or not isinstance(row["constant"], bool) or not isinstance(row["retain"], bool):
+        if row["section"] not in SECTIONS[unit["kind"]] or not isinstance(row["constant"], bool) or not isinstance(row["retain"], bool):
             _fail(row, "The variable is not valid")
-        if T.is_block(row["type"]):
-            self.instance(row["type"], row)
+        inner = row["type"]["of"] if isinstance(row["type"], dict) and "array" in row["type"] else row["type"]
+        if T.is_block(inner):
+            self.instance(inner, row)
+            if inner is not row["type"]:
+                self.type(row["type"], row)
             if row["initial"] is not None or row["section"] != "internal":
                 _fail(row, "The function block instance is not valid")
             return
         self.type(row["type"], row)
+        if row["section"] == "in_out":
+            if row["initial"] is not None or row["constant"]:
+                _fail(row, "An in-out variable has no value of its own")
+            return
         if T.elements(row["type"], self.types) > MAX_ELEMENTS or not T.fits(row["initial"], row["type"], self.types):
             _fail(row, "The initial value does not fit the type")
 
     def instance(self, kind, row):
+        if set(kind) == {"unit"}:
+            if self.units[kind["unit"]]["kind"] != "function_block":
+                _fail(row, "The type is not a function block")
+            return
         self.keys(kind, "block", "library")
         if kind["library"] != SUBSET_LIBRARY or kind["block"] not in BLOCKS:
             _fail(row, "The function block is not known")
 
     def interface(self, kind):
-        """(inputs, outputs) of a block type, each name with its type."""
-        return BLOCKS[kind["block"]]
+        """(inputs, outputs, in-outs) of a block type, each name with its type."""
+        return (*BLOCKS[kind["block"]], {}) if "block" in kind else self.ports(kind["unit"])
+
+    def ports(self, key):
+        rows = self.units[key]["variables"]
+        return tuple({r["key"]: r["type"] for r in rows if r["section"] == s} for s in ("input", "output", "in_out"))
 
     # statements
     def statements(self, body, depth):
@@ -204,6 +265,7 @@ class Check:
     def dispatch(self, prefix, node, depth):
         if depth > MAX_DEPTH:
             raise IrError("IR_INVALID", "The document is nested too deeply", 0, 0)
+        self.deepest[self.key] = max(self.deepest[self.key], depth)
         op = node.get("op") if isinstance(node, dict) else None
         handler = getattr(self, prefix + op, None) if isinstance(op, str) else None
         if handler is None:
@@ -227,9 +289,13 @@ class Check:
             if T.is_block(root["type"]):
                 _fail(place, "The inside of a function block cannot be written")
         row = self.variables[root["variable"]]
-        if row["section"] == "input" or row["constant"] or T.is_block(kind):
+        if row["section"] == "input" or row["constant"] or root["variable"] in self.control or self.holds_block(kind):
             _fail(place, "The target cannot be written")
         return kind
+
+    @staticmethod
+    def holds_block(kind):
+        return T.is_block(kind) or isinstance(kind, dict) and "array" in kind and T.is_block(kind["of"])
 
     def do_if(self, node, depth):
         self.node(node, "branches", "otherwise")
@@ -246,28 +312,96 @@ class Check:
         if self.expression(node, depth) != "BOOL":
             _fail(node, "A condition must be BOOL")
 
+    def do_case(self, node, depth):
+        self.node(node, "selector", "text", "branches", "otherwise")
+        kind = self.expression(node["selector"], depth)
+        names = self.types[kind["enumeration"]]["values"] if T.is_enumeration(kind) else None
+        if names is None and kind not in tuple(INTEGERS) or not node["branches"]:
+            _fail(node, "A CASE selects by a whole number or an enumeration")
+        for branch in node["branches"]:
+            self.keys(branch, "labels", "body")
+            for label in branch["labels"]:
+                if not (label in names if names else len(label) == 2 and all(type(n) is int for n in label) and label[0] <= label[1]):
+                    _fail(node, "A label is not valid")
+            self.statements(branch["body"], depth)
+        if node["otherwise"] is not None:
+            self.statements(node["otherwise"], depth)
+
+    def loop(self, body, depth):
+        self.loops += 1
+        self.statements(body, depth)
+        self.loops -= 1
+
+    def do_for(self, node, depth):
+        self.node(node, "target", "start", "end", "step", "text", "body")
+        kind = self.target(node["target"], depth)
+        if node["target"]["op"] != "variable" or kind not in tuple(INTEGERS) or self.variables[node["target"]["variable"]]["section"] == "in_out":
+            _fail(node, "The loop variable is a whole number of this program unit")
+        if self.expression(node["start"], depth) != kind or self.expression(node["end"], depth) != kind or \
+                node["step"] is not None and self.expression(node["step"], depth) not in tuple(INTEGERS):
+            _fail(node, "The bounds of the loop have another type")
+        self.control.append(node["target"]["variable"])
+        self.loop(node["body"], depth)
+        self.control.pop()
+
+    def do_while(self, node, depth):
+        self.node(node, "condition", "text", "body")
+        self.condition(node["condition"], depth)
+        self.loop(node["body"], depth)
+
+    do_repeat = do_while
+
+    def do_exit(self, node, depth):
+        self.node(node)
+        if not self.loops:
+            _fail(node, "This belongs inside a loop")
+
+    do_continue = do_exit
+
+    def do_return(self, node, depth):
+        self.node(node)
+
+    def do_evaluate(self, node, depth):
+        self.node(node, "value", "text")
+        if not isinstance(node["value"], dict) or node["value"].get("op") != "call":
+            _fail(node, "Only a function call can stand alone")
+        self.expression(node["value"], depth)
+
     def do_call_block(self, node, depth):
-        self.node(node, "instance", "inputs", "omitted", "text")
+        self.node(node, "instance", "inputs", "omitted", "in_outs", "outputs", "text")
         kind = self.place(node["instance"], depth)
         if not T.is_block(kind):
             _fail(node, "The instance is not a function block")
-        self.inputs(node, self.interface(kind)[0], {"default_value"}, depth)
+        self.arguments(node, self.interface(kind), "default_value" if "block" in kind else "previous_value", depth)
+        if "unit" in kind:
+            self.calls[self.key].append((depth, kind["unit"], node["span"][:2]))
 
-    def inputs(self, node, known, rules, depth):
-        """Every input is either given, with its type, or listed as omitted, with the rule for it."""
+    def arguments(self, node, interface, rule, depth):
+        """Every input is either given, with its type, or listed as omitted with the rule for it."""
+        inputs, outputs, in_outs = interface
         names = []
         for given in node["inputs"]:
             self.keys(given, "name", "value")
             names.append(given["name"])
-            if given["name"] not in known or self.expression(given["value"], depth) != known[given["name"]]:
+            if given["name"] not in inputs or self.expression(given["value"], depth) != inputs[given["name"]]:
                 _fail(node, "An input is not valid")
         for missing in node["omitted"]:
             self.keys(missing, "name", "rule")
             names.append(missing["name"])
-            if missing["rule"] not in rules:
+            if missing["rule"] != rule:
                 _fail(node, "The rule for an omitted input is not known")
-        if sorted(names) != sorted(known):
+        if sorted(names) != sorted(inputs):
             _fail(node, "Every input is either given or listed as omitted")
+        if sorted(row["name"] for row in node["in_outs"]) != sorted(in_outs):
+            _fail(node, "Every in-out variable is given once")
+        for row in node["in_outs"]:
+            self.keys(row, "name", "place")
+            if self.target(row["place"], depth) != in_outs[row["name"]]:
+                _fail(node, "An in-out variable has another type")
+        for row in node["outputs"]:
+            self.keys(row, "name", "target")
+            if row["name"] not in outputs or not T.widens(outputs[row["name"]], self.target(row["target"], depth)):
+                _fail(node, "An output does not fit its target")
 
     # places
     def place(self, node, depth):
@@ -332,6 +466,15 @@ class Check:
             _fail(node, "A function block is not a value")
         return kind
 
+    def ex_call(self, node, depth):
+        self.node(node, "type", "unit", "inputs", "omitted", "in_outs", "outputs")
+        unit = self.units[node["unit"]]
+        if unit["kind"] != "function":
+            _fail(node, "Only a function has a value")
+        self.arguments(node, self.ports(node["unit"]), "initial_value", depth)
+        self.calls[self.key].append((depth, node["unit"], node["span"][:2]))
+        return next(r["type"] for r in unit["variables"] if r["section"] == "result")
+
     def ex_convert(self, node, depth):
         self.node(node, "type", "value")
         source, target = self.expression(node["value"], depth), self.type(node["type"], node)
@@ -356,6 +499,7 @@ class Check:
     def binary(self, node, op, depth):
         if depth > MAX_DEPTH:
             raise IrError("IR_INVALID", "The document is nested too deeply", 0, 0)
+        self.deepest[self.key] = max(self.deepest[self.key], depth)
         self.node(node, "type", "left", "right")
         left, right = self.expression(node["left"], depth), self.expression(node["right"], depth)
         if op in TIMES:

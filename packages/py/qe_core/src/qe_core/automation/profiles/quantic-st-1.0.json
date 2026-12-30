@@ -33,7 +33,15 @@
   ],
   "statements": [
     "assignment",
-    "IF"
+    "block_call",
+    "IF",
+    "CASE",
+    "FOR",
+    "WHILE",
+    "REPEAT",
+    "EXIT",
+    "CONTINUE",
+    "RETURN"
   ],
   "operators": [
     "OR",
@@ -55,7 +63,9 @@
     "**"
   ],
   "program_unit_kinds": [
-    "program"
+    "program",
+    "function",
+    "function_block"
   ],
   "library": {
     "library_id": "quantic-iec-1.0",
@@ -67,7 +77,7 @@
     "max_scans": 100000,
     "max_nesting": 64,
     "max_expression_nesting": 40,
-    "max_steps_per_scan": null
+    "max_steps_per_scan": 1000000
   },
   "semantics": {
     "omitted_block_input": "previous_value",

@@ -16,6 +16,7 @@ from . import types as T
 from .model import SYMBOLS, load_ir
 
 SHOWN = 64  # a larger array or structure is reported by its size in a step
+STEPS_IN_SCAN, STEPS_IN_RUN = 2000, 200_000  # steps of the working that are kept; the others are counted
 COMPARISONS = {
     "eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "lt": lambda a, b: a < b,
     "gt": lambda a, b: a > b, "le": lambda a, b: a <= b, "ge": lambda a, b: a >= b,
@@ -47,12 +48,22 @@ class SubsetBlock:
         self.block.call(now, **arguments)
         self.values = self.block.state()
 
+    def outputs(self):
+        return dict(self.values)
+
 
 class Frame:
-    """Memory of one instance of a program unit."""
+    """Memory of one instance of a program unit, or of one function call.
 
-    def __init__(self, values):
-        self.values = values
+    `values` holds its own variables. `references` tells for an in-out variable where the caller keeps the value.
+    """
+
+    def __init__(self, code, path):
+        self.code, self.path, self.references = code, path, {}
+        self.values = {row["key"]: code.new(row, path) for row in code.unit["variables"] if row["section"] != "in_out"}
+
+    def outputs(self):
+        return {self.code.rows[key]["name"]: T.copy(self.values[key]) for key in self.code.output_keys}
 
 
 def shown(value):
@@ -64,26 +75,46 @@ def shown(value):
 
 class Machine:
     """One program with its memory. `scan` has the interface and the trace of ScanEngine; each step also
-    names the IR node that made it."""
+    names the IR node that made it, and the instance or function when it is not the program itself."""
 
     def __init__(self, document: dict, period_ms: int):
         if not isinstance(period_ms, int) or period_ms <= 0:
             raise ValueError("Scan period must be a positive whole number of milliseconds")
-        self.document, self.types = load_ir(document), document["types"]
+        self.document, self.types, self.units = load_ir(document), document["types"], document["units"]
         self.period_ms, self.time_ms, self.scan_count = period_ms, 0, 0
-        self.unit = document["units"][document["entry"]]
-        self.rows = {row["key"]: row for row in self.unit["variables"]}
-        self.body = self.block(self.unit["body"])
-        self.frame = self.new_frame(self.unit)
-        self.inputs = {k: InputPort(r["name"], r["type"]) for k, r in self.rows.items() if r["section"] == "input"}
-        self.outputs = {k: r["name"] for k, r in self.rows.items() if r["section"] == "output"}
-        self.temporary = [r for r in self.rows.values() if r["section"] == "temporary"]
+        self.step_limit, self.executed, self.steps, self.recorded, self.omitted = document["step_limit"], 0, [], 0, 0
+        self.codes = {}
+        code = self.code(document["entry"])
+        self.frame = Frame(code, "")
+        self.inputs = {k: InputPort(r["name"], r["type"]) for k, r in code.rows.items() if r["section"] == "input"}
+        self.output_names = {k: r["name"] for k, r in code.rows.items() if r["section"] == "output"}
+        self.instances = {}
+        self.find_instances(self.frame)
 
-    def new_frame(self, unit):
-        return Frame({row["key"]: self.new(row) for row in unit["variables"]})
+    def code(self, key):
+        """The compiled form of a program unit. Units never call themselves, so this ends."""
+        if key not in self.codes:
+            self.codes[key] = Code(self, self.units[key])
+        return self.codes[key]
 
-    def new(self, row):
-        return SubsetBlock(row["type"]["block"]) if T.is_block(row["type"]) else T.copy(row["initial"])
+    def find_instances(self, frame):
+        """Every function block instance by its path, for the report of a scan."""
+        for key, value in frame.values.items():
+            row = frame.code.rows[key]
+            name = frame.path + row["name"]
+            for path, item in [(name, value)] if not isinstance(value, list) else zip((f"{name}[{i}]" for i in T.labels(row["type"])), value):
+                if isinstance(item, (Frame, SubsetBlock)) and len(self.instances) < SHOWN * 4:
+                    self.instances[path] = item
+                    if isinstance(item, Frame):
+                        self.find_instances(item)
+
+    def record(self, frame, step):
+        """Keep a step of the working, up to the limits of a scan and of a run. The rest is counted."""
+        if self.step_limit is not None and (len(self.steps) >= STEPS_IN_SCAN or self.recorded >= STEPS_IN_RUN):
+            self.omitted += 1
+            return
+        self.recorded += 1
+        self.steps.append({**step, "in": frame.path[:-1]} if frame.path else step)
 
     def accept(self, port, value):
         """An input value in the form of its type, or None when it is not one."""
@@ -95,12 +126,66 @@ class Machine:
             value = T.round32(value) if port.type == "REAL" else value
         return T.copy(value) if T.fits(value, port.type, self.types) else None
 
+    def scan(self, input_values: dict) -> dict:
+        """One scan at the current simulated time with the given input image."""
+        values, image = self.frame.values, {}
+        for key, port in self.inputs.items():
+            if port.name in input_values:
+                values[key] = self.accept(port, input_values[port.name])
+                if values[key] is None:
+                    raise ValueError(f"The value of input {port.name} does not fit {T.text(port.type)}")
+            image[port.name] = T.copy(values[key])
+        self.steps, self.executed, self.omitted = [], 0, 0
+        self.frame.code.run(self.frame)
+        trace = {"scan": self.scan_count, "time_ms": self.time_ms, "inputs": image, "steps": self.steps,
+                 "outputs": {name: T.copy(values[key]) for key, name in self.output_names.items()},
+                 "blocks": {path: item.outputs() for path, item in self.instances.items()}}
+        if self.omitted:
+            trace["steps_omitted"] = self.omitted
+        self.scan_count += 1
+        self.time_ms += self.period_ms
+        return trace
+
+
+class Code:
+    """One program unit as closures. A frame gives them the memory of the instance that runs."""
+
+    def __init__(self, machine, unit):
+        self.machine, self.unit = machine, unit
+        self.rows = {row["key"]: row for row in unit["variables"]}
+        self.references = {key for key, row in self.rows.items() if row["section"] == "in_out"}
+        self.output_keys = [key for key, row in self.rows.items() if row["section"] == "output"]
+        self.fresh = [row for row in self.rows.values() if row["section"] == "temporary"]
+        self.body = self.block(unit["body"])
+
+    def new(self, row, path):
+        """The first value of a variable, or a new instance of its function block."""
+        kind = row["type"]
+        if isinstance(kind, dict) and "array" in kind and T.is_block(kind["of"]):
+            return [self.instance(kind["of"], f"{path}{row['name']}[{i}].") for i in T.labels(kind)]
+        return self.instance(kind, f"{path}{row['name']}.") if T.is_block(kind) else T.copy(row["initial"])
+
+    def instance(self, kind, path):
+        return Frame(self.machine.code(kind["unit"]), path) if "unit" in kind else SubsetBlock(kind["block"])
+
+    def run(self, frame):
+        for row in self.fresh:
+            frame.values[row["key"]] = T.copy(row["initial"])
+        try:
+            self.body(frame)
+        except PlcError as error:
+            if error.unit is None:
+                error.unit = self.unit["name"].upper()  # the innermost unit: line and column are places in its text
+            raise
+
     # places: node -> function(frame) that returns (container, key)
     def place(self, node):
         return getattr(self, "at_" + node["op"])(node)
 
     def at_variable(self, node):
         key = node["variable"]
+        if key in self.references:
+            return lambda f: f.references[key]
         return lambda f: (f.values, key)
 
     def at_field(self, node):
@@ -140,17 +225,15 @@ class Machine:
         return lambda f: value
 
     def ex_load(self, node):
-        if node["place"]["op"] == "variable":
-            return self.variable(node["place"]["variable"])
+        if node["place"]["op"] == "variable" and node["place"]["variable"] not in self.references:
+            key = node["place"]["variable"]
+            return lambda f: f.values[key]
         place = self.place(node["place"])
 
         def load(f):
             container, key = place(f)
             return container[key]
         return load
-
-    def variable(self, key):
-        return lambda f: f.values[key]
 
     def ex_not(self, node):
         value = self.expression(node["value"])
@@ -249,25 +332,79 @@ class Machine:
             raise PlcError("REAL_RANGE", f"{symbol} has no finite {kind} result", *where)
         return real
 
-    # statements: node -> function(frame, steps)
-    def block(self, body):
-        actions = [getattr(self, "do_" + node["op"])(node) for node in body]
+    # calls
+    def arguments(self, node):
+        """Function that evaluates the arguments in the caller: (input values, references)."""
+        given = [(row["name"], self.expression(row["value"]), isinstance(row["value"]["type"], dict)) for row in node["inputs"]]
+        places = [(row["name"], self.place(row["place"])) for row in node["in_outs"]]
 
-        def run(f, steps):
-            for action in actions:
-                action(f, steps)
+        def evaluate(f):
+            values = {key: T.copy(value(f)) if copies else value(f) for key, value, copies in given}
+            return values, {key: place(f) for key, place in places}
+        return evaluate
+
+    def results(self, node, kinds):
+        """Function that copies the outputs of a finished call to their targets."""
+        moves = [(row["name"], self.place(row["target"]), self.widening(kinds[row["name"]], row["target"]["type"])) for row in node["outputs"]]
+
+        def move(f, values):
+            for key, place, widen in moves:
+                T.store(*place(f), widen(values[key]))
+        return move
+
+    @staticmethod
+    def widening(source, target):
+        return float if target in tuple(REALS) and source not in tuple(REALS) else T.copy
+
+    def ex_call(self, node):
+        code = self.machine.code(node["unit"])
+        evaluate = self.arguments(node)
+        move = self.results(node, {k: code.rows[k]["type"] for k in code.output_keys})
+        name, result, machine = code.unit["name"], node["unit"], self.machine
+        fixed = {"line": node["span"][0], "node": node["id"], "kind": "function", "function": name}
+
+        def call(f):
+            values, references = evaluate(f)
+            frame = Frame(code, f"{f.path}{name}.")
+            frame.values.update(values)
+            frame.references = references
+            code.run(frame)
+            move(f, frame.values)
+            machine.record(f, {**fixed, "inputs": {code.rows[k]["name"]: shown(v) for k, v in values.items()}, "value": shown(frame.values[result])})
+            return frame.values[result]
+        return call
+
+    # statements: node -> function(frame) that returns None, or "exit", "continue" or "return" to leave the list
+    def block(self, body):
+        machine, limit = self.machine, self.machine.step_limit
+        actions = [(getattr(self, "do_" + node["op"])(node), node["span"][:2]) for node in body]
+
+        def run(f):
+            for action, where in actions:
+                machine.executed += 1
+                if limit is not None and machine.executed > limit:
+                    raise PlcError("EXECUTION_LIMIT", f"The scan needs more than {limit} statements; a loop may not end", *where)
+                left = action(f)
+                if left is not None:
+                    return left
+            return None
         return run
 
     def do_assign(self, node):
-        value, place, copies = self.expression(node["value"]), self.place(node["target"]), isinstance(node["target"]["type"], dict)
+        value, place, whole = self.expression(node["value"]), self.place(node["target"]), isinstance(node["target"]["type"], dict)
+        machine = self.machine
         fixed = {"line": node["span"][0], "node": node["id"], "kind": "assign", "target": self.shown_place(node["target"]),
                  "expression": node["text"]}
 
-        def run(f, steps):
+        def run(f):
             result = value(f)
             container, key = place(f)
-            container[key] = T.copy(result) if copies else result
-            steps.append({**fixed, "value": shown(result)})
+            if whole:
+                result = T.copy(result)
+                T.store(container, key, result)
+            else:
+                container[key] = result
+            machine.record(f, {**fixed, "value": shown(result)})
         return run
 
     def shown_place(self, node):
@@ -278,55 +415,141 @@ class Machine:
             return inside + "[" + ", ".join(str(i["value"]) if i["op"] == "const" else ".." for i in node["indices"]) + "]"
         return f"{inside}.{node['field']}"
 
+    def condition(self, node, text):
+        value, machine = self.expression(node), self.machine
+        fixed = {"line": node["span"][0], "node": node["id"], "kind": "condition", "expression": text}
+
+        def test(f):
+            result = value(f)
+            machine.record(f, {**fixed, "value": result})
+            return result
+        return test
+
     def do_if(self, node):
-        branches = [(self.expression(b["condition"]), self.block(b["body"]),
-                     {"line": b["condition"]["span"][0], "node": b["condition"]["id"], "kind": "condition", "expression": b["text"]})
-                    for b in node["branches"]]
+        branches = [(self.condition(b["condition"], b["text"]), self.block(b["body"])) for b in node["branches"]]
         otherwise = None if node["otherwise"] is None else self.block(node["otherwise"])
 
-        def run(f, steps):
-            for condition, body, fixed in branches:
-                result = condition(f)
-                steps.append({**fixed, "value": result})
-                if result:
-                    body(f, steps)
-                    return
-            if otherwise is not None:
-                otherwise(f, steps)
+        def run(f):
+            for condition, body in branches:
+                if condition(f):
+                    return body(f)
+            return None if otherwise is None else otherwise(f)
+        return run
+
+    def do_case(self, node):
+        selector, machine = self.expression(node["selector"]), self.machine
+        names, ranges = {}, []
+        for body, branch in ((self.block(b["body"]), b) for b in node["branches"]):
+            for label in branch["labels"]:
+                if isinstance(label, str):
+                    names[label] = body
+                else:
+                    ranges.append((*label, body))
+        otherwise = None if node["otherwise"] is None else self.block(node["otherwise"])
+        fixed = {"line": node["span"][0], "node": node["id"], "kind": "case", "expression": node["text"]}
+
+        def run(f):
+            value = selector(f)
+            body = names.get(value) if names else next((b for low, high, b in ranges if low <= value <= high), None)
+            machine.record(f, {**fixed, "value": value})
+            body = body or otherwise
+            return None if body is None else body(f)
+        return run
+
+    def turn(self, node):
+        """Counts one turn of a loop, so that a loop without statements also meets the limit."""
+        machine, limit, where = self.machine, self.machine.step_limit, node["span"][:2]
+
+        def count():
+            machine.executed += 1
+            if limit is not None and machine.executed > limit:
+                raise PlcError("EXECUTION_LIMIT", f"The scan needs more than {limit} statements; a loop may not end", *where)
+        return count
+
+    def do_for(self, node):
+        start, end = self.expression(node["start"]), self.expression(node["end"])
+        step = None if node["step"] is None else self.expression(node["step"])
+        body, count, machine = self.block(node["body"]), self.turn(node), self.machine
+        key, where = node["target"]["variable"], node["span"][:2]
+        low, high = RANGES[node["target"]["type"]]
+        fixed = {"line": where[0], "node": node["id"], "kind": "loop", "target": self.rows[key]["name"], "expression": node["text"]}
+
+        def run(f):
+            value, last, by = start(f), end(f), 1 if step is None else step(f)  # evaluated once, before the first turn
+            if by == 0:
+                raise PlcError("LOOP_STEP", "A step of 0 never ends", *where)
+            f.values[key] = value
+            while value <= last if by > 0 else value >= last:
+                count()
+                f.values[key] = value
+                machine.record(f, {**fixed, "value": value})
+                left = body(f)
+                if left == "exit":
+                    return None
+                if left == "return":
+                    return left
+                value += by
+                if low <= value <= high:
+                    f.values[key] = value
+            return None
+        return run
+
+    def do_while(self, node):
+        condition, body, count, first = self.condition(node["condition"], node["text"]), self.block(node["body"]), self.turn(node), node["op"] == "while"
+
+        def run(f):
+            while not first or condition(f):
+                count()
+                left = body(f)
+                if left == "exit":
+                    return None
+                if left == "return":
+                    return left
+                if not first and condition(f):
+                    return None
+            return None
+        return run
+
+    do_repeat = do_while
+
+    def jump(self, node):
+        signal = node["op"]
+        return lambda f: signal
+
+    do_exit = do_continue = do_return = jump
+
+    def do_evaluate(self, node):
+        value = self.expression(node["value"])
+
+        def run(f):
+            value(f)
         return run
 
     def do_call_block(self, node):
-        place, kind, where = self.place(node["instance"]), node["instance"]["type"]["block"], node["span"][:2]
-        given = [(item["name"], self.expression(item["value"])) for item in node["inputs"]]
-        name = self.shown_place(node["instance"])
-        fixed = {"line": where[0], "node": node["id"], "kind": "call", "instance": name, "block": kind}
+        kind, place, where = node["instance"]["type"], self.place(node["instance"]), node["span"][:2]
+        evaluate, name, machine = self.arguments(node), self.shown_place(node["instance"]), self.machine
+        fixed = {"line": where[0], "node": node["id"], "kind": "call", "instance": name, "block": T.text(kind)}
+        if "unit" in kind:
+            code = machine.code(kind["unit"])
+            move = self.results(node, {k: code.rows[k]["type"] for k in code.output_keys})
 
-        def run(f, steps):
-            arguments = {key: value(f) for key, value in given}
+            def run(f):
+                container, key = place(f)
+                instance = container[key]
+                values, references = evaluate(f)
+                instance.values.update(values)
+                instance.references = references
+                code.run(instance)
+                move(f, instance.values)
+                machine.record(f, {**fixed, "instance": instance.path[len(f.path):-1], "block": code.unit["name"],
+                                   "inputs": {code.rows[k]["name"]: shown(v) for k, v in values.items()}, "outputs": {k: shown(v) for k, v in instance.outputs().items()}})
+            return run
+
+        def run_subset(f):
+            arguments = evaluate(f)[0]
             if arguments.get("PT", 0) < 0:
                 raise PlcError("TIMER_PRESET", f"{name} has a negative preset PT", *where)
             container, key = place(f)
-            block = container[key]
-            block.call(self.time_ms, arguments)
-            steps.append({**fixed, "inputs": arguments, "outputs": dict(block.values)})
-        return run
-
-    def scan(self, input_values: dict) -> dict:
-        """One scan at the current simulated time with the given input image."""
-        values, image = self.frame.values, {}
-        for key, port in self.inputs.items():
-            if port.name in input_values:
-                values[key] = self.accept(port, input_values[port.name])
-                if values[key] is None:
-                    raise ValueError(f"The value of input {port.name} does not fit {T.text(port.type)}")
-            image[port.name] = T.copy(values[key])
-        for row in self.temporary:
-            values[row["key"]] = T.copy(row["initial"])
-        steps = []
-        self.body(self.frame, steps)
-        trace = {"scan": self.scan_count, "time_ms": self.time_ms, "inputs": image, "steps": steps,
-                 "outputs": {name: T.copy(values[key]) for key, name in self.outputs.items()},
-                 "blocks": {self.rows[key]["name"]: dict(v.values) for key, v in values.items() if isinstance(v, SubsetBlock)}}
-        self.scan_count += 1
-        self.time_ms += self.period_ms
-        return trace
+            container[key].call(machine.time_ms, arguments)
+            machine.record(f, {**fixed, "inputs": arguments, "outputs": container[key].outputs()})
+        return run_subset

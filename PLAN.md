@@ -1491,7 +1491,7 @@ Change record: none
 
 ### WP-5.06 Functions, function blocks and control statements
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit edac726 | 2026-12-30
 Lane: E (Claude)
 Depends on: WP-5.05
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`

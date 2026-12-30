@@ -1,12 +1,13 @@
 """Types of the IR: which exist, which widen without loss, which convert, and their start values.
 
 A type is a name ("INT") or one of {"string": n}, {"array": [[low, high], ...], "of": type},
-{"enumeration": KEY}, {"structure": KEY}, {"block": KEY, "library": id}.
+{"enumeration": KEY}, {"structure": KEY}, {"block": KEY, "library": id}, {"unit": KEY}.
 """
 from __future__ import annotations
 
 import math
 import struct
+from itertools import product
 
 from qe_core.automation.types import (
     BITS,
@@ -109,6 +110,11 @@ def size(kind):
     return math.prod(high - low + 1 for low, high in kind["array"])
 
 
+def labels(kind):
+    """The indices of an array as the program writes them, in the order in which it is stored: "1, 2"."""
+    return [", ".join(map(str, index)) for index in product(*(range(low, high + 1) for low, high in kind["array"]))]
+
+
 def fits(value, kind, types) -> bool:
     """True when `value` is a complete value of the type."""
     if isinstance(kind, str):
@@ -137,10 +143,31 @@ def round32(value: float) -> float:
         return math.inf if value > 0 else -math.inf
 
 
-def elements(kind, types) -> int:
-    """How many single values a variable of this type holds."""
-    if isinstance(kind, dict) and "array" in kind:
-        return size(kind) * elements(kind["of"], types)
-    if isinstance(kind, dict) and "structure" in kind:
-        return sum(elements(f["type"], types) for f in types[kind["structure"]]["fields"])
-    return 1
+def elements(kind, types, units=None, known=None) -> int:
+    """How many single values a variable of this type holds, with everything inside its function blocks."""
+    if not isinstance(kind, dict) or "string" in kind or "enumeration" in kind or "block" in kind:
+        return 1
+    if "array" in kind:
+        return size(kind) * elements(kind["of"], types, units, known)
+    known = {} if known is None else known
+    key = next(iter(kind.items()))
+    if key not in known:
+        if "structure" in kind:
+            parts = [f["type"] for f in types[kind["structure"]]["fields"]]
+        else:
+            parts = [v["type"] for v in units[kind["unit"]]["variables"] if v["section"] != "in_out"]
+        known[key] = sum(elements(p, types, units, known) for p in parts)
+    return known[key]
+
+
+def store(container, key, value):
+    """Write a value where it lives. An array or structure keeps its place in memory and gets new contents, so
+    a reference to one of its parts stays valid."""
+    if isinstance(value, dict):
+        for name, part in value.items():
+            store(container[key], name, part)
+    elif isinstance(value, list):
+        for i, part in enumerate(value):
+            store(container[key], i, part)
+    else:
+        container[key] = value
