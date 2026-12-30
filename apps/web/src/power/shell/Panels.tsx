@@ -20,12 +20,12 @@ export function Splitter({ edge, label }: { edge: Edge; label: string }) {
     }} />;
 }
 export function Layout({ left, right, bottom, children }: { left: ReactNode; right: ReactNode; bottom: ReactNode; children: ReactNode }) {
-  const { preferences: p } = usePreferences();
+  const { preferences: p } = usePreferences(), showRight = p.showRight && right !== null;
   return (
-    <div className="layout" style={{ gridTemplateColumns: `${p.showLeft ? `${p.left}px 5px` : "0 0"} minmax(0,1fr) ${p.showRight ? `5px ${p.right}px` : "0 0"}`, gridTemplateRows: `minmax(0,1fr) ${p.showBottom ? `5px ${p.bottom}px` : "0 0"}` }}>
+    <div className="layout" style={{ gridTemplateColumns: `${p.showLeft ? `${p.left}px 5px` : "0 0"} minmax(0,1fr) ${showRight ? `5px ${p.right}px` : "0 0"}`, gridTemplateRows: `minmax(0,1fr) ${p.showBottom ? `5px ${p.bottom}px` : "0 0"}` }}>
       {p.showLeft && <><nav className="left" aria-label="Project tree">{left}</nav><Splitter edge="left" label="Width of the project tree" /></>}
       <main className="centre">{children}</main>
-      {p.showRight && <><Splitter edge="right" label="Width of the drawing tools" /><aside className="right" aria-label="Drawing tools">{right}</aside></>}
+      {showRight && <><Splitter edge="right" label="Width of the drawing tools" /><aside className="right" aria-label="Drawing tools">{right}</aside></>}
       {p.showBottom && <><Splitter edge="bottom" label="Height of the output window" /><div className="bottom">{bottom}</div></>}
     </div>
   );

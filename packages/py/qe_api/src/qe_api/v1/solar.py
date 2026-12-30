@@ -79,6 +79,9 @@ class Equipment(Strict):
 
 class Draft(Strict):
     data: Any
+
+
+class DesignDraft(Draft):
     design_id: str
 
 
@@ -323,20 +326,24 @@ def register(api, store, jobs, lock):
             folder.path(name).unlink()
         return {"removed": name}
 
-    @api.get("/projects/{project}/solar/files/{name}/check")
-    def check_file(project: str, name: str):
-        """The weather against the sun at the site of the project."""
-        value, weather = document(project)["solar"]["data"], Files(store.folder(project)).read(name)
+    @api.post("/projects/{project}/solar/files/{name}/check")
+    def check_file(project: str, name: str, body: Draft):
+        """The weather against the sun at the site of a draft, saved or not."""
+        weather = Files(store.folder(project)).read(name)
+        problems = validate_solar(body.data)
+        if problems:
+            raise StoreError(422, problems)
+        site = body.data["site"]
         if weather["kind"] != "weather":
             raise fail(422, "NOT_WEATHER", "Only weather can be checked", name, "id", "solar_file")
         try:
-            notes = check(arrays(weather, value["site"]), weather, value["site"])
+            notes = check(arrays(weather, site), weather, site)
         except WeatherError as exc:
             notes = [("WEATHER_REFUSED", "error", str(exc))]
         return {"diagnostics": [{"code": c, "severity": s, "message": t, "element_ref": {"element_type": "solar_file", "element_id": name, "field": "ghi"}} for c, s, t in notes]}
 
     @api.post("/projects/{project}/solar/preview")
-    def plan(project: str, body: Draft):
+    def plan(project: str, body: DesignDraft):
         """Modules, strings and voltages of an unsaved design. Nothing is written."""
         store.folder(project)
         problems = validate_solar(body.data)

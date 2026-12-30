@@ -1,0 +1,116 @@
+/** What the solar screens hold beside the document: files, the preview of the plan, runs and results. The document itself lives in the workbench. */
+import { useSyncExternalStore } from "react";
+import { api, ApiError, watch, type Diagnostic, type Envelope } from "../api";
+import { bench, describe } from "../store";
+import { EMPTY_SOLAR, type Design, type Drawing, type SolarDoc, type SolarFile } from "./model";
+
+export type Tab = "plan" | "place" | "equipment" | "conditions" | "operation" | "studies";
+export type Tool = "select" | "area" | "obstacle" | "module" | "meter" | "inverter" | "measure" | "scale";
+export type SolarRun = { envelope: Envelope; result: Record<string, any> | null; freshness: "current" | "stale" };
+export type Listed = { envelope: Envelope; freshness: string; totals?: Record<string, number> };
+type State = {
+  tab: Tab; designId: string; tool: Tool; selected: string | null; colour: "none" | "string" | "inverter" | "light"; files: SolarFile[]; filesOf: string | null;
+  drawing: Drawing | null; notes: Diagnostic[]; drawingOf: SolarDoc | null; drawingFor: string; busy: boolean;
+  running: { id: string; study: string; done: number; text: string } | null; runs: Record<string, Listed[]>; shown: { study: string; run: SolarRun } | null;
+};
+const START: State = { tab: "plan", designId: "", tool: "select", selected: null, colour: "string", files: [], filesOf: null, drawing: null, notes: [], drawingOf: null, drawingFor: "", busy: false, running: null, runs: {}, shown: null };
+
+class Solar {
+  state = START;
+  private listeners = new Set<() => void>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private asked = 0;
+  subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
+  set(change: Partial<State>) { this.state = { ...this.state, ...change }; this.listeners.forEach((l) => l()); }
+  get doc(): SolarDoc { return bench.state.doc?.solar ?? EMPTY_SOLAR; }
+  get project() { return bench.state.project!; }
+  get design(): Design | undefined { return this.doc.designs.find((d) => d.id === this.state.designId) ?? this.doc.designs[0]; }
+  complain(error: unknown) {
+    if (!(error instanceof ApiError)) throw error;
+    for (const d of error.diagnostics) bench.say("error", describe(d), d.element_ref?.element_id ?? null);
+  }
+
+  /** Another project: forget everything that belonged to the last one. */
+  async enter(project: string) {
+    if (this.state.filesOf === project) return;
+    this.set({ ...START, tab: this.state.tab, filesOf: project });
+    await this.refreshFiles();
+    for (const s of this.doc.studies) await this.refreshRuns(s.id);
+  }
+  async refreshFiles() {
+    const project = this.project;
+    try { const { files } = await api.solar.files(project); if (project === this.project) this.set({ files }); } catch (e) { this.complain(e); }
+  }
+  /** Takes a promise that adds or removes a file. Gives back the message of a refusal, for the form that asked. */
+  async file(work: Promise<unknown>, said: string): Promise<string> {
+    try { await work; await this.refreshFiles(); bench.say("info", said); return ""; }
+    catch (e) { if (e instanceof ApiError) return e.diagnostics.map((d) => d.message).join(". "); throw e; }
+  }
+
+  // Editing: every change is one step of undo in the workbench -----------------
+  edit(change: Partial<SolarDoc>) { bench.commit({ solar: { ...this.doc, ...change } }); }
+  editDesign(change: Partial<Design>) {
+    const id = this.design!.id;
+    this.edit({ designs: this.doc.designs.map((d) => (d.id === id ? { ...d, ...change } : d)) });
+  }
+
+  // The plan, drawn by the engine a moment after the last change ----------------
+  preview(delay = 300) {
+    clearTimeout(this.timer);
+    const doc = this.doc, design = this.design, project = this.project;
+    if (!design || (this.state.drawingOf === doc && this.state.drawingFor === design.id)) return;
+    this.timer = setTimeout(async () => {
+      const turn = (this.asked += 1);
+      this.set({ busy: true });
+      try {
+        const { drawing, diagnostics } = await api.solar.preview(project, doc, design.id);
+        if (turn === this.asked) this.set({ drawing, notes: diagnostics, drawingOf: doc, drawingFor: design.id, busy: false });
+      } catch (e) { if (turn === this.asked) this.set({ busy: false }); this.complain(e); }
+    }, delay);
+  }
+
+  // Runs -------------------------------------------------------------------------
+  async run(study: string) {
+    if (this.state.running) return;
+    if (bench.dirty && !(await bench.save())) return;
+    const project = this.project;
+    try {
+      const { run_id } = await api.solar.run(project, study);
+      this.set({ running: { id: run_id, study, done: 0, text: "waiting" } });
+      const end = async () => {
+        if (project !== bench.state.project) return;
+        this.set({ running: null });
+        await this.show(study, run_id, true);
+        await this.refreshRuns(study);
+      };
+      watch(project, run_id, (event) => {
+        if (event.type === "progress" && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });
+        if (event.type === "finished") void end();
+      }, () => setTimeout(() => void end(), 1500));
+    } catch (e) { this.complain(e); }
+  }
+  async show(study: string, run: string, speak = false) {
+    const project = this.project;
+    try {
+      const found = await api.solar.result(project, study, run);
+      if (project !== bench.state.project) return;
+      this.set({ shown: { study, run: found } });
+      if (!speak) return;
+      for (const d of found.envelope.diagnostics) bench.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), d.element_ref?.element_id ?? null);
+      const done = found.envelope.lifecycle === "completed";
+      bench.say(done ? "info" : "error", `Solar study ${study}: ${found.envelope.lifecycle}`);
+    } catch (e) { this.complain(e); }
+  }
+  async refreshRuns(study: string) {
+    const project = this.project;
+    try { const { runs } = await api.solar.runs(project, study); if (project === bench.state.project) this.set({ runs: { ...this.state.runs, [study]: runs } }); }
+    // A study that is not saved yet has no runs on the server.
+    catch (e) { if (!(e instanceof ApiError && e.status === 404)) this.complain(e); }
+  }
+}
+export const solar = new Solar();
+export function useSolar() {
+  useSyncExternalStore(solar.subscribe, () => solar.state);
+  useSyncExternalStore(bench.subscribe, () => bench.state);
+  return solar;
+}

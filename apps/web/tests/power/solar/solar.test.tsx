@@ -1,0 +1,63 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NumberBox } from "../../../src/power/solar/Form";
+import { aligned, area, compass, fresh, identifier, inside, moduleAt, newSegment, number, outline, put, withRacking, type Drawing, type XY } from "../../../src/power/solar/model";
+
+afterEach(cleanup);
+const field: XY[] = [[0, 0], [10, 0], [10, 4], [0, 4]];
+
+describe("the plan", () => {
+  it("measures and hits shapes", () => {
+    expect(area(field)).toBe(40);
+    expect(inside([5, 2], field)).toBe(true);
+    expect(inside([5, 5], field)).toBe(false);
+    expect(aligned([0, 0], [10, 1])).toEqual([Math.hypot(10, 1), 0]);
+    const [x, y] = aligned([10, 0], [10.5, 8], [0, 0]);
+    expect(x).toBeCloseTo(10); expect(y).toBeCloseTo(Math.hypot(0.5, 8));
+  });
+  it("draws a module where the engine put it, north up", () => {
+    const row = ["A/0/0-0", 1, 2, 3, 0, 0, 4, 0, 1] as Drawing["modules"][number];
+    expect(outline([row])).toBe("M1 -2l3 0l0 -4l-3 0z");
+    expect(moduleAt({ modules: [row] } as Drawing, [2, 5])).toBe(0);
+    expect(moduleAt({ modules: [row] } as Drawing, [2, 7])).toBe(-1);
+  });
+  it("starts with modules that look to the equator", () => {
+    expect(newSegment("a", field, "m", -12.8)).toMatchObject({ azimuth_deg: 0, tilt_deg: 13 });
+    expect(newSegment("a", field, "m", 48)).toMatchObject({ azimuth_deg: 180, tilt_deg: 35 });
+    expect(withRacking(newSegment("a", field, "m", 5), "tracker").tracker).toEqual({ largest_angle_deg: 55, backtrack: true });
+    expect(compass(-10)).toBe("N"); expect(compass(225)).toBe("SW");
+  });
+});
+describe("small helpers", () => {
+  it("changes one place and leaves the rest alone", () => {
+    const a = { x: { y: [1, 2], z: 3 }, w: {} }, b = put(a, "x.y.1", 9);
+    expect(b).toEqual({ x: { y: [1, 9], z: 3 }, w: {} });
+    expect(a.x.y[1]).toBe(2); expect(b.w).toBe(a.w);
+  });
+  it("names things", () => {
+    expect(fresh([{ id: "area-1" }, { id: "area-3" }], "area")).toBe("area-2");
+    expect(identifier("  Meter of the mill (2025) ")).toBe("Meter-of-the-mill-2025");
+    expect(number(-0.0001, 1)).toBe("0.0"); expect(number(null)).toBe("-");
+  });
+});
+describe("a number field", () => {
+  it("takes a number over once, with a comma too, and refuses the rest in words", () => {
+    const change = vi.fn();
+    render(<NumberBox label="Tilt" value={15} min={0} max={90} onChange={change} />);
+    const box = screen.getByLabelText("Tilt");
+    fireEvent.change(box, { target: { value: "12,5" } }); expect(change).not.toHaveBeenCalled();
+    fireEvent.blur(box); expect(change.mock.calls).toEqual([[12.5]]);
+    fireEvent.change(box, { target: { value: "95" } }); fireEvent.blur(box); expect(screen.getByRole("alert").textContent).toBe("At most 90");
+    fireEvent.change(box, { target: { value: "" } }); fireEvent.blur(box); expect(screen.getByRole("alert").textContent).toBe("A number is needed");
+    expect(change).toHaveBeenCalledTimes(1);
+  });
+});
+describe("colours of the plan", () => {
+  it("have no blue hue", () => {
+    const text = ["Plan.tsx", "solar.css"].map((f) => readFileSync(resolve(import.meta.dirname, "../../../src/power/solar", f), "utf8")).join(""), colours = text.match(/#[0-9a-f]{6}/gi)!;
+    expect(colours.length).toBeGreaterThan(12);
+    for (const c of colours) { const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as [number, number, number]; expect(b, c).toBeLessThanOrEqual(Math.max(r, g)); }
+  });
+});

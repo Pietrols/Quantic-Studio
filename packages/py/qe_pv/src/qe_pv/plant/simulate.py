@@ -27,7 +27,7 @@ TRACKER_ANGLES = np.radians(np.arange(-60, 61, 20))
 class Plant:
     """What the drawing fixes, before any weather: modules, strings, shadows by direction are asked from here."""
 
-    def __init__(self, design):
+    def __init__(self, design, wire=True):
         self.design = design
         self.types = {m["id"]: m for m in design["modules"]}
         self.modules, self.tables = build(design, models.darkest_day)
@@ -43,7 +43,12 @@ class Plant:
         self._leave_shaded()
         self.kinds = kinds(self.modules, self.tables, self.segments, design["keepouts"])
         self.volts = [self._volts(z) for z in design["zones"]]
-        self.strings, self.inverters, self.combiners, self.idle = connect(design, self.modules, self.volts)
+        self.strings, self.inverters, self.combiners, self.idle = [], [], [], []
+        if wire:
+            self.wire()
+
+    def wire(self):
+        self.strings, self.inverters, self.combiners, self.idle = connect(self.design, self.modules, self.volts)
 
     def _faces(self):
         """All directions in which modules look: (segment, side)."""

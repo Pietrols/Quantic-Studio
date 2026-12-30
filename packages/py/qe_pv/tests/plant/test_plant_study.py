@@ -112,7 +112,9 @@ def test_preview_without_weather():
     assert len(drawing["modules"][0]) == len(drawing["module_columns"])
     empty = document({"polygon": [[0, 0], [1, 0], [1, 1]]}, operation=None)
     nothing, problems = preview(resolve(empty, "S"))
-    assert nothing is None and problems[0]["element_ref"]["element_id"] == "Z"
+    assert nothing["module_count"] == 0 and nothing["strings"] == [] and problems[0]["element_ref"]["element_id"] == "Z"
+    high = preview(resolve(document(operation=None, inverter={"v_mpp_min_v": 900}), "S"))
+    assert high[0]["module_count"] == 500 and high[0]["strings"] == [] and "No string fits" in high[1][0]["message"]
     bare = document(operation=None)
     bare["designs"][0]["zones"] = []
     assert preview(resolve(bare, "S"))[0]["module_count"] == 500

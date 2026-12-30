@@ -155,8 +155,11 @@ def test_files(client, monkeypatch):
     assert client.post(f"{BASE}/solar/files", json={"id": "photo2", "name": "Plan", "kind": "picture", "text": "1|data:text/html;base64,AAAA"}).status_code == 422
     assert client.post(f"{BASE}/solar/files/photo/remove").json() == {"removed": "photo"}
     assert client.post(f"{BASE}/solar/files/average-days/remove").status_code == 409
-    codes = {d["code"] for d in client.get(f"{BASE}/solar/files/average-days/check").json()["diagnostics"]}
+    codes = {d["code"] for d in client.post(f"{BASE}/solar/files/average-days/check", json={"data": document(client)["data"]}).json()["diagnostics"]}
     assert codes == {"WEATHER_AVERAGE", "WEATHER_WIND"}
+    elsewhere = copy.deepcopy(document(client)["data"])
+    elsewhere["site"] |= {"longitude_deg": -150}
+    assert client.post(f"{BASE}/solar/files/average-days/check", json={"data": elsewhere}).json()["diagnostics"][0]["severity"] == "error"
 
 
 def test_pvgis_is_asked_for_the_place_only(client, monkeypatch):

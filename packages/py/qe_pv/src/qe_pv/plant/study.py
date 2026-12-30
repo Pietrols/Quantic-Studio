@@ -34,15 +34,19 @@ def _refuse(exc):
 
 
 def preview(design):
-    """(drawing, notices) without any weather, for the plan while it is being drawn."""
+    """(drawing, notices) without any weather, for the plan while it is being drawn. Modules show even when no string fits."""
+    problems = []
     try:
-        plant = Plant(design)
-    except (LayoutError, WiringError) as exc:
+        plant = Plant(design, wire=False)
+        plant.wire()
+    except LayoutError as exc:
         return None, _refuse(exc)
+    except WiringError as exc:
+        problems = _refuse(exc)
     from .results import checks
 
     table, notes = checks(plant) if plant.strings else ([], [])
-    return drawing(plant) | {"zones": table, "dc_kw": plant.rated_kw(), "module_count": len(plant.modules)}, _notes(notes)
+    return drawing(plant) | {"zones": table, "dc_kw": plant.rated_kw(), "module_count": len(plant.modules)}, problems + _notes(notes)
 
 
 def run(design, weather_document, profiles=None, progress=lambda *_: None):

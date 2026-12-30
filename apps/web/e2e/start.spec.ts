@@ -4,7 +4,7 @@ test("the power workbench is the start page, and every other workspace is one st
   await page.goto("/");
   await expect(page.getByRole("menubar", { name: "Main menu" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Window" }).click();
-  await page.getByRole("menuitem", { name: "Solar PV and PLC workspaces" }).click();
+  await page.getByRole("menuitem", { name: "PLC and first PV workspaces" }).click();
   await expect(page).toHaveURL(/classic\.html$/);
   await page.getByLabel("Project", { exact: true }).selectOption("phase2_pv");
   await expect(page.getByRole("heading", { name: "Solar PV workspace" })).toBeVisible();
@@ -23,7 +23,7 @@ test("unsaved work is not lost on the way to another workspace", async ({ page }
   await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
   page.once("dialog", (dialog) => void dialog.dismiss());
   await page.getByRole("menuitem", { name: "Window" }).click();
-  await page.getByRole("menuitem", { name: "Solar PV and PLC workspaces" }).click();
+  await page.getByRole("menuitem", { name: "PLC and first PV workspaces" }).click();
   await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/classic/);
 });
