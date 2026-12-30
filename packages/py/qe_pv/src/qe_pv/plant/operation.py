@@ -150,8 +150,17 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
             if g and need > 1e-9:
                 made = min(g["p_kw"], max(need, g["p_kw"] * g["lowest_load_percent"] / 100)) if g["with_grid"] else 0.0
                 over = max(0.0, made - need)
-                brought -= min(over, brought)
                 need = max(0.0, need - made)
+                # Its lowest load can be more than is missing. The rest replaces import, then the battery; then it charges, leaves to the grid, or is burnt.
+                less = min(over, brought)
+                brought, over = brought - less, over - less
+                less = min(over, discharge)
+                discharge, over = discharge - less, over - less
+                if b and discharge == 0:
+                    more = min(over, room - charge)
+                    charge, over = charge + more, over - more
+                more = min(over, most_out - sent)
+                sent, flows["dumped"][k] = sent + more, over - more
             if b and discharge == 0 and (hour in b["grid_charge_hours"] or state < keep):
                 # The reserve for outages fills up again as soon as the grid is back; more than that only in the chosen hours.
                 full = size if hour in b["grid_charge_hours"] else keep
@@ -241,7 +250,9 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
     energy = {k: float(np.sum(flows[k] * hours)) for k in FLOWS}
     made = float(np.sum(np.maximum(sun, 0) * hours))
     whole = energy["served"] + energy["unmet"]  # with the pump and the own use of the plant
-    used = made - energy["exported"] - energy["not_made"] - energy["no_voltage"]
+    # While the generator runs beside the grid no sun is left over, so what is exported then comes from the generator.
+    sold = float(np.sum(np.where(flows["generated"] > 0, 0, flows["exported"]) * hours))
+    used = made - sold - energy["not_made"] - energy["no_voltage"]
     first = operation["battery"]["capacity_kwh"] * max(operation["battery"]["lowest_percent"], operation["battery"]["first_percent"]) / 100 * fade_in(year) if operation["battery"] else 0.0
     answer = {"energy": {"demand_kwh": float(np.sum(demand * hours)), "sun_kwh": made, **{f"{k}_kwh" if k != "fuel_l" else k: v for k, v in energy.items()}},
               "shares": {"own_use_percent": 100 * used / made if made else None, "covered_percent": 100 * (1 - (energy["imported"] + energy["unmet"] + energy["generated"]) / whole) if whole else None,

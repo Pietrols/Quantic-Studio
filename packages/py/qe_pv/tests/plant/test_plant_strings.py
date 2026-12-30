@@ -181,3 +181,22 @@ def test_inverter_by_hand():
     assert three.output(np.full(3, 60.0), np.array([500, 700, 800.0])) == pytest.approx([58.2, 58.8, 60 * 0.9775], rel=1e-3)
 
 
+
+
+@pytest.mark.parametrize("sizes, inputs", [((98, 1, 1), 10), ((1, 98, 1, 1), 5), ((7,), 3), ((50, 50), 7), ((3, 0, 200), 12)])
+def test_unequal_groups_share_the_inputs(sizes, inputs):
+    """Every string gets an input that exists, no input mixes two groups, and the fullest input is as empty as it can be."""
+    from types import SimpleNamespace
+
+    from qe_pv.plant.wiring import _spread
+    groups = [[SimpleNamespace() for _ in range(n)] for n in sizes]
+    slots = [(k // 5, k % 5) for k in range(inputs)]
+    _spread(groups, slots, 0)
+    held = {}
+    for g, group in enumerate(groups):
+        for s in group:
+            held.setdefault((s.inverter, s.input), []).append(g)
+    assert set(held) <= set(slots) and all(len(set(v)) == 1 for v in held.values()) and sum(map(len, held.values())) == sum(sizes)
+    # Smallest possible fullest input: the smallest m for which the groups need no more inputs than there are.
+    least = next(m for m in range(1, 1000) if sum(math.ceil(n / m) for n in sizes) <= inputs)
+    assert max(map(len, held.values())) == least

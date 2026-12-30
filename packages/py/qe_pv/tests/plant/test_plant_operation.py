@@ -193,3 +193,29 @@ def test_exceedance_by_hand():
     # P90: the point of the normal curve with 10 % below it.
     z = (levels[90] / 1000 - 1) / 0.05
     assert 0.5 * (1 + math.erf(z / math.sqrt(2))) == pytest.approx(0.10)
+
+
+def test_a_generator_beside_the_grid_loses_nothing():
+    """Need 5, no import: the generator must make 20. 15 are left: burnt, sold, or stored, in the order that is possible."""
+    beside, closed = GENERATOR | {"with_grid": True}, {"import_limit_kw": 0, "export_limit_kw": 0, "outages": []}
+    f, _ = solve([0], [5], [1], generator=beside, grid=closed)
+    assert f["generated"][0] == 20 and f["served"][0] == 5 and f["dumped"][0] == 15
+    f, _ = solve([0], [5], [1], generator=beside, grid=closed | {"export_limit_kw": 6})
+    assert f["exported"][0] == 6 and f["dumped"][0] == 9
+    f, state = solve([0], [5], [1], generator=beside, grid=closed, battery=BATTERY | {"first_percent": 10})
+    assert f["charged"][0] == 15 and state[0] == pytest.approx(10 + 13.5) and f["dumped"][0] == 0
+
+
+def test_power_balance_of_every_interval():
+    """What comes in goes out, for chance plants of every kind. Sources and sinks are added here, not in the program."""
+    rng = np.random.default_rng(11)
+    for turn in range(120):
+        n, limit = 48, lambda: float(rng.choice([0, 10, 60])) if rng.random() < 0.6 else None  # noqa: E731
+        battery = BATTERY | {"use": str(rng.choice(["own_use", "peak", "hours", "outage_only"])), "peak_kw": 15, "discharge_hours": [18, 19], "grid_charge_hours": [2], "reserve_percent": float(rng.choice([10, 40])), "forms_island": bool(rng.random() < 0.7)} if rng.random() < 0.6 else None
+        generator = GENERATOR | {"with_grid": bool(rng.random() < 0.6)} if rng.random() < 0.6 else None
+        sun, demand = rng.uniform(-1, 90, n), rng.uniform(0, 80, n)
+        f, state = solve(sun, demand, rng.random(n) < 0.7, battery=battery, generator=generator, grid={"import_limit_kw": limit(), "export_limit_kw": limit(), "outages": []})
+        come = np.maximum(sun, 0) - f["not_made"] - f["no_voltage"] + f["imported"] + f["generated"] + f["discharged"]
+        assert come == pytest.approx(f["served"] + f["exported"] + f["charged"] + f["dumped"], abs=1e-9), turn
+        assert f["served"] + f["unmet"] == pytest.approx(demand + np.maximum(0, -sun), abs=1e-9) and min(v.min() for v in f.values()) > -1e-9
+        assert not np.any((f["charged"] > 1e-9) & (f["discharged"] > 1e-9)) and state.min() >= (10 if battery else 0) - 1e-9

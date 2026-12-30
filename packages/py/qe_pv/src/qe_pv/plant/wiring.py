@@ -166,11 +166,10 @@ def _spread(by_look, inputs, base):
             i, n = inputs[k * len(inputs) // total]
             string.inverter, string.input = base + i, n
         return
-    shares = [len(g) * len(inputs) / total for g in by_look]
-    counts = [max(1, math.floor(s)) if g else 0 for s, g in zip(shares, by_look, strict=True)]
-    for k in sorted(range(len(shares)), key=lambda k: counts[k] - shares[k]):
-        if sum(counts) < len(inputs):
-            counts[k] += 1
+    # One input for every group, then each further input to the group whose inputs are fullest. So the sum always is the number of inputs.
+    counts = [1 if g else 0 for g in by_look]
+    for _ in range(len(inputs) - sum(counts)):
+        counts[max((k for k, g in enumerate(by_look) if g), key=lambda k: len(by_look[k]) / counts[k])] += 1
     at = 0
     for group, count in zip(by_look, counts, strict=True):
         slots = inputs[at:at + count]
