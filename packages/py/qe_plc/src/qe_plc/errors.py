@@ -9,6 +9,7 @@ class PlcError(Exception):
 
     def __init__(self, code: str, message: str, line: int, column: int):
         self.code, self.message, self.line, self.column = code, message, line, column
+        self.unit = None  # program unit in capitals, where a program has several
         super().__init__(f"{code} at {line}:{column}: {message}")
 
     def diagnostic(self, program_id: str = "program") -> Diagnostic:

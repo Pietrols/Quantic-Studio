@@ -3,9 +3,9 @@ import copy
 
 import pytest
 from qe_core.automation import validate_project
-from qe_plc import InputEvent
-from qe_plc.ir import run_ir
-from qe_plc.st import build_project
+from qe_plc import InputEvent, PlcError
+from qe_plc.ir import Machine, run_ir
+from qe_plc.st import build_project, locate
 
 
 def var(name, section, kind, **more):
@@ -55,3 +55,25 @@ def test_wrong_links_and_profiles(project):
     project["controllers"][0]["profile"] = {"profile_id": "quantic-st-0.1", "version": "0.1.0"}
     assert {d.code for d in validate_project(project)} == {"PROFILE_TYPE"}
     assert not build_project(project, "i1").ok
+
+
+def test_a_stored_program_uses_stored_functions_and_blocks(project):
+    project["program_units"] += [
+        {"id": "f1", "name": "Percent", "kind": "function", "return_type": "REAL", "body": {"language": "st", "text": "Percent := UINT_TO_REAL(X) * 100.0 / Full;"},
+         "variables": [{"id": "f-x", "name": "X", "section": "input", "type": "UINT"}, {"id": "f-full", "name": "Full", "section": "input", "type": "REAL", "initial": 20000.0}]},
+        {"id": "b1", "name": "Tally", "kind": "function_block", "body": {"language": "st", "text": "N := N + 1;\nIF N > 2 THEN\n  N := 1 / (N - N);\nEND_IF;"},
+         "variables": [{"id": "b-n", "name": "N", "section": "output", "type": "INT"}]}]
+    unit = project["program_units"][0]
+    unit["variables"].append(var("Count", "internal", "Tally"))
+    unit["body"]["text"] = "Level := Percent(X := WORD_TO_UINT(Raw)); Count();"
+    built = build_project(project, "i1")
+    assert built.ok, built.diagnostics
+    result = run_ir(built.value, period_ms=100, duration_ms=500, events=[InputEvent(0, "Raw", 5000)])
+    assert [s["outputs"]["Level"] for s in result["scans"]] == [25.0, 25.0] and result["scans"][1]["blocks"] == {"Count": {"N": 2}}
+    # The fault is in the third scan, inside the block: its place is a line of the body of Tally.
+    machine = Machine(built.value, 100)
+    machine.scan({})
+    machine.scan({})
+    with pytest.raises(PlcError) as error:
+        machine.scan({})
+    assert locate(error.value, project).element_ref == {"element_type": "program_units", "element_id": "b1", "field": "body:3:10"}

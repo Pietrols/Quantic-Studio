@@ -77,7 +77,7 @@ def _statements(body, declarations):
         else:
             given = [{"name": name, "value": _expression(expr, declarations)} for name, expr, _, _ in item.params]
             names = {row["name"] for row in given}
-            found.append({"op": "call_block", "span": span, "text": declarations[item.instance].name, "inputs": given,
+            found.append({"op": "call_block", "span": span, "text": declarations[item.instance].name, "inputs": given, "in_outs": [], "outputs": [],
                           "instance": _variable(item.instance, {"block": declarations[item.instance].type, "library": SUBSET_LIBRARY}, span),
                           "omitted": [{"name": n, "rule": "default_value"} for n in BLOCKS[declarations[item.instance].type][0]
                                       if n not in names]})
@@ -92,7 +92,7 @@ def build_subset(source: str) -> dict:
                   "constant": False, "retain": False,
                   "initial": round32(float(d.initial)) if d.type == "REAL" else d.initial} for d in program.decls.values()]
     document = {"ir_version": IR_VERSION, "profile": dict(PROFILE), "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
-                "types": {}, "entry": program.name.upper(),
+                "step_limit": None, "types": {}, "entry": program.name.upper(),
                 "units": {program.name.upper(): {"name": program.name, "kind": "program", "variables": variables,
                                                  "body": _statements(program.body, program.decls)}}}
     return load_ir(number(document))

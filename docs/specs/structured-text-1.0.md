@@ -1,7 +1,7 @@
 # Structured Text, language quantic-st-1.0
 
-Status: types and expressions built with WP-5.05. Functions, function blocks and loops come with WP-5.06, the instruction
-library with WP-5.07. Until then the profile `quantic-st-1.0` is a draft. Code: `packages/py/qe_plc/src/qe_plc/st/`.
+Status: types and expressions built with WP-5.05, functions, function blocks and loops with WP-5.06. The instruction library
+comes with WP-5.07. Until then the profile `quantic-st-1.0` is a draft. Code: `packages/py/qe_plc/src/qe_plc/st/`.
 
 We do not own IEC 61131-3. This page describes our own language; it follows the owned books and public vendor pages where they
 state a rule, and says **(choice)** where the rule is ours. `quantic-st-0.1` keeps its own page and its own behaviour.
@@ -12,7 +12,8 @@ Sources:
   Structured Text pp. 167 to 173, operators Table 6.3, p. 168.
 - [R1] Rockwell Automation, Studio 5000 instruction set, "REAL to Integer", accessed 2026-12-30.
 - [A1] ABB Automation Builder help, "REAL_TO conversions", accessed 2026-12-30.
-- [F1] ABB Automation Builder help, "FOR", accessed 2026-12-30.
+- [F1] ABB Automation Builder help, "FOR loop" and "ST instruction FOR", accessed 2026-12-30.
+- [R2] Rockwell Automation, Studio 5000 instruction set, "FOR_DO", accessed 2026-12-30.
 - IEEE 754 binary32 and binary64 for REAL and LREAL.
 
 ## 1. The principle
@@ -93,21 +94,75 @@ Equal levels go from left to right. Note that `-2 ** 2` is -4.
 | whole number to real | nearest real | IEEE 754 |
 | number to BOOL | FALSE for 0, else TRUE | (choice) |
 
-## 6. Diagnostics
+## 6. Program units
+
+```
+FUNCTION Scale : REAL                         FUNCTION_BLOCK Counter
+VAR_INPUT Raw : INT; High : REAL := 100.0;    VAR_INPUT Up : BOOL; END_VAR
+END_VAR                                       VAR_OUTPUT N : INT; END_VAR
+Scale := Raw * High / 1000.0;                 VAR Old : BOOL; END_VAR
+END_FUNCTION                                  IF Up AND NOT Old THEN N := N + 1; END_IF;
+                                              Old := Up;
+Level := Scale(Raw := Value);                 END_FUNCTION_BLOCK
+C1(Up := Button, N => Total);
+```
+
+| | Function | Function block |
+| --- | --- | --- |
+| Memory | none: every call starts again | each instance keeps its own |
+| Called | in an expression, or alone | as a statement, by instance |
+| Omitted input | its initial value | the value of the previous call; at first its initial value [Schneider, `capability-register.md` AF7] |
+| Can hold blocks | no | yes, also arrays of them |
+
+Parameters:
+
+- **Input** (`IN := x`): a copy. The unit cannot write it **(choice)**.
+- **Output** (`Q => x`): copied to x when the call ends. Outside a call it is read as `C1.N`.
+- **In-out** (`VAR_IN_OUT`): the variable of the caller itself. Type and length must be equal. It must always be given. Two in-outs may
+  name the same variable, or a structure and one of its fields; they then share it.
+- A function may be called without names, in the order of its inputs and in-outs. All arguments have names or none has. The
+  inputs of a function block always have names **(choice)**.
+
+Scope: a unit sees its own variables only. Global variables come with the runtime package. A variable cannot have the name of a
+program unit. `RETURN` leaves the unit. The result of a function that never sets it is the start value of its type.
+
+A function that calls itself, directly or through others, and a block inside itself are refused before a run. Calls may be
+nested until the deepest path holds 330 operations.
+
+## 7. Statements
+
+- **CASE** takes a whole number or an enumeration. Labels are literals, lists and ranges `1, 3..5:`. Exactly one branch runs, or ELSE, or
+  none. A value with two branches is refused **(choice)**.
+- **FOR i := a TO b BY s**: a, b and s are read once, before the first turn **(choice)**. The test comes before each turn [F1], so the
+  body may never run. The body cannot change i **(choice)**. After the loop i holds the first value beyond the end, or the last
+  value when its type cannot hold that one. A loop to the largest value of its type therefore ends; [F1] warns that it runs for ever in
+  that system. A step of 0 is refused or stops the run.
+- **WHILE** tests before each turn. **REPEAT** tests after each turn and ends when UNTIL is TRUE.
+- **EXIT** leaves the innermost loop. **CONTINUE** goes to its next test.
+- **Budget:** a scan runs at most 1,000,000 statements and turns (choice), then stops with `EXECUTION_LIMIT` at the statement that was
+  running. Real controllers stop in the same way when a loop takes too long [R2].
+
+The working of a scan keeps its first 2000 steps and a run its first 200,000; `steps_omitted` counts the rest.
+
+## 8. Diagnostics
 
 Before a run: the codes of `structured-text-subset.md` section 7, and `ARRAY_BOUNDS`, `TYPE_STRUCTURE`, `RESERVED_NAME`,
-`CONSTANT`, `RETAIN`, `NOT_CONSTANT`, `STRING_LENGTH`. During a run: `INT_OVERFLOW`, `TIME_OVERFLOW`, `REAL_RANGE`, `DIVIDE_BY_ZERO`,
+`CONSTANT`, `RETAIN`, `NOT_CONSTANT`, `STRING_LENGTH`, `RECURSION`, `MISSING_ARGUMENT`, `BLOCK_SECTION`, `LOOP_VARIABLE`,
+`NOT_IN_LOOP`, `CASE_LABEL`, `MEMORY_LIMIT`. During a run: `EXECUTION_LIMIT`, `LOOP_STEP`, `INT_OVERFLOW`, `TIME_OVERFLOW`, `REAL_RANGE`, `DIVIDE_BY_ZERO`,
 `INDEX_RANGE`, `CONVERSION_RANGE`, `STRING_LENGTH`. A program of a stored project names its program unit and `body:line:column`.
 
 Limits: 64 statements and 40 parts of an expression inside one another, 199 operators that depend on one another.
 
-## 7. Not in the language
+## 9. Not in the language
 
 Pointers and references, direct addresses (`%IX0.0`, AT), access to one bit (`W.3`), date types, LTIME, WSTRING, classes and
-methods, GOTO. Each is refused by name.
+methods, GOTO, global variables, EN and ENO. Each is refused by name.
 
-## 8. Evidence
+## 10. Evidence
 
 Whole numbers, bits, reals and conversions agree with NumPy fixed-width types and exact fractions over every type, including
 the edges. 1500 random mixed expressions agree with a second evaluation written for the test. 4000 random word sequences gave
-a diagnostic or ran.
+a diagnostic or ran. 800 random programs with loops, CASE
+and functions agree with the same programs in Python. The Structured Text examples of [B] section 6.3 give the printed
+behaviour in a private test, with two notes: its FOR example counts down but prints a positive step, and its furnace example gives
+one temperature to two branches.
