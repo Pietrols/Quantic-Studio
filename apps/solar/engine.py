@@ -77,6 +77,52 @@ def thermal_mean(target, durations, initial, tau):
     return np.array(means), np.array(ends)
 
 
+def check_balance(p, storage, hours):
+    """Reject invalid interval ledgers before aggregating or publishing a result."""
+
+    def equal(left, right, name):
+        if not math.isclose(left, right, rel_tol=1e-10, abs_tol=1e-8):
+            raise ValueError(f"{name} energy balance did not reconcile")
+
+    if not all(math.isfinite(v) for v in (*p.values(), *storage.values())):
+        raise ValueError("Nonfinite interval ledger")
+    equal(
+        p["dc"],
+        sum(p[k] for k in ("cable", "conversion", "clipping", "ac"))
+        + p.get("charge_dc", 0),
+        "DC",
+    )
+    equal(
+        p["ac"] + p["grid_import"] + p.get("battery_to_meter", 0),
+        sum(
+            p[k]
+            for k in (
+                "served",
+                "grid_export",
+                "transformer",
+                "outage_loss",
+                "auxiliary",
+                "curtailed",
+            )
+        )
+        + p.get("charge_ac", 0),
+        "AC",
+    )
+    equal(p["demand"], p["served"] + p["unmet"], "Demand")
+    if storage:
+        equal(
+            storage["closing_kwh"] - storage["opening_kwh"],
+            hours
+            * (p["charge_dc"] + p["charge_ac"] - p["discharge"] - p["battery_loss"]),
+            "Battery",
+        )
+        equal(
+            storage["closing_kwh"],
+            storage["initial_remaining_kwh"] + storage["solar_remaining_kwh"],
+            "Energy origin",
+        )
+
+
 def simulate(study, progress=lambda *_: None):
     rows, provenance = parse(study.resource)
     d = study.design
@@ -186,6 +232,7 @@ def simulate(study, progress=lambda *_: None):
         if battery:
             adjustments, state = battery.step(net, row, d)
             powers.update(adjustments)
+        check_balance(powers, state, row.hours)
         output.append(
             {
                 "start": row.start.isoformat(),

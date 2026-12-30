@@ -75,17 +75,24 @@ def calculate(job, study):
         with lock:
             if job["status"] == "running":
                 job.update(status="failed", error=str(exc))
+    finally:
+        with lock:
+            job["worker_active"] = False
 
 
 @app.post("/runs")
 def start(study: Study):
     token = secrets.token_hex(16)
     with lock:
-        if sum(j["status"] == "running" for j in jobs.values()) >= 2:
+        if sum(j["worker_active"] for j in jobs.values()) >= 2:
             raise HTTPException(429, "Two studies already running")
         while len(jobs) >= 6:
-            del jobs[next(k for k, j in jobs.items() if j["status"] != "running")]
-        jobs[token] = job = {"status": "running", "progress": [0, 0]}
+            del jobs[next(k for k, j in jobs.items() if not j["worker_active"])]
+        jobs[token] = job = {
+            "status": "running",
+            "progress": [0, 0],
+            "worker_active": True,
+        }
         pool.submit(calculate, job, study)
     return {"token": token}
 

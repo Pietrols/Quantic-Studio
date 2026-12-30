@@ -63,3 +63,29 @@ def test_cancel_does_not_replace_a_result(monkeypatch):
     finally:
         release.set()
     assert client.get("/runs/" + token + "/export/csv").status_code == 409
+
+
+def test_cancelled_workers_remain_bounded(monkeypatch):
+    import threading
+
+    from apps.solar import server
+
+    release = threading.Event()
+
+    def paused(study, progress):
+        release.wait(timeout=5)
+        progress(1, 1)
+        return {}
+
+    monkeypatch.setattr(server, "simulate", paused)
+    try:
+        tokens = [client.post("/runs", json=demo()).json()["token"] for _ in range(2)]
+        for token in tokens:
+            assert client.delete("/runs/" + token).json() == "cancelled"
+        assert client.post("/runs", json=demo()).status_code == 429
+    finally:
+        release.set()
+        for _ in range(100):
+            if not any(j["worker_active"] for j in server.jobs.values()):
+                break
+            time.sleep(0.01)
