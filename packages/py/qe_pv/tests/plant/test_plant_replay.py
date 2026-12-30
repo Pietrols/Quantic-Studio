@@ -105,6 +105,52 @@ def test_any_damaged_byte_gives_a_reason_and_no_crash(made):
     assert refused > 350
 
 
+def _spoil(value, rng):
+    """One place anywhere in a JSON document gets another value, another type, or goes away."""
+    spot = value
+    while True:
+        keys = list(spot) if isinstance(spot, dict) else range(min(len(spot), 40))
+        key = rng.choice(list(keys))
+        if isinstance(spot[key], (dict, list)) and spot[key] and rng.random() < 0.8:
+            spot = spot[key]
+            continue
+        if isinstance(spot, dict) and rng.random() < 0.2:
+            del spot[key]
+        else:
+            spot[key] = rng.choice([None, True, [], {}, [[]], "", "x", -1, 0, 1e300, float("nan"), float("inf"), 10 ** 400, [None], {"a": 1}])
+        return
+
+
+def test_archives_with_fitting_hashes_and_nonsense_inside(made):
+    """A kind that is a list, a missing field, a number beyond all limits: a reason each time (review of PR 102)."""
+    with pytest.raises(ReplayError, match="File avg"):
+        unpack(rebuilt(made[3], weather=lambda w: w.update(kind=[])))
+    rng, refused = random.Random(9), 0
+    small = rebuilt(made[3], result=lambda r: [r.pop(k) for k in ("drawing", "series", "working")])
+    for turn in range(900):
+        part = rng.choice(["solar", "solar", "weather", "manifest"])
+        try:
+            found = unpack(rebuilt(small, **{part: lambda v: [_spoil(v, rng) for _ in range(rng.choice([1, 1, 3]))]}))
+            json.dumps(found["design"], allow_nan=False)
+        except ReplayError:
+            refused += 1
+        except Exception as exc:
+            raise AssertionError(f"turn {turn}, {part}: {exc!r}") from exc
+    assert refused > 300
+    # The result is only compared, so nonsense in it is a difference and no reason to stop.
+    d, _, result, _ = made
+    old = {k: v for k, v in result.items() if k not in ("drawing", "series", "working")}
+    for turn in range(400):
+        bad = copy.deepcopy(old)
+        for _ in range(rng.choice([1, 1, 4])):
+            _spoil(bad, rng)
+        try:
+            text = report(bad, old, {"study_id": "S"} | ENVELOPE)
+            assert json.dumps(text, allow_nan=False) and validate(text, "pv/solar-replay") == []
+        except Exception as exc:
+            raise AssertionError(f"turn {turn}: {exc!r}") from exc
+
+
 def test_size_and_rights(made, monkeypatch):
     from qe_pv.plant import replay
     monkeypatch.setitem(replay.LIMITS, "result.json", 1000)

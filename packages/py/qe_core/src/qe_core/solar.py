@@ -16,7 +16,7 @@ SERIES = {"weather": {"ghi": (0, 2000), "dhi": (0, 1500), "air_c": (-90, 70), "w
 
 def validate_solar_file(value):
     kind = value.get("kind") if isinstance(value, dict) else None
-    if kind not in FILES:
+    if not isinstance(kind, str) or kind not in FILES:
         return [diagnostic("SCHEMA_INVALID", "A solar file holds weather, a profile or a picture", "solar_file", "file", "kind")]
     # A year of minutes has half a million values. The schema checks the form with one of each, a plain loop checks the rest.
     short = {k: v[:1] if isinstance(v, list) and k != "notes" else v for k, v in value.items()}
