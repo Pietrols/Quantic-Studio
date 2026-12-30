@@ -105,6 +105,6 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
             notes.append(("BATTERY_START", "info", f"The battery starts with {plan['battery']['first_kwh']:.0f} kWh and ends with {plan['battery']['last_kwh']:.0f} kWh", "operation", operation["id"]))
         if operation["uncertainty"] and complete:
             plan["exceedance"] = operate.exceedance(result["totals"]["energy_kwh"], operation["uncertainty"])
-    result = {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), **result, "operation": plan, "series": series(answer, weather, extra), "drawing": drawing(plant), "left_out": list(LEFT_OUT), "working": working(plant, answer, weather)}
+    result = {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), **result, "operation": plan, "series": series(answer, weather, extra), "drawing": drawing(plant), "left_out": list(LEFT_OUT), "working": working(plant, answer, weather), "weather_rights": weather_document.get("rights", "unknown")}
     progress(1.0, "result")
     return result, _notes(notes)

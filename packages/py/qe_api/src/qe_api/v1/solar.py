@@ -5,6 +5,7 @@ results/solar.<study>/   runs of one study, beside the runs of the network
 """
 import hashlib
 import json
+import math
 import re
 import sys
 import urllib.error
@@ -13,6 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,6 +24,8 @@ from qe_core.solar import resolve, resolve_design, validate_solar, validate_sola
 from qe_core.studies import canonical_input_hash
 from qe_pv.adapters.pvlib import library
 from qe_pv.adapters.pvlib.weather import average_days, read_profile, read_weather
+from qe_pv.plant.cad import DrawingError, read_dxf
+from qe_pv.plant.measured import MeasuredError, compare
 from qe_pv.plant.series import MOST, run_series
 from qe_pv.plant.study import ENGINE, preview, run
 from qe_pv.plant.weather import WeatherError, arrays, check, thin
@@ -38,7 +42,8 @@ from .store import NAME, StoreError, fail
 # Headings of the table of hours, in the order of the energy.
 COLUMNS = {"ghi": "light_level_ground_w_m2", "plane": "light_modules_w_m2", "air_c": "air_deg_c", "cell_c": "cells_deg_c", "dc_kw": "modules_kw", "inverter_kw": "inverters_kw", "meter_kw": "meter_kw", "demand_kw": "demand_kw", "grid_on": "grid_on", "served_kw": "served_kw", "imported_kw": "from_grid_kw",
            "exported_kw": "into_grid_kw", "charged_kw": "into_battery_kw", "discharged_kw": "from_battery_kw", "charge_kwh": "battery_kwh", "generated_kw": "generator_kw", "fuel_l_per_h": "fuel_l_per_h", "not_made_kw": "sun_not_made_kw", "no_voltage_kw": "sun_lost_in_outage_kw", "dumped_kw": "generator_surplus_kw",
-           "battery_loss_kw": "battery_loss_kw", "unmet_kw": "missing_kw", "critical_unmet_kw": "missing_critical_kw"}
+           "battery_loss_kw": "battery_loss_kw", "unmet_kw": "missing_kw", "critical_unmet_kw": "missing_critical_kw", "pump_kw": "pump_kw", "pump_direct_kw": "pump_straight_from_sun_kw", "water_m3_h": "water_m3_per_h", "tank_m3": "tank_m3"}
+WEATHER = ("ghi", "plane", "air_c")  # what comes from the weather file; the light on the modules leads straight back to it
 PVGIS = "https://re.jrc.ec.europa.eu/api/v5_3/tmy"
 MOST_FILES, MOST_BYTES = 60, 24_000_000
 
@@ -55,6 +60,7 @@ class NewFile(Strict):
     time_zone: str | None = None
     mark: Literal["start", "middle", "end"] = "start"
     source: str | None = None
+    rights: Literal["may_share", "own_use", "unknown"] = "unknown"
 
 
 class Averages(Strict):
@@ -78,6 +84,11 @@ class Equipment(Strict):
     text: str
 
 
+class Sketch(Strict):
+    text: str = Field(max_length=MOST_BYTES)
+    unit_m: float | None = Field(default=None, gt=0, le=10000)
+
+
 class Draft(Strict):
     data: Any
 
@@ -93,6 +104,11 @@ class Study(Strict):
 class Series(Study):
     parameter: Literal["tilt_deg", "azimuth_deg", "pitch_m", "dc_ac_ratio"]
     values: list[float] = Field(min_length=2, max_length=MOST)
+
+
+class Compare(Study):
+    run_id: str
+    profile_id: str
 
 
 class ToNetwork(Strict):
@@ -183,7 +199,7 @@ class Files:
                 row = {"id": path.stem, "kind": d["kind"], "name": d["name"], "source": d["source"]}
                 if d["kind"] == "weather":
                     hours = d["step_minutes"] / 60
-                    row |= {"nature": d["nature"], "start_utc": d["start_utc"], "step_minutes": d["step_minutes"], "days": len(d["ghi"]) * hours / 24, "ghi_kwh_m2": sum(d["ghi"]) * hours / 1000, "mean_air_c": sum(d["air_c"]) / len(d["air_c"]), "latitude_deg": d["latitude_deg"], "longitude_deg": d["longitude_deg"], "notes": d["notes"]}
+                    row |= {"nature": d["nature"], "start_utc": d["start_utc"], "step_minutes": d["step_minutes"], "days": len(d["ghi"]) * hours / 24, "ghi_kwh_m2": sum(d["ghi"]) * hours / 1000, "mean_air_c": sum(d["air_c"]) / len(d["air_c"]), "latitude_deg": d["latitude_deg"], "longitude_deg": d["longitude_deg"], "notes": d["notes"], "rights": d.get("rights", "unknown")}
                 elif d["kind"] == "profile":
                     row |= {"start_utc": d["start_utc"], "step_minutes": d["step_minutes"], "days": len(d["kw"]) * d["step_minutes"] / 1440, "energy_kwh": sum(d["kw"]) * d["step_minutes"] / 60, "highest_kw": max(d["kw"])}
                 else:
@@ -284,6 +300,14 @@ def register(api, store, jobs, lock):
             raise refuse(exc, body.kind, "equipment") from exc
         return {"value": value, "notes": notes}
 
+    @api.post("/solar/sketch")
+    def sketch(body: Sketch):
+        """Outlines of a drawing in DXF, in metres. Nothing is stored; the user chooses what becomes an area or an obstacle."""
+        try:
+            return read_dxf(body.text, body.unit_m)
+        except (DrawingError, ValueError, OverflowError, KeyError) as exc:
+            raise fail(422, "DRAWING_REFUSED", str(exc) if isinstance(exc, DrawingError) else "The drawing is damaged: a coordinate is no number", "drawing", "text", "drawing") from exc
+
     @api.get("/projects/{project}/solar/files")
     def files(project: str):
         return {"files": Files(store.folder(project)).list()}
@@ -300,7 +324,7 @@ def register(api, store, jobs, lock):
             if body.kind == "picture":
                 value = read_picture(body)
             else:
-                value = thin(read_weather(body.name, body.text, body.id, options)) if body.kind == "weather" else read_profile(body.name, body.text, body.id, options)
+                value = thin(read_weather(body.name, body.text, body.id, options)) | {"rights": body.rights} if body.kind == "weather" else read_profile(body.name, body.text, body.id, options)
         except (library.FileProblem, KeyError, ValueError, StopIteration) as exc:
             raise refuse(exc if str(exc) else "The file could not be read", body.id) from exc
         with lock:
@@ -434,7 +458,8 @@ def register(api, store, jobs, lock):
         ending = {"markdown": "md", "svg": "svg"}.get(format, format)
         head = {"Content-Disposition": f'attachment; filename="{project}-{identifier}-{run_id}.{ending}"'}
         if format == "csv":
-            columns = {title: r["series"]["columns"][k] for k, title in COLUMNS.items() if k in r["series"]["columns"]}
+            closed = WEATHER if r.get("weather_rights") == "own_use" else ()
+            columns = {title: r["series"]["columns"][k] for k, title in COLUMNS.items() if k in r["series"]["columns"] and k not in closed}
             first, step = datetime.fromisoformat(r["series"]["start_utc"].replace("Z", "+00:00")), timedelta(minutes=r["series"]["step_minutes"])
             lines = [",".join(["start_utc", *columns])]
             lines += [",".join([(first + k * step).isoformat().replace("+00:00", "Z"), *("" if v is None else f"{v:g}" for v in values)]) for k, values in enumerate(zip(*columns.values(), strict=True))]
@@ -451,6 +476,21 @@ def register(api, store, jobs, lock):
             return Response(render_pdf(text), media_type="application/pdf", headers=head)
         except PDFRenderError as exc:
             raise fail(500, "REPORT_EXPORT", str(exc), run_id, "format", "run") from exc
+
+    @api.post("/projects/{project}/solar/compare")
+    def beside_the_meter(project: str, body: Compare):
+        """The stored result beside a meter. Hour by hour only when weather and meter belong to the same dates."""
+        value, found = stored(project, body.study_id, body.run_id)
+        if found["result"] is None or found["freshness"] != "current":
+            raise fail(409, "STALE_RESULT", "Run the study again before it is compared", body.run_id, "run_id", "run")
+        folder = Files(store.folder(project))
+        meter, weather = folder.read(body.profile_id), folder.read(study(value, body.study_id)["weather_id"])
+        if meter["kind"] != "profile":
+            raise fail(422, "NOT_A_METER", "Choose a file with the power of a meter", body.profile_id, "profile_id", "solar_file")
+        try:
+            return compare(found["result"]["series"], meter, ZoneInfo(value["site"]["time_zone"]), weather["nature"] in ("measured", "satellite")) | {"weather_nature": weather["nature"]}
+        except MeasuredError as exc:
+            raise fail(422, "NOT_COMPARABLE", str(exc), body.profile_id, "profile_id", "solar_file") from exc
 
     @api.post("/projects/{project}/solar/to-network")
     def to_network(project: str, body: ToNetwork):
@@ -475,8 +515,15 @@ def register(api, store, jobs, lock):
         # With an operation: what sun, battery and generator together put in at the terminal, beside the demand that the network has as a load.
         net = columns["served_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] + min(0.0, kw[k]) if "served_kw" in columns else kw[k]
         plant = found["result"]["plant"]
+        row, design = study(value, body.study_id), resolve(value, body.study_id)
+        delivery = design["conditions"]["delivery"]
+        factor = delivery.get("power_factor", 1)
+        # The power factor belongs to the output of the inverters, in the direction that the conditions name.
+        reactive = max(0.0, columns["inverter_kw"][k]) * math.tan(math.acos(factor)) * (-1 if delivery.get("reactive") == "take" else 1)
+        if any(i.get("output") == "dc" for i in design["inverters"]):
+            raise fail(422, "DIRECT_CURRENT", "This plant feeds a direct-current network. The load flow of the workbench is for alternating current", body.study_id, "terminal_id", "study")
         identifier = f"solar-{body.study_id}"
-        row = {"id": identifier, "name": study(value, body.study_id)["name"], "bus": {"terminal": body.terminal_id}, "p_mw": round(net / 1000, 6), "q_mvar": 0.0, "control": "pq", "sn_mva": round(plant["ac_kw"] / 1000, 6),
+        row = {"id": identifier, "name": row["name"], "bus": {"terminal": body.terminal_id}, "p_mw": round(net / 1000, 6), "q_mvar": round(reactive / 1000, 6), "control": "pq", "sn_mva": round(plant["ac_kw"] / 1000, 6),
                "description": f"Solar plant, run {body.run_id}, interval {k}"}
         network = network | {"static_generators": [g for g in network["static_generators"] if g["id"] != identifier] + [row]}
         problems = validate_network_v1(network)

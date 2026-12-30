@@ -203,4 +203,4 @@ def resolve_design(value, design_id):
     design = pick(value["designs"], design_id)
     return {"site": {k: v for k, v in value["site"].items() if k != "underlay"} | {"meter_at": design["meter_at"]}, "segments": design["segments"], "keepouts": design["keepouts"], "zones": design["zones"],
             "modules": [m for m in value["modules"] if m["id"] in {s["module_id"] for s in design["segments"]}],
-            "inverters": [i for i in value["inverters"] if i["id"] in {z["inverter_id"] for z in design["zones"]}]}
+            "inverters": [i for i in value["inverters"] if i["id"] in {z["inverter_id"] for z in design["zones"]}]} | ({"ground": design["ground"]} if design.get("ground") else {})

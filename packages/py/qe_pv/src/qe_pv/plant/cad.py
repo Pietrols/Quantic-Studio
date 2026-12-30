@@ -1,7 +1,8 @@
 """Outlines from a drawing: the text form of DXF, as every CAD program can save it.
 
-A DXF file is a list of pairs: a number that says what follows, and the value. Read here: LINE chains are not joined; LWPOLYLINE, POLYLINE and
-CIRCLE are taken with their layer. An arc in a polyline (its bulge) and a circle become short straight sides. Blocks are not opened.
+A DXF file is a list of pairs: a number that says what follows, and the value. LWPOLYLINE, POLYLINE and CIRCLE are taken with their layer. An
+arc in a polyline (its bulge) and a circle become short straight sides. Single lines are not joined and blocks are not opened; the answer
+counts what was left out.
 """
 import math
 
@@ -44,12 +45,14 @@ def _arc(a, b, bulge):
 def read_dxf(text, unit_m=None):
     """{"unit_m", "unit_known", "shapes": [{"layer", "closed", "points": [[x, y]] in metres}], "skipped": {kind: number}}"""
     pairs, unit, shapes, skipped = _pairs(text), None, [], {}
-    section, name, here, corner = None, None, None, None
+    section, name, here, corner, circle = None, None, None, None, {}
 
     def finish():
-        if here is None:
+        if here is None or here["paper"]:
             return
         points = []
+        if here["mirrored"]:  # drawn on the back of the plane: x runs the other way
+            here["corners"] = [[-x, y, -bulge] for x, y, bulge in here["corners"]]
         for k, (x, y, bulge) in enumerate(here["corners"]):
             points.append([x, y])
             after = here["corners"][k + 1] if k + 1 < len(here["corners"]) else here["corners"][0] if here["closed"] else None
@@ -75,14 +78,18 @@ def read_dxf(text, unit_m=None):
                 finish()
                 here, corner, name = None, None, value
                 if value in ("LWPOLYLINE", "POLYLINE"):
-                    here = {"layer": "0", "closed": False, "corners": []}
+                    here = {"layer": "0", "closed": False, "corners": [], "paper": False, "mirrored": False}
                 elif value == "CIRCLE":
-                    circle = {"layer": "0"}
+                    circle = {}
                 elif value not in ("SECTION", "ENDSEC", "EOF"):
                     skipped[value] = skipped.get(value, 0) + 1
         elif here is not None:
             if code == 8 and not here["corners"]:
                 here["layer"] = value
+            elif code == 67 and not here["corners"]:
+                here["paper"] = value == "1"  # a frame or a legend of the printed sheet
+            elif code == 230:
+                here["mirrored"] = float(value) < 0
             elif code == 70 and not here["corners"]:
                 here["closed"] = bool(int(value) & 1)
             elif name == "LWPOLYLINE" and code == 10:
@@ -90,9 +97,9 @@ def read_dxf(text, unit_m=None):
                 here["corners"].append(corner)
             elif corner is not None and code in (10, 20, 42):
                 corner[{10: 0, 20: 1, 42: 2}[code]] = float(value)
-        elif name == "CIRCLE" and code in (8, 10, 20, 40):
+        elif name == "CIRCLE" and code in (8, 10, 20, 40, 67):
             circle[code] = value
-            if code == 40:
+            if code == 40 and circle.get(67) != "1":
                 x, y, r = (float(circle[c]) for c in (10, 20, 40))
                 shapes.append({"layer": circle.get(8, "0"), "closed": True, "points": [[x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a))] for a in range(0, 360, 15)]})
     finish()

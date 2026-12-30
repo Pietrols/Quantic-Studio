@@ -1415,6 +1415,13 @@
                 "minimum": 0.5,
                 "maximum": 1,
                 "description": "At the output of the inverters"
+              },
+              "reactive": {
+                "enum": [
+                  "give",
+                  "take"
+                ],
+                "description": "What a power factor below 1 means: the plant gives reactive power, or takes it"
               }
             },
             "required": [

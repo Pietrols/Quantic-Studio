@@ -1358,6 +1358,14 @@
         }
       },
       "description": "The interval with the highest power at the meter, for the first string: equation, numbers, result and source of each step"
+    },
+    "weather_rights": {
+      "enum": [
+        "may_share",
+        "own_use",
+        "unknown"
+      ],
+      "description": "As the user stated for the weather of this run"
     }
   },
   "required": [

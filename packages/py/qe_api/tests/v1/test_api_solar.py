@@ -265,3 +265,64 @@ def test_new_projects_have_an_empty_solar_part(client):
     value = client.get("/api/v1/projects/fresh").json()["documents"]["solar"]
     assert value["etag"] == "" and value["data"]["designs"] == []
     assert client.put("/api/v1/projects/fresh/documents/solar", json={"etag": "", "data": value["data"]}).status_code == 200
+
+
+def test_new_parts_over_http(client):
+    """Pump, power factor, uneven ground and rights of the weather go through the service, the stored result, the report and the network."""
+    doc = document(client)
+    value = copy.deepcopy(doc["data"])
+    design = next(d for d in value["designs"] if d["id"] == "ground") | {"id": "hill", "name": "On a hill", "ground": [[-100.0, -100.0, 0.0], [200.0, -100.0, 24.0], [200.0, 200.0, 24.0], [-100.0, 200.0, 0.0]]}
+    area = max(design["segments"], key=lambda s: len(s["polygon"]))
+    conditions = copy.deepcopy(value["conditions"][0]) | {"id": "factor", "name": "Power factor"}
+    conditions["delivery"] |= {"power_factor": 0.9, "reactive": "take", "grid_limit_kw": None}
+    curve = [[0, 60, 0], [40, 55, 60], [80, 42, 74], [120, 18, 55]]
+    pump = {"name": "Return water", "use": "fill", "tank_m3": 600, "first_percent": 60, "alarm_percent": 20, "flow_m3_h": [35] * 24, "month_factor": [1] * 12, "static_head_m": 25, "friction_head_m": 12, "rated_m3_h": 80, "curve": curve, "count": 1, "motor_efficiency_percent": 92, "speed": "variable", "own_drive": False}
+    operation = copy.deepcopy(value["operations"][0]) | {"id": "pumps", "name": "With a pump", "pump": pump, "money": None}
+    weather = client.get(f"{BASE}/solar/files/{value['studies'][0]['weather_id']}").json()
+    lines = ["time,ghi,air_c"] + [f"2025-06-{d:02d}T{h:02d}:00,{weather['ghi'][(d + 150) * 24 + h]},{weather['air_c'][(d + 150) * 24 + h]}" for d in range(1, 9) for h in range(24)]
+    assert weather["start_utc"] == "2024-12-31T22:00:00Z"  # local midnight, so index and local hour agree
+    added = client.post(f"{BASE}/solar/files", json={"id": "bought", "name": "Bought", "kind": "weather", "text": "\n".join(lines), "time_zone": "Africa/Lusaka", "rights": "own_use"})
+    assert added.status_code == 201 and added.json()["rights"] == "own_use", added.json()
+    value["designs"].append(design)
+    value["conditions"].append(conditions)
+    value["operations"].append(operation)
+    value["studies"].append({"id": "hill", "name": "Hill", "design_id": "hill", "conditions_id": "factor", "weather_id": "bought", "operation_id": "pumps"})
+    assert client.put(f"{BASE}/documents/solar", json={"etag": doc["etag"], "data": value}).status_code == 200
+    run_id = client.post(f"{BASE}/solar/runs", json={"study_id": "hill"}).json()["run_id"]
+    client.get(f"{BASE}/runs/{run_id}/events")
+    run = client.get(f"{BASE}/solar/studies/hill/runs/{run_id}").json()
+    r = run["result"]
+    assert r is not None, run["envelope"]
+    heights = {m[8] for m in r["drawing"]["modules"] if m[0].startswith(area["id"] + "/")}
+    assert max(heights) - min(heights) > 2  # 8 percent of slope over the field
+    c, w = r["series"]["columns"], r["operation"]["water"]
+    assert w["moved_m3"] == pytest.approx(sum(c["water_m3_h"]), rel=1e-3) and w["moved_m3"] - 35 * 192 + w["missing_m3"] - w["overflow_m3"] == pytest.approx(w["last_m3"] - w["first_m3"], abs=0.5)
+    at = f"{BASE}/solar/studies/hill/runs/{run_id}/export?format="
+    head = client.get(at + "csv").text.splitlines()[0].split(",")
+    assert "light_level_ground_w_m2" not in head and "air_deg_c" not in head and "meter_kw" in head and "tank_m3" in head
+    text = client.get(at + "markdown").text
+    for part in ("### Water", "for own use only", "0.9, take reactive power", "The ground is given by 4 points"):
+        assert part in text
+    terminal = client.get(BASE).json()["documents"]["network"]["data"]["terminals"][0]["id"]
+    answer = client.post(f"{BASE}/solar/to-network", json={"study_id": "hill", "run_id": run_id, "terminal_id": terminal}).json()
+    assert answer["generator"]["q_mvar"] == pytest.approx(-c["inverter_kw"][answer["interval"]] * math.sqrt(1 - 0.81) / 0.9 / 1000, abs=2e-6)
+
+    # A meter that reads 5 percent less than the study, on the same dates.
+    meter = "\n".join(["time,kw"] + [f"2025-06-{1 + k // 24:02d}T{k % 24:02d}:00,{0.95 * max(0, x)}" for k, x in enumerate(c["meter_kw"])])
+    assert r["series"]["start_utc"].startswith("2025-05-31T22:00:00")
+    assert client.post(f"{BASE}/solar/files", json={"id": "meter", "name": "Meter", "kind": "profile", "text": meter, "time_zone": "Africa/Lusaka"}).status_code == 201
+    ask = {"study_id": "hill", "run_id": run_id, "profile_id": "meter"}
+    beside = client.post(f"{BASE}/solar/compare", json=ask).json()
+    assert beside["same_dates"] and beside["difference_percent"] == pytest.approx(100 * (1 / 0.95 - 1), abs=0.01) and beside["hourly"]["hours_apart"] == 0
+    assert client.post(f"{BASE}/solar/compare", json=ask | {"profile_id": "bought"}).status_code == 422
+    now = document(client)
+    assert client.put(f"{BASE}/documents/solar", json={"etag": now["etag"], "data": doc["data"]}).status_code == 200
+
+
+def test_sketch_from_a_cad_file(client):
+    text = "\n".join(["0", "SECTION", "2", "ENTITIES", "0", "LWPOLYLINE", "8", "ROOF", "70", "1", "10", "0", "20", "0", "10", "20", "20", "0", "10", "20", "20", "9", "0", "ENDSEC", "0", "EOF", ""])
+    r = client.post("/api/v1/solar/sketch", json={"text": text}).json()
+    assert r["shapes"] == [{"layer": "ROOF", "closed": True, "points": [[0, 0], [20, 0], [20, 9]]}] and not r["unit_known"]
+    assert client.post("/api/v1/solar/sketch", json={"text": text, "unit_m": 0.3048}).json()["shapes"][0]["points"][1] == [6.096, 0]
+    refused = client.post("/api/v1/solar/sketch", json={"text": "no drawing\nat all"})
+    assert refused.status_code == 422 and "DXF" in refused.json()["diagnostics"][0]["message"]
