@@ -63,7 +63,7 @@ test("a power station: the longest fault it survives, and the cheapest dispatch"
 });
 
 test("import a MATPOWER case, read the report, run it", async ({ page }) => {
-  await page.goto("/power.html");
+  await page.goto("/");
   await menu(page, "File", "Import network");
   const text = `mpc.baseMVA = 100;
 mpc.bus = [1 3 0 0 0 0 1 1 0 110 1 1.1 0.9; 2 1 50 20 0 0 1 1 0 20 1 1.1 0.9];

@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 export const projects = resolve(import.meta.dirname, "../../.e2e-projects");
 export const stored = (project: string, file: string) => JSON.parse(readFileSync(resolve(projects, project, file), "utf8"));
 export const open = async (page: Page, project: string) => {
-  await page.goto("/power.html");
+  await page.goto("/");
   await page.getByLabel("Project", { exact: true }).selectOption(project);
   await expect(page.getByRole("navigation").getByRole("heading", { name: project })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText("Saved");

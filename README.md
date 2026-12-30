@@ -31,7 +31,7 @@ pnpm install
 pnpm --filter qe-web dev
 ```
 
-Then open <http://127.0.0.1:5173/power.html>, choose the project `power_v1` and press F10 for a load flow,
+Then open <http://127.0.0.1:5173>, choose the project `power_v1` and press F10 for a load flow,
 or Short circuit for a fault study.
 [API reference](docs/api/v1.md), [study cases and scenarios](docs/learning/study-cases-and-scenarios.md),
 [sequence networks and faults](docs/learning/sequence-networks-and-faults.md).

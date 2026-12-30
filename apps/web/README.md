@@ -1,4 +1,7 @@
-# Quantic Studio power workspace
+# Quantic Studio web workspaces
+
+The start page is the power workbench (`src/power`). The rest of this page is about the first workspace at `/classic.html`: solar PV,
+PLC, and networks of version 0.2. Its power part goes when the audit of WP-3.59 has passed.
 
 ```sh
 uv sync --all-packages --locked
@@ -8,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm --filter qe-web dev
 ```
 
-Open http://127.0.0.1:5173. Vite proxies API requests to the loopback service.
+Open http://127.0.0.1:5173/classic.html. Vite proxies API requests to the loopback service.
 This is a runnable local workbench; this WP does not publish a hosted site.
 
 Choose a project, then a model. Power networks are editable; future-domain data

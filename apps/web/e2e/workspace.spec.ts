@@ -12,7 +12,7 @@ test("real API model edits, layout and all three studies preserve foreign models
     "../.e2e-projects/multi_domain/control.json",
   );
   const foreign = readFileSync(control);
-  await page.goto("/");
+  await page.goto("/classic.html");
   await expect(
     page.getByRole("heading", { name: "Authored mixed-domain project" }),
   ).toBeVisible();
@@ -94,7 +94,7 @@ test("real API model edits, layout and all three studies preserve foreign models
 test("invalid nameplate/topology is diagnosed before a save", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/classic.html");
   await page
     .getByRole("button", { name: "motor-feeder power.network" })
     .click();
