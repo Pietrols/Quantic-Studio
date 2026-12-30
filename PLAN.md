@@ -1473,7 +1473,7 @@ Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need n
 
 ### WP-5.05 Structured Text types and expressions
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 0507153 | 2026-12-30
 Lane: E (Claude)
 Depends on: WP-5.02
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`
