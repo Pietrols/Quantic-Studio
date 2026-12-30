@@ -59,3 +59,9 @@ export {capacitorPlacementCommandV1Schema} from './studies/plant/CapacitorPlacem
 export type {BatterySizingCommandV1} from './studies/plant/BatterySizingCommandV1';
 export {batterySizingCommandV1Schema} from './studies/plant/BatterySizingCommandV1';
 export type {StudyResultV1} from './studies/plant/StudyResultV1';
+export type {AutomationProjectV1} from './automation/AutomationProjectV1';
+export {automationProjectV1Schema} from './automation/AutomationProjectV1';
+export type {AutomationDiagramV1} from './automation/AutomationDiagramV1';
+export {automationDiagramV1Schema} from './automation/AutomationDiagramV1';
+export type {AutomationCapabilityProfileV1} from './automation/AutomationCapabilityProfileV1';
+export {automationCapabilityProfileV1Schema} from './automation/AutomationCapabilityProfileV1';
