@@ -1,5 +1,5 @@
 /** Where the plant stands, and its weather. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Diagnostic } from "../api";
 import { Form, Months, NumberBox, type F } from "./Form";
 import { MONTHS, fresh, identifier, number, placed, type SolarFile } from "./model";
@@ -13,8 +13,10 @@ const zones = () => { try { return Intl.supportedValuesOf("timeZone"); } catch {
 export function Place() {
   const { doc, state } = useSolar(), site = doc.site, set = (next: typeof site) => solar.edit({ site: next });
   const [checked, setChecked] = useState<Record<string, Diagnostic[]>>({});
+  const here = useRef(site); // a check belongs to the site that it was made for
+  useEffect(() => { here.current = site; setChecked({}); }, [site]);
   const weather = state.files.filter((f) => f.kind === "weather"), profiles = state.files.filter((f) => f.kind === "profile");
-  const check = async (f: SolarFile) => { try { const { diagnostics } = await api.solar.checkFile(solar.project, f.id, doc); setChecked((c) => ({ ...c, [f.id]: diagnostics })); } catch (e) { solar.complain(e); } };
+  const check = async (f: SolarFile) => { try { const { diagnostics } = await api.solar.checkFile(solar.project, f.id, doc); if (here.current === site) setChecked((c) => ({ ...c, [f.id]: diagnostics })); } catch (e) { solar.complain(e); } };
   return <div className="scroll page"><h2>Site</h2>
     {!placed(site) && <p className="message">Enter the place first. Sun height, shade and weather all depend on it.</p>}
     <Form fields={SITE} value={site} onChange={set} />
