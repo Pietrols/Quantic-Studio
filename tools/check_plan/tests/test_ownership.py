@@ -218,3 +218,64 @@ def test_symlink_under_owned_path_requires_review(repo):
     (repo / "tools/check_plan/link").symlink_to("../../outside.txt")
     commit(repo)
     assert any("symlink" in error for error in check(repo))
+
+
+@pytest.fixture
+def integration_repo(repo, monkeypatch):
+    from .. import ownership
+
+    base = git(repo, "rev-parse", "origin/main").decode().strip()
+    branch = "build/integration-fixture"
+    git(repo, "checkout", "-qb", branch)
+    write(repo, "outside.txt", "already reviewed integration changes")
+    commit(repo)
+    pin = git(repo, "rev-parse", "HEAD").decode().strip()
+    scope = ownership.IntegrationScope(base, pin, frozenset({"tools/check_plan/existing.py", "docs/log/review.md"}))
+    monkeypatch.setattr(ownership, "INTEGRATION_SCOPES", {branch: scope})
+    return repo, branch, base, pin
+
+
+def test_integration_allows_only_pinned_followup(integration_repo):
+    repo, branch, _, _ = integration_repo
+    write(repo, "tools/check_plan/existing.py", "a scoped fix")
+    write(repo, "docs/log/review.md", "new review")
+    commit(repo)
+    assert check_ownership(repo, branch) == []
+    write(repo, "outside.txt", "unreviewed change")
+    commit(repo)
+    assert any("outside authorised integration" in e for e in check_ownership(repo, branch))
+
+
+def test_integration_scope_cannot_be_reused_by_another_branch(integration_repo):
+    repo, branch, _, _ = integration_repo
+    with pytest.raises(ValueError, match="ownership requires branch"):
+        check_ownership(repo, branch + "-copy")
+
+
+def test_integration_rejects_history_without_pin(integration_repo):
+    repo, branch, base, _ = integration_repo
+    git(repo, "checkout", "--detach", "-q", base)
+    write(repo, "tools/check_plan/existing.py", "unrelated history")
+    commit(repo)
+    assert any("must descend" in e for e in check_ownership(repo, branch))
+
+
+@pytest.mark.parametrize("action", ["delete", "symlink", "executable"])
+def test_integration_rejects_nonregular_or_deleted_paths(integration_repo, action):
+    repo, branch, _, _ = integration_repo
+    path = repo / "tools/check_plan/existing.py"
+    if action == "delete":
+        path.unlink()
+    elif action == "symlink":
+        path.unlink()
+        path.symlink_to("../../outside.txt")
+    else:
+        path.chmod(0o755)
+    commit(repo)
+    assert any("regular non-executable" in e for e in check_ownership(repo, branch))
+
+
+def test_integration_rejects_changed_merge_base(integration_repo):
+    repo, branch, _, pin = integration_repo
+    git(repo, "update-ref", "refs/remotes/origin/main", pin)
+    assert any("baseline no longer matches" in e for e in check_ownership(repo, branch))
