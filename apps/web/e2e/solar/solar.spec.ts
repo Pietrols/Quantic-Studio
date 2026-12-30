@@ -182,7 +182,7 @@ test("equipment files and demand", async ({ page }) => {
 });
 
 test("find the best row distance and make a design of it", async ({ page }) => {
-  await open(page, "solar_edit", "6 Studies and results");
+  await open(page, "solar_series", "6 Studies and results");
   await page.getByText("Find the best value").click();
   await page.getByLabel("Value to change").selectOption("pitch_m");
   await fill(page, "Series from", "4"); await fill(page, "Series to", "8"); await fill(page, "Series step", "2");
