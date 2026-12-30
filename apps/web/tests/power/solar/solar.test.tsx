@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../../../src/power/api";
+import { api, ApiError, follow } from "../../../src/power/api";
 import { Equipment } from "../../../src/power/solar/Equipment";
 import { NumberBox } from "../../../src/power/solar/Form";
 import { Solar } from "../../../src/power/solar/Solar";
@@ -163,11 +163,43 @@ describe("screens of the project that was open before", () => {
     vi.spyOn(api.solar, "series").mockImplementation(() => new Promise((r) => { arrive = r as typeof arrive; }));
     bench.state = { ...bench.state, project: "first", doc: { solar: doc } as never };
     const done = vi.fn();
-    await solar.series("ground", "tilt_deg", [5, 10], done);
-    event({ type: "finished" } as never); await Promise.resolve();
+    const asked = solar.series("ground", "tilt_deg", [5, 10], done);
+    await vi.waitFor(() => expect(event).toBeDefined());
+    event({ type: "finished" } as never); await vi.waitFor(() => expect(arrive).toBeDefined());
     bench.state = { ...bench.state, project: "second" };
-    arrive({ envelope: {}, result: { rows: [] } } as never); await new Promise((r) => setTimeout(r, 0));
+    arrive({ envelope: {}, result: { rows: [] } } as never); await asked;
     expect(done).not.toHaveBeenCalled(); vi.unstubAllGlobals();
+  });
+});
+describe("following a job", () => {
+  // Each connection plays its own part: a list of events, then the loss of the connection.
+  const connections = (...parts: string[][]) => {
+    const opened: number[] = [];
+    vi.stubGlobal("EventSource", class {
+      onmessage!: (m: { data: string }) => void; onerror!: () => void; close() { /* nothing is open */ }
+      constructor() { const part = parts[Math.min(opened.length, parts.length - 1)]!; opened.push(1); setTimeout(() => { for (const type of part) this.onmessage({ data: JSON.stringify({ type }) }); if (!part.includes("finished")) this.onerror(); }, 0); }
+    });
+    return opened;
+  };
+  const missing = () => new ApiError(404, []);
+  afterEach(() => vi.unstubAllGlobals());
+  it("connects again after a loss until the result is stored", async () => {
+    const opened = connections(["progress"], ["progress"], ["progress", "finished"]);
+    const ask = vi.fn().mockRejectedValueOnce(missing()).mockRejectedValueOnce(new ApiError(0, [])).mockResolvedValue("result");
+    expect(await follow("p", "r", () => undefined, ask, () => true, 1)).toBe("result");
+    expect(opened.length).toBe(3); expect(ask).toHaveBeenCalledTimes(3);
+  });
+  it("takes a result that was stored during the loss", async () => {
+    const opened = connections(["progress"]);
+    expect(await follow("p", "r", () => undefined, () => Promise.resolve("result"), () => true, 1)).toBe("result"); expect(opened.length).toBe(1);
+  });
+  it("gives up when the service knows neither the job nor its result, or when nobody waits", async () => {
+    connections([]);
+    const ask = vi.fn().mockRejectedValue(missing());
+    await expect(follow("p", "r", () => undefined, ask, () => true, 1)).rejects.toThrow(ApiError); expect(ask).toHaveBeenCalledTimes(4);
+    expect(await follow("p", "r", () => undefined, ask, () => false, 1)).toBeNull(); expect(ask).toHaveBeenCalledTimes(4);
+    connections(["finished"]);
+    await expect(follow("p", "r", () => undefined, () => Promise.reject(missing()), () => true, 1)).rejects.toThrow(ApiError);
   });
 });
 describe("whether a result is still current", () => {

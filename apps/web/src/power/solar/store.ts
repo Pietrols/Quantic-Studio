@@ -1,6 +1,6 @@
 /** What the solar screens hold beside the document: files, the preview of the plan, runs and results. The document itself lives in the workbench. */
 import { useSyncExternalStore } from "react";
-import { api, ApiError, watch, type Diagnostic, type Envelope } from "../api";
+import { api, ApiError, follow, type Diagnostic, type Envelope } from "../api";
 import { bench, describe } from "../store";
 import { EMPTY_SOLAR, fresh, inputKey, newZone, type Design, type Drawing, type Item, type SolarDoc, type SolarFile } from "./model";
 
@@ -84,6 +84,12 @@ class Solar {
   }
 
   // Runs -------------------------------------------------------------------------
+  /** Shows the progress of the running job until its result is stored, and gives it back. Null when another project was opened meanwhile. */
+  private async finished<T>(run_id: string, ask: () => Promise<T>): Promise<T | null> {
+    const still = this.stay(), mine = () => still() && this.state.running?.id === run_id;
+    try { return await follow(this.project, run_id, (event) => { if (event.type === "progress" && mine()) this.set({ running: { ...this.state.running!, done: event.done, text: event.text } }); }, ask, still); }
+    finally { if (mine()) this.set({ running: null }); }
+  }
   async run(study: string) {
     if (this.state.running) return;
     if (bench.dirty && !(await bench.save())) return;
@@ -92,16 +98,10 @@ class Solar {
       const { run_id } = await api.solar.run(project, study);
       if (project !== bench.state.project) return; // another project is open now; the job goes on and its result is stored
       this.set({ running: { id: run_id, study, done: 0, text: "waiting" } });
-      const end = async () => {
-        if (project !== bench.state.project) return;
-        this.set({ running: null });
-        await this.refreshRuns(study);
-        await this.show(study, run_id, true);
-      };
-      watch(project, run_id, (event) => {
-        if (event.type === "progress" && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });
-        if (event.type === "finished") void end();
-      }, () => setTimeout(() => void end(), 1500));
+      const found = await this.finished(run_id, () => api.solar.result(project, study, run_id));
+      if (!found) return;
+      await this.refreshRuns(study);
+      await this.show(study, run_id, found);
     } catch (e) { this.complain(e); }
   }
   /** Many studies in one job. The answer goes to the screen that asked and is stored on the server beside the studies. */
@@ -112,15 +112,8 @@ class Solar {
       const { run_id } = await api.solar.startSeries(project, { study_id: study, parameter, values });
       if (project !== bench.state.project) return;
       this.set({ running: { id: run_id, study, done: 0, text: "waiting" } });
-      const end = async () => {
-        if (project !== bench.state.project) return;
-        this.set({ running: null });
-        try { const found = await api.solar.series(project, study, run_id); if (project === bench.state.project) done({ ...found, key }); } catch (e) { this.complain(e); }
-      };
-      watch(project, run_id, (event) => {
-        if (event.type === "progress" && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });
-        if (event.type === "finished") void end();
-      }, () => setTimeout(() => void end(), 1500));
+      const found = await this.finished(run_id, () => api.solar.series(project, study, run_id));
+      if (found) done({ ...found, key });
     } catch (e) { this.complain(e); }
   }
   /** Calculates the run of an archive again. Gives back the answer, or null when another project was opened meanwhile. */
@@ -128,21 +121,16 @@ class Solar {
     const project = this.project, still = this.stay(), { run_id } = await api.solar.startReplay(project, data);
     if (!still()) return null;
     this.set({ running: { id: run_id, study: "", done: 0, text: "waiting" } });
-    return new Promise((resolve, reject) => {
-      const end = () => { if (!still()) { resolve(null); return; } this.set({ running: null }); api.solar.replay(project, run_id).then((r) => resolve(still() ? r : null), reject); };
-      watch(project, run_id, (event) => {
-        if (event.type === "progress" && still() && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });
-        if (event.type === "finished") end();
-      }, () => setTimeout(end, 1500));
-    });
+    return this.finished(run_id, () => api.solar.replay(project, run_id));
   }
-  async show(study: string, run: string, speak = false) {
+  /** `fresh` is the result of a run that has just ended. It is reported in the messages as well. */
+  async show(study: string, run: string, fresh?: Awaited<ReturnType<typeof api.solar.result>>) {
     const project = this.project, turn = (this.opened += 1);
     try {
-      const found = await api.solar.result(project, study, run);
+      const found = fresh ?? (await api.solar.result(project, study, run));
       if (project !== bench.state.project) return;
       if (turn === this.opened) this.set({ shown: { study, run: found } }); // the result that was asked for last stays on the screen
-      if (!speak) return;
+      if (!fresh) return;
       for (const d of found.envelope.diagnostics) bench.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), d.element_ref?.element_id ?? null);
       const done = found.envelope.lifecycle === "completed";
       bench.say(done ? "info" : "error", `Solar study ${study}: ${found.envelope.lifecycle}`);
