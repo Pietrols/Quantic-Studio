@@ -16,6 +16,7 @@ MAX_ACTIVE, KEEP_FINISHED = 16, 200
 class Job:
     """One run of the power engine. Other engines change what is sent, how the answer is judged and the first envelope."""
     study_type, engine, package = "power.v1", ENGINE, "qe-power"
+    parts = 1  # studies in this job; each gets the usual time
 
     def names(self):
         """(case, command, hash of everything that decides the result)"""
@@ -128,7 +129,8 @@ class Jobs:
         try:
             answer = self.runner.run(
                 {"study_type": job.study_type, **job.payload}, cancel=job.cancelled, wait=True,
-                on_start=lambda: job.emit("state", state="running"), on_progress=lambda row: job.emit("progress", **row))
+                on_start=lambda: job.emit("state", state="running"), on_progress=lambda row: job.emit("progress", **row),
+                **({"timeout_s": self.runner.timeout_s * job.parts} if job.parts > 1 else {}))
             if answer.get("error"):
                 envelope.update(lifecycle="failed", diagnostics=answer["diagnostics"])
             else:

@@ -69,9 +69,10 @@ class Runner:
                     "STUDY_BUSY", "All study workers are busy; retry later", 429
                 )
 
-    def run(self, payload, *, cancel=None, wait=False, on_start=None, on_progress=None):
+    def run(self, payload, *, cancel=None, wait=False, on_start=None, on_progress=None, timeout_s=None):
         """cancel: threading.Event that kills the process. wait: queue for a slot.
 
+        timeout_s: another limit for a job that is many studies in one.
         on_progress receives each JSON line the worker prefixes with @progress on stderr.
         """
         self._slot(cancel, wait)
@@ -89,7 +90,7 @@ class Runner:
             ):
                 source.write(encoded)
                 source.seek(0)
-                deadline = time.monotonic() + self.timeout_s
+                deadline = time.monotonic() + (timeout_s or self.timeout_s)
                 if on_start:
                     on_start()
                 with subprocess.Popen(

@@ -24,8 +24,9 @@ workbench, on its own server. The new engine starts from the drawing, and solar 
 | Weather: EPW, TMY3, PVGIS, NSRDB, table, twelve monthly sums; checked against the sun | `adapters/pvlib/weather.py`, `plant/weather.py` | two real TMY3 files; files with a known shift |
 | Equipment: 21,535 modules and 3,264 inverters of the CEC list, PAN and OND files, typed data | `adapters/pvlib/library.py` | open and short circuit of the file must come out of the equation |
 | Operation: demand, outages, limits, battery, generator, tariff, years, exceedance | `plant/operation.py` | small cases by hand; no energy appears or vanishes in random years |
+| Series: one study again for each tilt, direction, row distance or inverter ratio | `plant/series.py` | a row equals the study run alone |
 | API, files, runs, exports (PDF, Markdown, CSV, DXF, SVG) | `qe_api/v1/solar.py`, `qe_report/pv` | HTTP tests with real worker processes; the DXF was opened with a CAD library without a finding |
-| Workbench: site, equipment, plan, conditions, operation, studies and results | `apps/web/src/power/solar` | four browser journeys, one from an empty project |
+| Workbench: site, equipment, plan, conditions, operation, studies and results | `apps/web/src/power/solar` | five browser journeys, one from an empty project |
 | Link to the network: the plant at one moment as a generator, then a load flow | `POST solar/to-network` | supply equals load less sun plus losses |
 
 A plant of 5 MW with 14,000 modules takes 6 to 13 seconds for a year of hours on the build machine, with 1.1 GB of memory.
@@ -36,8 +37,8 @@ The list is [the parity matrix](../research/pv/parity-matrix.md). "Part" says wh
 
 | State | Capabilities (PVC-) |
 |---|---|
-| Built | 001, 002, 003, 004, 005, 006, 008, 009, 010, 011, 012, 013, 014 (monthly), 015, 016, 017 (no spectrum), 018, 020, 021, 023, 025, 026, 027, 028, 029, 030, 032, 033, 034, 036, 037, 038, 041, 042, 043, 044, 045, 047, 050, 051, 052, 053, 054, 055, 059 |
-| Part | 022: dust by month, not by place. 031: limit in kW, not in kVA. 046: PAN and OND in, DXF out, no project of another program. 048: studies side by side, no automatic series |
+| Built | 001, 002, 003, 004, 005, 006, 008, 009, 010, 011, 012, 013, 014 (monthly), 015, 016, 017 (no spectrum), 018, 020, 021, 023, 025, 026, 027, 028, 029, 030, 032, 033, 034, 036, 037, 038, 041, 042, 043, 044, 045, 047, 048, 050, 051, 052, 053, 054, 055, 059 |
+| Part | 022: dust by month, not by place. 031: limit in kW, not in kVA. 046: PAN and OND in, DXF out, no project of another program. |
 | Not built | 007 CAD geometry in. 019 heat stored in the module, matters below 15 minutes. 024 modules that age differently. 035 battery that cuts export peaks. 039 pumping. 040 optimisers. 049 comparison with measured data. 056 uneven ground. 057 rights of each data set as a gate. 060 direct-current networks |
 | Not ours | 058 concerns the inside of other products |
 
@@ -58,11 +59,10 @@ first to come back, on the new engine.
 
 ## What comes next
 
-1. Series of studies: tilt, row distance and inverter ratio in steps, with one table and one curve.
-2. Pumping for mine water on the new engine, then optimisers and the limit in kVA.
-3. Comparison with measured energy of a real plant. Until then no accuracy at a real site is claimed.
-4. Uneven ground, heat stored in the module for data below 15 minutes.
-5. Audit by ChatGPT as product manager. The points where a second look helps most: the weak-light rule, the string choice, the dispatch
+1. Pumping for mine water on the new engine, then optimisers and the limit in kVA.
+2. Comparison with measured energy of a real plant. Until then no accuracy at a real site is claimed.
+3. Uneven ground, heat stored in the module for data below 15 minutes.
+4. Audit by ChatGPT as product manager. The points where a second look helps most: the weak-light rule, the string choice, the dispatch
    without a grid, and the assumption that outages follow a weekly plan.
 
 ## Rules that stay

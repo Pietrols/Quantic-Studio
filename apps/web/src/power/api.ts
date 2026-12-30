@@ -76,6 +76,8 @@ const solar = {
   run: (name: string, study_id: string) => call<{ run_id: string }>(`${at(name)}/runs`, "POST", { study_id }),
   runs: (name: string, study: string) => call<{ runs: { envelope: Envelope; freshness: string; totals?: Record<string, number> }[] }>(`${at(name)}/studies/${p(study)}/runs`),
   result: (name: string, study: string, run: string) => call<{ envelope: Envelope; result: Record<string, any> | null; freshness: "current" | "stale" }>(`${at(name)}/studies/${p(study)}/runs/${p(run)}`),
+  startSeries: (name: string, body: { study_id: string; parameter: string; values: number[] }) => call<{ run_id: string }>(`${at(name)}/series`, "POST", body),
+  series: (name: string, study: string, run: string) => call<{ envelope: Envelope; result: Record<string, any> | null }>(`${at(name)}/studies/${p(study)}/series/${p(run)}`),
   export: async (name: string, study: string, run: string, format: ExportFormat, stale: boolean) => (await send(`${at(name)}/studies/${p(study)}/runs/${p(run)}/export?format=${format}${stale ? "&allow_stale=true" : ""}`)).blob(),
   toNetwork: (name: string, body: Record<string, unknown>) => call<{ network: Network; generator: Record<string, any>; interval: number; start_utc: string; step_minutes: number; demand_kw: number | null }>(`${at(name)}/to-network`, "POST", body),
 };

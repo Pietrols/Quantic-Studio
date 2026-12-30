@@ -5,6 +5,7 @@ import { Modal } from "../dialogs/Modal";
 import { Chart } from "../plant/Chart";
 import { bench } from "../store";
 import { MONTHS, fresh, number, type Study } from "./model";
+import { Series } from "./Series";
 import { solar, useSolar, type SolarRun } from "./store";
 
 export function Studies() {
@@ -22,6 +23,7 @@ export function Studies() {
         <td className="number">{t ? <>{number(t.energy_kwh! / 1000, 1)}&nbsp;MWh</> : "-"}</td><td className="number">{t ? <>{number(t.yield_kwh_per_kw)}&nbsp;kWh/kWp</> : "-"}</td><td className="number">{t?.performance_ratio ? `${number(100 * t.performance_ratio, 1)} %` : "-"}</td><td>{mine ? <span role="status">{running!.text} {running!.done} %</span> : !last ? "not run" : last.envelope.lifecycle !== "completed" ? last.envelope.lifecycle : last.freshness === "current" && !bench.dirty ? "current" : bench.dirty && last.freshness === "current" ? "not saved" : <span className="stale">inputs changed</span>}</td>
         <td className="buttons">{mine ? <button onClick={() => void api.cancel(solar.project, running!.id)}>Stop</button> : <button className="primary" disabled={!!running} onClick={() => void solar.run(s.id)}>Run</button>}<button disabled={!last} onClick={() => void solar.show(s.id, last!.envelope.run_id)}>Result</button><button onClick={() => add(s)}>Copy</button><button aria-label={`Delete ${s.name}`} onClick={() => solar.edit({ studies: doc.studies.filter((x) => x.id !== s.id) })}>Delete</button></td></tr>; })}</tbody></table></div>}
     <button disabled={missing.length > 0} className={doc.studies.length ? "" : "primary"} onClick={() => add()}>New study</button>
+    {doc.studies.length > 0 && missing.length === 0 && <Series />}
     {shown && doc.studies.some((s) => s.id === shown.study) && <Result key={shown.run.envelope.run_id} study={doc.studies.find((s) => s.id === shown.study)!} run={shown.run} />}
   </div>;
 }

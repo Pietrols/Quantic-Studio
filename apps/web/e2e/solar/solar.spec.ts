@@ -180,3 +180,20 @@ test("equipment files and demand", async ({ page }) => {
     await expect(page.getByLabel("Status bar")).toContainText("Saved");
   }
 });
+
+test("find the best row distance and make a design of it", async ({ page }) => {
+  await open(page, "solar_edit", "6 Studies and results");
+  await page.getByText("Find the best value").click();
+  await page.getByLabel("Value to change").selectOption("pitch_m");
+  await fill(page, "Series from", "4"); await fill(page, "Series to", "8"); await fill(page, "Series step", "2");
+  await page.getByRole("button", { name: "Run 3 values" }).click();
+  await expect(page.getByText("do not fit into a pitch of 4.00 m")).toBeVisible();
+  const row = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "8", exact: true }) });
+  await expect(row).toContainText(/[0-9]+ highest/);
+  await row.getByRole("button", { name: "Make a design of it" }).click();
+  await expect(page.getByLabel(/^Name of Rows on the ground, row distance 8 m$/)).toBeVisible();
+  await page.getByRole("tab", { name: "3 Plan" }).click();
+  await page.getByLabel("Design", { exact: true }).selectOption({ label: "Rows on the ground, row distance 8 m" });
+  await page.getByRole("button", { name: /^Field/ }).click();
+  await expect(page.getByLabel("Row to row")).toHaveValue("8");
+});

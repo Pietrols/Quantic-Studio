@@ -117,6 +117,19 @@ def test_power_goes_into_the_network(client, solved):
     assert client.post(f"{BASE}/solar/to-network", json={"study_id": "ground", "run_id": solved, "terminal_id": "none"}).status_code == 422
 
 
+def test_series_over_http(client):
+    started = client.post(f"{BASE}/solar/series", json={"study_id": "trackers", "parameter": "pitch_m", "values": [7, 5, 7]})
+    assert started.status_code == 202, started.json()
+    run_id = started.json()["run_id"]
+    lines = [json.loads(x[6:]) for x in client.get(f"{BASE}/runs/{run_id}/events").text.splitlines() if x.startswith("data: ")]
+    assert lines[-1]["envelope"]["lifecycle"] == "completed", lines[-1]
+    result = client.get(f"{BASE}/solar/studies/trackers/series/{run_id}").json()["result"]
+    assert [r["value"] for r in result["rows"]] == [5, 7] and result["currency"] == "USD"
+    assert client.get(f"{BASE}/solar/studies/trackers/runs").json()["runs"] == []  # a series is not a result of the study
+    assert client.post(f"{BASE}/solar/series", json={"study_id": "trackers", "parameter": "pitch_m", "values": [5]}).status_code == 422
+    assert client.get(f"{BASE}/solar/studies/trackers/series/none").status_code == 404
+
+
 def test_preview_and_problems(client):
     data = document(client)["data"]
     answer = client.post(f"{BASE}/solar/preview", json={"data": data, "design_id": "trackers"}).json()

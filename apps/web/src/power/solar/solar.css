@@ -74,7 +74,10 @@
 .tile span { color: var(--muted); }
 .studies .buttons { white-space: nowrap; }
 .studies .buttons button { margin-right: 4px; }
-.studies select { max-width: 150px; }
+.studies select { width: 118px; }
+.studies input { width: 150px; }
+.studies td { white-space: nowrap; }
+.studies th, .studies td { padding: 3px 5px; }
 .solar td.number { text-align: right; }
 .solar-result { border-top: 2px solid var(--strong-line); margin-top: 16px; padding-top: 8px; }
 .solar-result > .bar { padding: 0; }
@@ -96,3 +99,7 @@
   .series .cells { grid-template-columns: repeat(6, minmax(44px, 1fr)); }
   .solar .field { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 }
+.series-box { border: 1px solid var(--line); padding: 8px 12px; margin: 14px 0; }
+.series-box summary h3 { display: inline; margin: 0; }
+.series-box .bar { padding: 6px 0; }
+.series-box .short input { width: 64px; }

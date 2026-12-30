@@ -9,6 +9,7 @@ Proposal CC-21. Status: **built on `build/phase4-solar-workbench` on 2026-12-30.
 | `pv/solar-profile` | `solar/<id>.json` | demand over equal intervals |
 | `pv/solar-picture` | `solar/<id>.json` | picture below the plan |
 | `pv/solar-result` | `results/solar.<study>/<run>.json` and `.trace.json` | tables in the first file, hours and drawing in the second |
+| `pv/solar-series` | `results/series.<study>/<run>.json` | one study for several values of one setting |
 
 - Plan: metres, x to the east, y to the north. Azimuth clockwise from north, in the direction the modules look to.
 - A study names one design, one set of conditions, one weather file and perhaps one operation. Its hash holds only what decides the result:

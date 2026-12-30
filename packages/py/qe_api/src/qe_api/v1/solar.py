@@ -22,6 +22,7 @@ from qe_core.solar import resolve, resolve_design, validate_solar, validate_sola
 from qe_core.studies import canonical_input_hash
 from qe_pv.adapters.pvlib import library
 from qe_pv.adapters.pvlib.weather import average_days, read_profile, read_weather
+from qe_pv.plant.series import MOST, run_series
 from qe_pv.plant.study import ENGINE, preview, run
 from qe_pv.plant.weather import WeatherError, arrays, check, thin
 from qe_report import PDFRenderError, render_pdf
@@ -89,6 +90,11 @@ class Study(Strict):
     study_id: str
 
 
+class Series(Study):
+    parameter: Literal["tilt_deg", "azimuth_deg", "pitch_m", "dc_ac_ratio"]
+    values: list[float] = Field(min_length=2, max_length=MOST)
+
+
 class ToNetwork(Strict):
     study_id: str
     run_id: str
@@ -101,7 +107,10 @@ def execute(payload):
     def progress(part, text):
         print(PROGRESS + json.dumps({"done": round(part * 100), "total": 100, "text": text}), file=sys.stderr, flush=True)
 
-    result, notes = run(payload["design"], payload["weather"], payload["profiles"], progress)
+    if payload.get("series"):
+        result, notes = run_series(payload["design"], payload["weather"], payload["profiles"], payload["series"]["parameter"], payload["series"]["values"], progress)
+    else:
+        result, notes = run(payload["design"], payload["weather"], payload["profiles"], progress)
     return {"error": True, "diagnostics": notes} if result is None else {"result": result, "diagnostics": notes}
 
 
@@ -125,6 +134,20 @@ class SolarJob(Job):
         trace = {k: result.pop(k) for k in ("series", "drawing")}
         envelope.update(lifecycle="completed", convergence="converged", diagnostics=notes, limit_assessment="violated" if any(n["severity"] == "error" for n in notes) else "passed", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
         return result, trace
+
+
+class SeriesJob(SolarJob):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.parts = len(self.payload["series"]["values"])
+
+    def names(self):
+        design = {"design": self.payload["design"], "series": self.payload["series"]}
+        return f"series.{self.study_id}", self.payload["series"]["parameter"], digest(design, self.files)
+
+    def judge(self, envelope, answer):
+        envelope.update(lifecycle="completed", convergence="converged", diagnostics=answer["diagnostics"], limit_assessment="not_evaluated", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
+        return answer["result"], []
 
 
 class Files:
@@ -354,23 +377,40 @@ def register(api, store, jobs, lock):
         drawing, notes = preview(resolve_design(body.data, body.design_id))
         return {"drawing": drawing, "diagnostics": notes}
 
-    @api.post("/projects/{project}/solar/runs", status_code=202)
-    def start(project: str, body: Study):
+    def launch(project, study_id, kind, more):
         documents, files = document(project), Files(store.folder(project))
         value = documents["solar"]["data"]
-        row = study(value, body.study_id)
+        row = study(value, study_id)
         problems = validate_solar(value, files.names())
         if problems:
             raise StoreError(422, problems)
-        design = resolve(value, body.study_id)
+        design = resolve(value, study_id)
         hashes = files.hashes(row, design["operation"])
         profiles = {n: files.read(n) for n in hashes if n != row["weather_id"] or (design["operation"] and design["operation"]["demand"].get("profile_id") == n)}
-        job = SolarJob(project, store.folder(project), {"design": design, "weather": files.read(row["weather_id"]), "profiles": profiles}, documents["solar"]["etag"], body.study_id, hashes)
+        job = kind(project, store.folder(project), {"design": design, "weather": files.read(row["weather_id"]), "profiles": profiles, **more}, documents["solar"]["etag"], study_id, hashes)
         try:
             jobs.start(job)
         except WorkerError as exc:
-            raise fail(exc.status, exc.code, exc.message, body.study_id, "execution", "study") from exc
+            raise fail(exc.status, exc.code, exc.message, study_id, "execution", "study") from exc
         return {"run_id": job.id, "input_hash": job.envelope["input_hash"]}
+
+    @api.post("/projects/{project}/solar/runs", status_code=202)
+    def start(project: str, body: Study):
+        return launch(project, body.study_id, SolarJob, {})
+
+    @api.post("/projects/{project}/solar/series", status_code=202)
+    def start_series(project: str, body: Series):
+        """One study again and again with one value changed."""
+        return launch(project, body.study_id, SeriesJob, {"series": {"parameter": body.parameter, "values": sorted(set(body.values))}})
+
+    @api.get("/projects/{project}/solar/studies/{identifier}/series/{run_id}")
+    def series(project: str, identifier: str, run_id: str):
+        study(document(project)["solar"]["data"], identifier)
+        try:
+            found = ResultStore(store.folder(project)).get(f"series.{identifier}", run_id, None)
+        except (OSError, ValueError) as exc:
+            raise fail(404, "UNKNOWN_RUN", "No stored series with this id", run_id, "run_id", "run") from exc
+        return {"envelope": found["envelope"], "result": found["result"]}
 
     @api.get("/projects/{project}/solar/studies/{identifier}/runs")
     def runs(project: str, identifier: str):
