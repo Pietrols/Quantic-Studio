@@ -118,6 +118,7 @@ function ToNetwork({ study, run, operation, onClose }: { study: Study; run: Sola
   const [terminal, setTerminal] = useState<string>(terminals.some((t: { id: string }) => t.id === design.terminal_id) ? design.terminal_id! : terminals[0]?.id ?? ""), [moment, setMoment] = useState("highest_sun"), [answer, setAnswer] = useState<Awaited<ReturnType<typeof api.solar.toNetwork>> | null>(null), [error, setError] = useState("");
   useEffect(() => {
     let here = true;
+    setAnswer(null); // the last preview belongs to another terminal or moment
     if (terminal) api.solar.toNetwork(solar.project, { study_id: study.id, run_id: run.envelope.run_id, terminal_id: terminal, moment }).then((a) => { if (here) { setAnswer(a); setError(""); } }, (e: Error) => { if (here) { setAnswer(null); setError(e.message); } });
     return () => { here = false; };
   }, [terminal, moment]);

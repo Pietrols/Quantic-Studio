@@ -82,7 +82,15 @@ test("compare two designs, export them and send the sun into the load flow", asy
   const dialog = page.getByRole("dialog", { name: "Use in the load flow" });
   await expect(dialog.getByLabel("Terminal")).toHaveValue("lv");
   await expect(dialog.getByText(/kW from the plant .sun/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Put into the network" }).click();
+  // While a new preview is on its way the last one cannot be used.
+  const use = dialog.getByRole("button", { name: "Put into the network" });
+  await page.route("**/solar/to-network", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await dialog.getByLabel("Moment").selectOption("highest_import");
+  await expect(use).toBeDisabled(); await expect(use).toBeEnabled();
+  await dialog.getByLabel("Moment").selectOption("highest_sun");
+  await expect(use).toBeDisabled(); await expect(use).toBeEnabled();
+  await page.unroute("**/solar/to-network");
+  await use.click();
   await page.getByRole("button", { name: "Load flow", exact: true }).click();
   await expect(page.getByLabel("Status bar")).toContainText("limits");
   await page.getByRole("tab", { name: "Data Manager" }).click();
