@@ -86,7 +86,8 @@ operators of equal precedence associate to the left, including ** (choice).
 | <, >, <=, >= | equal non-BOOL types, or INT with REAL | BOOL |
 
 INT and REAL may be mixed; the INT is widened to REAL (choice). Assigning REAL to INT is
-a type error. Integer `/` truncates toward zero and MOD takes the sign of the dividend:
+a type error. A REAL literal outside binary32, and any calculation without a finite result, is REAL_RANGE, also
+in the middle of an expression. TIME literals are added exactly. Integer `/` truncates toward zero and MOD takes the sign of the dividend:
 -7 / 2 = -3, -7 MOD 3 = -1.
 
 ## 5. Scan cycle
@@ -102,6 +103,10 @@ Each scan, at simulated time t (Bolton pp. 106 to 107, "mass I/O copying"):
 
 Time is simulated, so results never depend on the speed of the computer. A run is
 limited to 100000 scans.
+
+The depth of a program is limited, so that every program ends in a result or a diagnostic (choice, WP-2.6): 64 IF
+statements inside one another, 40 parentheses and unary operators inside one another, 199 operators that depend on
+one another in one expression, and 38 digits in a number.
 
 Each scan returns its working (decision D11): the input image, every executed statement
 with its source line, expression text and value, every IF condition with its value, every
@@ -146,6 +151,14 @@ A rising CU adds 1 up to the INT maximum (choice: the sources do not stop CTUD a
 rising CD subtracts 1 only while CV > 0 (Beckhoff CTUD); both rising in the same scan
 leave CV unchanged (choice). QU = (CV >= PV) and QD = (CV <= 0) (Beckhoff CTUD).
 
+An input that a call does not give is FALSE or 0 for that call (choice). It does not keep its previous value, so a
+counter called without PV has PV = 0 and does not count. Schneider Electric's product help states the opposite
+rule for IEC 61131-3: the previous value is kept. A later language profile will follow that rule
+(`docs/research/automation/capability-register.md`, AF7).
+
+An instance that is not called in a scan keeps its state. Its timer still measures from t_start, so the time without
+calls counts (choice). Two calls in one scan are two calls: each one can see an edge.
+
 No counter wraps. Edges are detected
 between successive calls of the same instance; the first call compares with FALSE. A zero
 PT gives: TON on in the same scan, TOF off in the falling scan, TP no pulse.
@@ -170,6 +183,7 @@ as a PLC faults, keeping the scans already completed. Each is a diagnostic whose
 | DIVIDE_BY_ZERO | / or MOD by zero |
 | REAL_RANGE | REAL result not finite or not real |
 | TIME_PRECISION | Duration that is not a whole number of milliseconds |
+| NESTING_LIMIT, EXPRESSION_LIMIT, LITERAL_LENGTH | Beyond a limit of section 5 |
 | INPUT_EVENT, SCAN_PERIOD, RUN_LIMIT | Invalid run settings |
 
 Program text is only tokenised and interpreted by our own code. It is never passed to

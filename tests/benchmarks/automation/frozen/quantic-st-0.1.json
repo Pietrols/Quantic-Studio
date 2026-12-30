@@ -1,0 +1,504 @@
+{
+ "language": "quantic-st-0.1",
+ "cases": {
+  "operators-bool": {
+   "source_sha256": "829d11c02bfbf5beef0ea1e74b25b37b56463f6ea5f15421a2bd1766233f6fab",
+   "status": "success",
+   "reached_ms": 400,
+   "faults": [],
+   "scans": [
+    [0, {"X": false, "Y": false}, {"A": false, "B": false, "C": false, "D": false, "E": true, "G": true, "H": false, "J": false}, {}],
+    [100, {"X": false, "Y": true}, {"A": false, "B": false, "C": true, "D": true, "E": true, "G": false, "H": true, "J": false}, {}],
+    [200, {"X": true, "Y": false}, {"A": false, "B": false, "C": true, "D": true, "E": false, "G": false, "H": true, "J": true}, {}],
+    [300, {"X": true, "Y": true}, {"A": true, "B": true, "C": true, "D": false, "E": false, "G": true, "H": false, "J": true}, {}]],
+   "working_sha256": "0ac063f67c2f39f63d5e65f0fcfa0d8fbc8708db6477a7e2685c6cfb99840fe6"
+  },
+  "operators-int": {
+   "source_sha256": "aec65ccfb0f172c0e6f784fe3522aa6e417c866ae13b1aca6ee1708ffbd41e35",
+   "status": "success",
+   "reached_ms": 100,
+   "faults": [],
+   "scans": [
+    [0, {}, {"A": -5, "B": -9, "C": -14, "D": -3, "E": -1, "G": 7, "H": true, "J": false, "K": true, "L": false}, {}]],
+   "working_sha256": "4dedfd5a82f4268da00784e69f5c17928aea8ea7fb4376f1437b60e390e87261"
+  },
+  "operators-real": {
+   "source_sha256": "fa7aac586432b84b1c1087f23a38290b05db2a7d6db9e0211f1babbde3f12f6c",
+   "status": "success",
+   "reached_ms": 100,
+   "faults": [],
+   "scans": [
+    [0, {}, {"A": 4.099999904632568, "B": -3.9000000953674316, "C": 0.4000000059604645, "D": 0.02500000037252903, "E": 0.0010000000474974513, "G": 1.899999976158142, "H": false, "J": 64.0}, {}]],
+   "working_sha256": "606178e5073ffb0669eb53d78077f705e4dfdc4bdbb4314f1cfef519241116d9"
+  },
+  "operators-time": {
+   "source_sha256": "a3ce7bd1bdca8c93d5ee12fcfd3b59bac35c109b30e9bf906b59af26505ef3a2",
+   "status": "success",
+   "reached_ms": 100,
+   "faults": [],
+   "scans": [
+    [0, {}, {"A": 90250, "B": 89750, "C": -90000, "D": true, "E": false, "G": 93784005, "H": -1001}, {}]],
+   "working_sha256": "192b9416ad70234f61085f1b3a3aaa211c2877c5c9d8f0ee45cc04ac62f0064b"
+  },
+  "statements": {
+   "source_sha256": "1aca75cd772dac56129c8eb5c6769aa1622045d327b2b3d6f19ded0bffda7604",
+   "status": "success",
+   "reached_ms": 500,
+   "faults": [],
+   "scans": [
+    [0, {}, {"A": 10}, {}],
+    [100, {}, {"A": 20}, {}],
+    [200, {}, {"A": 30}, {}],
+    [300, {}, {"A": 40}, {}],
+    [400, {}, {"A": 40}, {}]],
+   "working_sha256": "7891e388a1db22599847a571f7b39ea3186e46d3c7d94941ac8132e536198944"
+  },
+  "initial-values": {
+   "source_sha256": "6057de37a3a3cb90c0664dff91f9230fff804387495384c1407a45936ed55391",
+   "status": "success",
+   "reached_ms": 100,
+   "faults": [],
+   "scans": [
+    [0, {}, {"A": true, "B": -5, "C": 0.001500000013038516, "D": -2000}, {}]],
+   "working_sha256": "c0401ea77fb5ea06995c9bbdbb8814ffc5f68e563221dc58ced0569e1a80b28a"
+  },
+  "ton-preset-0": {
+   "source_sha256": "8fea34a54c1b18f91b68f3a36a29003cf67e86442007cf301909f86f4f7087ed",
+   "status": "success",
+   "reached_ms": 1200,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [200, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [300, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [400, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [500, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [600, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [700, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [800, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [900, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [1000, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [1100, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}]],
+   "working_sha256": "30cc8ca25b392c94f24764111239f96694696e9fe6a4dc6b0c40142e7ecfef6b"
+  },
+  "ton-preset-200": {
+   "source_sha256": "6dd77dc4f6993dbd335cde816c45ceb6cd57be0d745a7e35bedc2546bf3dea0f",
+   "status": "success",
+   "reached_ms": 1200,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [200, {"I": true}, {"E": 100, "Q": false}, {"B": {"ET": 100, "Q": false}}],
+    [300, {"I": true}, {"E": 200, "Q": true}, {"B": {"ET": 200, "Q": true}}],
+    [400, {"I": true}, {"E": 200, "Q": true}, {"B": {"ET": 200, "Q": true}}],
+    [500, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [600, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [700, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [800, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [900, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [1000, {"I": true}, {"E": 100, "Q": false}, {"B": {"ET": 100, "Q": false}}],
+    [1100, {"I": true}, {"E": 200, "Q": true}, {"B": {"ET": 200, "Q": true}}]],
+   "working_sha256": "df7bcc17cbd4ae0c2c3fb84c223cfdab578a767e073330d0bcf0d181904003e1"
+  },
+  "tof-preset-0": {
+   "source_sha256": "14b25360045d69f8a268ab95b24697e609572d74e5579e8707e337cbbcbb1c79",
+   "status": "success",
+   "reached_ms": 1200,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [200, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [300, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [400, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [500, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [600, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [700, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [800, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [900, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [1000, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [1100, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}]],
+   "working_sha256": "1451f28ce5408b4f3a606a5fdc2d01dbfd6a4c9ec29388f1de506696f31c7f58"
+  },
+  "tof-preset-200": {
+   "source_sha256": "3da08ce3c02dcd5a73a65de2196c711abb3831204db4319c94171a26a611ce9c",
+   "status": "success",
+   "reached_ms": 1200,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [200, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [300, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [400, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [500, {"I": false}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [600, {"I": false}, {"E": 100, "Q": true}, {"B": {"ET": 100, "Q": true}}],
+    [700, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [800, {"I": false}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [900, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [1000, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [1100, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}]],
+   "working_sha256": "97fffcc5cce3d646366ae043f01d41aaf1d6dfceb555c8e1a89847ea0773ae69"
+  },
+  "tp-preset-0": {
+   "source_sha256": "93001dbc0e1c1233fe2c992f45695412b7e3d9440d3931dfad95190778a0ea67",
+   "status": "success",
+   "reached_ms": 1200,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [200, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [300, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [400, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [500, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [600, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [700, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [800, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [900, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [1000, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [1100, {"I": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}]],
+   "working_sha256": "c7229cda7fce1f80ed0f77f4cb30d72320bcfb5d9379f5785140b38e4524661f"
+  },
+  "tp-preset-200": {
+   "source_sha256": "664f84e928ec5b173b28f58e0e52e546ab9e1772876eda8da8c351366cf25fb1",
+   "status": "success",
+   "reached_ms": 1200,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [200, {"I": true}, {"E": 100, "Q": true}, {"B": {"ET": 100, "Q": true}}],
+    [300, {"I": true}, {"E": 200, "Q": false}, {"B": {"ET": 200, "Q": false}}],
+    [400, {"I": true}, {"E": 200, "Q": false}, {"B": {"ET": 200, "Q": false}}],
+    [500, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [600, {"I": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [700, {"I": true}, {"E": 0, "Q": true}, {"B": {"ET": 0, "Q": true}}],
+    [800, {"I": false}, {"E": 100, "Q": true}, {"B": {"ET": 100, "Q": true}}],
+    [900, {"I": true}, {"E": 200, "Q": false}, {"B": {"ET": 200, "Q": false}}],
+    [1000, {"I": true}, {"E": 200, "Q": false}, {"B": {"ET": 200, "Q": false}}],
+    [1100, {"I": true}, {"E": 200, "Q": false}, {"B": {"ET": 200, "Q": false}}]],
+   "working_sha256": "9013f3d5fcfaafa6612b9fce0a5a4281c3998b6e7eb138f262e7d66b03952d0b"
+  },
+  "counters": {
+   "source_sha256": "ff05fc145eb3e6c1855c7c6b4ab84145d50bf10f717df2ee13d5f13e93cff2a4",
+   "status": "success",
+   "reached_ms": 1200,
+   "faults": [],
+   "scans": [
+    [0, {"D": false, "L": true, "R": false, "U": false}, {"N1": 0, "N2": 2, "N3": 2, "Q1": false, "Q2": false, "QD": false, "QU": true}, {"C1": {"CV": 0, "Q": false}, "C2": {"CV": 2, "Q": false}, "C3": {"CV": 2, "QD": false, "QU": true}}],
+    [100, {"D": false, "L": false, "R": false, "U": true}, {"N1": 1, "N2": 2, "N3": 3, "Q1": false, "Q2": false, "QD": false, "QU": true}, {"C1": {"CV": 1, "Q": false}, "C2": {"CV": 2, "Q": false}, "C3": {"CV": 3, "QD": false, "QU": true}}],
+    [200, {"D": false, "L": false, "R": false, "U": false}, {"N1": 1, "N2": 2, "N3": 3, "Q1": false, "Q2": false, "QD": false, "QU": true}, {"C1": {"CV": 1, "Q": false}, "C2": {"CV": 2, "Q": false}, "C3": {"CV": 3, "QD": false, "QU": true}}],
+    [300, {"D": false, "L": false, "R": false, "U": true}, {"N1": 2, "N2": 2, "N3": 4, "Q1": true, "Q2": false, "QD": false, "QU": true}, {"C1": {"CV": 2, "Q": true}, "C2": {"CV": 2, "Q": false}, "C3": {"CV": 4, "QD": false, "QU": true}}],
+    [400, {"D": true, "L": false, "R": false, "U": false}, {"N1": 2, "N2": 1, "N3": 3, "Q1": true, "Q2": false, "QD": false, "QU": true}, {"C1": {"CV": 2, "Q": true}, "C2": {"CV": 1, "Q": false}, "C3": {"CV": 3, "QD": false, "QU": true}}],
+    [500, {"D": false, "L": false, "R": false, "U": true}, {"N1": 2, "N2": 1, "N3": 4, "Q1": true, "Q2": false, "QD": false, "QU": true}, {"C1": {"CV": 2, "Q": true}, "C2": {"CV": 1, "Q": false}, "C3": {"CV": 4, "QD": false, "QU": true}}],
+    [600, {"D": true, "L": false, "R": false, "U": false}, {"N1": 2, "N2": 0, "N3": 3, "Q1": true, "Q2": true, "QD": false, "QU": true}, {"C1": {"CV": 2, "Q": true}, "C2": {"CV": 0, "Q": true}, "C3": {"CV": 3, "QD": false, "QU": true}}],
+    [700, {"D": true, "L": false, "R": false, "U": true}, {"N1": 2, "N2": 0, "N3": 4, "Q1": true, "Q2": true, "QD": false, "QU": true}, {"C1": {"CV": 2, "Q": true}, "C2": {"CV": 0, "Q": true}, "C3": {"CV": 4, "QD": false, "QU": true}}],
+    [800, {"D": false, "L": false, "R": true, "U": false}, {"N1": 0, "N2": 0, "N3": 0, "Q1": false, "Q2": true, "QD": true, "QU": false}, {"C1": {"CV": 0, "Q": false}, "C2": {"CV": 0, "Q": true}, "C3": {"CV": 0, "QD": true, "QU": false}}],
+    [900, {"D": true, "L": false, "R": false, "U": false}, {"N1": 0, "N2": 0, "N3": 0, "Q1": false, "Q2": true, "QD": true, "QU": false}, {"C1": {"CV": 0, "Q": false}, "C2": {"CV": 0, "Q": true}, "C3": {"CV": 0, "QD": true, "QU": false}}],
+    [1000, {"D": false, "L": true, "R": true, "U": false}, {"N1": 0, "N2": 2, "N3": 0, "Q1": false, "Q2": false, "QD": true, "QU": false}, {"C1": {"CV": 0, "Q": false}, "C2": {"CV": 2, "Q": false}, "C3": {"CV": 0, "QD": true, "QU": false}}],
+    [1100, {"D": true, "L": false, "R": false, "U": true}, {"N1": 1, "N2": 1, "N3": 0, "Q1": false, "Q2": false, "QD": true, "QU": false}, {"C1": {"CV": 1, "Q": false}, "C2": {"CV": 1, "Q": false}, "C3": {"CV": 0, "QD": true, "QU": false}}]],
+   "working_sha256": "cd56e206b3552a7631df66d4cb8010298fa03367daa5d1823f0d512391131f78"
+  },
+  "event-between-scans": {
+   "source_sha256": "6cebf23e9195547f5a7bbda122eb83b06e6cf8618e9029ec880474f1fd5062ee",
+   "status": "success",
+   "reached_ms": 400,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"O": false}, {}],
+    [100, {"I": true}, {"O": true}, {}],
+    [200, {"I": false}, {"O": false}, {}],
+    [300, {"I": false}, {"O": false}, {}]],
+   "working_sha256": "81b99efbb6997a0a026d7a43dcb29044850c90fd313f560be2b207ad903dade2"
+  },
+  "dependent-assignments": {
+   "source_sha256": "3b82db8841bcbd8e43df242fffa3c78878b7a6c78070f64fbddeeb90ac2562c2",
+   "status": "success",
+   "reached_ms": 300,
+   "faults": [],
+   "scans": [
+    [0, {"I": false}, {"A": false, "B": false, "C": false, "D": false}, {}],
+    [100, {"I": true}, {"A": true, "B": true, "C": true, "D": false}, {}],
+    [200, {"I": false}, {"A": false, "B": false, "C": false, "D": true}, {}]],
+   "working_sha256": "16a1d3f9aa09314bca30b212141c7f3e4ad2c3583b00f208df9baf0a57f28243"
+  },
+  "changed-preset": {
+   "source_sha256": "5ae06c37aa30bb6581181e82b141c0bf1561145dcf8f1f87e57751b44bf65b48",
+   "status": "success",
+   "reached_ms": 500,
+   "faults": [],
+   "scans": [
+    [0, {"S": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"S": false}, {"E": 100, "Q": false}, {"B": {"ET": 100, "Q": false}}],
+    [200, {"S": true}, {"E": 100, "Q": true}, {"B": {"ET": 100, "Q": true}}],
+    [300, {"S": false}, {"E": 300, "Q": true}, {"B": {"ET": 300, "Q": true}}],
+    [400, {"S": false}, {"E": 300, "Q": true}, {"B": {"ET": 300, "Q": true}}]],
+   "working_sha256": "0ce0d1da9f48913ebe267734ace18a40828af7d892e71b8bd4b4d48003bde702"
+  },
+  "omitted-inputs": {
+   "source_sha256": "17b2fce37f3e903936d52f5fd8370a883253f092777ed9c02cd8cb110abbcc4b",
+   "status": "success",
+   "reached_ms": 500,
+   "faults": [],
+   "scans": [
+    [0, {"G": true}, {"E": 0, "N": 0, "Q": false}, {"B": {"ET": 0, "Q": false}, "C": {"CV": 0, "Q": true}}],
+    [100, {"G": true}, {"E": 100, "N": 0, "Q": false}, {"B": {"ET": 100, "Q": false}, "C": {"CV": 0, "Q": true}}],
+    [200, {"G": false}, {"E": 0, "N": 0, "Q": false}, {"B": {"ET": 0, "Q": false}, "C": {"CV": 0, "Q": true}}],
+    [300, {"G": true}, {"E": 0, "N": 0, "Q": false}, {"B": {"ET": 0, "Q": false}, "C": {"CV": 0, "Q": true}}],
+    [400, {"G": true}, {"E": 100, "N": 0, "Q": false}, {"B": {"ET": 100, "Q": false}, "C": {"CV": 0, "Q": true}}]],
+   "working_sha256": "d60739e3bdba6a5100bb436a1a322be4056bb83b0d2463f2fd15d3c7da62e62a"
+  },
+  "skipped-call": {
+   "source_sha256": "f7f5aee929cf73df436c7d436f25fb54b4cdf8aee86c39fc9e0fbc85bda91cf8",
+   "status": "success",
+   "reached_ms": 500,
+   "faults": [],
+   "scans": [
+    [0, {"G": true}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [100, {"G": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [200, {"G": false}, {"E": 0, "Q": false}, {"B": {"ET": 0, "Q": false}}],
+    [300, {"G": true}, {"E": 200, "Q": true}, {"B": {"ET": 200, "Q": true}}],
+    [400, {"G": false}, {"E": 200, "Q": true}, {"B": {"ET": 200, "Q": true}}]],
+   "working_sha256": "ae22924413da4497951b1ccf0aa8d5f84bdfc5b0ff4d736c7fd095e3cfeb4455"
+  },
+  "repeated-call": {
+   "source_sha256": "0e716749a914e058deec1410b4407e60d118cc8a80b2cad88cf75e6c1eb33725",
+   "status": "success",
+   "reached_ms": 600,
+   "faults": [],
+   "scans": [
+    [0, {}, {"N": 1, "Q": false}, {"C": {"CV": 1, "Q": false}}],
+    [100, {}, {"N": 2, "Q": false}, {"C": {"CV": 2, "Q": false}}],
+    [200, {}, {"N": 3, "Q": false}, {"C": {"CV": 3, "Q": false}}],
+    [300, {}, {"N": 4, "Q": false}, {"C": {"CV": 4, "Q": false}}],
+    [400, {}, {"N": 5, "Q": true}, {"C": {"CV": 5, "Q": true}}],
+    [500, {}, {"N": 5, "Q": true}, {"C": {"CV": 5, "Q": true}}]],
+   "working_sha256": "fbdcf52a9cab222a1273bbb101547f6a4078d3d2626d8f2d5ce799f1a337dab2"
+  },
+  "simultaneous-load-and-edge": {
+   "source_sha256": "84583a524c2c17565179410e278d68e5f8da741417e292819f7be592e3edff23",
+   "status": "success",
+   "reached_ms": 400,
+   "faults": [],
+   "scans": [
+    [0, {"D": true, "L": true}, {"N": 3}, {"C": {"CV": 3, "Q": false}}],
+    [100, {"D": true, "L": false}, {"N": 3}, {"C": {"CV": 3, "Q": false}}],
+    [200, {"D": false, "L": false}, {"N": 3}, {"C": {"CV": 3, "Q": false}}],
+    [300, {"D": true, "L": false}, {"N": 2}, {"C": {"CV": 2, "Q": false}}]],
+   "working_sha256": "8ce657490a803fe72387f0590de3783a3c9fd06f9a10c28877f748c9f428c6a9"
+  },
+  "syntax": {
+   "source_sha256": "eeb7040db43026280f94abe4ca01bfae41bd8fd6756047bb5b0c5784e59a0bb9",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["SYNTAX", "source:5:1"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "unsupported-syntax": {
+   "source_sha256": "b232a8b45d17fb29dabb4ce425e2cae8c71afc0b7707deee4325a0b852ba7ec3",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["UNSUPPORTED_SYNTAX", "source:4:1"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "unknown-name": {
+   "source_sha256": "7af509b24ba679d02f8e07b4edbffafaaaf5f33f8ae541e7694762e57e9e3d1e",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["UNKNOWN_NAME", "source:4:6"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "unknown-type": {
+   "source_sha256": "c3f2c1fd1890c10ef729c7864a0e2325ca4b8b5b577a1a73aec1e98cdb521678",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["UNKNOWN_TYPE", "source:3:9"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "duplicate-name": {
+   "source_sha256": "a5a915f277fddc1434fcd73f375c74af184d52718c0616282b977095836fab6d",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["DUPLICATE_NAME", "source:3:14"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "type-mismatch": {
+   "source_sha256": "b132e857a48d712443eaaca40c73e048b3631f5112a00f48f7a4e6f199d4648b",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["TYPE_MISMATCH", "source:4:1"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "read-only": {
+   "source_sha256": "dd645324ac476dfeea9107ab2fb6f083e67a72869eca905074719f9037111ae4",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["READ_ONLY", "source:4:1"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "int-overflow-static": {
+   "source_sha256": "340efa020e9d233b2a0e5c821e1c1a5a8bfaa459161b812b3cef6c46066a3837",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["INT_OVERFLOW", "source:4:6"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "int-overflow-runtime": {
+   "source_sha256": "55745d865e7a95f06c67d90d7eaf739f5b16e68b0240679cef5b4bfeb6d64668",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["INT_OVERFLOW", "source:4:24"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "time-overflow-static": {
+   "source_sha256": "0afce3f80357b5b6e4ed62a3a3ea8bc542176da58815412139a9c6c257d1b8d7",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["TIME_OVERFLOW", "source:4:7"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "time-overflow-runtime": {
+   "source_sha256": "8ff4b4920c43079769588d979f7eed4d9c7e53026374363dfe92f9c8762af1d7",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["TIME_OVERFLOW", "source:4:37"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "time-precision": {
+   "source_sha256": "d97d3b2fff3fd451eb7f30d9bad7ecacdf9624e7d2f3ea6f9a7688c8fa3ab457",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["TIME_PRECISION", "source:4:7"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "literal-length": {
+   "source_sha256": "673238dc6bc3f3e0042476a29e692164456e257d4537d99b4c21e90a80cc035d",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["LITERAL_LENGTH", "source:4:6"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "real-range-static": {
+   "source_sha256": "6abf33f42a40d17906a0ce9604308441d4863bd1f5dfa7f2981eccf4db214b4a",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["REAL_RANGE", "source:4:6"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "real-range-runtime": {
+   "source_sha256": "a1c93f23c917ca2f74df2ded6d99539b82301be2ebe2b3dd4ac6cd2927f95efe",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["REAL_RANGE", "source:4:18"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "nesting-limit": {
+   "source_sha256": "b155925ab7152f29e388f134f63d13f8facdb6ecc5e33f032675e4e35e443916",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["NESTING_LIMIT", "source:4:46"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "expression-limit": {
+   "source_sha256": "c44b05191cd412212724e66125cea2b23f2bfda11ea732e932d8ed7c53a6ee91",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["EXPRESSION_LIMIT", "source:4:405"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "divide-by-zero-after-two-scans": {
+   "source_sha256": "003b61e6b81a75e4b3bdd412921fbb1711e6b862cc01ec4a32da739fa87ae52b",
+   "status": "failed",
+   "reached_ms": 200,
+   "faults": [["DIVIDE_BY_ZERO", "source:4:21"]],
+   "scans": [
+    [0, {"I": false}, {}, {"K": {"ET": 0, "Q": false}}],
+    [100, {"I": false}, {}, {"K": {"ET": 0, "Q": false}}]],
+   "working_sha256": "38a881259f898598083bb537f2ca71eda31e531856ff85663603d5e9d5bc53ca"
+  },
+  "timer-preset": {
+   "source_sha256": "ee75f1dcf5626a40705182963f8de40642660ef2d50d32291b89add28d0a418e",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["TIMER_PRESET", "source:4:1"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "input-event": {
+   "source_sha256": "28615a23e929e22c946c1d3411f0e8c270388ff6e2decbc9cbaad368c4d61d29",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["INPUT_EVENT", "value"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "scan-period": {
+   "source_sha256": "28615a23e929e22c946c1d3411f0e8c270388ff6e2decbc9cbaad368c4d61d29",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["SCAN_PERIOD", "period_ms"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "run-limit": {
+   "source_sha256": "28615a23e929e22c946c1d3411f0e8c270388ff6e2decbc9cbaad368c4d61d29",
+   "status": "failed",
+   "reached_ms": 0,
+   "faults": [["RUN_LIMIT", "duration_ms"]],
+   "scans": [],
+   "working_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  }
+ },
+ "studies": {
+  "table-fixture": {
+   "files": {"events.json": "0d0fdb6ed211479fb6ba18da6ba32b63f6514fbc79b7a9799691aac2a722df39", "model.json": "1120056eb8009902a6b570f56bc678ededd77c833d3c60abd300c00b22cf8834", "scan.json": "753356fbe332fdc09805118808fcf7cd31d35800e34d53d54d91a15b30d24843"},
+   "status": "complete",
+   "faults": [],
+   "scans": [
+    [0, {"Feedback": false, "OverloadOk": true, "Permissive": false, "Reset": false, "Start": false, "Stop": false}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 0, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": false}],
+    [100, {"Feedback": false, "OverloadOk": true, "Permissive": false, "Reset": false, "Start": true, "Stop": false}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 0, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": false}],
+    [200, {"Feedback": false, "OverloadOk": true, "Permissive": false, "Reset": false, "Start": false, "Stop": false}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 0, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": false}],
+    [300, {"Feedback": false, "OverloadOk": true, "Permissive": true, "Reset": false, "Start": true, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 1, "Q": false}}, {"contactor_closed": true, "motor_running": true, "overload_tripped": false}],
+    [400, {"Feedback": true, "OverloadOk": true, "Permissive": true, "Reset": false, "Start": false, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 1, "Q": false}}, {"contactor_closed": true, "motor_running": true, "overload_tripped": false}],
+    [500, {"Feedback": true, "OverloadOk": true, "Permissive": true, "Reset": false, "Start": false, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 1, "Q": false}}, {"contactor_closed": true, "motor_running": true, "overload_tripped": false}],
+    [600, {"Feedback": true, "OverloadOk": true, "Permissive": true, "Reset": false, "Start": false, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 1, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": true}],
+    [700, {"Feedback": false, "OverloadOk": false, "Permissive": true, "Reset": false, "Start": true, "Stop": false}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 1, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": true}],
+    [800, {"Feedback": false, "OverloadOk": false, "Permissive": true, "Reset": false, "Start": false, "Stop": false}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 1, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": false}],
+    [900, {"Feedback": false, "OverloadOk": true, "Permissive": true, "Reset": false, "Start": true, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 2, "Q": true}}, {"contactor_closed": true, "motor_running": true, "overload_tripped": false}],
+    [1000, {"Feedback": true, "OverloadOk": true, "Permissive": true, "Reset": false, "Start": false, "Stop": true}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 2, "Q": true}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": false}],
+    [1100, {"Feedback": false, "OverloadOk": true, "Permissive": true, "Reset": true, "Start": false, "Stop": false}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}, "Starts": {"CV": 0, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": false}]],
+   "result_sha256": "e0e6f8cca98c0c09ab023a77ffb00797fa0f6870602162f72b459b330a602882"
+  },
+  "shipped-example": {
+   "files": {"scan.json": "300a970115780c971fd706a71d9a192ccaf63c650bdba6453b9f33bdcb508443", "starter-events.json": "f098bed35688fdb0d38778c193d1141aa45a177fcac58d605654387d56eb8bad", "starter.json": "6d31a67fa6baafa9405e1fb64a536d4d2eb4ea57ec3f4e0fb56dccc1aafc94f8"},
+   "status": "complete",
+   "faults": [],
+   "scans": [
+    [0, {"Feedback": false, "OverloadOk": true, "Permissive": true, "Start": false, "Stop": false}, {"Coil": false, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": false}],
+    [100, {"Feedback": false, "OverloadOk": true, "Permissive": true, "Start": true, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}}, {"contactor_closed": true, "motor_running": true, "overload_tripped": false}],
+    [200, {"Feedback": true, "OverloadOk": true, "Permissive": true, "Start": false, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}}, {"contactor_closed": true, "motor_running": true, "overload_tripped": false}],
+    [300, {"Feedback": true, "OverloadOk": true, "Permissive": true, "Start": false, "Stop": false}, {"Coil": true, "Fault": false}, {"FbTimer": {"ET": 0, "Q": false}}, {"contactor_closed": false, "motor_running": false, "overload_tripped": true}]],
+   "result_sha256": "986305d44b58efa1959556d94766513273dea44d3936e17b208050bed6b69b93"
+  }
+ }
+}
