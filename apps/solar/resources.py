@@ -4,7 +4,7 @@ import csv
 import hashlib
 import io
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
@@ -136,3 +136,25 @@ def parse(resource):
         "end": rows[-1].end.isoformat(),
         "columns": header,
     }
+
+
+def hour_boundary(t, zone):
+    """Next local hour or offset transition, always advancing in UTC."""
+    local = t.astimezone(zone)
+    end = t + timedelta(
+        hours=1,
+        minutes=-local.minute,
+        seconds=-local.second,
+        microseconds=-local.microsecond,
+    )
+    # Offset transitions can occur before the next wall-clock hour.
+    if end.astimezone(zone).utcoffset() != local.utcoffset():
+        low, high = t, end
+        while high - low > timedelta(microseconds=1):
+            mid = low + (high - low) // 2
+            if mid.astimezone(zone).utcoffset() == local.utcoffset():
+                low = mid
+            else:
+                high = mid
+        return high
+    return end

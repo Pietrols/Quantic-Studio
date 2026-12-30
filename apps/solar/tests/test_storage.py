@@ -66,3 +66,13 @@ def test_no_backup_or_free_energy():
     data["battery"]["initial_kwh"] = 11
     with pytest.raises(ValueError, match="capacity"):
         Study.model_validate(data)
+
+
+def test_compare_with_and_without_storage():
+    from apps.solar.reports import compare
+
+    a = simulate(Study.model_validate(demo() | {"battery": battery()}))
+    b = simulate(Study.model_validate(demo()))
+    for left, right in ((a, b), (b, a)):
+        assert b"charge_ac" in compare(left, right, "md")
+        assert compare(left, right, "pdf").startswith(b"%PDF")

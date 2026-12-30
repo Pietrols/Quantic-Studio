@@ -1,14 +1,13 @@
 """Explicit scenario inputs only. No built-in prices, yield assumptions or uncertainty percentages."""
 
 import math
-from datetime import UTC, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 import numpy as np
 from pydantic import Field, model_validator
 
-from .resources import Record
+from .resources import Record, hour_boundary
 from .storage import Storage
 
 Cost = Annotated[float, Field(ge=0)]
@@ -82,9 +81,7 @@ def bill(tariff, rows, powers, zone):
         t = row.start
         while t < row.end:
             local = t.astimezone(zone)
-            boundary = (
-                local.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
-            ).astimezone(UTC)
+            boundary = hour_boundary(t, zone)
             end = min(row.end, boundary)
             h = (end - t).total_seconds() / 3600
             rate = (

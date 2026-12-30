@@ -11,12 +11,12 @@ import pvlib
 
 from .lifetime import evaluate
 from .optics import optics
-from .resources import digest, parse
+from .resources import digest, hour_boundary, parse
 from .specialist import standalone
 from .storage import Storage
 
 METHOD = (
-    "solar-4.0.2 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
+    "solar-4.0.3 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
 )
 
 
@@ -82,6 +82,15 @@ def simulate(study, progress=lambda *_: None):
     d = study.design
     if len(rows) * len(d.strings) > 500000:
         raise ValueError("Reduce interval or string count for this local study")
+    # Time-of-use dispatch and maintenance require actual decision boundaries.
+    zone = ZoneInfo(study.resource.timezone)
+    if (study.battery and study.battery.strategy == "schedule") or (
+        study.life and study.life.maintenance_hours
+    ):
+        if any(r.end > hour_boundary(r.start, zone) for r in rows):
+            raise ValueError(
+                "Scheduled dispatch or maintenance requires intervals split at local hour boundaries"
+            )
     progress(0, len(rows))
     times = pd.DatetimeIndex([r.start + (r.end - r.start) / 2 for r in rows])
     temp = np.array([r.air_c for r in rows])

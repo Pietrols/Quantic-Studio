@@ -50,3 +50,16 @@ def test_equivalent_intervals():
 def test_invalid(text):
     with pytest.raises(ValueError):
         parse(resource(text))
+
+
+def test_repeated_local_hour_boundaries():
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    from apps.solar.resources import hour_boundary
+
+    zone = ZoneInfo("America/New_York")
+    first = datetime(2024, 11, 3, 5, 30, tzinfo=UTC)
+    repeated = datetime(2024, 11, 3, 6, tzinfo=UTC)
+    assert hour_boundary(first, zone) == repeated
+    assert hour_boundary(repeated, zone) == datetime(2024, 11, 3, 7, tzinfo=UTC)

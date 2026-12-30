@@ -164,8 +164,9 @@ def compare(a, b, kind):
         "| Energy | A | B | B minus A |",
         "| --- | ---: | ---: | ---: |",
     ]
-    for key, x in a["totals_kwh"].items():
-        y = b["totals_kwh"][key]
+    for key in dict.fromkeys([*a["totals_kwh"], *b["totals_kwh"]]):
+        x = a["totals_kwh"].get(key, 0.0)
+        y = b["totals_kwh"].get(key, 0.0)
         lines.append(f"| {key} | {x:.5f} | {y:.5f} | {y - x:.5f} |")
     for name, r in (("A", a), ("B", b)):
         lines.append(f"\n## {name} operating points")
