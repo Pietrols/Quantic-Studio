@@ -95,3 +95,20 @@ export function watch(project: string, run: string, seen: (event: RunEvent) => v
   };
   return () => source.close();
 }
+
+/** Follows a job to its end and gives back what `ask` then reads, or null when `still` says that nobody waits any more.
+ *  A lost connection is not the end of the job: ask whether the result is stored, else connect again. The service sends all events from the start. */
+export async function follow<T>(project: string, run: string, seen: (event: RunEvent) => void, ask: () => Promise<T>, still: () => boolean, pause = 1500): Promise<T | null> {
+  for (let unknown = 0; ; ) {
+    const ended = await new Promise<boolean>((done) => watch(project, run, (event) => { unknown = 0; seen(event); if (event.type === "finished") done(true); }, () => done(false)));
+    if (!ended) await new Promise((r) => setTimeout(r, pause));
+    if (!still()) return null;
+    try { const found = await ask(); return still() ? found : null; }
+    catch (e) {
+      if (!still()) return null;
+      // Without a stored result the job still runs, or the service is away. When it answers again and again that it knows neither, the job is gone.
+      const waiting = e instanceof ApiError && !ended && (e.status !== 404 || ++unknown < 4);
+      if (!waiting) throw e;
+    }
+  }
+}
