@@ -1325,7 +1325,7 @@ Change record: none
 
 ### WP-2.6 Industrial automation first end-to-end scan slice
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 1bd5bee | 2026-12-30
 Lane: A, parked; full text in `docs/plan/PLAN-v1.md`
 Depends on: WP-2.4, WP-2.9 (Done, see archive)
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/plc/**`, `packages/py/qe_cli/src/qe_cli/plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `apps/web/src/workspaces/plc/**`, `apps/web/tests/plc/**`, `apps/web/e2e/plc/**`, `tests/fixtures/plc/**`, `tests/integration/plc/**`, `examples/plc/**`
