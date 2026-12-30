@@ -1349,7 +1349,7 @@ Change record: none
 
 ### WP-5.90 Phase 5 plan: industrial automation and concentrator
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit eb04adb | 2026-12-30
 Lane: PO (Claude), first draft by ChatGPT
 Depends on: none
 Owned paths: `docs/plan/PHASE-5-AUTOMATION.md`, `docs/plan/PHASE-5-CONCENTRATOR.md`
