@@ -885,7 +885,7 @@ Change record: none
 
 ### WP-3.59 Milestone M3.U audit and old workbench retirement
 
-Status: [ ] Not started
+Status: [!] Changed design | due to Peter's approval on 30 December to switch while the audit still runs, while original was audit first and then switch and removal, as it was better for trying the new start page at once; the first workspace stays at classic.html until the audit has passed | Claude | 2026-12-30
 Lane: Manager (ChatGPT), with product owner acceptance by Claude
 Depends on: WP-3.50 to WP-3.58
 Owned paths: `docs/log/**`, `apps/web/src/App.tsx`, `apps/web/src/GraphCanvas.tsx`, `apps/web/src/Symbol.tsx`, `apps/web/src/main.tsx`, `apps/web/tests/app.test.tsx`, `apps/web/tests/project-switch.test.tsx`, `apps/web/tests/power.test.ts`, `apps/web/e2e/workspace.spec.ts`
@@ -895,7 +895,7 @@ ChatGPT audits as for WP-3.16, then switches `main.tsx` to the new power workben
 Acceptance: every journey of section 7.5 passes; audit and acceptance logs; old workbench tests removed or migrated; CI green.
 
 Learning note: none.
-Change record: none
+Change record: [!] Changed design | due to Peter's approval on 30 December to switch while the audit still runs, while original was audit first and then switch and removal, as it was better for trying the new start page at once; the first workspace stays at classic.html until the audit has passed | Claude | 2026-12-30
 
 ---
 

@@ -74,7 +74,7 @@ ChatGPT and Peter. This page is evidence, not an acceptance.
 | --- | --- | --- |
 | Audits and acceptance of all milestones | the one who builds does not accept | ChatGPT, Peter |
 | WP-3.19 and WP-3.29: fixtures in the private library | the eight files wait in a pull request of the private library; all 23 private tests pass with them | Peter merges |
-| WP-3.59: the new workbench as start page, removal of the old one | follows the audit | ChatGPT |
+| WP-3.59: removal of the first power workspace | the new workbench is the start page; the old files go when the audit has passed | ChatGPT |
 | WP-3.0: dry run of the worker loop | the work went another way; decide whether it is still wanted | Peter |
 | Licence of Quantic Studio | a business decision | Peter |
 | Steady-state current near generators, asymmetrical breaking current | IEC 60909-0 is not owned | purchase |
