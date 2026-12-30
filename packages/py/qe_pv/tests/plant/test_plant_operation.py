@@ -29,11 +29,11 @@ def days(count, start=datetime(2025, 1, 6, tzinfo=ZoneInfo("Africa/Lusaka"))):  
     return {"start": [start.astimezone(UTC) + timedelta(hours=k) for k in range(n)], "hours": np.ones(n), "zone": ZoneInfo("Africa/Lusaka")}
 
 
-def solve(sun, demand, on, clipped=None, **change):
+def solve(sun, demand, on, clipped=None, headroom=None, **change):
     operation = copy.deepcopy(BASE) | change
     n = len(sun)
     when = calendar(days(n // 24 + 1))[:n]
-    flows, state = dispatch(operation, np.array(sun, dtype=float), np.array(clipped or [0] * n, dtype=float), np.array(demand, dtype=float), np.array(on, dtype=bool), when, np.ones(n))
+    flows, state = dispatch(operation, np.array(sun, dtype=float), np.array(clipped or [0] * n, dtype=float), np.array(demand, dtype=float), np.array(on, dtype=bool), when, np.ones(n), headroom=None if headroom is None else np.array(headroom, dtype=float))
     return flows, state
 
 
@@ -109,6 +109,22 @@ def test_battery_before_the_inverter_takes_what_the_limit_turns_away():
     assert solve([50], [50], [1], clipped=[10], battery=BATTERY)[0]["charged"][0] == 0
 
 
+def test_battery_behind_a_full_inverter_cannot_give_more():
+    """50 kW of sun fill an inverter of 50 kW. A battery on its direct-current side has no way out; one beside it gives its 30 kW (review of PR 103)."""
+    dc = BATTERY | {"coupling": "dc"}
+    for on in (1, 0):
+        f, state = solve([50], [90], [on], headroom=[0], battery=dc)
+        assert f["discharged"][0] == 0 and state[0] == 50 and f["imported" if on else "unmet"][0] == 40
+        assert solve([50], [90], [on], headroom=[0], battery=BATTERY)[0]["discharged"][0] == 30
+        assert solve([50], [90], [on], headroom=[12], battery=dc)[0]["discharged"][0] == 12
+    # The way in from the grid is as wide as the whole inverter: 20 kW at night, for a battery that could take 40.
+    f, state = solve([0], [0], [1], headroom=[20], battery=dc | {"grid_charge_hours": [0]})
+    assert f["charged"][0] == 20 and state[0] == pytest.approx(68)
+    # The generator runs at its lowest load of 20 kW for a demand of 5; the inverter of 8 kW takes 8 of the 15 that are left, the rest is burnt.
+    f, _ = solve([0], [5], [0], headroom=[8], battery=dc | {"forms_island": False}, generator=GENERATOR)
+    assert f["generated"][0] == 20 and f["charged"][0] == 8 and f["dumped"][0] == 7
+
+
 @pytest.mark.parametrize("seed", range(6))
 def test_no_energy_appears_or_vanishes(seed):
     rng = np.random.default_rng(seed)
@@ -117,11 +133,15 @@ def test_no_energy_appears_or_vanishes(seed):
     demand, on = rng.uniform(0, 80, n), rng.random(n) > 0.3
     battery = BATTERY | {"use": ["own_use", "peak", "hours", "outage_only"][seed % 4], "peak_kw": 25, "discharge_hours": [1, 7, 19], "grid_charge_hours": [2, 3], "reserve_percent": 40, "coupling": "dc" if seed % 2 else "ac"}
     clipped = np.where(sun > 80, 10.0, 0.0).tolist()
-    f, state = solve(sun, demand, on, clipped, battery=battery if seed < 5 else None, generator=GENERATOR | {"with_grid": bool(seed % 2)} if seed > 1 else None, grid={"import_limit_kw": 45, "export_limit_kw": 20, "outages": []})
+    beside = np.maximum(0, 80 - np.maximum(sun, 0))  # inverters of 80 kW
+    f, state = solve(sun, demand, on, clipped, battery=battery if seed < 5 else None, generator=GENERATOR | {"with_grid": bool(seed % 2)} if seed > 1 else None, headroom=beside, grid={"import_limit_kw": 45, "export_limit_kw": 20, "outages": []})
     assert all(np.all(v >= -1e-9) for v in f.values())
     before = np.concatenate([[50 if seed < 5 else 0], state[:-1]])
     stored = f["charged"] * 0.9 - f["discharged"] / 0.8
     assert state - before == pytest.approx(stored, abs=1e-9)
+    if seed % 2 and seed < 5:  # sun and battery together pass the inverters, in or out
+        through = f["served"] + f["exported"] + f["dumped"] - f["imported"] - f["generated"]
+        assert np.all(np.abs(through) <= np.maximum(80, sun) + 1.0 + 1e-9)
     from_limit = np.zeros(n) if seed % 2 == 0 or seed == 5 else np.minimum(clipped, f["charged"])
     came = np.maximum(sun, 0) + f["imported"] + f["generated"] + f["discharged"]
     went = f["served"] + f["exported"] + f["charged"] + f["not_made"] + f["no_voltage"] + f["dumped"]
@@ -176,7 +196,7 @@ def test_years_by_hand():
     w = days(365)
     operation = BASE | {"tariff": TARIFF | {"periods": [], "demand_charge": 0, "fixed_monthly": 0}, "money": {"capital": 20000, "yearly_maintenance": 500, "replacements": [{"name": "x", "year": 2, "cost": 1000}], "years": 3, "discount_percent": 10, "tariff_growth_percent": 5, "cost_growth_percent": 0}}
     zero = np.zeros(8760)
-    answer, _ = evaluate(operation, lambda y: (np.full(8760, 10 * 0.98 ** (y - 1)), zero), w, {}, True)
+    answer, _ = evaluate(operation, lambda y: (np.full(8760, 10 * 0.98 ** (y - 1)), zero, zero), w, {}, True)
     saving = [8760 * 0.98 ** k * 1.05 ** k for k in range(3)]
     cash = [saving[0] - 500, saving[1] - 1500, saving[2] - 500]
     assert [y["cash"] for y in answer["years"]] == pytest.approx(cash)
@@ -197,7 +217,7 @@ def test_the_operation_belongs_to_the_year_of_the_study():
 
     def plant_year(y):
         asked.append(y)
-        return np.full(8760, 30 * 0.9 ** (y - 1)), zero
+        return np.full(8760, 30 * 0.9 ** (y - 1)), zero, zero
 
     answer, columns = evaluate(operation, plant_year, w, {}, True, year=3)
     assert asked == [3] and answer["energy"]["sun_kwh"] == pytest.approx(30 * 0.81 * 8760)
@@ -264,7 +284,7 @@ def test_critical_part_counts_the_site_only(critical):
     operation["demand"] |= {"weekday_kw": [1.0] * 24, "critical_percent": critical}
     sun = np.where(np.arange(24) < 12, -0.5, 0.1)
     def share(**more):
-        a, c = evaluate(operation | more, lambda year: (sun, np.zeros(24)), days(1), {}, False)
+        a, c = evaluate(operation | more, lambda year: (sun, np.zeros(24), np.zeros(24)), days(1), {}, False)
         assert a["energy"]["demand_kwh"] == 24 and c["unmet_kw"].max() <= 1 and a["energy"]["critical_unmet_kwh"] <= 24 * critical / 100 + 1e-9
         return a
     dark = share()
@@ -276,7 +296,7 @@ def test_critical_part_counts_the_site_only(critical):
     assert full["shares"]["critical_covered_percent"] == pytest.approx(100) and full["energy"]["unmet_kwh"] == 0
     # The own use alone, with a site that needs nothing, is no dark hour, and there is no critical part to cover.
     operation["demand"]["weekday_kw"] = [0.0] * 24
-    nobody, _ = evaluate(operation, lambda year: (sun, np.zeros(24)), days(1), {}, False)
+    nobody, _ = evaluate(operation, lambda year: (sun, np.zeros(24), np.zeros(24)), days(1), {}, False)
     assert nobody["dark_hours"] == 0 and nobody["shares"]["critical_covered_percent"] is None and nobody["shares"]["covered_percent"] is None
 
 
@@ -285,5 +305,5 @@ def test_covered_share_in_the_answer():
     weather = days(1)
     operation = copy.deepcopy(BASE) | {"grid": {"import_limit_kw": 0, "export_limit_kw": 0, "outages": []}, "generator": GENERATOR | {"with_grid": True}}
     operation["demand"]["weekday_kw"] = [5.0] * 24
-    answer, _ = evaluate(operation, lambda year: (np.zeros(n), np.zeros(n)), weather, {}, False)
+    answer, _ = evaluate(operation, lambda year: (np.zeros(n), np.zeros(n), np.zeros(n)), weather, {}, False)
     assert answer["shares"]["covered_percent"] == 0 and answer["energy"]["dumped_kwh"] == 15 * 24

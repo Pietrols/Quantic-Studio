@@ -1,5 +1,5 @@
 /** Modules and inverters of the project: from the open library, from PAN and OND files, or typed from a data sheet. */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { bench } from "../store";
 import { Form, NumberBox, type F } from "./Form";
@@ -48,7 +48,8 @@ function One({ kind, title, fields }: { kind: Kind; title: string; fields: F[] }
 }
 function Search({ kind, onAdd }: { kind: Kind; onAdd: (value: Item, notes: string[]) => void }) {
   const [words, setWords] = useState(""), [found, setFound] = useState<Awaited<ReturnType<typeof api.solar.search>> | null>(null);
-  const look = async () => { try { setFound(await api.solar.search(kind, words)); } catch (e) { solar.complain(e); } };
+  const last = useRef(0);
+  const look = async () => { const turn = ++last.current; try { const rows = await api.solar.search(kind, words); if (turn === last.current) setFound(rows); } catch (e) { if (turn === last.current) solar.complain(e); } }; // only the answer to the last question counts
   const take = async (name: string) => { const still = solar.stay(); try { const { value, notes } = await api.solar.equipment(kind, name); if (still()) onAdd(value, notes); } catch (e) { solar.complain(e); } };
   return <section className="way wide"><h3>From the library</h3><p>{kind === "modules" ? "21,535 modules" : "3,264 inverters"} of the California Energy Commission, state of 2019. Newer models come as {kind === "modules" ? "PAN" : "OND"} files from their maker.</p>
     <form className="bar" onSubmit={(e) => { e.preventDefault(); void look(); }}><input type="text" aria-label={`Search ${kind}`} placeholder={kind === "modules" ? "Maker, model or watts" : "Maker or model"} value={words} onChange={(e) => setWords(e.target.value)} /><button className="primary">Search</button></form>
