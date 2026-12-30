@@ -6,15 +6,16 @@ from qe_core.validation import diagnostic
 
 from . import operation as operate
 from .layout import LayoutError
+from .pump import PumpError
 from .results import drawing, series, summary
-from .simulate import Plant, simulate
+from .simulate import Plant, grid_limit, simulate
 from .trace import working
 from .weather import WeatherError, arrays, check
 from .wiring import WiringError
 
 ENGINE = "qe_pv.plant"
 # What no part of this engine calculates. Every result says so.
-LEFT_OUT = ("Spectrum of the light, snow, and dust that differs from place to place", "Uneven ground: all areas are level, or a flat roof of one slope", "Sun path and light come from the weather file; one file stands for all years",
+LEFT_OUT = ("Spectrum of the light and snow", "Rows on uneven ground are built in level pieces; the ground itself throws no shadow", "Sun path and light come from the weather file; one file stands for all years",
             "Walls are upright and trees are solid blocks", "Cable lengths follow right angles on the plan")
 
 
@@ -56,6 +57,8 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
     try:
         weather = arrays(weather_document, site)
         notes = check(weather, weather_document, site)
+        if conditions["delivery"]["transformer"] and any(i.get("output") == "dc" for i in design["inverters"]):
+            return None, [diagnostic("NOT_SUPPORTED", "A direct-current network has no transformer. Take it out of the conditions", "conditions", conditions["id"], "delivery.transformer").to_dict()]
         plant = Plant(design)
         if not plant.strings:
             return None, [diagnostic("NOTHING_TO_STUDY", "The design has no string. Draw an area and give it a zone with an inverter", "design", "design", "zones").to_dict()]
@@ -83,14 +86,20 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
     if operation:
         try:
             plan, extra = operate.evaluate(operation, answer["year"], weather, profiles or {}, complete, lambda part, text: progress(0.85 + 0.13 * part, text), conditions["year"])
+        except PumpError as exc:
+            return None, [diagnostic("PUMP_CURVE", str(exc), "operation", operation["id"], "pump.curve").to_dict()]
         except ValueError as exc:
             return None, [diagnostic("OPERATION_INPUT", str(exc), "operation", operation["id"], "demand").to_dict()]
         if operation["money"] and not complete:
             notes.append(("NO_LIFETIME", "warning", "Years and money need a whole year of weather", "operation", operation["id"]))
-        if conditions["delivery"]["grid_limit_kw"] is not None:
+        if grid_limit(conditions["delivery"]) is not None:
             notes.append(("TWO_LIMITS", "info", "The conditions and the operation both limit the power into the grid. The limit in the conditions acts first, on the plant alone, also on power that the site could use itself", "operation", operation["id"]))
         if plan["energy"]["no_voltage_kwh"] > 0:
             notes.append(("NO_VOLTAGE", "info", f"{plan['energy']['no_voltage_kwh']:.0f} kWh of sun are lost in outages, because solar inverters stop without a voltage to follow", "operation", operation["id"]))
+        water = plan["water"]
+        if water and (water["missing_m3"] > 0 or water["overflow_m3"] > 0):
+            short = water["missing_m3"] > 0
+            notes.append(("WATER", "warning", f"{water['missing_m3' if short else 'overflow_m3']:.0f} m3 of water {'are missing for the users' if short else 'do not find room in the sump'}", "operation", operation["id"]))
         battery = operation["battery"]
         if battery and abs(plan["battery"]["last_kwh"] - plan["battery"]["first_kwh"]) > 0.001 * plan["energy"]["demand_kwh"]:
             notes.append(("BATTERY_START", "info", f"The battery starts with {plan['battery']['first_kwh']:.0f} kWh and ends with {plan['battery']['last_kwh']:.0f} kWh", "operation", operation["id"]))
