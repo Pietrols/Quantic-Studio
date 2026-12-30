@@ -39,7 +39,7 @@ def changed(design, parameter, value):
 
 def run_series(design, weather_document, profiles, parameter, values, progress=lambda *_: None):
     """(result, problems)"""
-    from .study import _notes, _refuse
+    from .study import _notes, _refuse, nothing_to_study, refuse_operation
 
     label, unit, _ = PARAMETERS[parameter]
     if changed(design, parameter, values[0]) is None:
@@ -56,6 +56,8 @@ def run_series(design, weather_document, profiles, parameter, values, progress=l
         rows.append(row)
         try:
             plant = Plant(changed(design, parameter, value))
+            if nothing := nothing_to_study(plant):
+                return None, nothing
             answer = simulate(plant, weather)
         except (LayoutError, WiringError) as exc:
             row["problem"] = str(exc)
@@ -73,7 +75,10 @@ def run_series(design, weather_document, profiles, parameter, values, progress=l
         operation = design["operation"]
         if operation and operation["tariff"]:
             # Without the years: the cost to build would have to change with the size, and nobody has given that.
-            trace[-1]["bill"] = operate.evaluate(operation | {"money": None}, answer["year"], weather, profiles or {}, complete, year=design["conditions"]["year"])[0]["bill"]
+            try:
+                trace[-1]["bill"] = operate.evaluate(operation | {"money": None}, answer["year"], weather, profiles or {}, complete, year=design["conditions"]["year"])[0]["bill"]
+            except ValueError as exc:
+                return None, refuse_operation(exc, operation)
             row["saving"] = trace[-1]["bill"]["saving"]
     if all(r["problem"] for r in rows):
         return None, _notes([("DESIGN_IMPOSSIBLE", "error", f"None of the values can be built. {rows[0]['problem']}")])

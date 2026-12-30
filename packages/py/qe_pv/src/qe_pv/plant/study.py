@@ -39,6 +39,16 @@ def _refuse(exc):
     return [diagnostic("WEATHER_REFUSED", str(exc), "weather", "weather", "ghi").to_dict()]
 
 
+def nothing_to_study(plant):
+    """The refusal for a drawing without any string, or None. For a study and for a series."""
+    return None if plant.strings else [diagnostic("NOTHING_TO_STUDY", "The design has no string. Draw an area and give it a zone with an inverter", "design", "design", "zones").to_dict()]
+
+
+def refuse_operation(exc, operation):
+    """The refusal for an operation whose inputs cannot be used. For a study and for a series."""
+    return [diagnostic("OPERATION_INPUT", str(exc), "operation", operation["id"], "demand").to_dict()]
+
+
 def preview(design):
     """(drawing, notices) without any weather, for the plan while it is being drawn. Modules show even when no string fits."""
     problems = []
@@ -62,8 +72,8 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
         weather = arrays(weather_document, site)
         notes = check(weather, weather_document, site)
         plant = Plant(design)
-        if not plant.strings:
-            return None, [diagnostic("NOTHING_TO_STUDY", "The design has no string. Draw an area and give it a zone with an inverter", "design", "design", "zones").to_dict()]
+        if nothing := nothing_to_study(plant):
+            return None, nothing
         answer = simulate(plant, weather, lambda part, text: progress(0.85 * part, text))
     except (LayoutError, WiringError, WeatherError) as exc:
         return None, _refuse(exc)
@@ -89,7 +99,7 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
         try:
             plan, extra = operate.evaluate(operation, answer["year"], weather, profiles or {}, complete, lambda part, text: progress(0.85 + 0.13 * part, text), conditions["year"])
         except ValueError as exc:
-            return None, [diagnostic("OPERATION_INPUT", str(exc), "operation", operation["id"], "demand").to_dict()]
+            return None, refuse_operation(exc, operation)
         if operation["money"] and not complete:
             notes.append(("NO_LIFETIME", "warning", "Years and money need a whole year of weather", "operation", operation["id"]))
         if conditions["delivery"]["grid_limit_kw"] is not None:
