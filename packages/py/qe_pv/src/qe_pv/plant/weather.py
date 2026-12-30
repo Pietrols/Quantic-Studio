@@ -76,6 +76,8 @@ def check(weather, document, site):
             if not made_up:
                 raise WeatherError(text)
             notes.append(("WEATHER_IMPOSSIBLE", "warning", f"Made-up weather. {text}. The energy is an exercise, not a yield"))
+    if not np.any((at[1] > 0) & (weather["ghi"] > 0)):
+        raise WeatherError("The weather holds no light while the sun is up: every interval lies at night or has zero GHI. Take a time with daylight, or check the time zone and the column of the light")
     if weather["dhi"] is not None and np.any(weather["dhi"] > weather["ghi"] * 1.05 + 20):
         notes.append(("WEATHER_DIFFUSE", "warning", f"In {int(np.sum(weather['dhi'] > weather['ghi'] * 1.05 + 20))} intervals the sky light is larger than all light. It is cut to the whole"))
     shift = _shift(weather, site)

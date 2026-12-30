@@ -108,6 +108,15 @@ def test_best_plane_far_from_the_equator():
         assert latitude > 0 or best["tilt_deg"] > 55
 
 
+def test_weather_without_light_is_refused(weather):
+    """Six hours of one night, and a day whose light is zero everywhere: a reason that names the weather, for a study and for a series."""
+    from qe_pv.plant.series import run_series
+    night = [k for k, x in enumerate(weather["ghi"][:24]) if x == 0][:4]
+    for dark in (weather | {k: weather[k][night[0]:night[0] + 4] if weather[k] else None for k in ("ghi", "dhi", "air_c", "wind_ms")}, weather | {"ghi": [0.0] * len(weather["ghi"]), "dhi": None}):
+        for result, notes in (run(resolve(document(), "S"), dark), run_series(resolve(document(), "S"), dark, {}, "tilt_deg", [10, 20])):
+            assert result is None and notes[0]["code"] == "WEATHER_REFUSED" and "no light" in notes[0]["message"] and notes[0]["element_ref"]["field"] == "ghi"
+
+
 def test_part_of_a_year_gives_no_yearly_statement(weather):
     d = document()
     n = 24 * 40
