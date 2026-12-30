@@ -150,6 +150,8 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
                 need -= used + discharge
             else:
                 flows["no_voltage"][k] = s
+            if b and b["coupling"] == "dc" and discharge == 0 and (forms or made > 0):  # the same as with the grid: what the inverter turns away
+                charge += min(float(clipped[k]), room - charge)
         if b:
             state += charge * into * h - discharge / out_of * h
             flows["battery_loss"][k] = charge * (1 - into) + discharge * (1 / out_of - 1)

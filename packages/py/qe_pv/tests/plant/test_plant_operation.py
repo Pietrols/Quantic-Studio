@@ -89,6 +89,11 @@ def test_reserve_comes_back_and_rules_of_use():
 def test_battery_before_the_inverter_takes_what_the_limit_turns_away():
     f, state = solve([50], [50], [1], clipped=[10], battery=BATTERY | {"coupling": "dc"})
     assert f["charged"][0] == 10 and state[0] == pytest.approx(59)
+    dc = BATTERY | {"coupling": "dc"}
+    f, state = solve([50, 80, 0], [50, 20, 20], [0, 0, 0], clipped=[10, 10, 10], battery=dc)  # in an outage too, up to 40 kW, and never while it gives
+    assert f["charged"].tolist() == pytest.approx([10, 40, 0]) and state == pytest.approx([59, 95, 70]) and f["not_made"].tolist() == [0, 20, 0]
+    f, state = solve([50], [50], [0], clipped=[10], battery=dc | {"forms_island": False})  # no voltage: the inverter stands still
+    assert f["charged"][0] == 0 and f["no_voltage"][0] == 50
     assert solve([50], [50], [1], clipped=[10], battery=BATTERY)[0]["charged"][0] == 0
 
 
