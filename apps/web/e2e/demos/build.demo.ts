@@ -96,6 +96,10 @@ for (const name of names)
     await page.keyboard.press("F10");
     await expect(status(page)).toContainText("Result: converged", { timeout: 30000 });
     await captions.say("Converged. Voltage, angle and power are on the drawing.", 3000);
+    // The boxes on the drawing carry the reference values too, to their three decimals.
+    const drawn = (await page.locator(".canvas .result").allTextContents()).flatMap((text) => /u ([\d.]+) pu/.exec(text)?.[1] ?? []).sort();
+    expect(drawn.map(Number)).toHaveLength(buses.length);
+    Object.values(film.expected).map(([value]) => value).sort((a, b) => a - b).forEach((value, k) => expect(Math.abs(Number(drawn[k]) - value)).toBeLessThanOrEqual(0.0011));
     await page.getByRole("tab", { name: "Results" }).click();
     await page.getByRole("tab", { name: "Terminals" }).click();
     await captions.say("The film checks every voltage against the reference while you watch.", 1800);
