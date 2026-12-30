@@ -21,27 +21,45 @@ class WeatherError(ValueError):
     pass
 
 
+def _join(step):
+    """How many intervals become one, so that it is long enough and still divides the hour. The same for a stored file and for the engine."""
+    join = 1
+    while step * join < FINEST:
+        join += 1
+    while join > 1 and 60 % (step * join):
+        join += 1
+    return join
+
+
+def _tail(count, step):
+    return f". The last {count * step} minutes do not fill an interval and are left out" if count else ""
+
+
+def _enough(count, join, step):
+    """Refuses data that does not fill one interval of the engine. Without this check it would vanish without a word."""
+    if count < join:
+        raise WeatherError(f"The weather covers {count * step} minutes. At least {join * step} minutes are needed, because finer data is averaged to {join * step} minutes")
+
+
 def thin(document):
     """The same weather with intervals of at least a quarter of an hour, so that its file stays small."""
     step = document["step_minutes"]
     if step >= FINEST:
         return document
-    join = 60 // step if FINEST % step else FINEST // step
+    join = _join(step)
+    _enough(len(document["ghi"]), join, step)
     n = len(document["ghi"]) // join * join
     mean = lambda v: [round(float(x), 3) for x in np.asarray(v[:n], dtype=float).reshape(-1, join).mean(axis=1)]  # noqa: E731
-    return document | {"step_minutes": step * join, "notes": [*document["notes"], f"Means over {step} minutes were joined to {step * join} minutes"], **{k: mean(document[k]) if document[k] else None for k in ("ghi", "dhi", "air_c", "wind_ms")}}
+    return document | {"step_minutes": step * join, "notes": [*document["notes"], f"Means over {step} minutes were joined to {step * join} minutes" + _tail(len(document["ghi"]) - n, step)], **{k: mean(document[k]) if document[k] else None for k in ("ghi", "dhi", "air_c", "wind_ms")}}
 
 
 def arrays(document, site):
     """The weather as the engine takes it: starts, hours and values."""
     step = document["step_minutes"]
     values = {k: np.asarray(document[k], dtype=float) if document[k] is not None else None for k in ("ghi", "dhi", "air_c", "wind_ms")}
-    join = 1
-    while step * join < FINEST:
-        join += 1
-    while join > 1 and 60 % (step * join):
-        join += 1
+    join = _join(step)
     if join > 1:
+        _enough(len(values["ghi"]), join, step)
         n = len(values["ghi"]) // join * join
         values = {k: v[:n].reshape(-1, join).mean(axis=1) if v is not None else None for k, v in values.items()}
     first = datetime.fromisoformat(document["start_utc"].replace("Z", "+00:00")).astimezone(UTC)
@@ -78,6 +96,9 @@ def check(weather, document, site):
             notes.append(("WEATHER_IMPOSSIBLE", "warning", f"Made-up weather. {text}. The energy is an exercise, not a yield"))
     if not np.any((at[1] > 0) & (weather["ghi"] > 0)):
         raise WeatherError("The weather holds no light while the sun is up: every interval lies at night or has zero GHI. Take a time with daylight, or check the time zone and the column of the light")
+    left = len(document["ghi"]) * document["step_minutes"] - round(float(weather["hours"].sum()) * 60)
+    if left > 0:
+        notes.append(("WEATHER_TAIL", "info", f"The last {left} minutes of the weather do not fill an interval of {round(float(weather['hours'][0]) * 60)} minutes and are left out"))
     if weather["dhi"] is not None and np.any(weather["dhi"] > weather["ghi"] * 1.05 + 20):
         notes.append(("WEATHER_DIFFUSE", "warning", f"In {int(np.sum(weather['dhi'] > weather['ghi'] * 1.05 + 20))} intervals the sky light is larger than all light. It is cut to the whole"))
     shift = _shift(weather, site)

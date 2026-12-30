@@ -476,7 +476,8 @@ def register(api, store, jobs, lock):
         if not 0 <= k < len(kw):
             raise fail(422, "NO_SUCH_HOUR", "The result has no such interval", str(k), "moment", "study")
         # With an operation: what sun, battery and generator together put in at the terminal, beside the demand that the network has as a load.
-        net = columns["served_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] + min(0.0, kw[k]) if "served_kw" in columns else kw[k]
+        # The demand that is met, not all that is served: the own use of the plant at night never leaves it.
+        net = columns["demand_kw"][k] - columns["unmet_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] if "served_kw" in columns else kw[k]
         plant = found["result"]["plant"]
         identifier = f"solar-{body.study_id}"
         row = {"id": identifier, "name": study(value, body.study_id)["name"], "bus": {"terminal": body.terminal_id}, "p_mw": round(net / 1000, 6), "q_mvar": 0.0, "control": "pq", "sn_mva": round(plant["ac_kw"] / 1000, 6),

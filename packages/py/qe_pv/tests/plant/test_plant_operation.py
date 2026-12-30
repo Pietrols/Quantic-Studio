@@ -126,7 +126,8 @@ def test_no_energy_appears_or_vanishes(seed):
     came = np.maximum(sun, 0) + f["imported"] + f["generated"] + f["discharged"]
     went = f["served"] + f["exported"] + f["charged"] + f["not_made"] + f["no_voltage"] + f["dumped"]
     assert np.all(came - went <= 1e-9) and np.all(went - came <= from_limit + 1e-9)
-    assert f["served"] + f["unmet"] == pytest.approx(demand - np.minimum(sun, 0))
+    # What the plant itself does not get at night is no demand that somebody misses (review of PR 103).
+    assert f["unmet"] == pytest.approx(np.maximum(0, demand - f["served"]), abs=1e-9) and np.all(f["served"] <= demand - np.minimum(sun, 0) + 1e-9)
     assert np.all(f["imported"][~on] == 0) and np.all(f["exported"][~on] == 0) and f["imported"].max() <= 45 + 1e-9 and f["exported"].max() <= 20 + 1e-9
     assert state.max(initial=0) <= 100 + 1e-9 and (seed == 5 or state.min() >= 10 - 1e-9)
 
@@ -235,7 +236,9 @@ def test_power_balance_of_every_interval():
         f, state = solve(sun, demand, rng.random(n) < 0.7, battery=battery, generator=generator, grid={"import_limit_kw": limit(), "export_limit_kw": limit(), "outages": []})
         come = np.maximum(sun, 0) - f["not_made"] - f["no_voltage"] + f["imported"] + f["generated"] + f["discharged"]
         assert come == pytest.approx(f["served"] + f["exported"] + f["charged"] + f["dumped"], abs=1e-9), turn
-        assert f["served"] + f["unmet"] == pytest.approx(demand + np.maximum(0, -sun), abs=1e-9) and min(v.min() for v in f.values()) > -1e-9
+        # The site is served first, then the plant itself, whose own use is no demand that somebody misses.
+        assert f["unmet"] == pytest.approx(np.maximum(0, demand - f["served"]), abs=1e-9) and np.all(f["served"] <= demand + np.maximum(0, -sun) + 1e-9)
+        assert np.all(f["critical_unmet"] <= demand * 0.5 + 1e-9) and min(v.min() for v in f.values()) > -1e-9
         assert not np.any((f["charged"] > 1e-9) & (f["discharged"] > 1e-9)) and state.min() >= (10 if battery else 0) - 1e-9
 
 
@@ -252,6 +255,29 @@ def test_demand_covered_by_the_sun():
     # Filled from the grid at night it holds no sun at all.
     night = BATTERY | {"use": "hours", "grid_charge_hours": [0], "discharge_hours": [1]}
     assert covered([0, 0], [20, 20], [1, 1], battery=night).tolist() == [0, 0]
+
+
+@pytest.mark.parametrize("critical", [100, 40])
+def test_critical_part_counts_the_site_only(critical):
+    """A day without grid. 1 kW of site, 0.5 kW own use of the plant at night, 0.1 kW of sun by day that no inverter can give: nothing is covered, and nothing less than nothing."""
+    operation = copy.deepcopy(BASE) | {"grid": {"import_limit_kw": None, "export_limit_kw": None, "outages": [{"days": ALL, "from_h": 0, "to_h": 24, "months": YEAR}]}}
+    operation["demand"] |= {"weekday_kw": [1.0] * 24, "critical_percent": critical}
+    sun = np.where(np.arange(24) < 12, -0.5, 0.1)
+    def share(**more):
+        a, c = evaluate(operation | more, lambda year: (sun, np.zeros(24)), days(1), {}, False)
+        assert a["energy"]["demand_kwh"] == 24 and c["unmet_kw"].max() <= 1 and a["energy"]["critical_unmet_kwh"] <= 24 * critical / 100 + 1e-9
+        return a
+    dark = share()
+    assert dark["shares"]["critical_covered_percent"] == pytest.approx(0, abs=1e-9) and dark["energy"]["unmet_kwh"] == 24 and dark["energy"]["critical_unmet_kwh"] == pytest.approx(24 * critical / 100)
+    # A battery with 5 kWh above its lowest charge covers some of it.
+    some = share(battery=BATTERY | {"capacity_kwh": 10, "first_percent": 60, "discharge_kw": 5})
+    assert 0 < some["shares"]["critical_covered_percent"] < 100
+    full = share(generator=GENERATOR | {"lowest_load_percent": 0})
+    assert full["shares"]["critical_covered_percent"] == pytest.approx(100) and full["energy"]["unmet_kwh"] == 0
+    # The own use alone, with a site that needs nothing, is no dark hour, and there is no critical part to cover.
+    operation["demand"]["weekday_kw"] = [0.0] * 24
+    nobody, _ = evaluate(operation, lambda year: (sun, np.zeros(24)), days(1), {}, False)
+    assert nobody["dark_hours"] == 0 and nobody["shares"]["critical_covered_percent"] is None and nobody["shares"]["covered_percent"] is None
 
 
 def test_covered_share_in_the_answer():

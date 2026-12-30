@@ -159,8 +159,10 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
             state += charge * into * h - discharge / out_of * h
             flows["battery_loss"][k] = charge * (1 - into) + discharge * (1 / out_of - 1)
         served = whole - need
+        # The site comes first. What the plant itself cannot get at night is switched off: nobody on the site misses it.
+        need -= min(need, max(0.0, -float(sun[k])))
         flows["served"][k], flows["unmet"][k] = served, need
-        flows["critical_unmet"][k] = max(0.0, whole * critical - served)
+        flows["critical_unmet"][k] = max(0.0, float(demand[k]) * critical - served)
         flows["imported"][k], flows["exported"][k] = brought, sent
         flows["charged"][k], flows["discharged"][k], flows["generated"][k] = charge, discharge, made
         flows["fuel_l"][k] = (g["fuel_idle_l_per_h"] + g["fuel_l_per_kwh"] * made) if g and (made > 0 or running) else 0.0  # litres per hour, also when it only gives the voltage

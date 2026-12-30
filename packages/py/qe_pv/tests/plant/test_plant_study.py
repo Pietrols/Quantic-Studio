@@ -108,6 +108,32 @@ def test_best_plane_far_from_the_equator():
         assert latitude > 0 or best["tilt_deg"] > 55
 
 
+SHORT = {"schema_version": "1.0.0", "kind": "weather", "id": "avg", "name": "Short", "source": "Made up", "nature": "measured", "latitude_deg": None, "longitude_deg": None, "altitude_m": None, "start_utc": "2025-03-01T09:00:00Z", "dhi": None, "wind_ms": None, "notes": []}
+
+
+@pytest.mark.parametrize(("step", "count", "minutes", "left"), [(5, 2, None, 0), (1, 14, None, 0), (10, 1, None, 0), (5, 3, 15, 0), (5, 4, 15, 5), (1, 44, 30, 14), (10, 5, 40, 10), (15, 1, 15, 0), (60, 2, 120, 0)])
+def test_very_short_weather(step, count, minutes, left):
+    """Data finer than a quarter of an hour is averaged. Too little of it is refused with the reason, and a rest is named, never lost in silence."""
+    from qe_core.solar import validate_solar_file
+    from qe_pv.plant.series import run_series
+    from qe_pv.plant.weather import WeatherError, thin
+    w = SHORT | {"step_minutes": step, "ghi": [700.0] * count, "air_c": [25.0] * count}
+    assert validate_solar_file(w) == []
+    for result, notes in (run(resolve(document(), "S"), w), run_series(resolve(document(), "S"), w, {}, "tilt_deg", [10, 20])):
+        if minutes is None:
+            assert result is None and notes[0]["code"] == "WEATHER_REFUSED" and f"covers {step * count} minutes" in notes[0]["message"] and notes[0]["element_ref"]["field"] == "ghi"
+            continue
+        assert result is not None, notes
+        assert ("WEATHER_TAIL" in {n["code"] for n in notes}) == (left > 0) and (not left or f"last {left} minutes" in next(n["message"] for n in notes if n["code"] == "WEATHER_TAIL"))
+        assert result.get("totals", {"hours": minutes / 60})["hours"] == pytest.approx(minutes / 60)
+    if minutes is None:
+        with pytest.raises(WeatherError, match="At least"):
+            thin(w)
+    else:
+        kept = thin(w)
+        assert len(kept["ghi"]) * kept["step_minutes"] == minutes and any("left out" in n for n in kept["notes"]) == (left > 0) and validate_solar_file(kept) == []
+
+
 def test_weather_without_light_is_refused(weather):
     """Six hours of one night, and a day whose light is zero everywhere: a reason that names the weather, for a study and for a series."""
     from qe_pv.plant.series import run_series
