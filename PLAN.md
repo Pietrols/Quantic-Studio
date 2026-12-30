@@ -1509,7 +1509,7 @@ Change record: none
 
 ### WP-5.07 Versioned instruction library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 13a8ab4 | 2026-12-30
 Lane: E (Claude)
 Depends on: WP-5.06
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/instruction-library-1.0.md`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`, `docs/research/automation/capability-register.md`
