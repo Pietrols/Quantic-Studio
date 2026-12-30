@@ -82,6 +82,9 @@ def crosses_itself(polygon):
             if j - i in (1, n - 1):
                 continue
             a, b, c, d = p[i], p[(i + 1) % n], p[j], p[(j + 1) % n]
+            # Two sides on one straight line, like the ends of a U, only meet when they also reach the same place.
+            if any(max(a[k], b[k]) < min(c[k], d[k]) or max(c[k], d[k]) < min(a[k], b[k]) for k in (0, 1)):
+                continue
             if side(a, b, c) * side(a, b, d) <= 0 and side(c, d, a) * side(c, d, b) <= 0:
                 return True
     return False
