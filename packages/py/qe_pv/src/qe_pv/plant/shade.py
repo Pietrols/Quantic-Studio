@@ -14,7 +14,7 @@ of the worst cell behind each bypass diode: it limits the current of that whole 
 Most modules of a field see the same neighbours. Modules with the same surroundings are calculated once, as one kind.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -42,19 +42,58 @@ def _frame(table):
     return along, np.array([along[1], -along[0], 0.0])
 
 
+def solid(modules, tables, segments):
+    """[(rectangle, index of its table)]: what really throws a shadow. Where modules were left out, light comes through.
+
+    Neighbouring columns with the same modules make one rectangle. A tracker turns about the middle of its slope, so there a column
+    counts whole as soon as it holds one module.
+    """
+    held = {}
+    for m in modules:
+        held.setdefault(m.table, {}).setdefault(round(m.u, 4), []).append((m.v, m.v + m.height, m.u + m.width))
+    found = []
+    for k, columns in sorted(held.items()):
+        table, segment = tables[k], segments[tables[k].segment]
+        gap, beside = segment["module_gap_m"] + 1e-3, max(segment["module_gap_m"], segment["frame_gap_m"]) + 1e-3
+        open_ = []  # [start, end, (runs up the slope)]
+        for u in sorted(columns):
+            if table.tracker:
+                runs = ((-table.height / 2, table.height / 2),)
+            else:
+                runs = []
+                for v0, v1, _ in sorted(columns[u]):
+                    if runs and v0 - runs[-1][1] <= gap:
+                        runs[-1] = (runs[-1][0], v1)
+                    else:
+                        runs.append((v0, v1))
+                runs = tuple((round(a, 4), round(b, 4)) for a, b in runs)
+            end = max(e for *_, e in columns[u])
+            if open_ and open_[-1][2] == runs and u - open_[-1][1] <= beside:
+                open_[-1][1] = end
+            else:
+                open_.append([u, end, runs])
+        for start, end, runs in open_:
+            for low, high in runs:
+                corner = table.corner + start * table.along + (0 if table.tracker else low) * table.up
+                found.append((replace(table, corner=corner, length=end - start, height=high - low), k))
+    return found
+
+
 def kinds(modules, tables, segments, keepouts, ground=None):
     """Groups the modules by what stands around them."""
     foot = lambda k: ground(*np.mean(np.asarray(k["polygon"], dtype=float), axis=0)) if ground else 0.0  # noqa: E731
     walls = [(np.asarray(k["polygon"], dtype=float), foot(k) + k["height_m"], foot(k)) for k in keepouts if k["height_m"] > 0]
-    if not tables:
+    if not modules:
         return Kinds(np.zeros(0, dtype=int), [], [], [], [])
-    corner = np.array([t.corner for t in tables])
-    along = np.array([t.along for t in tables])
-    up = np.array([t.up for t in tables])
-    length = np.array([t.length for t in tables])
-    height = np.array([t.height for t in tables])
-    owner = np.array([t.segment for t in tables])
-    turns = np.array([t.tracker for t in tables])
+    pieces, home = (list(x) for x in zip(*solid(modules, tables, segments), strict=True))
+    corner = np.array([t.corner for t in pieces])
+    along = np.array([t.along for t in pieces])
+    up = np.array([t.up for t in pieces])
+    length = np.array([t.length for t in pieces])
+    height = np.array([t.height for t in pieces])
+    owner = np.array([t.segment for t in pieces])
+    turns = np.array([t.tracker for t in pieces])
+    base = np.array([tables[k].corner for k in home])  # of the row as it was drawn, so that parts of one row stay together
     middle = corner + along * (length / 2)[:, None] + up * (np.where(turns, 0, height / 2))[:, None]
     half = np.hypot(length, height) / 2
     top = corner[:, 2] + np.where(turns, height / 2, up[:, 2] * height)
@@ -65,33 +104,34 @@ def kinds(modules, tables, segments, keepouts, ground=None):
         same = (np.abs(along @ table.along - 1) < 1e-9) & (np.abs(up @ table.up - 1) < 1e-9) & (turns == table.tracker)
         if table.tracker:  # trackers of one area turn together; another area can have another law
             same &= owner == table.segment
-        ra, rb, rz = rel @ a, rel @ back, rel[:, 2]
+        ra, rb, rz, line = rel @ a, rel @ back, rel[:, 2], np.round((base - table.corner) @ back, 3)
         slope = math.atan2(table.up[2], float(table.up @ back))
         off = (np.abs(rb) > 1e-6) | (np.abs(rz) > 1e-6) if table.tracker else -rb * math.sin(slope) + rz * math.cos(slope) > 1e-6
         ahead = np.flatnonzero(same & off)
         chosen = []
-        side = np.sign(np.round(rb[ahead], 3))
+        side = np.sign(line[ahead])
         for sign in (-1, 0, 1):  # 0: pieces of the own row that stand higher on uneven ground
-            levels = np.unique(np.round(rb[ahead][side == sign], 3))
+            levels = np.unique(line[ahead][side == sign])
             levels = levels[np.argsort(np.abs(levels))][:ROWS]
-            chosen += [int(j) for j in ahead if np.round(rb[j], 3) in levels]
+            chosen += [int(j) for j in ahead if line[j] in levels]
         mine = min(table.corner[2], table.corner[2] - (table.height / 2 if table.tracker else 0))
-        reach = np.maximum(0, top - mine) / math.tan(math.radians(LOW_SUN)) + half + half[k]
-        far = np.hypot(*(middle - middle[k])[:, :2].T)
+        reach = np.maximum(0, top - mine) / math.tan(math.radians(LOW_SUN)) + half + math.hypot(table.length, table.height) / 2
+        centre = table.corner + table.along * table.length / 2 + (0 if table.tracker else table.height / 2) * table.up
+        far = np.hypot(*(middle - centre)[:, :2].T)
         # Tables of the own plane never shade. Tables that look elsewhere may, if they are higher than my lower edge and near enough.
         other = [int(j) for j in np.flatnonzero(~same & (far < reach))]
         other = sorted(other, key=lambda j, far=far: (round(far[j], 3), j))[:12]
-        near.append(([(j, float(ra[j]), float(rb[j]), float(rz[j])) for j in chosen], other))
+        near.append(([(j, float(ra[j]), float(rb[j]), float(rz[j]), float(line[j])) for j in chosen], other))
     of, found, example, casters, seen_walls, seen_others = np.zeros(len(modules), dtype=int), {}, [], [], [], []
     for m, module in enumerate(modules):
         table = tables[module.table]
         parallel, other = near[module.table]
         segment = segments[module.segment]
         rows = {}
-        for j, ra, rb, rz in parallel:
+        for j, ra, rb, rz, line in parallel:
             start, end = ra - module.u, ra - module.u + length[j]
             if end > -ENDLESS and start < module.width + ENDLESS:
-                rows.setdefault((round(rb, 3), round(rz, 3), round(height[j], 3)), []).append((round(max(start, -ENDLESS), 3), round(min(end, module.width + ENDLESS), 3)))
+                rows.setdefault((round(rb, 3), round(rz, 3), round(height[j], 3), line), []).append((round(max(start, -ENDLESS), 3), round(min(end, module.width + ENDLESS), 3)))
         shadows = tuple(sorted((key, tuple(sorted(parts))) for key, parts in rows.items()))
         centre = np.array(module.centre)
         touching = tuple(w for w, (polygon, h, _) in enumerate(walls) if _distance(centre[:2], polygon) * math.tan(math.radians(LOW_SUN)) < h - centre[2] + module.height)
@@ -105,7 +145,7 @@ def kinds(modules, tables, segments, keepouts, ground=None):
             example.append(m)
             casters.append(shadows)
             seen_walls.append([walls[w] for w in touching])
-            seen_others.append([tables[j] for j in other])
+            seen_others.append([pieces[j] for j in other])
         of[m] = found[key]
     return Kinds(of, example, casters, seen_walls, seen_others)
 
@@ -207,7 +247,7 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
         area = np.zeros((len(pieces), len(directions)))
         cell = np.zeros((len(pieces), len(directions)))
         rows = {}  # pieces of one row stand side by side, so their shadows add
-        for (rb, rz, high), stretches in which.casters[c]:
+        for (rb, rz, high, line), stretches in which.casters[c]:
             with np.errstate(divide="ignore", invalid="ignore"):
                 t = np.where(lit, (-rb * sine + rz * cosine) / np.where(lit, front, 1), -1)
             base = rb * cosine + rz * sine - (high / 2 if table.tracker else 0) - module.v - t * upward
@@ -230,9 +270,9 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
                     some[i, hit] += lu * lv
                     cell[i, near[hit]] = np.maximum(cell[i, near[hit]], wu * wv)
             # A further row hides behind a nearer one, so the larger shadow counts and not the sum.
-            if round(rb, 3) not in rows:
-                rows[round(rb, 3)] = np.zeros_like(area)
-            beside = rows[round(rb, 3)]
+            if line not in rows:
+                rows[line] = np.zeros_like(area)
+            beside = rows[line]
             beside[:, near] = np.minimum(1, beside[:, near] + some)
             area[:, near] = np.maximum(area[:, near], beside[:, near])
         if which.walls[c] or which.others[c]:

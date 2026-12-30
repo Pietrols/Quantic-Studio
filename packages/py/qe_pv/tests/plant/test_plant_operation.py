@@ -73,6 +73,15 @@ def test_generator_never_below_its_lowest_load():
     assert f["fuel_l"].tolist() == [7, 14.5, 7]
 
 
+def test_generator_gives_the_voltage_for_the_battery():
+    """60 kW wanted, a generator of 50 and a battery that cannot form a voltage: 30 from the battery, 30 from the generator. Alone it gives nothing."""
+    weak = BATTERY | {"forms_island": False, "first_percent": 100}
+    f, state = solve([0], [60], [0], generator=GENERATOR, battery=weak)
+    assert f["generated"][0] == 30 and f["discharged"][0] == 30 and f["unmet"][0] == 0 and state[0] == pytest.approx(100 - 30 / 0.8)
+    f, _ = solve([0], [60], [0], battery=weak)
+    assert f["discharged"][0] == 0 and f["unmet"][0] == 60
+
+
 def test_reserve_comes_back_and_rules_of_use():
     keep = BATTERY | {"reserve_percent": 60, "first_percent": 60, "use": "own_use"}
     f, state = solve([0, 0, 0, 0], [20] * 4, [1, 0, 1, 1], battery=keep)
