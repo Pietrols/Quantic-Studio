@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "quantic-st-0.1",
+  "version": "0.1.0",
+  "status": "released",
+  "languages": [
+    "st"
+  ],
+  "types": [
+    "BOOL",
+    "INT",
+    "REAL",
+    "TIME"
+  ],
+  "derived_types": [],
+  "statements": [
+    "assignment",
+    "block_call",
+    "IF"
+  ],
+  "operators": [
+    "OR",
+    "XOR",
+    "AND",
+    "&",
+    "=",
+    "<>",
+    "<",
+    ">",
+    "<=",
+    ">=",
+    "+",
+    "-",
+    "*",
+    "/",
+    "MOD",
+    "NOT",
+    "**"
+  ],
+  "program_unit_kinds": [
+    "program"
+  ],
+  "library": {
+    "library_id": "quantic-0.1",
+    "version": "0.1.0",
+    "blocks": [
+      "TON",
+      "TOF",
+      "TP",
+      "CTU",
+      "CTD",
+      "CTUD"
+    ],
+    "functions": []
+  },
+  "limits": {
+    "max_scans": 100000,
+    "max_nesting": 64,
+    "max_expression_nesting": 40,
+    "max_steps_per_scan": null
+  },
+  "semantics": {
+    "omitted_block_input": "default_value",
+    "integer_overflow": "fault",
+    "real_not_finite": "fault",
+    "real_expression": "binary64_then_round_on_store",
+    "real_to_integer": "not_offered",
+    "timer_clock": "scan_time_at_call"
+  },
+  "notes": [
+    "The subset of docs/specs/structured-text-subset.md, unchanged since CC-6.",
+    "An omitted block input takes its default value at every call. This differs from the previous-value rule documented in capability-register.md rows AF5 to AF7."
+  ]
+}

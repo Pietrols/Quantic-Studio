@@ -10,7 +10,7 @@ Proposal for Peter Kabamba, 30 December 2026. Reworked the same day after produc
 
 The adopted [master roadmap](../../PLAN.md), section 6 and decision D17, already assigns Phase 5 to automation, followed by circuits and control in Phase 6. Extend WP-2.6 and the earlier PLC work, rather than creating an unrelated engine. The [automation dossier](../research/automation/plc-products.md) and [research protocol](../research/automation/README.md) from WP-2.28 are the initial evidence base. They cover Siemens TIA Portal/PLCSIM, Rockwell Studio 5000, CODESYS, OpenPLC and Beremiz, not a mandate to reproduce any commercial interface or implementation.
 
-Planning revision: main `ebdcf6c`, which contains merged PR #89. PR #90 (Phase 4 plan) and PR #91 (Phase 4 build, head `6e134da`) are open drafts and are not assumed accepted. The older dossier's product versions and open evidence gaps must be refreshed during M5.0, not treated as current product qualification. This plan is a source inspection and proposal, not a new vendor execution or hardware test.
+Revision: main `26a4951` (30 December 2026), with PR #89 merged and WP-2.6 accepted. The measured state is in the [baseline](../benchmarks/automation-baseline-2026-12.md), and every open research item has an owner in the [capability register](../research/automation/capability-register.md). Phase 4 moved to PR #94, which rebuilds solar inside the workbench and replaces #90 and #91; it is open and not assumed accepted. The older dossier's product versions and open evidence gaps must be refreshed during M5.0, not treated as current product qualification. This plan is a source inspection and proposal, not a new vendor execution or hardware test.
 
 | Existing asset | Baseline observed | Phase 5 action |
 | --- | --- | --- |
@@ -61,7 +61,9 @@ A single Automation workspace provides:
 
 **Order rule.** A WP comes after everything it consumes, and each milestone runs end to end: input, control, response, display and saved record. So alarms and trends come before the faceplates that show them, streams before the tanks and pumps that carry them, and one drawing canvas before the three editors that need it. WP IDs are stable names, not a sequence; follow the milestone table and the Needs column.
 
-**Entry condition for M5.0.** The WP-2.6 code is on main, but PLAN.md still lists WP-2.6 as Not started and the board records open items (input-event editing and real-browser acceptance). The product manager either accepts WP-2.6 or moves its open items into 5.00 before 5.00 starts.
+**Entry condition for M5.0: met.** WP-2.6 was accepted with repairs on 30 December 2026 (PR #95). Adding, deleting and saving input events is left to 5.04 and 5.09.
+
+**Isolated from Phase 4.** Peter decided on 30 December 2026 to build Phase 5 apart from Phase 4 and to integrate when Phase 4 is ready. Phase 4 changes the shared API jobs, the result store, the workbench shell and the web entry pages; Phase 5 leaves those alone until PR #94 is merged. 5.00 to 5.02 and the engine packages 5.05 to 5.07 need none of them. 5.03 and 5.04 are the integration step. Before each Phase 5 merge the branch is merged with the Phase 4 branch in a scratch worktree and the PLC tests run there.
 
 Each package has its own branch and PR, tests, learning note and evidence. Dependency suffixes below refer to WP-5.xx unless named otherwise. Every milestone includes the preceding gate. A group of WPs with disjoint paths may be developed in parallel only after the dependencies are met. Proposed acceptance criteria become binding only after adoption.
 
@@ -75,7 +77,7 @@ Each package has its own branch and PR, tests, learning note and evidence. Depen
 | 5.01 | 00, shared contract approval | Versioned project/controller/resource/task/POU/tag/instance/I/O/diagram contracts, stable IDs and typed units; define capability profiles. Migrate CC-6 on a copy; validate duplicate IDs, missing links, unsupported major versions and unchanged legacy files; regenerate Python/TS bindings. |
 | 5.02 | 01 | Native lexer/AST/type checker and versioned intermediate representation (IR) architecture with source spans, stable node IDs and declared execution order. Preserve old parser; test name collisions, typed invalid expressions, unsupported features, deterministic IR and source mapping. |
 | 5.03 | 01, shared result/API acceptance | Extend the merged `/api/v1` jobs, runner and `ResultStore` instead of adding a second job system: today the job payload, engine name and result judgement are written for power only. Add explicit domain dispatch, an immutable automation snapshot, bounded trace pages, cancellation, replay and export identity. Reject unknown command and stale revisions; cancel without optimistic success; every existing power v1 test passes unchanged. |
-| 5.04 | 02, 03 | Automation workspace in the merged workbench shell, with controller/tag/task editors, typed validation, save/open and undo that restores the model and stale-result state together. Every dialog also has a JSON tab that edits the same object. Generate a minimal program from fields, run the legacy example, select an error at its source and preserve unsaved changes during navigation. The old `workspaces/plc` page keeps working until 5.10 replaces it. |
+| 5.04 | 02, 03 | Automation workspace in the merged workbench shell, with controller/tag/task editors, typed validation, save/open and undo that restores the model and stale-result state together. Every dialog also has a JSON tab that edits the same object. Generate a minimal program from fields, run the legacy example, select an error at its source and preserve unsaved changes during navigation. Input events can be added, deleted and saved. The old `workspaces/plc` page keeps working until 5.10 replaces it. |
 
 ### M5.1 | PLC programming in ladder and ST
 
@@ -188,7 +190,7 @@ Use original synthetic datasets, not client settings or a claim about actual Zam
 
 ## 7. Execution, owned paths and dependency controls
 
-This proposal is intentionally separate from the live PLAN.md. Phase 4 planning PR #90 and Phase 4 build PR #91 stay untouched. After owner approval, Claude/product owner reviews the scope, allocates unused contract IDs, expands each WP into the live parser-compatible plan using the current merged baseline and assigns queue/owned paths. Use the existing AGENTS.md roles. Early research and authored test design can proceed on isolated branches; no implementation is authorized by this planning document alone.
+This proposal is intentionally separate from the live PLAN.md. The Phase 4 work in PR #94 stays untouched. After owner approval, Claude/product owner reviews the scope, allocates unused contract IDs, expands each WP into the live parser-compatible plan using the current merged baseline and assigns queue/owned paths. Use the existing AGENTS.md roles. Early research and authored test design can proceed on isolated branches; no implementation is authorized by this planning document alone.
 
 **Adoption path.** CI accepts a branch only when it is named `wp-<id>-<short-name>` and that WP is already on main. Peter therefore authorised WP-5.90 on main on 30 December 2026. It owns the two Phase 5 documents, as WP-3.9 did for plan v3, and this proposal is delivered from its branch in place of PR #92. The check is not relaxed or bypassed.
 
