@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import signal
+from tempfile import TemporaryDirectory
+from threading import Event
 from pathlib import Path
 
 from .design import Study
@@ -10,27 +13,35 @@ from .reports import export
 from .specialist import Sizing
 
 
-def batch(values, folder, cancelled=()):
+class BatchCancelled(Exception):
+    """Cooperative cancellation before publishing any result files."""
+
+
+def batch(values, folder, cancelled=(), should_cancel=lambda index: False):
     if not isinstance(values, list):
         raise TypeError("Expected a list of designs")
     folder.mkdir(parents=True, exist_ok=False)
     log = []
     for index, value in enumerate(values):
-        if index in cancelled:
-            log.append({"index": index, "status": "cancelled"})
-            continue
+
+        def checkpoint(*_):
+            if index in cancelled or should_cancel(index):
+                raise BatchCancelled
+
         try:
+            checkpoint()
             study = Study.model_validate(value)
             if not study.resource.redistribute:
                 raise ValueError("Resource cannot be packaged")
-            result = simulate(study)
-            outputs = {
-                kind: export(result, kind) for kind in ("json", "csv", "md", "pdf")
-            }
-            directory = folder / str(index)
-            directory.mkdir()
-            for name, content in outputs.items():
-                (directory / ("report." + name)).write_bytes(content)
+            result = simulate(study, checkpoint)
+            with TemporaryDirectory(dir=folder) as scratch:
+                directory = Path(scratch) / "result"
+                directory.mkdir()
+                for kind in ("json", "csv", "md", "pdf"):
+                    checkpoint()
+                    (directory / ("report." + kind)).write_bytes(export(result, kind))
+                checkpoint()
+                directory.rename(folder / str(index))
             log.append(
                 {
                     "index": index,
@@ -39,6 +50,8 @@ def batch(values, folder, cancelled=()):
                     "variant": study.design.variant,
                 }
             )
+        except BatchCancelled:
+            log.append({"index": index, "status": "cancelled"})
         except (ValueError, ArithmeticError, OSError, RuntimeError) as exc:
             log.append(
                 {"index": index, "status": "failed", "error": str(exc).splitlines()[0]}
@@ -60,6 +73,15 @@ if __name__ == "__main__":
     else:
         if not args.out:
             parser.error("Choose a new output directory with --out")
-        records = batch(data, args.out, args.cancel)
+        interrupted = Event()
+        previous = signal.signal(signal.SIGINT, lambda *_: interrupted.set())
+        try:
+            records = batch(data, args.out, args.cancel, lambda _: interrupted.is_set())
+        finally:
+            signal.signal(signal.SIGINT, previous)
         print(json.dumps(records))
-        raise SystemExit(int(any(r["status"] == "failed" for r in records)))
+        raise SystemExit(
+            130
+            if interrupted.is_set()
+            else int(any(r["status"] == "failed" for r in records))
+        )

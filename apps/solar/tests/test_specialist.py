@@ -60,3 +60,47 @@ def test_batch(tmp_path):
     assert not (tmp_path / "jobs/3").exists()
     r = json.loads((tmp_path / "jobs/4/report.json").read_bytes())
     assert r["inputs"]["design"] == Study.model_validate(a).design.model_dump()
+
+
+def test_runtime_batch_cancel_and_continue(tmp_path, monkeypatch):
+    import importlib
+
+    module = importlib.import_module("apps.solar.batch")
+    cancelled = set()
+    actual = module.simulate
+    calls = 0
+
+    def simulated(study, progress):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            cancelled.add(0)
+            progress(1, 4)
+        return actual(study, progress)
+
+    monkeypatch.setattr(module, "simulate", simulated)
+    folder = tmp_path / "jobs"
+    log = batch([demo(), demo()], folder, should_cancel=cancelled.__contains__)
+    assert [row["status"] for row in log] == ["cancelled", "complete"]
+    assert not (folder / "0").exists()
+    assert (folder / "1/report.pdf").exists()
+    assert json.loads((folder / "manifest.json").read_text()) == log
+
+
+def test_cancel_during_export_never_publishes_partial_results(tmp_path, monkeypatch):
+    import importlib
+
+    module = importlib.import_module("apps.solar.batch")
+    cancelled = False
+    actual = module.export
+
+    def exported(*args):
+        nonlocal cancelled
+        cancelled = True
+        return actual(*args)
+
+    monkeypatch.setattr(module, "export", exported)
+    folder = tmp_path / "jobs"
+    log = batch([demo()], folder, should_cancel=lambda _: cancelled)
+    assert log == [{"index": 0, "status": "cancelled"}]
+    assert list(folder.iterdir()) == [folder / "manifest.json"]

@@ -171,6 +171,7 @@ def simulate(study, progress=lambda *_: None):
     cable = np.zeros(len(rows))
     detail = {}
     for s in sorted(d.strings, key=lambda x: x.id):
+        progress(0, len(rows))
         beam, sky, ground, rear, geometry = optics(
             s, study.optics, zenith, bearing, ghi, dni, dhi, study.albedo
         )
