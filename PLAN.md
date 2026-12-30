@@ -1398,10 +1398,10 @@ Change record: none
 
 Status: [ ] Not started
 Lane: D (Claude), runs alone on `contracts/automation/`
-Depends on: WP-5.00, Peter's approval of the CC-22 proposal
-Owned paths: `contracts/automation/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/tests/automation/**`, `packages/ts/contracts/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-22-automation-v1.md`
+Depends on: WP-5.00
+Owned paths: `contracts/automation/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/ts/contracts/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-22-automation-v1.md`
 
-Versioned contracts for project, controller, resource, task, program organisation unit, tag, instance, I/O and diagram, with stable IDs, typed units and named capability profiles. The CC-6 files stay readable and unchanged. The proposal document comes first, for Peter's approval.
+Versioned contracts for project, controller, resource, task, program organisation unit, tag, instance, I/O and diagram, with stable IDs, typed units and named capability profiles. The CC-6 files stay readable and unchanged. Peter approved the build on 2026-12-30 ("build to 5.07, ask when you need clarity"); the proposal document records every choice for his review.
 
 Acceptance:
 
@@ -1417,7 +1417,7 @@ Change record: none
 Status: [ ] Not started
 Lane: E (Claude)
 Depends on: WP-5.01
-Owned paths: `packages/py/qe_plc/**`, `docs/specs/automation-ir.md`
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/automation-ir.md`
 
 Lexer, syntax tree and type checker that produce a versioned intermediate representation with source spans, stable node IDs and a declared execution order, so that ST, LD, FBD and SFC share one engine. The old parser and its results stay as they are.
 
@@ -1463,4 +1463,64 @@ Acceptance:
 - Every power and solar journey passes unchanged; the old PLC page keeps working until WP-5.10.
 
 Learning note: none.
+Change record: none
+
+---
+
+## 15. Milestone M5.1: PLC programming, engine part
+
+Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applies. The rest of M5.1 (runtime, editors, motor starter) is added after the integration step.
+
+### WP-5.05 Structured Text types and expressions
+
+Status: [ ] Not started
+Lane: E (Claude)
+Depends on: WP-5.02
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`
+
+The named subset `quantic-st-1.0`: all integer, real, bit string and text types with their exact ranges, enumerations, arrays, structures and aliases, typed and based literals, implicit widening only where no value can change, and explicit conversions.
+
+Acceptance:
+
+- Numeric ranges, rounding and bit operations agree with an independent oracle over every type.
+- Overflow, a value outside a conversion target, an index outside its bounds and a division by zero stop the run with line and column; nothing wraps silently.
+- Time arithmetic is exact in whole milliseconds. Unsupported syntax fails at build time.
+
+Learning note: `docs/learning/plc-data-types.md`, explaining ranges, two's complement, rounding and why nothing wraps silently.
+Change record: none
+
+### WP-5.06 Functions, function blocks and control statements
+
+Status: [ ] Not started
+Lane: E (Claude)
+Depends on: WP-5.05
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`
+
+User functions and function blocks with input, output, in-out, local, temporary and constant variables; named and positional calls; IF, CASE, FOR, WHILE, REPEAT, EXIT, CONTINUE and RETURN.
+
+Acceptance:
+
+- Two instances of a block never share state; parameter modes, aliasing, return values and scope are each tested against answers worked by hand.
+- Recursion is refused at build time. A loop that does not end stops at the execution budget with its line and column.
+- The worked examples of the owned PLC books that use these statements give the printed behaviour.
+
+Learning note: `docs/learning/plc-functions-and-blocks.md`, explaining state, instances, parameter modes and the scan budget.
+Change record: none
+
+### WP-5.07 Versioned instruction library
+
+Status: [ ] Not started
+Lane: E (Claude)
+Depends on: WP-5.06
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/instruction-library-1.0.md`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`, `docs/research/automation/capability-register.md`
+
+Library `quantic-iec-1.0`: edge detection, bistables, timers, counters, comparison, selection, mathematics, bit and text functions, each with its rule, source and corner cases. An omitted block input keeps its previous value.
+
+Acceptance:
+
+- Zero and changed preset, omitted arguments, conditional and repeated calls, simultaneous reset, load and edge, and saturation are worked by hand for every block.
+- Each rule names its source or is marked as our choice. No equivalence with a vendor is claimed.
+- The register of WP-5.00 is updated for AF5 to AF8 and AG8.
+
+Learning note: `docs/learning/plc-instruction-library.md`, explaining edges, timers, counters and what happens when a call is skipped.
 Change record: none
