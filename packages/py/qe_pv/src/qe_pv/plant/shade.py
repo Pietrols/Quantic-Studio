@@ -45,13 +45,14 @@ def _frame(table):
 def kinds(modules, tables, segments, keepouts):
     """Groups the modules by what stands around them."""
     walls = [(np.asarray(k["polygon"], dtype=float), k["height_m"]) for k in keepouts if k["height_m"] > 0]
+    if not tables:
+        return Kinds(np.zeros(0, dtype=int), [], [], [], [])
     corner = np.array([t.corner for t in tables])
     along = np.array([t.along for t in tables])
     up = np.array([t.up for t in tables])
     length = np.array([t.length for t in tables])
     height = np.array([t.height for t in tables])
     owner = np.array([t.segment for t in tables])
-    row = np.array([t.row for t in tables])
     turns = np.array([t.tracker for t in tables])
     middle = corner + along * (length / 2)[:, None] + up * (np.where(turns, 0, height / 2))[:, None]
     half = np.hypot(length, height) / 2

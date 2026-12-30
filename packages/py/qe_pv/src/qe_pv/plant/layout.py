@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+MOST = 40000  # modules of one design: about 20 MW, a limit of memory and not of the method
 JOINED = 0.05  # m: frames with a smaller gap throw one common shadow
 
 
@@ -194,7 +195,7 @@ def _segment(number, segment, module, design, sun, modules, tables):
         return np.stack([p @ along, p @ back], axis=1)
 
     shape = own(outline)
-    blocks = [(own(k["polygon"]), k["setback_m"]) for k in design["keepouts"] if not k.get("walkable")]
+    blocks = [(own(k["polygon"]), k["setback_m"]) for k in design["keepouts"]]
     removed = set(segment.get("removed", []))
     limit = segment.get("max_modules")
     lowest, highest = float(shape[:, 1].min()), float(shape[:, 1].max())
@@ -249,6 +250,8 @@ def _segment(number, segment, module, design, sun, modules, tables):
                                 kept += 1
                     if kept:
                         tables.append(Table(number, row, corner, along_vector, up_vector, right - left, slope, tracker))
+        if len(modules) > MOST:
+            raise LayoutError(f"The design holds more than {MOST} modules. Divide it into several designs", name, "polygon")
         row += 1
         b += pitch
 

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:pv:solar-profile",
+  "title": "SolarProfileV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "kind": {
+      "const": "profile"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "start_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "step_minutes": {
+      "enum": [
+        1,
+        5,
+        10,
+        15,
+        20,
+        30,
+        60
+      ]
+    },
+    "kw": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1000000.0
+      },
+      "minItems": 1,
+      "maxItems": 527040
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "id",
+    "name",
+    "source",
+    "start_utc",
+    "step_minutes",
+    "kw"
+  ],
+  "description": "Mean demand over equal intervals"
+}

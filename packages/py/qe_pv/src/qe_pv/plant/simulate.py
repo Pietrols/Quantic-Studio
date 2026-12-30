@@ -101,7 +101,7 @@ class Ledger:
 
 def simulate(plant, weather, progress=lambda *_: None):
     """`weather`: start (UTC datetimes), hours (length of each interval), ghi, dhi or None, air_c, wind_ms, all as arrays."""
-    design, conditions, site = plant.design, plant.design["conditions"], plant.design["site"]
+    conditions, site = plant.design["conditions"], plant.design["site"]
     start, hours = weather["start"], np.asarray(weather["hours"], dtype=float)
     middle = [s + timedelta(hours=float(h) / 2) for s, h in zip(start, hours, strict=True)]
     month = np.array([m.astimezone(weather["zone"]).month - 1 for m in middle])
@@ -177,7 +177,7 @@ def simulate(plant, weather, progress=lambda *_: None):
             back = models.rear_light(tilt, azimuth, view, light, albedo, table.height / pitch, height, pitch)
             rear = back * module["bifaciality_percent"] / 100 * (1 - conditions["rear"]["structure_shade_percent"] / 100) * (1 - conditions["rear"]["mismatch_percent"] / 100)
         faces.append({"n": n, "area": n * module["length_m"] * module["width_m"], "watt": n * module["p_mpp_w"], "module": module, "model": plant.diodes[module["id"]], "plane": beam + plane["sky"] + plane["ground"], "far": after_far, "near": after_near, "glass": after_glass,
-                      "dust": after_glass * dust, "rear": rear, "direct": direct, "rest": rest_of(sky_part, ground_part) + rear, "rest_of": rest_of, "tilt": tilt, "azimuth": azimuth, "aoi": plane["aoi"], "shaded": shaded})
+                      "dust": after_glass * dust, "rear": rear, "direct": direct, "rest": rest_of(sky_part, ground_part) + rear, "rest_of": rest_of, "parts": {"beam": beam, "clear": clear, "sky": plane["sky"], "ground": plane["ground"]}, "tilt": tilt, "azimuth": azimuth, "aoi": plane["aoi"], "shaded": shaded})
     for f in faces:
         if f:
             _heat(f, air, wind, conditions["heat"])
@@ -185,7 +185,8 @@ def simulate(plant, weather, progress=lambda *_: None):
             f["single"] = _single(f)
     progress(0.6, "module curves")
 
-    return _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, weather, hours, month, air, wind, where, ghi, count, progress)
+    answer = _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, weather, hours, month, air, wind, where, ghi, count, progress)
+    return answer | {"far": far, "seen_ground": seen_ground, "albedo": albedo}
 
 
 def _pitch(plant, number):
@@ -295,46 +296,35 @@ def _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, we
         total["nominal"] += look["light"] * faces[look["face"]]["module"]["p_mpp_w"] * look["size"] / 1e6
         total["cool"] += look["cool"] / 1000
         total["warm"] += look["warm"] / 1000
-    share = {"quality": 1 - conditions["module_quality_loss_percent"] / 100, "early": 1 - conditions["first_light_loss_percent"] / 100, "age": (1 - conditions["yearly_loss_percent"] / 100) ** (conditions["year"] - 1)}
-    arrive, volts_of, wires, sums = [], [], np.zeros(K), {k: np.zeros(K) for k in ("quality", "early", "age", "spread")}
+    share = {"quality": 1 - conditions["module_quality_loss_percent"] / 100, "early": 1 - conditions["first_light_loss_percent"] / 100}
+    sums, feeds = {k: np.zeros(K) for k in ("quality", "early")}, []
     for number, inverter in enumerate(plant.inverters):
-        zone = design["zones"][inverter.zone]
-        kind = next(i for i in design["inverters"] if i["id"] == inverter.kind)
-        dc, weighted = np.zeros(K), np.zeros(K)
-        for k in range(kind["mppt_count"]):
+        zone, own_feeds = design["zones"][inverter.zone], []
+        for k in range(next(i for i in design["inverters"] if i["id"] == inverter.kind)["mppt_count"]):
             if (number, k) not in input_of:
                 continue
             answer = solved[input_of[number, k]]
             total["best"] += answer["best"] / 1000
             total["window"] += answer["power"] / 1000
             power = answer["power"] / 1000
-            own = [j for j in inverter.strings if plant.strings[j].input == k]
-            for name in ("quality", "early", "age"):
-                power = power * share[name]
+            for name, part in share.items():
+                power = power * part
                 sums[name] += power
+            own = [j for j in inverter.strings if plant.strings[j].input == k]
             first = plant.strings[own[0]]
             key = (plant.segments[plant.modules[first.modules[0]].segment]["module_id"], len(first.modules), len(own))
             if key not in spread:
                 spread[key] = spread_loss(plant.diodes[key[0]], key[1], key[2], conditions["spread"], conditions["spread"]["seed"])
-            power = power * (1 - spread[key])
-            sums["spread"] += power
-            volts = np.maximum(answer["volts"], 1.0)
-            amps = power * 1000 / volts
-            lost = np.zeros(K)
-            for j in own:
-                lost += (amps / len(own)) ** 2 * resistance(zone["string_cable"], plant.strings[j].cable_m, HOT_CABLE)
-            for box in plant.combiners:
-                if box.inverter == number and plant.strings[box.strings[0]].input == k:
-                    lost += (amps * len(box.strings) / len(own)) ** 2 * resistance(zone["main_cable"], box.cable_m, HOT_CABLE)
-            lost = np.minimum(lost / 1000, power)
-            wires += lost
-            dc += power - lost
-            weighted += (power - lost) * volts
-        arrive.append(dc)
-        volts_of.append(np.divide(weighted, dc, out=np.zeros(K), where=dc > 0))
+            # Resistance that the whole current of the input would meet: each string carries its share, each combiner cable the share of its strings.
+            ohm = sum(resistance(zone["string_cable"], plant.strings[j].cable_m, HOT_CABLE) for j in own) / len(own) ** 2
+            ohm += sum((len(box.strings) / len(own)) ** 2 * resistance(zone["main_cable"], box.cable_m, HOT_CABLE) for box in plant.combiners if box.inverter == number and plant.strings[box.strings[0]].input == k)
+            own_feeds.append({"power": power, "volts": np.maximum(answer["volts"], 1.0), "ohm": ohm, "spread": spread[key], "input": k})
+        feeds.append(own_feeds)
     progress(0.9, "inverters and grid")
 
     ledger = Ledger()
+    age = _age(conditions, conditions["year"])
+    arrive, volts_of, old = _aged(feeds, age, K)
     wide = lambda x: _whole(x, day, T)  # noqa: E731
     area = sum(f["area"] for f in faces if f)
     mean = lambda name: sum(f[name] * f["area"] for f in faces if f) / area  # noqa: E731
@@ -347,40 +337,75 @@ def _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, we
     power = wide(total["nominal"])
     nominal = power
     for name, label, value in (("weak", "Weak light", total["cool"]), ("heat", "Temperature", total["warm"]), ("electrical_shade", "Shadows on the strings", total["best"]),
-                               ("window", "Voltage or current limit of the input", total["window"]), ("quality", "Module quality", sums["quality"]), ("early", "First hours of light", sums["early"]), ("age", "Age", sums["age"]),
-                               ("spread", "Differences between modules", sums["spread"]), ("wires", "Cables on the direct-current side", sums["spread"] - wires)):
+                               ("window", "Voltage or current limit of the input", total["window"]), ("quality", "Module quality", sums["quality"]), ("early", "First hours of light", sums["early"]), ("age", "Age", old["age"]),
+                               ("spread", "Differences between modules", old["spread"]), ("wires", "Cables on the direct-current side", old["wires"])):
         power = ledger.add(name, label, power, wide(value), "dc")
+    made, power, per_inverter = _to_meter(plant, weather, arrive, volts_of, wide, power, ledger)
+    before_limit = power
+    if conditions["delivery"]["grid_limit_kw"] is not None:
+        power = ledger.add("grid_limit", "Limit of the grid", power, np.minimum(power, conditions["delivery"]["grid_limit_kw"]), "ac")
+
+    def year(number):
+        """(power at the meter without the limit of the grid, input that the inverters turned away), kW for each interval, in any year of operation."""
+        dc, volts, _ = _aged(feeds, _age(conditions, number), K)
+        note = Ledger()
+        _, out, _ = _to_meter(plant, weather, dc, volts, wide, wide(sum(dc)), note)
+        return out, next(x[3] for x in note.lines if x[0] == "clipping")
+
+    return {"ledger": ledger, "hours": hours, "month": month, "nominal": nominal, "grid": power, "meter": before_limit, "year": year, "feeds": feeds, "made": made, "dc": wide(sum(arrive) if arrive else np.zeros(K)), "plane": wide(mean("plane")), "cell": _whole(_mean_cell(faces), day, T, np.nan),
+            "height": where["height"], "sun": {k: v[day] for k, v in where.items()}, "spread": spread, "faces": faces, "aoi": [f["aoi"] if f else None for f in faces], "day": day, "looks": looks, "members": members, "dark": dark, "per_inverter": per_inverter, "seen_sky": seen_sky, "area": area, "light": light}
+
+
+def _age(conditions, year):
+    return (1 - conditions["yearly_loss_percent"] / 100) ** (year - 1)
+
+
+def _aged(feeds, age, count):
+    """Direct current at each inverter after age, differences between modules and cables: ([kW], [V], {line: kW of all})."""
+    sums = {k: np.zeros(count) for k in ("age", "spread", "wires")}
+    arrive, volts_of = [], []
+    for own in feeds:
+        dc, weighted = np.zeros(count), np.zeros(count)
+        for f in own:
+            power = f["power"] * age
+            sums["age"] += power
+            power = power * (1 - f["spread"])
+            sums["spread"] += power
+            power = np.maximum(0.0, power - (power * 1000 / f["volts"]) ** 2 * f["ohm"] / 1000)
+            sums["wires"] += power
+            dc += power
+            weighted += power * f["volts"]
+        arrive.append(dc)
+        volts_of.append(np.divide(weighted, dc, out=np.zeros(count), where=dc > 0))
+    return arrive, volts_of, sums
+
+
+def _to_meter(plant, weather, arrive, volts_of, wide, power, ledger):
+    """From the inverter inputs to the meter: (output of all inverters, power at the meter, [(output, input, turned away)])."""
+    design, delivery = plant.design, plant.design["conditions"]["delivery"]
     machines = {i["id"]: Converter(i) for i in design["inverters"]}
-    air_all = np.asarray(weather["air_c"], dtype=float)
-    ac, taken, below, over, sleep = (np.zeros(T) for _ in range(5))
+    air = np.asarray(weather["air_c"], dtype=float)
+    ac, below, over, sleep, lost = (np.zeros(len(air)) for _ in range(5))
     per_inverter = []
-    for number, inverter in enumerate(plant.inverters):
+    for inverter, dc, volts in zip(plant.inverters, arrive, volts_of, strict=True):
         machine = machines[inverter.kind]
-        out, used, small, clipped = machine.convert(wide(arrive[number]), wide(volts_of[number]), air_all)
-        ac, taken, below, over = ac + out, taken + used, below + small, over + clipped
+        out, used, small, clipped = machine.convert(wide(dc), wide(volts), air)
+        ac, below, over = ac + out, below + small, over + clipped
         sleep += np.where(out > 0, 0.0, machine.kind["night_w"] / 1000)
+        lost += 3 * (out * 1000 / (3 ** 0.5 * machine.kind["v_ac_v"])) ** 2 * resistance(design["zones"][inverter.zone]["ac_cable"], inverter.cable_m, HOT_CABLE) / 1000
         per_inverter.append((out, used, clipped))
     power = ledger.add("start", "Below the start of the inverter", power, power - below, "ac")
     power = ledger.add("clipping", "Power limit of the inverter", power, power - over, "ac")
     power = ledger.add("conversion", "Conversion in the inverter", power, ac, "ac")
     made = power
-    volts_ac = {z: next(i for i in design["inverters"] if i["id"] == zone["inverter_id"])["v_ac_v"] for z, zone in enumerate(design["zones"])}
-    lost = np.zeros(T)
-    for (out, _, _), inverter in zip(per_inverter, plant.inverters, strict=True):
-        cable = design["zones"][inverter.zone]["ac_cable"]
-        lost += 3 * (out * 1000 / (3 ** 0.5 * volts_ac[inverter.zone])) ** 2 * resistance(cable, inverter.cable_m, HOT_CABLE) / 1000
     power = ledger.add("ac_wires", "Cables on the alternating-current side", power, power - np.minimum(lost, power), "ac")
-    delivery = conditions["delivery"]
     if delivery["transformer"]:
         t = delivery["transformer"]
         iron = np.where((power > 0) | (not t["off_at_night"]), t["iron_kw"], 0.0)
         power = ledger.add("transformer", "Transformer", power, power - iron - t["copper_kw"] * (power / t["rated_kva"]) ** 2, "ac")
     power = ledger.add("own_use", "Own use", power, power - sleep - np.where(made > 0, delivery["own_use_kw"], delivery["own_use_night_kw"]), "ac")
     power = ledger.add("outage", "Plant not available", power, power - np.maximum(power, 0) * delivery["unavailable_percent"] / 100, "ac")
-    if delivery["grid_limit_kw"] is not None:
-        power = ledger.add("grid_limit", "Limit of the grid", power, np.minimum(power, delivery["grid_limit_kw"]), "ac")
-    return {"ledger": ledger, "hours": hours, "month": month, "nominal": nominal, "grid": power, "made": made, "dc": wide(sum(arrive) if arrive else np.zeros(K)), "plane": wide(mean("plane")), "cell": _whole(_mean_cell(faces), day, T, np.nan),
-            "height": where["height"], "sun": {k: v[day] for k, v in where.items()}, "spread": spread, "faces": faces, "aoi": [f["aoi"] if f else None for f in faces], "day": day, "looks": looks, "members": members, "dark": dark, "per_inverter": per_inverter, "seen_sky": seen_sky, "area": area, "light": light}
+    return made, power, per_inverter
 
 
 def _whole(values, day, length, empty=0.0):

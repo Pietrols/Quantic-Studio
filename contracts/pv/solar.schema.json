@@ -1,0 +1,1993 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quantic-studio:contracts:1.0.0:pv:solar",
+  "title": "SolarProjectV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "latitude_deg": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "altitude_m": {
+          "type": "number",
+          "minimum": -500,
+          "maximum": 6000
+        },
+        "time_zone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Name in the IANA time zone database"
+        },
+        "albedo": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 12,
+          "maxItems": 12
+        },
+        "horizon": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 360
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 0,
+          "maxItems": 360,
+          "description": "[bearing clockwise from north, height], in degrees"
+        },
+        "design_temperatures": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cold_cell_c": {
+              "type": "number",
+              "minimum": -60,
+              "maximum": 60
+            },
+            "hot_cell_c": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 120
+            }
+          },
+          "required": [
+            "cold_cell_c",
+            "hot_cell_c"
+          ]
+        },
+        "underlay": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "picture_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                },
+                "width_m": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000.0
+                },
+                "at": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": -100000.0,
+                    "maximum": 100000.0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Metres on the plan: east, north"
+                },
+                "turn_deg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                }
+              },
+              "required": [
+                "picture_id",
+                "width_m",
+                "at",
+                "turn_deg"
+              ],
+              "description": "Picture below the plan: lower left corner and width in metres"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "latitude_deg",
+        "longitude_deg",
+        "altitude_m",
+        "time_zone",
+        "albedo",
+        "horizon",
+        "design_temperatures",
+        "underlay"
+      ]
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Data sheet, revision and date, or the library it came from"
+          },
+          "technology": {
+            "enum": [
+              "mono",
+              "poly",
+              "cdte",
+              "cis",
+              "a_si"
+            ]
+          },
+          "length_m": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 5
+          },
+          "width_m": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 5
+          },
+          "p_mpp_w": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 2000
+          },
+          "i_sc_a": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          },
+          "v_oc_v": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1000
+          },
+          "i_mpp_a": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          },
+          "v_mpp_v": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1000
+          },
+          "alpha_isc_percent_per_k": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "beta_voc_percent_per_k": {
+            "type": "number",
+            "minimum": -2,
+            "maximum": 0
+          },
+          "gamma_pmpp_percent_per_k": {
+            "type": "number",
+            "minimum": -2,
+            "maximum": 0
+          },
+          "v_system_max_v": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 3000
+          },
+          "bifaciality_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "cells": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "in_series": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "across": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "Cells along the short side"
+              },
+              "along": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200,
+                "description": "Cells along the long side"
+              },
+              "diodes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              },
+              "half_cut": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "in_series",
+              "across",
+              "along",
+              "diodes",
+              "half_cut"
+            ]
+          },
+          "weak_light_efficiency_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 50,
+            "maximum": 120,
+            "description": "Efficiency at 200 W/m2 as a part of that at 1000 W/m2"
+          },
+          "diode": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "alpha_isc_a_per_k": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "ideality": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 5
+                  },
+                  "ideality_per_k": {
+                    "type": "number",
+                    "minimum": -0.05,
+                    "maximum": 0.05
+                  },
+                  "i_light_a": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  },
+                  "i_dark_a": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                  },
+                  "r_shunt_ohm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "r_shunt_dark_ohm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "r_shunt_exponent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20
+                  },
+                  "r_series_ohm": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "cells_in_series": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  },
+                  "gap_ev": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 3
+                  }
+                },
+                "required": [
+                  "alpha_isc_a_per_k",
+                  "ideality",
+                  "ideality_per_k",
+                  "i_light_a",
+                  "i_dark_a",
+                  "r_shunt_ohm",
+                  "r_shunt_dark_ohm",
+                  "r_shunt_exponent",
+                  "r_series_ohm",
+                  "cells_in_series",
+                  "gap_ev"
+                ],
+                "description": "Numbers of the one-diode equation, from a measurement or a PAN file. Left out, they are fitted to the data sheet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "source",
+          "technology",
+          "length_m",
+          "width_m",
+          "p_mpp_w",
+          "i_sc_a",
+          "v_oc_v",
+          "i_mpp_a",
+          "v_mpp_v",
+          "alpha_isc_percent_per_k",
+          "beta_voc_percent_per_k",
+          "gamma_pmpp_percent_per_k",
+          "v_system_max_v",
+          "bifaciality_percent",
+          "cells"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 200
+    },
+    "inverters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Data sheet, revision and date, or the library it came from"
+          },
+          "p_ac_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 20000
+          },
+          "p_ac_max_kw": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 20000
+          },
+          "v_ac_v": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 40000
+          },
+          "p_dc_start_kw": {
+            "type": "number",
+            "minimum": 0
+          },
+          "v_mpp_min_v": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 3000
+          },
+          "v_mpp_max_v": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 3000
+          },
+          "v_dc_max_v": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 3000
+          },
+          "mppt_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "i_dc_max_a": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "description": "Largest working current of one input"
+          },
+          "i_sc_max_a": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "description": "Largest short-circuit current of one input"
+          },
+          "night_w": {
+            "type": "number",
+            "minimum": 0
+          },
+          "efficiency": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "v_dc_v": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "exclusiveMinimum": 0,
+                  "maximum": 3000
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "minItems": 2,
+                  "maxItems": 60,
+                  "description": "[output in percent of the rated output, efficiency in percent]"
+                }
+              },
+              "required": [
+                "v_dc_v",
+                "points"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3
+          },
+          "derating": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": -60,
+                    "maximum": 110
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minItems": 2,
+                "maxItems": 20,
+                "description": "[air temperature in degC, output in percent of the largest output]"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "source",
+          "p_ac_kw",
+          "v_ac_v",
+          "p_dc_start_kw",
+          "v_mpp_min_v",
+          "v_mpp_max_v",
+          "v_dc_max_v",
+          "mppt_count",
+          "night_w",
+          "efficiency"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 200
+    },
+    "designs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "polygon": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -100000.0,
+                      "maximum": 100000.0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "Metres on the plan: east, north"
+                  },
+                  "minItems": 3,
+                  "maxItems": 200,
+                  "description": "Corners in order; the last joins the first"
+                },
+                "module_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                },
+                "racking": {
+                  "enum": [
+                    "fixed",
+                    "flush",
+                    "east_west",
+                    "tracker"
+                  ]
+                },
+                "tilt_deg": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 90
+                },
+                "azimuth_deg": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 360,
+                  "description": "Direction the modules look to, clockwise from north. For a tracker the side of a positive angle"
+                },
+                "orientation": {
+                  "enum": [
+                    "portrait",
+                    "landscape"
+                  ]
+                },
+                "frame": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "up": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    },
+                    "wide": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200
+                    }
+                  },
+                  "required": [
+                    "up",
+                    "wide"
+                  ]
+                },
+                "module_gap_m": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2
+                },
+                "frame_gap_m": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "row_spacing": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "mode": {
+                      "enum": [
+                        "pitch",
+                        "ground_cover",
+                        "shade_free"
+                      ]
+                    },
+                    "pitch_m": {
+                      "type": "number",
+                      "minimum": 0.1,
+                      "maximum": 200
+                    },
+                    "ratio": {
+                      "type": "number",
+                      "minimum": 0.01,
+                      "maximum": 1
+                    },
+                    "from_h": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 24
+                    },
+                    "to_h": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 24
+                    },
+                    "gap_m": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5,
+                      "description": "Between rows of modules that lie in the roof"
+                    },
+                    "ridge_gap_m": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5,
+                      "description": "Between the two upper edges of an east-west pair"
+                    }
+                  },
+                  "required": [
+                    "mode"
+                  ]
+                },
+                "setback_m": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "alignment": {
+                  "enum": [
+                    "left",
+                    "right",
+                    "centre",
+                    "justify"
+                  ]
+                },
+                "base_height_m": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 200,
+                  "description": "Height of the lower edge above the ground; of the axis for a tracker"
+                },
+                "shift_row_m": {
+                  "type": "number",
+                  "minimum": -100,
+                  "maximum": 100
+                },
+                "max_modules": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 50000
+                },
+                "removed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "minItems": 0,
+                  "maxItems": 50000,
+                  "description": "Keys of modules that were taken out by hand"
+                },
+                "tracker": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "largest_angle_deg": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 90
+                        },
+                        "backtrack": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "largest_angle_deg",
+                        "backtrack"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "polygon",
+                "module_id",
+                "racking",
+                "tilt_deg",
+                "azimuth_deg",
+                "orientation",
+                "frame",
+                "module_gap_m",
+                "frame_gap_m",
+                "row_spacing",
+                "setback_m",
+                "alignment",
+                "base_height_m"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "keepouts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "polygon": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -100000.0,
+                      "maximum": 100000.0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "Metres on the plan: east, north"
+                  },
+                  "minItems": 3,
+                  "maxItems": 200,
+                  "description": "Corners in order; the last joins the first"
+                },
+                "height_m": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 500,
+                  "description": "0 for an area that throws no shadow"
+                },
+                "setback_m": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "clear": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "from_h": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 24
+                        },
+                        "to_h": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 24
+                        }
+                      },
+                      "required": [
+                        "from_h",
+                        "to_h"
+                      ],
+                      "description": "Leave out modules that this shades between two solar hours of the darkest day"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "polygon",
+                "height_m",
+                "setback_m"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 500
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "segment_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 200
+                },
+                "inverter_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                },
+                "inverter_count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 2000
+                },
+                "dc_ac_ratio": {
+                  "type": "number",
+                  "minimum": 0.2,
+                  "maximum": 4
+                },
+                "modules_per_string": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "strategy": {
+                  "enum": [
+                    "along",
+                    "up_down"
+                  ]
+                },
+                "combiner_strings": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 100,
+                  "description": "Strings on one combiner box; empty for none"
+                },
+                "string_cable": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "material": {
+                      "enum": [
+                        "copper",
+                        "aluminium"
+                      ]
+                    },
+                    "mm2": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 2000
+                    }
+                  },
+                  "required": [
+                    "material",
+                    "mm2"
+                  ]
+                },
+                "main_cable": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "material": {
+                      "enum": [
+                        "copper",
+                        "aluminium"
+                      ]
+                    },
+                    "mm2": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 2000
+                    }
+                  },
+                  "required": [
+                    "material",
+                    "mm2"
+                  ]
+                },
+                "ac_cable": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "material": {
+                      "enum": [
+                        "copper",
+                        "aluminium"
+                      ]
+                    },
+                    "mm2": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 2000
+                    }
+                  },
+                  "required": [
+                    "material",
+                    "mm2"
+                  ]
+                },
+                "inverter_at": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": -100000.0,
+                        "maximum": 100000.0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "description": "Metres on the plan: east, north"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "segment_ids",
+                "inverter_id",
+                "dc_ac_ratio",
+                "strategy",
+                "string_cable",
+                "main_cable",
+                "ac_cable"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "meter_at": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -100000.0,
+                  "maximum": 100000.0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Metres on the plan: east, north"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terminal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "description": "Terminal of the network model at the meter"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "segments",
+          "keepouts",
+          "zones",
+          "meter_at",
+          "terminal_id"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "sky_model": {
+            "enum": [
+              "perez",
+              "hay_davies",
+              "even"
+            ]
+          },
+          "glass": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "const": "none"
+                  }
+                },
+                "required": [
+                  "model"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "const": "ashrae"
+                  },
+                  "b0": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 0.5
+                  }
+                },
+                "required": [
+                  "model",
+                  "b0"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "enum": [
+                      "fresnel",
+                      "fresnel_coated"
+                    ]
+                  }
+                },
+                "required": [
+                  "model"
+                ]
+              }
+            ]
+          },
+          "soiling_percent": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "minItems": 12,
+            "maxItems": 12
+          },
+          "heat": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "absorption": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "u_constant": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "W/m2K"
+              },
+              "u_wind": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 50,
+                "description": "W/m2K for each m/s"
+              }
+            },
+            "required": [
+              "absorption",
+              "u_constant",
+              "u_wind"
+            ]
+          },
+          "module_quality_loss_percent": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 50
+          },
+          "first_light_loss_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "yearly_loss_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "description": "Year of operation that is calculated"
+          },
+          "spread": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "light_spread_percent": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "temperature_spread_k": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "tolerance_percent": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "light_spread_percent",
+              "temperature_spread_k",
+              "tolerance_percent",
+              "seed"
+            ]
+          },
+          "rear": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "structure_shade_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "mismatch_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "structure_shade_percent",
+                  "mismatch_percent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delivery": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "transformer": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "rated_kva": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "iron_kw": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "copper_kw": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "Loss at rated power"
+                      },
+                      "off_at_night": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "rated_kva",
+                      "iron_kw",
+                      "copper_kw",
+                      "off_at_night"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "own_use_kw": {
+                "type": "number",
+                "minimum": 0
+              },
+              "own_use_night_kw": {
+                "type": "number",
+                "minimum": 0
+              },
+              "unavailable_percent": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "grid_limit_kw": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "required": [
+              "transformer",
+              "own_use_kw",
+              "own_use_night_kw",
+              "unavailable_percent",
+              "grid_limit_kw"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sky_model",
+          "glass",
+          "soiling_percent",
+          "heat",
+          "module_quality_loss_percent",
+          "first_light_loss_percent",
+          "yearly_loss_percent",
+          "year",
+          "spread",
+          "rear",
+          "delivery"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "demand": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "day"
+                  },
+                  "weekday_kw": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "minItems": 24,
+                    "maxItems": 24
+                  },
+                  "weekend_kw": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "minItems": 24,
+                        "maxItems": 24
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "month_factor": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10
+                    },
+                    "minItems": 12,
+                    "maxItems": 12
+                  },
+                  "critical_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "kind",
+                  "weekday_kw",
+                  "weekend_kw",
+                  "month_factor",
+                  "critical_percent"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "file"
+                  },
+                  "profile_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+                  },
+                  "critical_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "kind",
+                  "profile_id",
+                  "critical_percent"
+                ]
+              }
+            ]
+          },
+          "grid": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "import_limit_kw": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "export_limit_kw": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "outages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6
+                          },
+                          "minItems": 1,
+                          "maxItems": 7,
+                          "description": "0 is Monday"
+                        },
+                        "from_h": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 24
+                        },
+                        "to_h": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 24
+                        },
+                        "months": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 12
+                          },
+                          "minItems": 1,
+                          "maxItems": 12
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "from_h",
+                        "to_h",
+                        "months"
+                      ]
+                    },
+                    "minItems": 0,
+                    "maxItems": 50,
+                    "description": "Hours without supply, for example load shedding"
+                  }
+                },
+                "required": [
+                  "import_limit_kw",
+                  "export_limit_kw",
+                  "outages"
+                ],
+                "description": "Empty for a place without a grid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "battery": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "capacity_kwh": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "charge_kw": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "discharge_kw": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "charge_efficiency_percent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  },
+                  "discharge_efficiency_percent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  },
+                  "lowest_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "reserve_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Kept for outages while the grid is there"
+                  },
+                  "first_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "coupling": {
+                    "enum": [
+                      "ac",
+                      "dc"
+                    ]
+                  },
+                  "use": {
+                    "enum": [
+                      "own_use",
+                      "peak",
+                      "hours",
+                      "outage_only"
+                    ]
+                  },
+                  "peak_kw": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "discharge_hours": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 23
+                    },
+                    "minItems": 0,
+                    "maxItems": 24
+                  },
+                  "grid_charge_hours": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 23
+                    },
+                    "minItems": 0,
+                    "maxItems": 24
+                  },
+                  "forms_island": {
+                    "type": "boolean"
+                  },
+                  "yearly_fade_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 50
+                  }
+                },
+                "required": [
+                  "capacity_kwh",
+                  "charge_kw",
+                  "discharge_kw",
+                  "charge_efficiency_percent",
+                  "discharge_efficiency_percent",
+                  "lowest_percent",
+                  "reserve_percent",
+                  "first_percent",
+                  "coupling",
+                  "use",
+                  "peak_kw",
+                  "discharge_hours",
+                  "grid_charge_hours",
+                  "forms_island",
+                  "yearly_fade_percent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generator": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "p_kw": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "lowest_load_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "fuel_idle_l_per_h": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "fuel_l_per_kwh": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 5
+                  },
+                  "fuel_price": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "with_grid": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "p_kw",
+                  "lowest_load_percent",
+                  "fuel_idle_l_per_h",
+                  "fuel_l_per_kwh",
+                  "fuel_price",
+                  "with_grid"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tariff": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "import_rate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Per kWh outside the periods"
+                  },
+                  "periods": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6
+                          },
+                          "minItems": 1,
+                          "maxItems": 7,
+                          "description": "0 is Monday"
+                        },
+                        "months": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 12
+                          },
+                          "minItems": 1,
+                          "maxItems": 12
+                        },
+                        "from_h": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 24
+                        },
+                        "to_h": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 24
+                        },
+                        "import_rate": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "days",
+                        "months",
+                        "from_h",
+                        "to_h",
+                        "import_rate"
+                      ]
+                    },
+                    "minItems": 0,
+                    "maxItems": 20
+                  },
+                  "export_credit": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "demand_charge": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Per kW of the highest import of each month"
+                  },
+                  "fixed_monthly": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "currency",
+                  "import_rate",
+                  "periods",
+                  "export_credit",
+                  "demand_charge",
+                  "fixed_monthly"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "money": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "capital": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "yearly_maintenance": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "replacements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "year": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 60
+                        },
+                        "cost": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "year",
+                        "cost"
+                      ]
+                    },
+                    "minItems": 0,
+                    "maxItems": 50
+                  },
+                  "years": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60
+                  },
+                  "discount_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "tariff_growth_percent": {
+                    "type": "number",
+                    "minimum": -20,
+                    "maximum": 50
+                  },
+                  "cost_growth_percent": {
+                    "type": "number",
+                    "minimum": -20,
+                    "maximum": 50
+                  }
+                },
+                "required": [
+                  "capital",
+                  "yearly_maintenance",
+                  "replacements",
+                  "years",
+                  "discount_percent",
+                  "tariff_growth_percent",
+                  "cost_growth_percent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncertainty": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "sigma_percent": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 50
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "sigma_percent"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 20,
+                "description": "Independent parts, one standard deviation each"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "demand",
+          "grid",
+          "battery",
+          "generator",
+          "tariff",
+          "money",
+          "uncertainty"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "studies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "design_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "conditions_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "weather_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "design_id",
+          "conditions_id",
+          "weather_id",
+          "operation_id"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 200
+    }
+  },
+  "required": [
+    "schema_version",
+    "site",
+    "modules",
+    "inverters",
+    "designs",
+    "conditions",
+    "operations",
+    "studies"
+  ],
+  "description": "Everything about the solar plants of a project except its weather and pictures"
+}

@@ -2,9 +2,9 @@
 import math
 
 import numpy as np
-import pvlib
 import pytest
 from plant_cases import CONDITIONS, EAST_WEST, INVERTER, MODULE, TRACKER, plant, wall, weather
+from qe_pv.adapters.pvlib.reference import endless_rows
 from qe_pv.plant.simulate import Plant, simulate
 from scipy.optimize import minimize_scalar
 from test_plant_strings import module_voltage
@@ -99,11 +99,7 @@ def test_rows_against_pvlib():
     middle = [m for m, x in enumerate(p.modules) if 120 < x.centre[0] < 140 and 2 <= x.row <= 5]
     mine = np.mean([r["dark"][p.kinds.of[m]] for m in middle], axis=0)
     high = r["sun"]["height"] > 5
-    zenith, bearing = 90 - r["sun"]["height"][high], r["sun"]["bearing"][high]
-    lit = pvlib.irradiance.aoi_projection(25, 0, zenith, bearing) > 0.05
-    other = pvlib.shading.shaded_fraction1d(zenith, bearing, axis_azimuth=90, shaded_row_rotation=-25, collector_width=4.576, pitch=5.5, axis_tilt=0, surface_to_axis_offset=0, cross_axis_slope=0)
-    if other[lit].max() == 0 or np.abs(other - mine[high])[lit].max() > 0.5:
-        other = pvlib.shading.shaded_fraction1d(zenith, bearing, axis_azimuth=90, shaded_row_rotation=25, collector_width=4.576, pitch=5.5, axis_tilt=0, surface_to_axis_offset=0, cross_axis_slope=0)
+    other, lit = endless_rows(r["sun"]["height"][high], r["sun"]["bearing"][high], 25, 4.576, 5.5)
     assert other[lit].max() > 0.1
     # The gap of 2 cm between two modules lets through a little light that a closed row would not.
     assert mine[high][lit] == pytest.approx(other[lit], abs=0.01)

@@ -1,0 +1,248 @@
+"""What the plant does for its owner: demand, grid with outages, battery, generator, bills and years.
+
+    each interval, with the grid
+        sun feeds the demand -> surplus charges the battery -> the rest goes to the grid, up to its limit -> what is left is not made
+        missing power comes from the battery if its rule allows it, then from the grid up to its limit, then from the generator
+    without the grid
+        solar inverters follow a voltage. Only a battery that forms one, or the generator, keeps them running
+        sun -> battery down to its lowest charge -> generator, never below its lowest load
+
+The same loop runs without sun and battery. The difference between both bills is what the plant saves.
+"""
+import math
+from datetime import timedelta
+from statistics import NormalDist
+
+import numpy as np
+
+FLOWS = ("served", "unmet", "critical_unmet", "imported", "exported", "not_made", "no_voltage", "charged", "discharged", "battery_loss", "generated", "fuel_l", "dumped")
+
+
+def _between(hour, start, end):
+    """Whether an hour of the day lies in [start, end); a range over midnight has its end before its start."""
+    return start <= hour < end if start <= end else hour >= start or hour < end
+
+
+def calendar(weather):
+    """[(month 0 to 11, weekday 0 to 6, hour as a number, year and month)] at the middle of each interval, in local time."""
+    out = []
+    for t, h in zip(weather["start"], weather["hours"], strict=True):
+        local = (t + timedelta(hours=float(h) / 2)).astimezone(weather["zone"])
+        out.append((local.month - 1, local.weekday(), local.hour + local.minute / 60 + local.second / 3600, local.strftime("%Y-%m")))
+    return out
+
+
+def demand_of(operation, when, weather, profiles):
+    """Demand in kW for each interval of the weather."""
+    d = operation["demand"]
+    if d["kind"] == "day":
+        weekend = d["weekend_kw"] or d["weekday_kw"]
+        return np.array([(weekend if day > 4 else d["weekday_kw"])[int(hour)] * d["month_factor"][month] for month, day, hour, _ in when])
+    profile = profiles[d["profile_id"]]
+    from datetime import UTC, datetime
+
+    first = datetime.fromisoformat(profile["start_utc"].replace("Z", "+00:00")).astimezone(UTC)
+    step, kw = profile["step_minutes"] * 60, np.asarray(profile["kw"], dtype=float)
+    if len(kw) * step < 364 * 86400:
+        raise ValueError(f"Profile {profile['id']} covers {len(kw) * step / 86400:.0f} days. A demand file needs a whole year")
+    # Weather and demand can come from different years. The hour of the year joins them, moved by whole weeks so that weekdays agree.
+    edges = np.concatenate([[0], np.cumsum(kw) * step])
+    starts = np.array([(t - first).total_seconds() for t in weather["start"]])
+    week = 7 * 86400
+    shift = round((starts[0]) / (52 * week)) * 52 * week if abs(starts[0]) > 60 * 86400 else 0
+    starts = (starts - shift) % (len(kw) * step)
+    whole = edges[-1]
+
+    def total(x):
+        turns, rest = np.divmod(x, len(kw) * step)
+        return turns * whole + np.interp(rest, np.arange(len(edges)) * step, edges)
+
+    length = weather["hours"] * 3600
+    return (total(starts + length) - total(starts)) / length
+
+
+def outages_of(operation, when):
+    grid = operation["grid"]
+    if grid is None:
+        return np.zeros(len(when), dtype=bool)
+    return np.array([not any(day in o["days"] and month + 1 in o["months"] and _between(hour, o["from_h"], o["to_h"]) for o in grid["outages"]) for month, day, hour, _ in when])
+
+
+def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery=True):
+    """{flow: kW for each interval} and the state of charge in kWh at the end of each interval."""
+    b = operation["battery"] if battery else None
+    g, grid = operation["generator"], operation["grid"]
+    critical = operation["demand"]["critical_percent"] / 100
+    most_in = math.inf if grid is None or grid["import_limit_kw"] is None else grid["import_limit_kw"]
+    most_out = math.inf if grid is None or grid["export_limit_kw"] is None else grid["export_limit_kw"]
+    size = b["capacity_kwh"] * fade if b else 0.0
+    low, keep = (size * b["lowest_percent"] / 100, size * b["reserve_percent"] / 100) if b else (0.0, 0.0)
+    into, out_of = (b["charge_efficiency_percent"] / 100, b["discharge_efficiency_percent"] / 100) if b else (1.0, 1.0)
+    state = max(low, size * b["first_percent"] / 100) if b else 0.0
+    flows = {k: np.zeros(len(sun)) for k in FLOWS}
+    charge_state = np.zeros(len(sun))
+    for k in range(len(sun)):
+        h, hour = float(hours[k]), int(when[k][2])
+        s, need = float(sun[k]), float(demand[k])
+        if s < 0:  # at night the plant itself is a small load
+            need, s = need - s, 0.0
+        whole = need
+        charge = discharge = made = brought = sent = 0.0
+        room = min(b["charge_kw"], max(0.0, size - state) / into / h) if b else 0.0
+        if on[k]:
+            used = min(s, need)
+            spare, need = s - used, need - used
+            charge = min(spare, room)
+            spare -= charge
+            if b and b["coupling"] == "dc":  # a battery before the inverter also takes what the inverter had to turn away
+                extra = min(float(clipped[k]), room - charge)
+                charge += extra
+            sent = min(spare, most_out)
+            flows["not_made"][k] = spare - sent
+            if b and need > 0 and charge == 0:
+                wanted = {"own_use": need, "peak": max(0.0, need - b["peak_kw"]), "hours": need if hour in b["discharge_hours"] else 0.0, "outage_only": 0.0}[b["use"]]
+                wanted = max(wanted, need - most_in)  # better empty than dark
+                discharge = min(wanted, b["discharge_kw"], max(0.0, state - keep) * out_of / h)
+                need -= discharge
+            brought = min(need, most_in)
+            need -= brought
+            if g and need > 1e-9:
+                made = min(g["p_kw"], max(need, g["p_kw"] * g["lowest_load_percent"] / 100)) if g["with_grid"] else 0.0
+                over = max(0.0, made - need)
+                brought -= min(over, brought)
+                need = max(0.0, need - made)
+            if b and discharge == 0 and (hour in b["grid_charge_hours"] or state < keep):
+                # The reserve for outages fills up again as soon as the grid is back; more than that only in the chosen hours.
+                full = size if hour in b["grid_charge_hours"] else keep
+                ceiling = min(most_in, b["peak_kw"]) if b["use"] == "peak" else most_in
+                extra = max(0.0, min(room - charge, ceiling - brought, (full - state) / into / h - charge))
+                charge += extra
+                brought += extra
+        else:
+            forms = b is not None and b["forms_island"] and state > low + 1e-9
+            have = min(b["discharge_kw"], max(0.0, state - low) * out_of / h) if forms else 0.0
+            if g and need > (s if forms else 0.0) + have + 1e-9:
+                # The generator carries what is missing, but never less than its lowest load. Then the sun has to step back.
+                least = g["p_kw"] * g["lowest_load_percent"] / 100
+                made = min(g["p_kw"], max(least, need - s - have))
+                used = min(s, max(0.0, need - made))
+                discharge = min(have, max(0.0, need - made - used))
+                over = max(0.0, made - need)
+                charge = min(room, over + s - used) if b and discharge == 0 else 0.0
+                from_sun = max(0.0, charge - over)
+                flows["dumped"][k] = max(0.0, over - charge)
+                flows["not_made"][k] = s - used - from_sun
+                need = max(0.0, need - made - used - discharge)
+            elif forms:
+                used = min(s, need)
+                charge = min(s - used, room)
+                discharge = min(need - used, have)
+                flows["not_made"][k] = s - used - charge
+                need -= used + discharge
+            else:
+                flows["no_voltage"][k] = s
+        if b:
+            state += charge * into * h - discharge / out_of * h
+            flows["battery_loss"][k] = charge * (1 - into) + discharge * (1 / out_of - 1)
+        served = whole - need
+        flows["served"][k], flows["unmet"][k] = served, need
+        flows["critical_unmet"][k] = max(0.0, whole * critical - served)
+        flows["imported"][k], flows["exported"][k] = brought, sent
+        flows["charged"][k], flows["discharged"][k], flows["generated"][k] = charge, discharge, made
+        flows["fuel_l"][k] = (g["fuel_idle_l_per_h"] + g["fuel_l_per_kwh"] * made) if g and made > 0 else 0.0  # litres per hour
+        charge_state[k] = state
+    return flows, charge_state
+
+
+def bill(operation, flows, when, hours):
+    """Money for one period: energy, highest import of each month, export, fuel."""
+    t = operation["tariff"]
+    rate = np.full(len(when), float(t["import_rate"]))
+    for k, (month, day, hour, _) in enumerate(when):
+        for p in t["periods"]:
+            if day in p["days"] and month + 1 in p["months"] and _between(hour, p["from_h"], p["to_h"]):
+                rate[k] = p["import_rate"]
+                break
+    months = {}
+    for (*_, name), kw in zip(when, flows["imported"], strict=True):
+        months[name] = max(months.get(name, 0.0), float(kw))
+    fuel = float(np.sum(flows["fuel_l"] * hours)) * operation["generator"]["fuel_price"] if operation["generator"] else 0.0
+    parts = {"energy": float(np.sum(rate * flows["imported"] * hours)), "demand": sum(months.values()) * t["demand_charge"], "fixed": len(months) * t["fixed_monthly"], "export": -float(np.sum(flows["exported"] * hours)) * t["export_credit"], "fuel": fuel}
+    return parts | {"total": sum(parts.values())}
+
+
+def _rate_of_return(flows):
+    """Interest at which the present value of all years is zero, or None."""
+    def value(r):
+        return sum(c / (1 + r) ** k for k, c in enumerate(flows))
+    low, high = -0.9, 1.0
+    while value(high) > 0 and high < 1e3:
+        high *= 2
+    if value(low) * value(high) > 0 or flows[0] >= 0:
+        return None
+    for _ in range(200):
+        middle = (low + high) / 2
+        low, high = (middle, high) if value(middle) > 0 else (low, middle)
+    return low
+
+
+def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda *_: None):
+    """`plant_year(year)` -> (power at the meter without any limit, input power turned away by the inverters), for a year of operation."""
+    when, hours = calendar(weather), weather["hours"]
+    demand = demand_of(operation, when, weather, profiles)
+    on = outages_of(operation, when)
+    sun, clipped = plant_year(1)
+    flows, state = dispatch(operation, sun, clipped, demand, on, when, hours)
+    before, _ = dispatch(operation, np.zeros(len(sun)), np.zeros(len(sun)), demand, on, when, hours, battery=False)
+    energy = {k: float(np.sum(v * hours)) for k, v in flows.items()}
+    made = float(np.sum(np.maximum(sun, 0) * hours))
+    whole = float(np.sum(demand * hours))
+    used = made - energy["exported"] - energy["not_made"] - energy["no_voltage"]
+    first = operation["battery"]["capacity_kwh"] * max(operation["battery"]["lowest_percent"], operation["battery"]["first_percent"]) / 100 if operation["battery"] else 0.0
+    answer = {"energy": {"demand_kwh": whole, "sun_kwh": made, **{f"{k}_kwh" if k != "fuel_l" else k: v for k, v in energy.items()}},
+              "shares": {"own_use_percent": 100 * used / made if made else None, "covered_percent": 100 * (1 - (energy["imported"] + energy["unmet"] + energy["generated"]) / whole) if whole else None,
+                         "critical_covered_percent": 100 * (1 - energy["critical_unmet"] / (whole * operation["demand"]["critical_percent"] / 100)) if whole and operation["demand"]["critical_percent"] else None},
+              "outage_hours": float(np.sum(hours[~on])), "dark_hours": float(np.sum(hours[flows["unmet"] > 1e-6])), "dark_hours_before": float(np.sum(hours[before["unmet"] > 1e-6])),
+              "before": {f"{k}_kwh" if k != "fuel_l" else k: float(np.sum(before[k] * hours)) for k in ("imported", "generated", "unmet", "critical_unmet", "fuel_l")},
+              "battery": {"cycles": energy["discharged"] / (operation["battery"]["discharge_efficiency_percent"] / 100) / operation["battery"]["capacity_kwh"], "first_kwh": first, "last_kwh": float(state[-1])} if operation["battery"] else None,
+              "highest_import_kw": {"before": float(before["imported"].max()), "after": float(flows["imported"].max())}, "bill": None, "years": None, "money": None, "exceedance": None}
+    if operation["tariff"]:
+        a, z = bill(operation, before, when, hours), bill(operation, flows, when, hours)
+        answer["bill"] = {"currency": operation["tariff"]["currency"], "before": a, "after": z, "saving": a["total"] - z["total"]}
+    money = operation["money"]
+    if money and complete:
+        cash, years, sunny = [-money["capital"]], [], []
+        known = {}
+        marks = sorted({1, (1 + money["years"]) // 2, money["years"]})
+        for y in marks:
+            known[y] = plant_year(y)
+        for y in range(1, money["years"] + 1):
+            progress(y / money["years"], f"year {y}")
+            low, high = max(m for m in marks if m <= y), min(m for m in marks if m >= y)
+            w = (y - low) / (high - low) if high > low else 0.0
+            now, off = (known[low][i] * (1 - w) + known[high][i] * w for i in (0, 1))
+            fade = (1 - operation["battery"]["yearly_fade_percent"] / 100) ** (y - 1) if operation["battery"] else 1.0
+            own, _ = dispatch(operation, now, off, demand, on, when, hours, fade)
+            rise, cost_rise = ((1 + money[k] / 100) ** (y - 1) for k in ("tariff_growth_percent", "cost_growth_percent"))
+            saving = (answer["bill"]["before"]["total"] - bill(operation, own, when, hours)["total"]) * rise
+            cost = money["yearly_maintenance"] * cost_rise + sum(r["cost"] for r in money["replacements"] if r["year"] == y)
+            cash.append(saving - cost)
+            kwh = float(np.sum(np.maximum(now, 0) * hours))
+            useful = kwh - float(np.sum((own["not_made"] + own["no_voltage"]) * hours))
+            sunny.append((useful, cost))
+            years.append({"year": y, "sun_kwh": kwh, "useful_kwh": useful, "saving": saving, "cost": cost, "cash": saving - cost, "sum": sum(cash)})
+        rate = 1 + money["discount_percent"] / 100
+        worth = sum(c / rate ** k for k, c in enumerate(cash))
+        useful = sum(e / rate ** (k + 1) for k, (e, _) in enumerate(sunny))
+        spent = money["capital"] + sum(c / rate ** (k + 1) for k, (_, c) in enumerate(sunny))
+        back = next((y["year"] - y["sum"] / y["cash"] for y in years if y["sum"] >= 0 and y["cash"] > 0), None)
+        answer["years"] = years
+        interest = _rate_of_return(cash)
+        answer["money"] = {"currency": operation["tariff"]["currency"], "present_value": worth, "return_percent": interest * 100 if interest is not None else None, "payback_years": back, "cost_per_kwh": spent / useful if useful > 0 else None}
+    return answer, {"demand_kw": demand, "grid_on": on, **{f"{k}_kw" if k != "fuel_l" else "fuel_l_per_h": v for k, v in flows.items()}, "charge_kwh": state}
+
+
+def exceedance(energy_kwh, parts):
+    """Energy that is reached with a given probability, for independent normal parts. Not a statement about single years unless a part says so."""
+    sigma = math.sqrt(sum(p["sigma_percent"] ** 2 for p in parts)) / 100
+    return {"sigma_percent": sigma * 100, "levels": [{"probability_percent": p, "energy_kwh": energy_kwh * (1 + sigma * NormalDist().inv_cdf(1 - p / 100))} for p in (50, 75, 90, 95, 99)]}

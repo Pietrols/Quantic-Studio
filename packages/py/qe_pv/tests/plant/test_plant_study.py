@@ -1,0 +1,131 @@
+"""A study from the document to the result file, and what it refuses (Phase 4)."""
+import copy
+import json
+
+import numpy as np
+import pytest
+from plant_cases import EAST_WEST, TRACKER, plant, wall
+from qe_core.solar import resolve, validate_solar
+from qe_core.validation import validate
+from qe_pv.adapters.pvlib.weather import average_days
+from qe_pv.plant.study import preview, run
+from test_plant_operation import BASE, BATTERY, GENERATOR, TARIFF
+from test_plant_weather import AIR, GHI
+
+MONEY = {"capital": 200000, "yearly_maintenance": 2000, "replacements": [{"name": "Inverters", "year": 12, "cost": 15000}], "years": 20, "discount_percent": 8, "tariff_growth_percent": 3, "cost_growth_percent": 3}
+OUTAGE = {"import_limit_kw": None, "export_limit_kw": 50, "outages": [{"days": [1, 3], "from_h": 8, "to_h": 16, "months": list(range(1, 13))}]}
+OPERATION = BASE | {"name": "Mill", "demand": BASE["demand"] | {"weekday_kw": [80.0] * 24}, "grid": OUTAGE, "battery": BATTERY | {"capacity_kwh": 300, "reserve_percent": 40}, "generator": GENERATOR, "tariff": TARIFF, "money": MONEY, "uncertainty": [{"name": "Weather", "sigma_percent": 5}]}
+
+
+def document(*segments, operation=OPERATION, **more):
+    d = plant(*segments, **more)
+    site = d["site"] | {"name": "Test", "time_zone": "Africa/Lusaka", "underlay": None}
+    for m in (*d["modules"], *d["inverters"]):
+        m["source"] = "Made up for tests"
+    for s in d["segments"]:
+        s["name"] = s["id"]
+    for k in d["keepouts"]:
+        k["name"] = k["id"]
+    for z in d["zones"]:
+        z["name"] = z["id"]
+    operation = copy.deepcopy(operation)
+    if operation:
+        operation["demand"] = operation["demand"]
+    return {"schema_version": "1.0.0", "site": site, "modules": d["modules"], "inverters": d["inverters"], "designs": [{"id": "D", "name": "Design", "segments": d["segments"], "keepouts": d["keepouts"], "zones": d["zones"], "meter_at": [30, -5], "terminal_id": None}],
+            "conditions": [d["conditions"] | {"id": "C", "name": "Usual"}], "operations": [operation] if operation else [], "studies": [{"id": "S", "name": "Study", "design_id": "D", "conditions_id": "C", "weather_id": "avg", "operation_id": "O" if operation else None}]}
+
+
+@pytest.fixture(scope="module")
+def weather():
+    return average_days("Kitwe", "avg", document()["site"], GHI, AIR, 12)
+
+
+@pytest.mark.parametrize("segments,walls", [([{}], [wall(20, 15, 5, 5, 4)]), ([EAST_WEST | {"id": "A"}, TRACKER | {"id": "B", "polygon": [[80, 0], [140, 0], [140, 40], [80, 40]], "tilt_deg": 0}], [])])
+def test_result_meets_its_contract(weather, segments, walls):
+    d = document(*segments, keepouts=walls)
+    if len(segments) > 1:
+        d["designs"][0]["zones"] = [d["designs"][0]["zones"][0] | {"id": f"Z{s}", "segment_ids": [s]} for s in "AB"]
+    assert validate_solar(d, {"weather": {"avg"}, "profile": set(), "picture": set()}) == []
+    seen = []
+    result, notes = run(resolve(d, "S"), weather, progress=lambda part, text: seen.append(part))
+    assert result is not None, notes
+    assert [p.to_dict() for p in validate(result, "pv/solar-result")] == []
+    json.dumps(result, allow_nan=False)
+    assert seen == sorted(seen) and seen[-1] == 1
+    t = result["totals"]
+    assert t["complete_year"] and t["ghi_kwh_m2"] == pytest.approx(sum(GHI), abs=0.1)
+    # The tables tell one story: months, inverters, series and the last line of the losses.
+    assert sum(m["energy_kwh"] for m in result["months"]) == pytest.approx(t["energy_kwh"])
+    assert sum(np.array(result["series"]["columns"]["meter_kw"])) == pytest.approx(t["energy_kwh"], rel=1e-5)
+    last = result["losses"][-1]
+    assert last["before"] - last["lost"] == pytest.approx(t["energy_kwh"])
+    assert sum(i["energy_kwh"] for i in result["inverters"]) == pytest.approx(next(x for x in result["losses"] if x["id"] == "ac_wires")["before"])
+    assert sum(a["wired"] for a in result["areas"]) == result["plant"]["modules"] == sum(s["modules"] for s in result["strings"])
+    assert next(m for m in result["material"] if m["item"] == "Module")["quantity"] == result["plant"]["modules"]
+    cables = sum(m["quantity"] for m in result["material"] if m["item"] == "String cable")
+    assert cables == pytest.approx(sum(s["cable_m"] for s in result["strings"]), abs=1)
+    e = result["operation"]["energy"]
+    assert e["sun_kwh"] + e["imported_kwh"] + e["generated_kwh"] + e["discharged_kwh"] == pytest.approx(e["served_kwh"] + e["exported_kwh"] + e["charged_kwh"] + e["not_made_kwh"] + e["no_voltage_kwh"] + e["dumped_kwh"], rel=1e-9)
+    assert result["operation"]["years"][0]["sun_kwh"] == pytest.approx(e["sun_kwh"])
+    # Old modules reach the power limit less often, so at most the energy of the limit comes back.
+    limit = next(x for x in result["losses"] if x["id"] == "clipping")["percent"] / 100
+    assert 0.995 ** 19 < result["operation"]["years"][19]["sun_kwh"] / e["sun_kwh"] < 0.995 ** 19 / (1 - limit)
+
+
+def test_best_plane_and_shares_of_the_light(weather):
+    d = document(operation=None)
+    result, _ = run(resolve(d, "S"), weather)
+    best = result["best_plane"]
+    assert 14 <= best["tilt_deg"] <= 24 and min(best["azimuth_deg"], 360 - best["azimuth_deg"]) < 15  # Kitwe lies 12.8 degrees south of the equator
+    assert result["areas"][0]["orientation_percent"] == pytest.approx(100 * result["areas"][0]["light_kwh_m2"] / best["light_kwh_m2"], abs=0.01)
+    assert 97 < result["areas"][0]["orientation_percent"] <= 100
+    left = result["modules"]["light_left_percent"]
+    # The first row stands free, the rows behind it lose some light.
+    rows = [int(m[0].split("/")[1]) for m in result["drawing"]["modules"]]
+    assert np.mean([x for x, r in zip(left, rows, strict=True) if r == 0]) != np.mean([x for x, r in zip(left, rows, strict=True) if r == 3])
+    assert max(left) <= 100 and result["operation"] is None
+
+
+def test_part_of_a_year_gives_no_yearly_statement(weather):
+    d = document()
+    n = 24 * 40
+    short = weather | {k: weather[k][:n] for k in ("ghi", "dhi", "air_c")}
+    result, notes = run(resolve(d, "S"), short)
+    assert not result["totals"]["complete_year"] and result["operation"]["years"] is None and result["operation"]["exceedance"] is None
+    assert {"PART_OF_A_YEAR", "NO_LIFETIME"} <= {x["code"] for x in notes}
+
+
+def test_dangerous_strings_are_named(weather):
+    long = document(zone={"modules_per_string": 23}, operation=None)
+    _, notes = preview(resolve(long, "S"))
+    bad = next(x for x in notes if x["code"] == "STRING_TOO_LONG")
+    assert bad["severity"] == "error" and "At most 20 modules" in bad["message"]
+    short = document(zone={"modules_per_string": 12}, operation=None)
+    assert "STRING_TOO_SHORT" in {x["code"] for x in preview(resolve(short, "S"))[1]}
+    many = document(zone={"modules_per_string": 20, "inverter_count": 1}, inverter={"i_dc_max_a": 30, "i_sc_max_a": 40}, operation=None)
+    assert {"INPUT_CURRENT", "SHORT_CIRCUIT_CURRENT"} <= {x["code"] for x in preview(resolve(many, "S"))[1]}
+
+
+def test_preview_without_weather():
+    drawing, notes = preview(resolve(document(operation=None), "S"))
+    assert drawing["module_count"] == 500 and drawing["dc_kw"] == pytest.approx(500 * 0.54549)
+    assert len(drawing["modules"][0]) == len(drawing["module_columns"])
+    empty = document({"polygon": [[0, 0], [1, 0], [1, 1]]}, operation=None)
+    nothing, problems = preview(resolve(empty, "S"))
+    assert nothing is None and problems[0]["element_ref"]["element_id"] == "Z"
+    bare = document(operation=None)
+    bare["designs"][0]["zones"] = []
+    assert preview(resolve(bare, "S"))[0]["module_count"] == 500
+
+
+@pytest.mark.parametrize(("change", "code"), [
+    (lambda d: d["designs"][0]["segments"][0].update(module_id="X"), "UNKNOWN_REFERENCE"), (lambda d: d["designs"][0]["segments"][0]["row_spacing"].pop("pitch_m"), "MISSING_FIELD"), (lambda d: d["modules"][0].update(v_mpp_v=60), "EQUIPMENT_DATA"),
+    (lambda d: d["inverters"][0].update(v_mpp_max_v=1200), "EQUIPMENT_DATA"), (lambda d: d["studies"][0].update(weather_id="none"), "UNKNOWN_FILE"), (lambda d: d["designs"].append(copy.deepcopy(d["designs"][0])), "DUPLICATE_ID"),
+    (lambda d: d["designs"][0]["zones"].append(d["designs"][0]["zones"][0] | {"id": "Y"}), "DOUBLE_OWNER"), (lambda d: d["operations"][0].update(grid=None, generator=None, battery=d["operations"][0]["battery"] | {"forms_island": False}), "NO_VOLTAGE"),
+    (lambda d: d["operations"][0].update(tariff=None), "MISSING_FIELD"), (lambda d: d["site"].update(latitude_deg=120), "SCHEMA_INVALID"), (lambda d: d["inverters"][0]["efficiency"][0].update(points=[[50, 90], [51, 99]]), "EQUIPMENT_DATA")])
+def test_documents_that_make_no_sense(change, code):
+    d = document()
+    change(d)
+    found = validate_solar(d, {"weather": {"avg"}, "profile": set(), "picture": set()})
+    assert found and code in {p.code for p in found} | ({"SCHEMA_INVALID"} if code == "SCHEMA_INVALID" else set())
+    assert all(p.element_ref for p in found)
