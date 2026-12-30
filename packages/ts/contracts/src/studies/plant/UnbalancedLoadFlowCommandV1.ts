@@ -30,6 +30,60 @@ export interface UnbalancedLoadFlowCommandV1 {
    * Largest negative over positive-sequence voltage allowed, or null
    */
   max_unbalance_percent: number | null;
+  /**
+   * Lines with their impedance matrix, earth wires already eliminated. They replace the series data of the line; all other lines are alike in every phase
+   */
+  untransposed_lines?: {
+    line_id: string;
+    /**
+     * Phase a with its earth return, resistance
+     */
+    r_aa_ohm_per_km: number;
+    /**
+     * Phase a with its earth return, reactance
+     */
+    x_aa_ohm_per_km: number;
+    /**
+     * Phase b with its earth return, resistance
+     */
+    r_bb_ohm_per_km: number;
+    /**
+     * Phase b with its earth return, reactance
+     */
+    x_bb_ohm_per_km: number;
+    /**
+     * Phase c with its earth return, resistance
+     */
+    r_cc_ohm_per_km: number;
+    /**
+     * Phase c with its earth return, reactance
+     */
+    x_cc_ohm_per_km: number;
+    /**
+     * Between phases a and b, resistance
+     */
+    r_ab_ohm_per_km: number;
+    /**
+     * Between phases a and b, reactance
+     */
+    x_ab_ohm_per_km: number;
+    /**
+     * Between phases b and c, resistance
+     */
+    r_bc_ohm_per_km: number;
+    /**
+     * Between phases b and c, reactance
+     */
+    x_bc_ohm_per_km: number;
+    /**
+     * Between phases c and a, resistance
+     */
+    r_ca_ohm_per_km: number;
+    /**
+     * Between phases c and a, reactance
+     */
+    x_ca_ohm_per_km: number;
+  }[];
 }
 
 export const unbalancedLoadFlowCommandV1Schema = {
@@ -106,6 +160,92 @@ export const unbalancedLoadFlowCommandV1Schema = {
         }
       ],
       "description": "Largest negative over positive-sequence voltage allowed, or null"
+    },
+    "untransposed_lines": {
+      "type": "array",
+      "description": "Lines with their impedance matrix, earth wires already eliminated. They replace the series data of the line; all other lines are alike in every phase",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "line_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "r_aa_ohm_per_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Phase a with its earth return, resistance"
+          },
+          "x_aa_ohm_per_km": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Phase a with its earth return, reactance"
+          },
+          "r_bb_ohm_per_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Phase b with its earth return, resistance"
+          },
+          "x_bb_ohm_per_km": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Phase b with its earth return, reactance"
+          },
+          "r_cc_ohm_per_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Phase c with its earth return, resistance"
+          },
+          "x_cc_ohm_per_km": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Phase c with its earth return, reactance"
+          },
+          "r_ab_ohm_per_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Between phases a and b, resistance"
+          },
+          "x_ab_ohm_per_km": {
+            "type": "number",
+            "description": "Between phases a and b, reactance"
+          },
+          "r_bc_ohm_per_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Between phases b and c, resistance"
+          },
+          "x_bc_ohm_per_km": {
+            "type": "number",
+            "description": "Between phases b and c, reactance"
+          },
+          "r_ca_ohm_per_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Between phases c and a, resistance"
+          },
+          "x_ca_ohm_per_km": {
+            "type": "number",
+            "description": "Between phases c and a, reactance"
+          }
+        },
+        "required": [
+          "line_id",
+          "r_aa_ohm_per_km",
+          "x_aa_ohm_per_km",
+          "r_bb_ohm_per_km",
+          "x_bb_ohm_per_km",
+          "r_cc_ohm_per_km",
+          "x_cc_ohm_per_km",
+          "r_ab_ohm_per_km",
+          "x_ab_ohm_per_km",
+          "r_bc_ohm_per_km",
+          "x_bc_ohm_per_km",
+          "r_ca_ohm_per_km",
+          "x_ca_ohm_per_km"
+        ]
+      }
     }
   },
   "required": [

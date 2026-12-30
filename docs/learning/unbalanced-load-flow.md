@@ -22,6 +22,23 @@ In symmetrical components their three networks do not touch, and only the unequa
 
     voltage unbalance = V2 / V1
 
+## Lines that are not transposed
+
+Three conductors on a pole do not sit alike: the middle one is close to both others. The line then has a matrix instead of one
+impedance:
+
+    [dVa]   [Zaa Zab Zac] [Ia]
+    [dVb] = [Zab Zbb Zbc] [Ib]
+    [dVc]   [Zac Zbc Zcc] [Ic]
+
+and even a balanced load gets unbalanced voltages. Long lines are transposed: the conductors change places on the way, and the mean
+remains:
+
+    Z1 = mean of the diagonal - mean of the rest,      Z0 = mean of the diagonal + 2 x mean of the rest
+
+The study puts these means into the sequence networks and adds what is left as one more current at each end, renewed in every round.
+Give the matrix per km, with earth wires already eliminated, as line programs print it.
+
 ## A rule for the workshop
 
 For one load between two phases:
@@ -33,8 +50,8 @@ two phases, and the engine 4.9 %. The rule leaves out that the voltage is lower 
 
 ## What it does not do
 
-- Lines that are not transposed, single-phase lines, and single-phase transformers. These couple the sequences in the network itself.
-  The plan foresaw a phase-domain method and the IEEE test feeders for that; it stays open.
+- Single-phase and two-phase lines, single-phase transformers and regulators with a tap for each phase. Network version 1 has only
+  terminals with three phases. The IEEE 13-node feeder needs all of these and stays open.
 - A load in star needs a path to earth at its terminal. Without one the study says so.
 
 ## Try it
@@ -42,3 +59,12 @@ two phases, and the engine 4.9 %. The rule leaves out that the voltage is lower 
     uv run qe power plant examples/power_v1/network.json --study-command examples/power_v1/unbalanced.json --out out
 
 Change the shares to 100, 0, 0. Then predict V2 / V1 from the fault level before you run it.
+
+## How we know it is right
+
+| Check | Reference |
+| --- | --- |
+| Loads of every kind in star and delta, with and without neutral resistance | the same network wired conductor by conductor |
+| IEEE 4-node test feeder: untransposed lines, unbalanced load, four transformer connections | published voltages; 35 of 36 within 1 V, the last 1.9 V, 0.03 % |
+| Voltage drop of a line with a matrix | V = Z I, phase by phase |
+| Balanced loads | the ordinary load flow |

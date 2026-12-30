@@ -103,6 +103,12 @@ def _network_study(command, network, issue, terminal):
             known(("loads",), row["load_id"], f"phase_loads.{k}.load_id", "load")
             if abs(sum(row[f"share_{p}_percent"] for p in "abc") - 100) > 0.01:
                 issue("PHASE_SHARES", f"{row['load_id']}: the three shares must add up to 100 %", f"phase_loads.{k}.share_a_percent")
+        once(command.get("untransposed_lines", []), "line_id", "untransposed_lines")
+        for k, row in enumerate(command.get("untransposed_lines", [])):
+            known(("lines",), row["line_id"], f"untransposed_lines.{k}.line_id", "line")
+            for a, b in ("ab", "bc", "ca"):
+                if abs(complex(row[f"r_{a}{b}_ohm_per_km"], row[f"x_{a}{b}_ohm_per_km"])) >= min(abs(complex(row[f"r_{p}{p}_ohm_per_km"], row[f"x_{p}{p}_ohm_per_km"])) for p in (a, b)):
+                    issue("LINE_MATRIX", f"{row['line_id']}: the impedance between phases {a} and {b} must be smaller than that of each phase", f"untransposed_lines.{k}.x_{a}{b}_ohm_per_km")
     elif study == "transient_stability":
         terminal(command["fault_terminal_id"], "fault_terminal_id")
         once(command["machines"], "machine_id", "machines")

@@ -1,7 +1,7 @@
 """Load flow with unequal loads per phase (WP-3.30).
 
-Lines, transformers and machines are alike in all phases, so the three sequence networks do not touch each other. Only the
-unequal loads couple them:
+Most lines, transformers and machines are alike in all phases, so the three sequence networks do not touch each other. Only the
+unequal loads couple them, and lines that are not transposed:
 
     repeat
         phase voltages from V0, V1, V2                  -> current of every phase of every load -> I0, I1, I2
@@ -9,6 +9,11 @@ unequal loads couple them:
         negative sequence   Y2 V2 = -I2                  grid and machines are only impedances here
         zero sequence       Y0 V0 = -I0                  needs a path to earth
     until no voltage changes any more
+
+A line that is not transposed stays in the three networks with its mean values. What its real matrix carries beyond that is one
+more current drawn at one end and returned at the other:
+
+    dI = (A^-1 Y_abc A - diag(y0, y1, y2)) (V_from - V_to)
 
 The networks and the winding shifts are those of the fault engine, see docs/learning/sequence-networks-and-faults.md.
 """
@@ -19,9 +24,10 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
+from qe_power.native.core.equipment import flat
 from qe_power.native.core.network import CONNECTIONS
 from qe_power.native.fault import PHASES
-from qe_power.native.fault.network import FaultNetwork, turned
+from qe_power.native.fault.network import FaultNetwork, Sequence, turned
 from qe_power.native.fault.sources import sources_of
 from qe_power.native.fault.zero import zero_parts
 from qe_power.native.loadflow.newton import solve_nr
@@ -34,7 +40,7 @@ SEQUENCES = np.linalg.inv(PHASES)
 DELTA = np.array([[1, -1, 0], [0, 1, -1], [-1, 0, 1]])  # a to b, b to c, c to a
 EXPONENT = {"constant_impedance": 2.0, "constant_current": 1.0, "constant_power": 0.0}
 ASSUMPTIONS = [
-    "Lines, transformers and machines are the same in every phase; only loads differ. Untransposed lines and single-phase branches are not covered",
+    "Transformers, machines and all lines without a matrix of their own are the same in every phase. Single-phase branches are not covered",
     "The reference source holds a balanced positive-sequence voltage. In negative and zero sequence, grid and machines are their short-circuit impedances",
     "Motors draw their scheduled power in positive sequence and have their locked-rotor impedance in negative sequence",
     "Loads that are not listed are balanced and connected in delta. Shunt banks have no earthed star point",
@@ -110,6 +116,54 @@ def _negative(snapshot, sources, alive):
     return splu(coo_matrix((values, (rows, cols)), shape=(size, size), dtype=complex).tocsc())
 
 
+class _Untransposed:
+    """Lines with a phase impedance matrix, as the difference from their mean."""
+
+    def __init__(self, command):
+        self.rows = {row["line_id"]: np.array([[complex(row[f"r_{k}_ohm_per_km"], row[f"x_{k}_ohm_per_km"]) for k in line] for line in (("aa", "ab", "ca"), ("ab", "bb", "bc"), ("ca", "bc", "cc"))])
+                     for row in command.get("untransposed_lines") or []}
+
+    def averaged(self, model):
+        """The network with mean values in these lines: self minus mutual, and self plus twice the mutual in zero sequence."""
+        if not self.rows:
+            return model
+        lines = []
+        for row in model["lines"]:
+            if row["id"] in self.rows:
+                z = self.rows[row["id"]]
+                own, mutual = np.trace(z) / 3, (z.sum() - np.trace(z)) / 6
+                data = flat(model, "lines", row)
+                if data.get("length_km") is None:
+                    raise StudyError(f"{row['id']}: an impedance matrix per km needs the length of the line")
+                charge = {"b_us_per_km": data.get("b_us_per_km") or 0, "b0_us_per_km": data.get("b0_us_per_km") or 0}
+                if data.get("b_pu"):
+                    raise StudyError(f"{row['id']}: give its charging in uS/km beside an impedance matrix per km")
+                data = {k: v for k, v in data.items() if not k.endswith("_pu") and k != "operating_temperature_celsius"} | charge
+                row = data | {"r_ohm_per_km": (own - mutual).real, "x_ohm_per_km": (own - mutual).imag, "r0_ohm_per_km": (own + 2 * mutual).real, "x0_ohm_per_km": (own + 2 * mutual).imag}
+            lines.append(row)
+        return {**model, "lines": lines}
+
+    def place(self, model, snapshot):
+        self.parts = []
+        for row in model["lines"]:
+            z = self.rows.get(row["id"])
+            branch = next((b for b in snapshot.branches if b.element == row["id"]), None)
+            if z is None or branch is None:
+                continue
+            scale = row.get("parallel", 1) * float(snapshot.nominal_kv[branch.i]) ** 2 / snapshot.base_mva / row["length_km"]
+            mean = np.diag([1 / complex(row["r0_ohm_per_km"], row["x0_ohm_per_km"]), *[1 / complex(row["r_ohm_per_km"], row["x_ohm_per_km"])] * 2])
+            self.parts.append((row["id"], branch.i, branch.j, scale * (SEQUENCES @ np.linalg.inv(z) @ PHASES - mean)))
+
+    def drawn(self, voltages, alive):
+        total = np.zeros_like(voltages)
+        for _, i, j, y in self.parts:
+            if alive[i] and alive[j]:
+                current = y @ (voltages[:, i] - voltages[:, j])
+                total[:, i] += current
+                total[:, j] -= current
+        return total
+
+
 class _Zero:
     """Voltages of the zero-sequence networks that carry current. Each needs a path to earth."""
 
@@ -123,18 +177,24 @@ class _Zero:
             if group in done:
                 continue
             done.add(group)
-            parts, solved, nodes, _ = self.network.zero_at(node)
+            parts, solved, nodes, entries = self.network.zero_at(node)
             missing = [f"{p.element}: {p.missing}" for p in parts if p.missing]
             if missing:
                 raise StudyError(f"The neutral current at {names[node]} needs zero-sequence data. " + "; ".join(missing))
-            if solved is None or not any(p.to_earth for p in parts):
+            if entries and not any(p.to_earth for p in parts) and abs(sum(drawn[n] for n in nodes)) < 1e-9:
+                # Nothing flows to earth: the lines only shift the star point. The mean of its voltage is set to zero.
+                solved = Sequence(nodes, len(drawn), [*entries, *((n, n, 1e-7) for n in nodes)])
+            if solved is None or not (any(p.to_earth for p in parts) or abs(sum(drawn[n] for n in nodes)) < 1e-9):
                 raise StudyError(f"The star-connected load at {names[node]} has no path for its neutral current. Earth a star point of its supply, or connect the load in delta")
             voltage += solved.solve({n: -drawn[n] for n in nodes})
         return voltage
 
 
 def unbalanced_study(model, command, grid_ids, progress):
+    matrices = _Untransposed(command)
+    model = matrices.averaged(model)
     snapshot, notes = prepared(model, grid_ids)
+    matrices.place(model, snapshot)
     fault_level = "max" if all(g.get("s_sc_max_mva") for g in model["external_grids"]) else "min"
     sources = sources_of(model, snapshot, fault_level, lambda kv: 1.0, True)
     if sources.diagnostics:
@@ -156,7 +216,7 @@ def unbalanced_study(model, command, grid_ids, progress):
     voltages = np.zeros((3, len(first.voltage)), dtype=complex)
     voltages[1] = first.voltage
     for number in range(1, ROUNDS + 1):
-        drawn = loads.drawn(voltages, alive)
+        drawn = loads.drawn(voltages, alive) + matrices.drawn(voltages, alive)
         power = np.where(alive, np.nan_to_num(voltages[1]), 0) * np.conj(drawn[1])
         positive = solve_nr(replace(snapshot, p=p - power.real, q=q - power.imag, load_terms=()), options, voltages[1])
         if not positive.valid:
@@ -169,10 +229,10 @@ def unbalanced_study(model, command, grid_ids, progress):
             break
     else:
         raise StudyError(f"The voltages still move by {change:.1e} pu after {ROUNDS} rounds. The unbalanced load is too large for this network")
-    return _present(model, snapshot, network, command, voltages, alive, number, positive), notes
+    return _present(model, snapshot, network, command, voltages, alive, number, matrices), notes
 
 
-def _branch_currents(snapshot, network, voltages, loads_zero):
+def _branch_currents(snapshot, network, voltages, loads_zero, matrices):
     """{(element, side): phase currents in kA leaving the terminal into the element}."""
     found, ka = {}, snapshot.base_mva / math.sqrt(3) / snapshot.nominal_kv
 
@@ -191,16 +251,24 @@ def _branch_currents(snapshot, network, voltages, loads_zero):
             if part.y is not None and part.kind in ("lines", "series_reactors", "transformers_2w", "transformers_3w"):
                 for k, node in enumerate(part.nodes):
                     add((part.element, part.sides[k]), 0, sum(part.y[k, m] * voltages[0][other] for m, other in enumerate(part.nodes)) * ka[node])
+    for element, i, j, y in matrices.parts:
+        more = y @ (voltages[:, i] - voltages[:, j])
+        for sequence in range(3):
+            add((element, "from"), sequence, more[sequence] * ka[i])
+            add((element, "to"), sequence, -more[sequence] * ka[j])
     return {key: (PHASES @ value, 3 * value[0]) for key, value in found.items()}
 
 
-def _present(model, snapshot, network, command, voltages, alive, rounds, positive):
-    limit, terminals, violations = command["max_unbalance_percent"], [], []
+def _present(model, snapshot, network, command, voltages, alive, rounds, matrices):
+    limit, terminals, violations, angles = command["max_unbalance_percent"], [], [], []
     for name, node in snapshot.terminal_to_node.items():
         if not alive[node]:
             terminals.append((name, [name, *[None] * 5]))
+            angles.append((name, [name, *[None] * 6]))
             continue
-        v = np.abs(PHASES @ voltages[:, node])
+        own = PHASES @ voltages[:, node]
+        v = np.abs(own)
+        angles.append((name, [name, *(float(x) for u in own for x in (abs(u), math.degrees(np.angle(u))))]))
         unbalance, zero = (100 * float(abs(voltages[k, node]) / abs(voltages[1, node])) for k in (2, 0))
         terminals.append((name, [name, *map(float, v), unbalance, zero]))
         if limit is not None and unbalance > limit:
@@ -210,7 +278,7 @@ def _present(model, snapshot, network, command, voltages, alive, rounds, positiv
         sides = (b.id.split("#")[1], None) if "#" in b.id else CONNECTIONS[b.kind]
         rated.update({(b.element, side): ka for side, ka in zip(sides, b.rated_ka, strict=True) if side})
     branches = []
-    for (element, side), (phases, earth) in _branch_currents(snapshot, network, voltages, np.any(voltages[0])).items():
+    for (element, side), (phases, earth) in _branch_currents(snapshot, network, voltages, np.any(voltages[0]), matrices).items():
         if not np.all(np.isfinite(phases)):
             continue
         size = np.abs(phases) * 1000
@@ -226,6 +294,8 @@ def _present(model, snapshot, network, command, voltages, alive, rounds, positiv
                   terminals, "Phase to earth, per unit of nominal voltage over sqrt(3). A dash means no supply."),
             table("Branch currents", [column("Element"), column("Side"), column("Phase a", "A", 1), column("Phase b", "A", 1), column("Phase c", "A", 1), column("Neutral or earth", "A", 1), column("Loading", "%", 1)], branches,
                   "Loading is that of the phase with the largest current."),
+            table("Phase voltages with their angles", [column("Terminal"), *(c for p in "abc" for c in (column(f"Phase {p}", "pu", 4), column(f"Angle {p}", "deg", 2)))], angles,
+                  "Phase to earth. The difference of two phases gives the voltage between them."),
         ],
         "working": ["Unbalance = V2 / V1", "S1 = V1 conj(I1), Y2 V2 = -I2, Y0 V0 = -I0"], "assumptions": ASSUMPTIONS,
     }

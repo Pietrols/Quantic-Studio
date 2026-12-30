@@ -21,7 +21,7 @@ export const NOTES: Record<PlantStudy, string> = {
   arc_flash: "The 2002 equations were replaced in 2018. Use the result to compare options, not to choose protective clothing or to print warning labels.",
   ansi_duty: "Fault currents by the E/X method of the ANSI and IEEE breaker standards, in cycles after the fault. For equipment rated to IEC, use the short circuit study.",
   voltage_stability: "The load grows until the network cannot carry more. The curve shows how far away the collapse is, which the voltages alone do not.",
-  unbalanced_load_flow: "Single-phase and two-phase loads on a balanced network. Loads that are not listed stay equal in all phases.",
+  unbalanced_load_flow: "Single-phase and two-phase loads. Loads that are not listed stay equal in all phases, and so do lines without an impedance matrix of their own.",
   transient_stability: "Do the machines stay in step after a three-phase fault? With machine data alone it covers the first swing. Add rotor circuits, regulators and governors to see damping and later swings.",
   optimal_power_flow: "Finds the cheapest powers and voltages inside all limits. The source that balances the network must be in the list; machines that are not listed keep their schedule.",
   capacitor_placement: "Compares the money saved in losses with the price of the banks, at every load level of a year. Voltages inside the band come before money.",
@@ -37,7 +37,7 @@ const LABELS: Record<string, string> = {
   primary_id: "Primary", backup_id: "Backup", fault_terminal_id: "Fault at", method: "Method", locations: "Places", terminal_id: "Terminal", equipment: "Equipment", earthing: "Earthing", gap_mm: "Gap (mm)", working_distance_mm: "Working distance (mm)",
   device_id: "Cleared by", clearing_s: "or fixed time (s)", breaker_cycles: "Breaker time above 1 kV (cycles)", motor_classes: "Motor groups", size: "Size class", breakers: "Breakers to check", interrupting_ka: "Interrupting rating (kA)", close_latch_peak_ka: "Close and latch peak (kA)", low_voltage_kind: "Low-voltage type",
   terminal_ids: "Terminals", load_ids: "Loads that grow", generation: "Growth is covered by", consider_q_limits: "Respect reactive limits", margin_percent: "Load growth that must be possible (%)",
-  phase_loads: "Loads with unequal phases", connection: "Connection", share_a_percent: "Phase a or ab (%)", share_b_percent: "Phase b or bc (%)", share_c_percent: "Phase c or ca (%)", max_unbalance_percent: "Largest voltage unbalance allowed (%)",
+  phase_loads: "Loads with unequal phases", untransposed_lines: "Untransposed lines (ohm/km)", line_id: "Line", r_aa_ohm_per_km: "R aa", x_aa_ohm_per_km: "X aa", r_bb_ohm_per_km: "R bb", x_bb_ohm_per_km: "X bb", r_cc_ohm_per_km: "R cc", x_cc_ohm_per_km: "X cc", r_ab_ohm_per_km: "R ab", x_ab_ohm_per_km: "X ab", r_bc_ohm_per_km: "R bc", x_bc_ohm_per_km: "X bc", r_ca_ohm_per_km: "R ca", x_ca_ohm_per_km: "X ca", connection: "Connection", share_a_percent: "Phase a or ab (%)", share_b_percent: "Phase b or bc (%)", share_c_percent: "Phase c or ca (%)", max_unbalance_percent: "Largest voltage unbalance allowed (%)",
   fault_r_ohm: "Fault resistance (ohm)", opened_element_ids: "Opened to clear the fault", machines: "Machine data", machine_id: "Machine", inertia_h_s: "Inertia constant H (s)", xd_transient_pu: "Transient reactance (pu)", damping_pu: "Damping (pu)",
   rotor_circuits: "Rotor circuits", xd_pu: "xd (pu)", xq_pu: "xq (pu)", xl_pu: "Leakage xl (pu)", ra_pu: "Ra (pu)", td0_transient_s: "T'd0 (s)", xd_subtransient_pu: "x''d (pu)", td0_subtransient_s: "T''d0 (s)", xq_transient_pu: "x'q (pu)", tq0_transient_s: "T'q0 (s)",
   xq_subtransient_pu: "x''q (pu)", tq0_subtransient_s: "T''q0 (s)", saturation_1_0: "Saturation S(1.0)", saturation_1_2: "Saturation S(1.2)", regulators: "Voltage regulators", gain: "Gain", measuring_s: "Measuring (s)", lead_s: "Lead (s)", lag_s: "Lag (s)", exciter_s: "Exciter (s)",
@@ -103,6 +103,7 @@ export function targets(key: string, network: Network, command: Row, row?: Recor
   const list = (kind: string) => rowsOf(network, kind).map((r) => [r.id, r.name] as [string, string]);
   if (key === "motor_id") return list("asynchronous_machines");
   if (key === "load_id" || key === "load_ids") return list("loads");
+  if (key === "line_id") return list("lines");
   if (key === "machine_id") return list("synchronous_machines");
   if (key === "opened_element_ids") return ["lines", "transformers_2w", "transformers_3w", "series_reactors"].flatMap(list);
   if (key === "element_id" && command.study === "optimal_power_flow") return ["external_grids", "synchronous_machines", "static_generators"].flatMap(list);
@@ -148,7 +149,7 @@ export function conflicts(command: Row): string[] {
   if (command.study === "protection" && !command.devices.length) found.push("Add at least one device");
   if (command.study === "arc_flash" && !command.locations.length) found.push("Add at least one place");
   const twice = (rows: any[] | undefined, key: string) => { const names = (rows ?? []).map((r) => r[key]).filter(Boolean); return names.find((n, k) => names.indexOf(n) !== k); };
-  for (const [rows, key] of [[command.motor_classes, "motor_id"], [command.phase_loads, "load_id"], [command.machines, "machine_id"], [command.places, "terminal_id"], [command.study === "optimal_power_flow" ? command.sources : [], "element_id"]] as [any[] | undefined, string][]) {
+  for (const [rows, key] of [[command.motor_classes, "motor_id"], [command.phase_loads, "load_id"], [command.machines, "machine_id"], [command.untransposed_lines, "line_id"], [command.places, "terminal_id"], [command.study === "optimal_power_flow" ? command.sources : [], "element_id"]] as [any[] | undefined, string][]) {
     const name = twice(rows, key);
     if (name) found.push(`${name} is in the list twice`);
   }
