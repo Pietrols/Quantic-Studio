@@ -307,6 +307,31 @@ def test_unknown_weather_is_refused_before_the_run(client):
     assert client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": documents["data"]}).status_code == 200
 
 
+@pytest.mark.parametrize("zone", ["Africa/NotAZone", "Africa", "../etc/passwd"])
+def test_unknown_time_zone_is_named_and_never_ends_the_program(tmp_path, zone):
+    """Finding of the review of PR 103: such a name passed the check, then the preview gave HTTP 500 and a study died in its worker."""
+    shutil.copytree(EXAMPLE, tmp_path / "mine")
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1", raise_server_exceptions=False) as client:
+        documents = document(client)
+        data = copy.deepcopy(documents["data"])
+        data["site"]["time_zone"] = zone
+        project = {"data": data}
+        answers = [client.put(f"{BASE}/documents/solar", json={"etag": documents["etag"], "data": data}),
+                   client.post(f"{BASE}/solar/preview", json=project | {"design_id": "ground"}), client.post(f"{BASE}/solar/files/average-days/check", json=project)]
+        # A project that was stored before this rule existed, or was changed by hand.
+        stored = tmp_path / "mine" / "solar.json"
+        stored.write_text(json.dumps(json.loads(stored.read_text(encoding="utf-8")) | {"site": data["site"]}), encoding="utf-8")
+        assert document(client)["data"]["site"]["time_zone"] == zone  # it still opens, so that the name can be corrected
+        answers += [client.post(f"{BASE}/solar/runs", json={"study_id": "ground"}), client.post(f"{BASE}/solar/series", json={"study_id": "ground", "parameter": "tilt_deg", "values": [10, 20]})]
+        for answer in answers:
+            assert answer.status_code < 500, answer.text
+            found = [d for d in answer.json()["diagnostics"] if d["code"] == "UNKNOWN_TIME_ZONE"]
+            assert found and found[0]["severity"] == "error" and zone in found[0]["message"], answer.json()
+            assert found[0]["element_ref"]["element_id"] == "site" and "time_zone" in json.dumps(found[0]["element_ref"])
+        table = client.post(f"{BASE}/solar/files", json={"id": "meter", "name": "Meter", "kind": "profile", "text": "time,kw\n2025-01-01T00:00,1\n2025-01-01T01:00,2", "time_zone": zone})
+        assert table.status_code == 422 and "Unknown time zone" in table.json()["diagnostics"][0]["message"]
+
+
 def test_new_projects_have_an_empty_solar_part(client):
     client.post("/api/v1/projects", json={"name": "fresh", "frequency_hz": 50})
     value = client.get("/api/v1/projects/fresh").json()["documents"]["solar"]

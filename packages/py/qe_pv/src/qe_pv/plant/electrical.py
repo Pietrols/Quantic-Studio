@@ -12,7 +12,9 @@ import numpy as np
 
 from qe_pv.adapters.pvlib.models import best_point, diode, voltage
 
-DIODE = 0.5  # V: forward voltage of a bypass diode, a Schottky type at rated current
+# V: forward voltage of a bypass diode for solar modules, typical value at its rated 15 A and 25 degC.
+# Vishay data sheet 89487 (VSB1545S), 11-Sep-13, page 2, electrical characteristics. A hot one has less: 0.38 V at 125 degC.
+DIODE = 0.48
 STEPS = np.concatenate([np.linspace(0, 0.8, 9), np.linspace(0.82, 1.06, 33)])  # current as a part of the light current
 KNEE = np.array([0.88, 0.93, 0.96, 0.98, 1.0])  # the best points of a shaded string lie just below the light current of its shaded groups
 LEVELS = np.linspace(0, 1, 11)  # shaded part of the worst cell

@@ -8,7 +8,7 @@ from qe_pv.adapters.pvlib.models import best_point, fit_diode
 from qe_pv.plant.electrical import Curves, depths, energy_points, peak, side_by_side, spread_loss
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
-from qe_pv.plant.wiring import WiringError, connect
+from qe_pv.plant.wiring import WiringError, connect, resistance
 from scipy.optimize import brentq, minimize_scalar
 
 K, Q = 1.380649e-23, 1.602176634e-19
@@ -150,6 +150,13 @@ def test_strings_run_through_neighbours():
         for s in connect(d, modules, VOLTS)[0]:
             steps += [math.dist(modules[a].centre, modules[b].centre) for a, b in zip(s.modules, s.modules[1:], strict=False)]
         assert np.mean(steps) < most
+
+
+def test_cable_resistance_against_the_limits_for_new_cables():
+    """IEC 60228:2004, tables 2 and 3: a cable of 6 mm2 may have at most 3.30 ohm/km at 20 degC (fine copper wires, class 5), one of 150 mm2 at most 0.206 (aluminium, class 2).
+    In service it is warmer, so the engine must take more, but not more than such a cable has at 90 degC, the limit of its insulation (0.4 percent per degree)."""
+    for cable, new in (({"material": "copper", "mm2": 6}, 3.30), ({"material": "aluminium", "mm2": 150}, 0.206)):
+        assert new < resistance(cable, 1000) < new * (1 + 0.004 * 70)
 
 
 def test_cable_lengths_by_hand():

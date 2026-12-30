@@ -10,8 +10,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-# Resistivity at 20 degC in ohm mm2/m and its change per degree: annealed copper (IEC 60028) and hard-drawn aluminium (IEC 60889).
-CONDUCTORS = {"copper": (0.017241, 0.00393), "aluminium": (0.028264, 0.00403)}
+# Resistivity of conductors in normal service, in ohm mm2/m: IEC 60364-5-52:2009, Annex G (1.25 times the value at 20 degC).
+# Read in the words of a public user guide, not in the standard: docs/sources/entries/pv-plant-engine-2026-12-30.yaml.
+CONDUCTORS = {"copper": 0.0225, "aluminium": 0.036}
 
 
 class WiringError(ValueError):
@@ -48,10 +49,9 @@ class Combiner:
     cable_m: float = 0.0  # to the inverter, both ways together
 
 
-def resistance(cable, metres, celsius):
-    """Ohm of a conductor."""
-    rho, change = CONDUCTORS[cable["material"]]
-    return rho * (1 + change * (celsius - 20)) * metres / cable["mm2"]
+def resistance(cable, metres):
+    """Ohm of a conductor in normal service."""
+    return CONDUCTORS[cable["material"]] * metres / cable["mm2"]
 
 
 def series_limits(module, inverter, open_cold, best_hot, best_cold):

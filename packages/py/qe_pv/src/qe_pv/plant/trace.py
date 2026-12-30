@@ -79,7 +79,7 @@ def working(plant, run, weather):
     n = next(i for i, f in enumerate(run["feeds"][string.inverter]) if f["input"] == string.input)
     feed, into = run["feeds"][string.inverter][n], run["fed"][string.inverter][n]
     at, before = float(feed["volts"][j]), float(into[j])
-    step("P_cable = (P / V)^2 R", "kW", (before * 1000 / at) ** 2 * feed["ohm"] / 1000, float(run["cable_loss"][string.inverter][n][j]), "Joule loss; resistivity IEC 60028 and IEC 60889 at 60 degC", ENTRY, P=(before, "kW"), V=(at, "V"), R=(feed["ohm"], "ohm"))
+    step("P_cable = (P / V)^2 R", "kW", (before * 1000 / at) ** 2 * feed["ohm"] / 1000, float(run["cable_loss"][string.inverter][n][j]), "Joule loss; resistivity in normal service, IEC 60364-5-52 Annex G", ENTRY, P=(before, "kW"), V=(at, "V"), R=(feed["ohm"], "ohm"))
     lines = run["ledger"].lines
     leaving = float(run["made"][k])
     _inverter(step, plant, run, string.inverter, k, float(weather["air_c"][k]))

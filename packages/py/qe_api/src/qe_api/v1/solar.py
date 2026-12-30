@@ -16,13 +16,18 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from qe_core.power import validate_network_v1
 from qe_core.results import ResultStore
-from qe_core.solar import resolve, resolve_design, validate_solar, validate_solar_file
+from qe_core.solar import (
+    resolve,
+    resolve_design,
+    validate_solar,
+    validate_solar_file,
+    zone_of,
+)
 from qe_core.studies import canonical_input_hash
 from qe_pv.adapters.pvlib import library
 from qe_pv.adapters.pvlib.weather import average_days, read_profile, read_weather
@@ -551,7 +556,7 @@ def register(api, store, jobs, lock):
         if meter["kind"] != "profile":
             raise fail(422, "NOT_A_METER", "Choose a file with the power of a meter", body.profile_id, "profile_id", "solar_file")
         try:
-            return compare(found["result"]["series"], meter, ZoneInfo(value["site"]["time_zone"]), weather["nature"] in ("measured", "satellite")) | {"weather_nature": weather["nature"]}
+            return compare(found["result"]["series"], meter, zone_of(value["site"]["time_zone"]), weather["nature"] in ("measured", "satellite")) | {"weather_nature": weather["nature"]}
         except MeasuredError as exc:
             raise fail(422, "NOT_COMPARABLE", str(exc), body.profile_id, "profile_id", "solar_file") from exc
 

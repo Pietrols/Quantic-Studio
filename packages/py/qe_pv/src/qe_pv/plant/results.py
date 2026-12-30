@@ -202,7 +202,7 @@ def summary(plant, run, weather, complete):
     for number, s in enumerate(plant.strings):
         kind = _type(plant, s.modules[0])
         volts = len(s.modules) * kind["v_mpp_v"]
-        drop = kind["i_mpp_a"] * resistance(plant.design["zones"][s.zone]["string_cable"], s.cable_m, 60.0)
+        drop = kind["i_mpp_a"] * resistance(plant.design["zones"][s.zone]["string_cable"], s.cable_m)
         strings.append({"number": number + 1, "inverter": s.inverter + 1, "input": s.input + 1, "modules": len(s.modules), "cable_m": s.cable_m, "drop_percent": 100 * drop / volts, "shade_percent": 100 * (1 - float(np.mean(left[s.modules])))})
     table, notes = checks(plant)
     worst = max(strings, key=lambda s: s["drop_percent"])
@@ -218,7 +218,7 @@ def _output_drop(kind, cable, metres):
     from .simulate import output_current
 
     amps, cores = output_current(kind, kind["p_ac_kw"])
-    return 100 * (3 ** 0.5 if cores == 3 else 2) * amps * resistance(cable, metres, 60.0) / kind["v_ac_v"]
+    return 100 * (3 ** 0.5 if cores == 3 else 2) * amps * resistance(cable, metres) / kind["v_ac_v"]
 
 
 def _pitch_of(plant, number):

@@ -46,7 +46,9 @@ leave through its surface,
 All cells of a string carry the same current. A shaded cell gives less, so it would hold back all others. A bypass diode bridges its
 group of cells: the group then gives nothing, but the string goes on.
 
-    voltage of a string at current I = sum over all groups of max(voltage of the group at I, -0.5 V)
+    voltage of a string at current I = sum over all groups of max(voltage of the group at I, -0.48 V)
+
+The 0.48 V is the typical value of a Schottky diode made for solar modules (Vishay VSB1545S, at 15 A and 25 degC).
 
 The best point of such a curve can jump. A shadow along the lower edge touches all three groups of an upright module, but only one group of a
 module that lies across. The same shaded area, another loss. That is the line "Shadows on the strings", apart from "Shadows on the

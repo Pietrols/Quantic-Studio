@@ -124,14 +124,14 @@ def test_direct_current_output_by_hand():
     """100 kW at 700 V is 142.9 A through two conductors; three phases at 400 V would carry 144.3 A in three."""
     cable = {"material": "copper", "mm2": 95}
     dc, ac = INVERTER | {"output": "dc", "v_ac_v": 700}, INVERTER
-    ohm = resistance(cable, 100, 60.0)
+    ohm = resistance(cable, 100)
     assert ohm == pytest.approx(1.7241e-2 * (1 + 0.00393 * 40) * 100 / 95, rel=0.01)
     assert _output_drop(dc, cable, 100) == pytest.approx(100 * 2 * 100000 / 700 * ohm / 700)
     assert _output_drop(ac, cable, 100) == pytest.approx(100 * 100000 / 400 * ohm / 400)
     wide = {"efficiency": [{"v_dc_v": None, "points": [[1, 100], [100, 100]]}], "p_dc_start_kw": 0, "night_w": 0, "p_ac_kw": 500, "i_dc_max_a": None, "output": "dc", "v_ac_v": 700}
     p, r = run(conditions=NOTHING, inverter=wide, when=weather(days=(80,)), zone={"inverter_at": [0, 0], "meter_at": [100, 0]})
     line = next(x for x in r["ledger"].lines if x[0] == "ac_wires")
-    by_hand = sum(2 * (out * 1000 / 700) ** 2 * resistance(cable, i.cable_m, 60.0) / 1000 for i, (out, _, _) in zip(p.inverters, r["per_inverter"], strict=True))
+    by_hand = sum(2 * (out * 1000 / 700) ** 2 * resistance(cable, i.cable_m) / 1000 for i, (out, _, _) in zip(p.inverters, r["per_inverter"], strict=True))
     assert line[3] == pytest.approx(by_hand) and line[3].max() > 0
 
 
