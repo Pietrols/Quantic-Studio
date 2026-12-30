@@ -1,0 +1,16 @@
+id: pv-plant-engine-2026-12-30
+accessed: 2026-12-30
+sources:
+  - "pvlib python 0.16.1 (BSD-3-Clause), https://pvlib-python.readthedocs.io: solar position after Reda and Andreas (2004), Perez and others (1990) and Hay and Davies (1980) sky, Erbs and others (1982) split of global light, physical glass model after De Soto and others (2006), diffuse glass factors after Marion (2017), single-axis tracking after Anderson and Mikofski (2020), endless rows after Mikofski and others (2019)"
+  - "A. Mermoud and T. Lejeune (2010), Performance assessment of a simulation model for PV modules of any available technology, 25th EU PVSEC: diode equation with light-dependent shunt (exponent 5.5, shunt in the dark 4 times that at full light for crystalline modules)"
+  - "A. Mermoud and B. Wittmer (2017), PVPMC workshop slides: default shunt at reference conditions, 5 x Vmpp / (Isc - Impp)"
+  - "B. Wittmer (2015), PVPMC workshop slides, and OSTI report on PV thermal loss factors: heat loss factor 29 W/m2K for modules with free air on both sides, 20 with an air duct, 15 with an insulated back"
+  - "IEC 60028:2004: resistivity of annealed copper 0.017241 ohm mm2/m at 20 degC, temperature coefficient 0.00393 per K"
+  - "IEC 60889:1987: resistivity of hard-drawn aluminium 0.028264 ohm mm2/m at 20 degC, temperature coefficient 0.00403 per K"
+  - "IEC 61683:1999: loading of an inverter is its output as a part of its rated output"
+  - "H. C. Hottel, crossed-strings method for view factors between long surfaces (standard heat-transfer textbooks)"
+  - "L. L. Bucciarelli (1979), Power loss in photovoltaic arrays due to mismatch in cell characteristics, Solar Energy 23, 277-288: used only as a check of the size of the loss"
+  - "HelioScope help centre, https://help-center.helioscope.com: public description of field segments, keep-outs, wiring zones, conditions and reports, used for the list of capabilities only"
+  - "CODATA 2018: Boltzmann constant 1.380649e-23 J/K, elementary charge 1.602176634e-19 C"
+use: Physical models and constants of packages/py/qe_pv/plant and adapters/pvlib. Forward voltage of a bypass diode (0.5 V) and conductor temperature (60 degC) are stated engineering assumptions, not quoted values.
+license_note: Methods and constants only. No text, tables, figures, code or product data copied.

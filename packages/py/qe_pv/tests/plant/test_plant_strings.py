@@ -1,0 +1,172 @@
+"""Strings, bypass diodes, inputs and cables against circuits solved another way (Phase 4, electrical)."""
+import math
+
+import numpy as np
+import pytest
+from plant_cases import EAST_WEST, INVERTER, MODULE, plant
+from qe_pv.adapters.pvlib.models import best_point, fit_diode
+from qe_pv.plant.electrical import Curves, depths, peak, side_by_side, spread_loss
+from qe_pv.plant.inverter import Converter
+from qe_pv.plant.layout import build
+from qe_pv.plant.wiring import WiringError, connect
+from scipy.optimize import brentq, minimize_scalar
+
+K, Q = 1.380649e-23, 1.602176634e-19
+MODEL, _ = fit_diode(MODULE)
+
+
+def numbers(light, celsius):
+    """The five numbers of the diode equation, from the published form (Mermoud and Lejeune, 2010), written out here."""
+    t, t0, m = celsius + 273.15, 298.15, MODEL
+    n = m["ideality"] + m["ideality_per_k"] * (t - t0)
+    photo = light / 1000 * (m["i_light_a"] + MODULE["alpha_isc_percent_per_k"] / 100 * MODULE["i_sc_a"] * (t - t0))
+    dark = m["i_dark_a"] * (t / t0) ** 3 * math.exp(Q * m["gap_ev"] / (K * n) * (1 / t0 - 1 / t))
+    base = max(0.0, (m["r_shunt_ohm"] - m["r_shunt_dark_ohm"] * math.exp(-m["r_shunt_exponent"])) / (1 - math.exp(-m["r_shunt_exponent"])))
+    shunt = base + (m["r_shunt_dark_ohm"] - base) * math.exp(-m["r_shunt_exponent"] * light / 1000)
+    return photo, dark, shunt, m["r_series_ohm"], n * m["cells_in_series"] * K * t / Q
+
+
+def module_voltage(current, light, celsius):
+    """Voltage by bisection of the diode equation."""
+    photo, dark, shunt, series, slope = numbers(light, celsius)
+    def rest(vd):
+        return photo - dark * math.expm1(vd / slope) - vd / shunt - current
+    if rest(-0.0) < 0:
+        return -math.inf
+    return brentq(rest, 0, 80) - current * series
+
+
+def test_fit_meets_the_data_sheet():
+    voltage_open = brentq(lambda v: module_voltage(0, 1000, 25) - v, 0, 80)
+    assert voltage_open == pytest.approx(MODULE["v_oc_v"], abs=1e-3)
+    assert module_voltage(MODULE["i_mpp_a"], 1000, 25) == pytest.approx(MODULE["v_mpp_v"], abs=0.02)
+    def power(light, t):
+        return -minimize_scalar(lambda i: -i * module_voltage(i, light, t), bounds=(0.6 * light / 1000 * 13.8, 0.99 * light / 1000 * 13.8), method="bounded", options={"xatol": 1e-7}).fun
+    assert power(1000, 25) == pytest.approx(MODULE["p_mpp_w"], rel=1e-4)
+    assert (power(1000, 45) / power(1000, 25) - 1) / 20 * 100 == pytest.approx(MODULE["gamma_pmpp_percent_per_k"], abs=0.005)
+    assert best_point(MODEL, 430.0, 61.0)[0] == pytest.approx(power(430, 61), rel=1e-5)
+
+
+def curves(direct, rest, cell):
+    return Curves(MODEL, 3, np.array([float(direct)]), np.array([float(rest)]), np.array([float(cell)]))
+
+
+@pytest.mark.parametrize(("direct", "rest", "cell"), [(700, 150, 45), (300, 200, 30), (90, 60, 15)])
+def test_partly_shaded_string_by_hand(direct, rest, cell):
+    """20 modules: 45 parts in full light, 9 without any direct light, 6 half shaded. Each part is a third of a module behind its own diode."""
+    c = curves(direct, rest, cell)
+    counts = depths(np.array([[0.0, 1.0, 0.5]]), np.array([45, 9, 6]))
+    def string(i):
+        return sum(n * max(module_voltage(i, light, cell) / 3, -0.5) for n, light in ((45, direct + rest), (9, rest), (6, rest + direct / 2)))
+    grid = np.linspace(0.05, 1.0, 1200) * (direct + rest) / 1000 * 13.9
+    volts = np.array([string(i) for i in grid])
+    for low, high in ((0, np.inf), (650, 1000)):
+        power = np.where((volts >= low) & (volts <= high), grid * volts, 0)
+        found, at = peak(c.current, c.string(counts), low, high)
+        assert found[0] == pytest.approx(power.max(), rel=0.012)
+        assert low - 1e-9 <= at[0] <= high
+
+
+def test_shaded_string_beside_a_clean_one():
+    """Two strings on one input: at each voltage their currents add."""
+    c = curves(700, 150, 45)
+    clean, shaded = depths(np.array([[0.0]]), np.array([60])), depths(np.array([[0.0, 1.0]]), np.array([48, 12]))
+    grid, total = side_by_side([(c.current, c.string(clean)), (c.current, c.string(shaded))], [1, 1], 800)
+    i = np.linspace(0.05, 0.9, 1500) * 13.9
+    one = np.array([60 * max(module_voltage(x, 850, 45) / 3, -0.5) for x in i])
+    two = np.array([48 * max(module_voltage(x, 850, 45) / 3, -0.5) + 12 * max(module_voltage(x, 150, 45) / 3, -0.5) for x in i])
+    v = np.linspace(200, 900, 3000)
+    by_hand = (v * (np.interp(v, one[::-1], i[::-1], right=0) + np.interp(v, two[::-1], i[::-1], right=0))).max()
+    assert peak(total, grid)[0][0] == pytest.approx(by_hand, rel=0.004)
+
+
+def test_depths_keep_the_mean():
+    out = depths(np.array([[0.0, 0.37, 1.0, 0.999]]), np.array([5, 2, 1, 4]))
+    assert out.sum() == pytest.approx(12)
+    assert out[0] @ np.linspace(0, 1, 11) == pytest.approx(2 * 0.37 + 1 + 4 * 0.999)
+
+
+def test_spread_is_nothing_for_equal_modules_and_grows_with_the_square():
+    none = {"light_spread_percent": 0, "temperature_spread_k": 0, "tolerance_percent": [0, 0]}
+    assert spread_loss(MODEL, 18, 6, none, 1) < 1e-4
+    losses = [np.mean([spread_loss(MODEL, 18, 8, none | {"light_spread_percent": s}, seed) for seed in range(6)]) for s in (2, 4)]
+    assert 3 < losses[1] / losses[0] < 5  # a small spread loses energy with its square (Bucciarelli, 1979)
+    # Bucciarelli: (C + 2) / 2 x variance for a string without diodes, C from the shape of the curve.
+    photo, dark, shunt, series, slope = numbers(1000, 25)
+    c = MODULE["v_mpp_v"] / slope
+    assert losses[0] == pytest.approx((c + 2) / 2 * 0.02 ** 2, rel=0.45)
+    assert spread_loss(MODEL, 18, 6, none | {"light_spread_percent": 3}, 7) == spread_loss(MODEL, 18, 6, none | {"light_spread_percent": 3}, 7)
+
+
+VOLTS = [(53.0, 35.5, 44.7)]
+
+
+def test_string_length_by_hand():
+    """1100 / 53.0 = 20.7 and 500 / 35.5 = 14.1: between 15 and 20 modules."""
+    d = plant()
+    modules, _ = build(d)
+    strings, inverters, _, idle = connect(d, modules, VOLTS)
+    size = {len(s.modules) for s in strings}
+    assert len(size) == 1 and 15 <= size.pop() <= 20
+    assert len(strings) * len(strings[0].modules) + len(idle) == 500
+    assert sorted(m for s in strings for m in s.modules) + [] == sorted(set(range(500)) - set(idle))
+    with pytest.raises(WiringError, match="No string fits"):
+        connect(plant(inverter={"v_mpp_min_v": 900}), modules, VOLTS)
+    with pytest.raises(WiringError, match="not enough"):
+        connect(plant({"polygon": [[0, 0], [7, 0], [7, 7], [0, 7]]}), build(plant({"polygon": [[0, 0], [7, 0], [7, 7], [0, 7]]}))[0], VOLTS)
+
+
+def test_inputs_hold_strings_that_look_the_same_way():
+    d = plant(EAST_WEST, zone={"modules_per_string": 16})
+    modules, _ = build(d)
+    strings, inverters, _, _ = connect(d, modules, VOLTS)
+    sides = {}
+    for s in strings:
+        look = {modules[m].key.split("/")[1][-1] for m in s.modules}
+        assert len(look) == 1
+        sides.setdefault((s.inverter, s.input), set()).update(look)
+    assert all(len(v) == 1 for v in sides.values())
+    loads = [sum(1 for s in strings if (s.inverter, s.input) == k) for k in sides]
+    assert max(loads) - min(loads) <= 1
+
+
+def test_strings_run_through_neighbours():
+    d = plant(zone={"modules_per_string": 20})
+    modules, _ = build(d)
+    for strategy, most in (("along", 2.4), ("up_down", 2.4)):
+        d["zones"][0]["strategy"] = strategy
+        steps = []
+        for s in connect(d, modules, VOLTS)[0]:
+            steps += [math.dist(modules[a].centre, modules[b].centre) for a, b in zip(s.modules, s.modules[1:], strict=False)]
+        assert np.mean(steps) < most
+
+
+def test_cable_lengths_by_hand():
+    d = plant(zone={"modules_per_string": 20, "inverter_at": [0, 0], "meter_at": [30, 5], "inverter_count": 1})
+    modules, _ = build(d)
+    strings, inverters, _, _ = connect(d, modules, VOLTS)
+    for s in strings:
+        ends = (modules[s.modules[0]].centre, modules[s.modules[-1]].centre)
+        assert s.cable_m == pytest.approx(sum(abs(x) + abs(y) + abs(z) for x, y, z in ends))
+    assert inverters[0].cable_m == 35
+    d["zones"][0]["combiner_strings"] = 2
+    strings, inverters, boxes, _ = connect(d, modules, VOLTS)
+    assert sorted(k for b in boxes for k in b.strings) == list(range(len(strings)))
+    assert all(len(b.strings) <= 2 and len({strings[k].input for k in b.strings}) == 1 for b in boxes)
+
+
+def test_inverter_by_hand():
+    c = Converter(INVERTER)
+    # 50 kW output needs 50 / 0.986 in; between two points the output follows a straight line.
+    assert c.output(np.array([50 / 0.986]), np.array([700.0]))[0] == pytest.approx(50)
+    a, b = 30 / 0.984, 50 / 0.986
+    assert c.output(np.array([(a + b) / 2]), np.array([700.0]))[0] == pytest.approx(40)
+    out, taken, small, over = c.convert(np.array([0.2, 40.0, 130.0]), np.full(3, 700.0), np.full(3, 25.0))
+    assert small.tolist() == [0.2, 0, 0] and out[2] == 100
+    assert taken[2] == pytest.approx(100 / 0.983) and over[2] == pytest.approx(130 - 100 / 0.983)
+    hot = Converter(INVERTER | {"derating": [[45, 100], [60, 70]]})
+    assert hot.convert(np.array([130.0]), np.array([700.0]), np.array([50.0]))[0][0] == pytest.approx(90)
+    three = Converter(INVERTER | {"efficiency": [{"v_dc_v": v, "points": [[50, e], [100, e]]} for v, e in ((500, 97), (700, 98), (900, 97))]})
+    assert three.output(np.full(3, 60.0), np.array([500, 700, 800.0])) == pytest.approx([58.2, 58.8, 60 * 0.9775], rel=1e-3)
+
+
