@@ -112,3 +112,17 @@ def test_drawings_that_cannot_be_built_are_refused_by_name(change, word):
     with pytest.raises(LayoutError, match=word) as problem:
         build(plant(change), darkest_day)
     assert problem.value.element == "A" and problem.value.field
+
+
+def test_outlines_that_can_and_cannot_be_built():
+    """A U, an E and a comb have sides on one line that do not touch. A bow tie, a side that runs back over another, and a corner on another side are refused."""
+    from qe_pv.plant.layout import crosses_itself
+    u = [[0, 0], [60, 0], [60, 40], [40, 40], [40, 15], [20, 15], [20, 40], [0, 40]]
+    comb = [[0, 0], [50, 0], [50, 20], [40, 20], [40, 10], [30, 10], [30, 20], [20, 20], [20, 10], [10, 10], [10, 20], [0, 20]]
+    turned = [[x * 0.8 - y * 0.6, x * 0.6 + y * 0.8] for x, y in u]
+    assert not any(crosses_itself(p) for p in (u, u[::-1], comb, turned))
+    for bad in ([[0, 0], [10, 10], [10, 0], [0, 10]], [[0, 0], [10, 0], [10, 5], [8, 0], [2, 0], [0, 5]], [[0, 0], [10, 0], [10, 10], [5, 0], [0, 10]]):
+        assert crosses_itself(bad)
+    modules, _ = build(plant({"polygon": u}))
+    assert modules and all(not (20 < m.centre[0] < 40 and m.centre[1] > 15) for m in modules)  # nothing between the wings
+    assert any(m.centre[0] < 20 and m.centre[1] > 20 for m in modules) and any(m.centre[0] > 40 and m.centre[1] > 20 for m in modules)
