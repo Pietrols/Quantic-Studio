@@ -130,8 +130,8 @@ class SolarJob(Job):
 
     def judge(self, envelope, answer):
         result, notes = answer["result"], answer["diagnostics"]
-        # Hours and the drawing are large, so they lie in the trace beside the tables.
-        trace = {k: result.pop(k) for k in ("series", "drawing")}
+        # The calculation of one interval, all hours and the drawing lie in the trace beside the tables.
+        trace = {k: result.pop(k) for k in ("working", "series", "drawing")}
         envelope.update(lifecycle="completed", convergence="converged", diagnostics=notes, limit_assessment="violated" if any(n["severity"] == "error" for n in notes) else "passed", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
         return result, trace
 
@@ -466,18 +466,21 @@ def register(api, store, jobs, lock):
         field = {"highest_import": "imported_kw", "highest_export": "exported_kw"}.get(body.moment)
         if field and field not in columns:
             raise fail(422, "NO_OPERATION", "This study has no demand. Choose the highest sun or an hour", body.study_id, "moment", "study")
-        k = body.moment if isinstance(body.moment, int) else max(range(len(kw)), key=lambda i: (columns[field] if field else kw)[i])
+        supplied = [i for i in range(len(kw)) if columns.get("grid_on", [1] * len(kw))[i]]
+        if not isinstance(body.moment, int) and not supplied:
+            raise fail(422, "NO_GRID", "This plant never works with a grid, so there is no moment for a load flow", body.study_id, "moment", "study")
+        k = body.moment if isinstance(body.moment, int) else max(supplied, key=lambda i: (columns[field] if field else kw)[i])
         if not 0 <= k < len(kw):
             raise fail(422, "NO_SUCH_HOUR", "The result has no such interval", str(k), "moment", "study")
-        # What the operation really sends out: sun that was not made does not reach the network.
-        lost = sum(columns[c][k] for c in ("not_made_kw", "no_voltage_kw")) if "not_made_kw" in columns else 0.0
+        # With an operation: what sun, battery and generator together put in at the terminal, beside the demand that the network has as a load.
+        net = columns["served_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] + min(0.0, kw[k]) if "served_kw" in columns else kw[k]
         plant = found["result"]["plant"]
         identifier = f"solar-{body.study_id}"
-        row = {"id": identifier, "name": study(value, body.study_id)["name"], "bus": {"terminal": body.terminal_id}, "p_mw": round((kw[k] - lost) / 1000, 6), "q_mvar": 0.0, "control": "pq", "sn_mva": round(plant["ac_kw"] / 1000, 6),
+        row = {"id": identifier, "name": study(value, body.study_id)["name"], "bus": {"terminal": body.terminal_id}, "p_mw": round(net / 1000, 6), "q_mvar": 0.0, "control": "pq", "sn_mva": round(plant["ac_kw"] / 1000, 6),
                "description": f"Solar plant, run {body.run_id}, interval {k}"}
         network = network | {"static_generators": [g for g in network["static_generators"] if g["id"] != identifier] + [row]}
         problems = validate_network_v1(network)
         if problems:
             raise StoreError(422, problems)
         start = found["result"]["series"]["start_utc"]
-        return {"network": network, "generator": row, "interval": k, "start_utc": start, "step_minutes": found["result"]["series"]["step_minutes"], "demand_kw": columns["demand_kw"][k] if "demand_kw" in columns else None}
+        return {"network": network, "generator": row, "interval": k, "start_utc": start, "step_minutes": found["result"]["series"]["step_minutes"], "demand_kw": columns["demand_kw"][k] if "demand_kw" in columns else None, "sun_kw": kw[k], "grid_on": bool(columns.get("grid_on", [1] * len(kw))[k])}

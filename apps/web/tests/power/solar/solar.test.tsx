@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NumberBox } from "../../../src/power/solar/Form";
-import { aligned, area, compass, fresh, identifier, inside, moduleAt, newSegment, number, outline, put, withRacking, type Drawing, type XY } from "../../../src/power/solar/model";
+import { aligned, area, compass, fresh, identifier, inputKey, inside, moduleAt, newSegment, number, outline, put, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
 
 afterEach(cleanup);
 const field: XY[] = [[0, 0], [10, 0], [10, 4], [0, 4]];
@@ -59,5 +59,13 @@ describe("colours of the plan", () => {
     const text = ["Plan.tsx", "solar.css"].map((f) => readFileSync(resolve(import.meta.dirname, "../../../src/power/solar", f), "utf8")).join(""), colours = text.match(/#[0-9a-f]{6}/gi)!;
     expect(colours.length).toBeGreaterThan(12);
     for (const c of colours) { const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as [number, number, number]; expect(b, c).toBeLessThanOrEqual(Math.max(r, g)); }
+  });
+});
+describe("whether a result is still current", () => {
+  const doc = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/solar_mine/solar.json"), "utf8")) as SolarDoc, key = inputKey(doc, "ground");
+  it("depends on what the study uses and on nothing else", () => {
+    expect(inputKey({ ...doc, studies: put(doc.studies, "0.name", "x"), designs: put(put(doc.designs, "0.name", "y"), "1.segments.0.tilt_deg", 3) }, "ground")).toBe(key);
+    for (const changed of [put(doc, "designs.0.segments.0.tilt_deg", 16), put(doc, "conditions.0.year", 2), put(doc, "operations.0.battery", null), put(doc, "studies.0.weather_id", "x"), put(doc, "site.latitude_deg", -13), put(doc, "modules.0.v_oc_v", 50)]) expect(inputKey(changed, "ground")).not.toBe(key);
+    expect(inputKey(put(doc, "studies.0.design_id", "none"), "ground")).toBeNull();
   });
 });

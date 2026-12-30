@@ -1187,6 +1187,89 @@
         "type": "string"
       },
       "minItems": 0
+    },
+    "working": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "equation",
+          "source",
+          "substitutions",
+          "result"
+        ],
+        "properties": {
+          "equation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "citation",
+              "locator"
+            ],
+            "properties": {
+              "citation": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locator": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "substitutions": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "unit"
+            ],
+            "properties": {
+              "value": {
+                "type": [
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      },
+      "description": "The interval with the highest power at the meter, for the first string: equation, numbers, result and source of each step"
     }
   },
   "required": [
@@ -1208,6 +1291,7 @@
     "operation",
     "series",
     "drawing",
-    "left_out"
+    "left_out",
+    "working"
   ]
 }

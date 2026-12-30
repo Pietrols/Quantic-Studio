@@ -1,6 +1,7 @@
 """Solar projects over HTTP: real files, real worker processes, the shipped example (Phase 4)."""
 import copy
 import json
+import math
 import re
 import shutil
 from pathlib import Path
@@ -100,7 +101,7 @@ def test_power_goes_into_the_network(client, solved):
     g = answer["generator"]
     r = client.get(f"{BASE}/solar/studies/ground/runs/{solved}").json()["result"]
     c, k = r["series"]["columns"], answer["interval"]
-    assert c["meter_kw"][k] == max(c["meter_kw"]) and g["p_mw"] == pytest.approx((c["meter_kw"][k] - c["not_made_kw"][k] - c["no_voltage_kw"][k]) / 1000, abs=1e-6)
+    assert c["meter_kw"][k] == max(x for x, on in zip(c["meter_kw"], c["grid_on"], strict=True) if on) and g["p_mw"] == pytest.approx((c["meter_kw"][k] - c["not_made_kw"][k] + c["discharged_kw"][k] - c["charged_kw"][k]) / 1000, abs=1e-5) and answer["grid_on"]
     network = answer["network"]
     documents = client.get(BASE).json()["documents"]
     assert documents["network"]["data"]["static_generators"] == []  # nothing was saved yet
@@ -140,15 +141,59 @@ def test_preview_and_problems(client):
     assert answer["drawing"] is None and answer["diagnostics"][0]["element_ref"]["element_id"] == "field"
 
 
+def test_two_limits_and_an_aged_plant_keep_one_story(client):
+    """A limit in the conditions, a smaller one for export, and the tenth year: every hour must still add up, and no generator is negative."""
+    documents = document(client)
+    data = copy.deepcopy(documents["data"])
+    data["conditions"][0] |= {"year": 10, "yearly_loss_percent": 2}
+    data["conditions"][0]["delivery"] |= {"grid_limit_kw": 250}
+    data["operations"][0]["grid"] |= {"export_limit_kw": 30}
+    data["operations"][0]["demand"] |= {"weekday_kw": [20] * 24, "weekend_kw": None}
+    data["operations"][0]["battery"] = data["operations"][0]["generator"] = None
+    etag = client.put(f"{BASE}/documents/solar", json={"etag": documents["etag"], "data": data}).json()["etag"]
+    run_id = client.post(f"{BASE}/solar/runs", json={"study_id": "ground"}).json()["run_id"]
+    client.get(f"{BASE}/runs/{run_id}/events")
+    r = client.get(f"{BASE}/solar/studies/ground/runs/{run_id}").json()["result"]
+    c = r["series"]["columns"]
+    for sun, imported, served, exported, not_made, lost in zip(*(c[k] for k in ("meter_kw", "imported_kw", "served_kw", "exported_kw", "not_made_kw", "no_voltage_kw")), strict=True):
+        assert max(sun, 0) + imported == pytest.approx(served + exported + not_made + lost, abs=0.005)
+    assert max(c["meter_kw"]) == 250 and r["operation"]["energy"]["sun_kwh"] == pytest.approx(sum(max(x, 0) for x in c["meter_kw"]), rel=1e-4)
+    assert r["operation"]["years"][0]["sun_kwh"] > r["operation"]["energy"]["sun_kwh"]  # the money starts with a new plant
+    answer = client.post(f"{BASE}/solar/to-network", json={"study_id": "ground", "run_id": run_id, "terminal_id": "lv"}).json()
+    assert answer["generator"]["p_mw"] == pytest.approx(0.050, abs=1e-4)  # 20 kW used and 30 kW sent out
+    assert client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": documents["data"]}).status_code == 200
+
+
+def test_stored_calculation_can_be_followed(client, solved):
+    """Equation, numbers, source: worked out here from what the API gives, without the engine."""
+    r = client.get(f"{BASE}/solar/studies/ground/runs/{solved}").json()["result"]
+    steps = {x["equation"].split(" = ")[0]: x for x in r["working"]}
+    assert {"DNI", "G_direct", "G", "G_cell", "T_cell", "I", "P_string", "P_cable", "P_ac", "P_meter"} <= set(steps)
+    v = lambda name: {k: x["value"] for k, x in steps[name]["substitutions"].items()}  # noqa: E731
+    n = v("DNI")
+    assert (n["GHI"] - n["DHI"]) / math.sin(math.radians(n["h"])) == pytest.approx(steps["DNI"]["result"]["value"])
+    n = v("I")
+    i = steps["I"]["result"]["value"]
+    assert n["I_light"] - n["I_dark"] * math.expm1((n["V"] + i * n["Rs"]) / n["a"]) - (n["V"] + i * n["Rs"]) / n["Rsh"] == pytest.approx(i, abs=1e-6)
+    n = v("P_meter")
+    assert n.pop("P_ac") - sum(n.values()) == pytest.approx(max(r["series"]["columns"]["meter_kw"]), abs=2e-3)
+    assert all(x["source"]["citation"] and x["source"]["locator"] for x in r["working"])
+    assert "## How it was calculated" in client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=markdown").text
+
+
+def freshness(client, run_id):
+    return next(r["freshness"] for r in client.get(f"{BASE}/solar/studies/ground/runs").json()["runs"] if r["envelope"]["run_id"] == run_id)
+
+
 def test_change_makes_results_old(client, solved):
     documents = document(client)
     data = copy.deepcopy(documents["data"])
     data["studies"][0]["name"] = "Another name"
     etag = client.put(f"{BASE}/documents/solar", json={"etag": documents["etag"], "data": data}).json()["etag"]
-    assert client.get(f"{BASE}/solar/studies/ground/runs").json()["runs"][0]["freshness"] == "current"
+    assert freshness(client, solved) == "current"
     data["designs"][0]["segments"][0]["tilt_deg"] = 16
     etag = client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": data}).json()["etag"]
-    assert client.get(f"{BASE}/solar/studies/ground/runs").json()["runs"][0]["freshness"] == "stale"
+    assert freshness(client, solved) == "stale"
     refused = client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=pdf")
     assert refused.status_code == 409 and refused.json()["diagnostics"][0]["code"] == "STALE_RESULT"
     assert "historical" in client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=markdown&allow_stale=true").text

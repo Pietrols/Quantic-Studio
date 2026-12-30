@@ -170,6 +170,21 @@ def test_years_by_hand():
     assert answer["money"]["cost_per_kwh"] == pytest.approx((20000 + 500 / 1.1 + 1500 / 1.21 + 500 / 1.331) / energy)
 
 
+def test_the_operation_belongs_to_the_year_of_the_study():
+    w = days(365)
+    zero = np.zeros(8760)
+    operation = BASE | {"battery": BATTERY | {"yearly_fade_percent": 10, "first_percent": 100}}
+    asked = []
+
+    def plant_year(y):
+        asked.append(y)
+        return np.full(8760, 30 * 0.9 ** (y - 1)), zero
+
+    answer, columns = evaluate(operation, plant_year, w, {}, True, year=3)
+    assert asked == [3] and answer["energy"]["sun_kwh"] == pytest.approx(30 * 0.81 * 8760)
+    assert answer["battery"]["first_kwh"] == pytest.approx(81) and columns["charge_kwh"].max() == pytest.approx(81)
+
+
 def test_exceedance_by_hand():
     e = exceedance(1000.0, [{"sigma_percent": 3}, {"sigma_percent": 4}])
     assert e["sigma_percent"] == pytest.approx(5)

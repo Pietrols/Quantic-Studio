@@ -67,7 +67,7 @@ def run_series(design, weather_document, profiles, parameter, values, progress=l
         operation = design["operation"]
         if operation and operation["tariff"]:
             # Without the years: the cost to build would have to change with the size, and nobody has given that.
-            row["saving"] = operate.evaluate(operation | {"money": None}, answer["year"], weather, profiles or {}, complete)[0]["bill"]["saving"]
+            row["saving"] = operate.evaluate(operation | {"money": None}, answer["year"], weather, profiles or {}, complete, year=design["conditions"]["year"])[0]["bill"]["saving"]
     if all(r["problem"] for r in rows):
         return None, _notes([("DESIGN_IMPOSSIBLE", "error", f"None of the values can be built. {rows[0]['problem']}")])
     currency = design["operation"]["tariff"]["currency"] if design["operation"] and design["operation"]["tariff"] else None

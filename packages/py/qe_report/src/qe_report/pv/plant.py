@@ -56,7 +56,11 @@ def render_solar(result, project, study, envelope, freshness):
     notes = envelope["diagnostics"]
     lines += ["## Notices", ""] + ([f"- **{d['severity']}** {d['message']}" for d in notes] or ["None."]) + [""]
     lines += ["## What this study leaves out", ""] + [f"- {x}" for x in result["left_out"]] + [""]
-    lines += ["## Origin", "", f"- Engine: {result['engine']} {result['engine_version']}", f"- Input hash: {envelope['input_hash']}", f"- Run: {envelope['run_id']}", f"- Weather: {study['weather_id']}", f"- Result state at export: {freshness}"]
+    lines += ["## How it was calculated", "", "The interval with the highest power at the meter, for the first string.", ""]
+    for x in result["working"]:
+        numbers = ", ".join(f"{n} = {v['value']:.6g} {v['unit']}" for n, v in x["substitutions"].items())
+        lines += [f"- {x['equation']}: {numbers}; result {x['result']['value']:.6g} {x['result']['unit']}. {x['source']['citation']}, {x['source']['locator']}."]
+    lines += ["", "## Origin", "", f"- Engine: {result['engine']} {result['engine_version']}", f"- Input hash: {envelope['input_hash']}", f"- Run: {envelope['run_id']}", f"- Weather: {study['weather_id']}", f"- Result state at export: {freshness}"]
     return "\n".join(lines) + "\n"
 
 

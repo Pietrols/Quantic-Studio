@@ -104,10 +104,26 @@ def side_by_side(curves, counts, points=140):
     return grid, total
 
 
-def spread_loss(model, size, strings, settings, seed):
+STANDARD = ((1000.0, 25.0, 1.0),)  # light W/m2, cell degC, weight: the point of the data sheet
+
+
+def energy_points(light, cell_c, power, hours, count=5):
+    """[(light, cell temperature, part of the energy)]: the intervals of this study in classes that each carry the same energy."""
+    order = np.argsort(light)
+    energy = (power * hours)[order]
+    if energy.sum() <= 0:
+        return STANDARD
+    group = np.minimum((np.cumsum(energy) - energy / 2) / energy.sum() * count, count - 1).astype(int)
+    parts = np.bincount(group, energy, count)
+    mean = lambda x: np.bincount(group, energy * x[order], count) / np.where(parts > 0, parts, 1)  # noqa: E731
+    return [(float(g), float(t), float(w)) for g, t, w in zip(mean(light), mean(cell_c), parts / parts.sum(), strict=True) if w > 0]
+
+
+def spread_loss(model, size, strings, settings, seed, points=STANDARD):
     """Part of the energy that is lost because no two modules are alike.
 
-    Each module gets its own light (normal spread), its own temperature (even spread) and its own current (even spread within the
+    `points` say in which light and heat the energy is made: (light, cell temperature, part of the energy). `energy_points` takes them from
+    the study itself. Each module gets its own light (normal spread), its own temperature (even spread) and its own current (even spread within the
     tolerance). One input is then solved twice: module by module each at its own best point, and all together with their real wiring.
     """
     rng = np.random.default_rng(seed)
@@ -118,8 +134,8 @@ def spread_loss(model, size, strings, settings, seed):
     low, high = settings["tolerance_percent"]
     rated = 1 + rng.uniform(low, high, n) / 100
     lost, whole = 0.0, 0.0
-    for level, weight in ((1000.0, 0.35), (700.0, 0.35), (350.0, 0.3)):  # light levels that carry most of the energy of a year
-        g, t = level * light * rated, 25 + 0.03 * level + heat
+    for level, cell, weight in points:
+        g, t = level * light * rated, cell + heat
         alone = best_point(model, g, t)[0].sum()
         numbers = [np.asarray(x)[:, None] for x in diode(model, g, t)]
         current = float(np.max(numbers[0])) * np.concatenate([np.linspace(0, 0.75, 20), np.linspace(0.755, 1.03, 280)])
@@ -127,9 +143,9 @@ def spread_loss(model, size, strings, settings, seed):
         curves = [(current[None, :], volts[k * size:(k + 1) * size].sum(axis=0)[None, :]) for k in range(strings)]
         grid, total = side_by_side(curves, [1] * strings, 1200)
         together = float(peak(total, grid)[0][0])
-        even = float(best_point(model, level, 25 + 0.03 * level)[0])
-        curve = np.maximum(voltage([np.asarray(x)[..., None] for x in diode(model, np.array([level]), np.array([25 + 0.03 * level]))], current[None, :]), -DIODE * 3)
+        even = float(best_point(model, level, cell)[0])
+        curve = np.maximum(voltage([np.asarray(x)[..., None] for x in diode(model, np.array([level]), np.array([cell]))], current[None, :]), -DIODE * 3)
         exact = float(peak(np.broadcast_to(current, curve.shape), curve)[0][0]) / even  # what the grid itself gets wrong
-        whole += weight * alone
-        lost += weight * (alone - together / exact)
+        lost += weight * (alone - together / exact) / alone  # each point stands for its part of the energy
+        whole += weight
     return max(0.0, lost / whole)

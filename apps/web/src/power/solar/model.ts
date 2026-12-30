@@ -75,6 +75,15 @@ export function put<T>(value: T, path: string, next: unknown): T {
   return copy;
 }
 
+/** Everything that decides the result of a study, as in the hash of the service: other designs, names of studies and the picture do not count. */
+export function inputKey(doc: SolarDoc, id: string): string | null {
+  const study = doc.studies.find((s) => s.id === id), pick = (rows: Item[], name: string | null) => rows.find((r) => r.id === name) ?? null;
+  const design = study && (pick(doc.designs, study.design_id) as Design | null), conditions = study && pick(doc.conditions, study.conditions_id);
+  if (!design || !conditions) return null;
+  const { name: _name, terminal_id: _terminal, id: _id, ...drawn } = design;
+  return JSON.stringify([{ ...doc.site, underlay: null }, drawn, doc.modules.filter((m) => design.segments.some((s) => s.module_id === m.id)), doc.inverters.filter((i) => design.zones.some((z) => z.inverter_id === i.id)), conditions, pick(doc.operations, study.operation_id), study.weather_id]);
+}
+
 // The plan ------------------------------------------------------------------
 export const area = (p: XY[]) => Math.abs(p.reduce((sum, [x, y], k) => { const [u, v] = p[(k + 1) % p.length]!; return sum + x * v - u * y; }, 0)) / 2;
 export const distance = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]);

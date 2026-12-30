@@ -103,3 +103,4 @@
 .series-box summary h3 { display: inline; margin: 0; }
 .series-box .bar { padding: 6px 0; }
 .series-box .short input { width: 64px; }
+.working li { margin: 6px 0; overflow-wrap: anywhere; }

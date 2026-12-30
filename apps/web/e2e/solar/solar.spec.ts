@@ -81,7 +81,7 @@ test("compare two designs, export them and send the sun into the load flow", asy
   await result.getByRole("button", { name: "Use in the load flow" }).click();
   const dialog = page.getByRole("dialog", { name: "Use in the load flow" });
   await expect(dialog.getByLabel("Terminal")).toHaveValue("lv");
-  await expect(dialog.getByText(/kW from the sun|from the sun, demand/)).toBeVisible();
+  await expect(dialog.getByText(/kW from the plant .sun/)).toBeVisible();
   await dialog.getByRole("button", { name: "Put into the network" }).click();
   await page.getByRole("button", { name: "Load flow", exact: true }).click();
   await expect(page.getByLabel("Status bar")).toContainText("limits");
@@ -91,6 +91,22 @@ test("compare two designs, export them and send the sun into the load flow", asy
   // The network changed, not the solar plant: its result is still current after saving.
   await page.getByRole("tab", { name: "Solar", exact: true }).click(); await page.getByRole("tab", { name: "6 Studies and results" }).click();
   await expect(row("Rows on the ground").getByRole("cell", { name: "current", exact: true })).toBeVisible();
+  // A change of the inputs shows on the result at once, still after saving, and goes away when it is undone.
+  await row("Rows on the ground").getByRole("button", { name: "Result" }).click();
+  await expect(result.getByText("Inputs changed since this run")).toHaveCount(0);
+  await page.getByRole("tab", { name: "4 Conditions" }).click();
+  await fill(page, "Loss each year", "0.7");
+  await page.getByRole("tab", { name: "6 Studies and results" }).click();
+  await expect(result.getByText("Inputs changed since this run")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect(result.getByText("Inputs changed since this run")).toBeVisible();
+  await expect(row("Rows on the ground").getByRole("cell", { name: "inputs changed" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(result.getByText("Inputs changed since this run")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await result.getByText(/How it was calculated/).click();
+  await expect(result.getByText("DNI = (GHI - DHI) / sin(h)")).toBeVisible();
   // The plan shows where the shadows fall.
   await page.getByRole("tab", { name: "3 Plan" }).click();
   await page.getByLabel("Colour by").selectOption("light");

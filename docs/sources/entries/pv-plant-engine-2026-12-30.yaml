@@ -16,5 +16,5 @@ sources:
   - "D. King and others (2007), Performance model for grid-connected photovoltaic inverters, SAND2007-5036: curves of the inverters in that list"
   - "PVGIS 5.3, European Commission, Joint Research Centre, https://re.jrc.ec.europa.eu/pvg_tools/en/: typical year on request of the user; no PVGIS data is stored in this repository"
   - "CODATA 2018: Boltzmann constant 1.380649e-23 J/K, elementary charge 1.602176634e-19 C"
-use: Physical models and constants of packages/py/qe_pv/plant and adapters/pvlib. Forward voltage of a bypass diode (0.5 V) and conductor temperature (60 degC) are stated engineering assumptions, not quoted values.
+use: Physical models and constants of packages/py/qe_pv/plant and adapters/pvlib. Refractive index of the anti-reflection coat 1.29, the usual value given in the pvlib documentation of iam.physical. Stated engineering assumptions without a quoted source: forward voltage of a bypass diode (0.5 V, Schottky type) and temperature of the conductors (60 degC). The loss by differences between modules uses no assumed distribution over the year: light, heat and weights come from the study itself.
 license_note: Methods and constants only. No text, tables, figures, code or product data copied.

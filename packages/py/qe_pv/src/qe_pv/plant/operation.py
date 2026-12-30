@@ -186,19 +186,23 @@ def _rate_of_return(flows):
     return low
 
 
-def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda *_: None):
-    """`plant_year(year)` -> (power at the meter without any limit, input power turned away by the inverters), for a year of operation."""
+def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda *_: None, year=1):
+    """`plant_year(year)` -> (power at the meter, input power turned away by the inverters), for a year of operation.
+
+    Energy, bill and hours belong to `year`, the same as every other table of the study. The years of the money start at 1.
+    """
     when, hours = calendar(weather), weather["hours"]
     demand = demand_of(operation, when, weather, profiles)
     on = outages_of(operation, when)
-    sun, clipped = plant_year(1)
-    flows, state = dispatch(operation, sun, clipped, demand, on, when, hours)
+    fade_in = lambda y: (1 - operation["battery"]["yearly_fade_percent"] / 100) ** (y - 1) if operation["battery"] else 1.0  # noqa: E731
+    sun, clipped = plant_year(year)
+    flows, state = dispatch(operation, sun, clipped, demand, on, when, hours, fade_in(year))
     before, _ = dispatch(operation, np.zeros(len(sun)), np.zeros(len(sun)), demand, on, when, hours, battery=False)
     energy = {k: float(np.sum(v * hours)) for k, v in flows.items()}
     made = float(np.sum(np.maximum(sun, 0) * hours))
     whole = float(np.sum(demand * hours))
     used = made - energy["exported"] - energy["not_made"] - energy["no_voltage"]
-    first = operation["battery"]["capacity_kwh"] * max(operation["battery"]["lowest_percent"], operation["battery"]["first_percent"]) / 100 if operation["battery"] else 0.0
+    first = operation["battery"]["capacity_kwh"] * max(operation["battery"]["lowest_percent"], operation["battery"]["first_percent"]) / 100 * fade_in(year) if operation["battery"] else 0.0
     answer = {"energy": {"demand_kwh": whole, "sun_kwh": made, **{f"{k}_kwh" if k != "fuel_l" else k: v for k, v in energy.items()}},
               "shares": {"own_use_percent": 100 * used / made if made else None, "covered_percent": 100 * (1 - (energy["imported"] + energy["unmet"] + energy["generated"]) / whole) if whole else None,
                          "critical_covered_percent": 100 * (1 - energy["critical_unmet"] / (whole * operation["demand"]["critical_percent"] / 100)) if whole and operation["demand"]["critical_percent"] else None},
@@ -221,8 +225,7 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
             low, high = max(m for m in marks if m <= y), min(m for m in marks if m >= y)
             w = (y - low) / (high - low) if high > low else 0.0
             now, off = (known[low][i] * (1 - w) + known[high][i] * w for i in (0, 1))
-            fade = (1 - operation["battery"]["yearly_fade_percent"] / 100) ** (y - 1) if operation["battery"] else 1.0
-            own, _ = dispatch(operation, now, off, demand, on, when, hours, fade)
+            own, _ = dispatch(operation, now, off, demand, on, when, hours, fade_in(y))
             rise, cost_rise = ((1 + money[k] / 100) ** (y - 1) for k in ("tariff_growth_percent", "cost_growth_percent"))
             saving = (answer["bill"]["before"]["total"] - bill(operation, own, when, hours)["total"]) * rise
             cost = money["yearly_maintenance"] * cost_rise + sum(r["cost"] for r in money["replacements"] if r["year"] == y)

@@ -14,7 +14,14 @@ import numpy as np
 
 from qe_pv.adapters.pvlib import models
 
-from .electrical import Curves, depths, peak, side_by_side, spread_loss
+from .electrical import (
+    Curves,
+    depths,
+    energy_points,
+    peak,
+    side_by_side,
+    spread_loss,
+)
 from .inverter import Converter
 from .layout import build
 from .shade import horizon_line, kinds, shadows, sky
@@ -182,7 +189,7 @@ def simulate(plant, weather, progress=lambda *_: None):
             back = models.rear_light(tilt, azimuth, view, light, albedo, table.height / pitch, height, pitch)
             rear = back * module["bifaciality_percent"] / 100 * (1 - conditions["rear"]["structure_shade_percent"] / 100) * (1 - conditions["rear"]["mismatch_percent"] / 100)
         faces.append({"n": n, "area": n * module["length_m"] * module["width_m"], "watt": n * module["p_mpp_w"], "module": module, "model": plant.diodes[module["id"]], "plane": beam + plane["sky"] + plane["ground"], "far": after_far, "near": after_near, "glass": after_glass,
-                      "dust": after_glass * dust, "rear": rear, "direct": direct, "rest": rest_of(sky_part, ground_part) + rear, "rest_of": rest_of, "parts": {"beam": beam, "clear": clear, "sky": plane["sky"], "ground": plane["ground"]}, "tilt": tilt, "azimuth": azimuth, "aoi": plane["aoi"], "shaded": shaded})
+                      "dust": after_glass * dust, "rear": rear, "direct": direct, "rest": rest_of(sky_part, ground_part) + rear, "rest_of": rest_of, "direct_only": plane["direct"], "glass_factor": np.broadcast_to(glass, (K,)), "dust_factor": dust, "parts": {"beam": beam, "clear": clear, "sky": plane["sky"], "ground": plane["ground"]}, "tilt": tilt, "azimuth": azimuth, "aoi": plane["aoi"], "shaded": shaded})
     for f in faces:
         if f:
             _heat(f, air, wind, conditions["heat"])
@@ -317,9 +324,12 @@ def _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, we
                 sums[name] += power
             own = [j for j in inverter.strings if plant.strings[j].input == k]
             first = plant.strings[own[0]]
-            key = (plant.segments[plant.modules[first.modules[0]].segment]["module_id"], len(first.modules), len(own))
+            look = looks[members[own[0]]]
+            key = (look["face"], len(first.modules), len(own))
             if key not in spread:
-                spread[key] = spread_loss(plant.diodes[key[0]], key[1], key[2], conditions["spread"], conditions["spread"]["seed"])
+                # The loss depends on light and heat, so it is worked out where this face really makes its energy.
+                points = energy_points(look["light"], faces[key[0]]["cell"], look["warm"], hours[day])
+                spread[key] = spread_loss(faces[key[0]]["model"], key[1], key[2], conditions["spread"], conditions["spread"]["seed"], points)
             # Resistance that the whole current of the input would meet: each string carries its share, each combiner cable the share of its strings.
             ohm = sum(resistance(zone["string_cable"], plant.strings[j].cable_m, HOT_CABLE) for j in own) / len(own) ** 2
             ohm += sum((len(box.strings) / len(own)) ** 2 * resistance(zone["main_cable"], box.cable_m, HOT_CABLE) for box in plant.combiners if box.inverter == number and plant.strings[box.strings[0]].input == k)
@@ -329,7 +339,8 @@ def _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, we
 
     ledger = Ledger()
     age = _age(conditions, conditions["year"])
-    arrive, volts_of, old = _aged(feeds, age, K)
+    detail = {"fed": [], "cable_loss": []}
+    arrive, volts_of, old = _aged(feeds, age, K, detail)
     wide = lambda x: _whole(x, day, T)  # noqa: E731
     area = sum(f["area"] for f in faces if f)
     mean = lambda name: sum(f[name] * f["area"] for f in faces if f) / area  # noqa: E731
@@ -351,13 +362,14 @@ def _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, we
         power = ledger.add("grid_limit", "Limit of the grid", power, np.minimum(power, conditions["delivery"]["grid_limit_kw"]), "ac")
 
     def year(number):
-        """(power at the meter without the limit of the grid, input that the inverters turned away), kW for each interval, in any year of operation."""
+        """(power at the meter, input that the inverters turned away), kW for each interval, in any year of operation."""
         dc, volts, _ = _aged(feeds, _age(conditions, number), K)
         note = Ledger()
         _, out, _ = _to_meter(plant, weather, dc, volts, wide, wide(sum(dc)), note)
-        return out, next(x[3] for x in note.lines if x[0] == "clipping")
+        limit = conditions["delivery"]["grid_limit_kw"]
+        return out if limit is None else np.minimum(out, limit), next(x[3] for x in note.lines if x[0] == "clipping")
 
-    return {"ledger": ledger, "hours": hours, "month": month, "nominal": nominal, "grid": power, "meter": before_limit, "year": year, "feeds": feeds, "made": made, "dc": wide(sum(arrive) if arrive else np.zeros(K)), "plane": wide(mean("plane")), "cell": _whole(_mean_cell(faces), day, T, np.nan),
+    return {"ledger": ledger, "hours": hours, "month": month, "nominal": nominal, "grid": power, "meter": before_limit, "year": year, "inverter_volts": [wide(v) for v in volts_of], "feeds": feeds, **detail, "made": made, "dc": wide(sum(arrive) if arrive else np.zeros(K)), "plane": wide(mean("plane")), "cell": _whole(_mean_cell(faces), day, T, np.nan),
             "height": where["height"], "sun": {k: v[day] for k, v in where.items()}, "spread": spread, "faces": faces, "aoi": [f["aoi"] if f else None for f in faces], "day": day, "looks": looks, "members": members, "dark": dark, "per_inverter": per_inverter, "seen_sky": seen_sky, "area": area, "light": light}
 
 
@@ -365,18 +377,25 @@ def _age(conditions, year):
     return (1 - conditions["yearly_loss_percent"] / 100) ** (year - 1)
 
 
-def _aged(feeds, age, count):
-    """Direct current at each inverter after age, differences between modules and cables: ([kW], [V], {line: kW of all})."""
+def _aged(feeds, age, count, detail=None):
+    """`detail` collects the power before the cables and their loss for each input. Direct current at each inverter after age, differences between modules and cables: ([kW], [V], {line: kW of all})."""
     sums = {k: np.zeros(count) for k in ("age", "spread", "wires")}
     arrive, volts_of = [], []
     for own in feeds:
         dc, weighted = np.zeros(count), np.zeros(count)
+        if detail is not None:
+            detail["fed"].append([])
+            detail["cable_loss"].append([])
         for f in own:
             power = f["power"] * age
             sums["age"] += power
             power = power * (1 - f["spread"])
             sums["spread"] += power
-            power = np.maximum(0.0, power - (power * 1000 / f["volts"]) ** 2 * f["ohm"] / 1000)
+            loss = np.minimum(power, (power * 1000 / f["volts"]) ** 2 * f["ohm"] / 1000)
+            if detail is not None:
+                detail["fed"][-1].append(power)
+                detail["cable_loss"][-1].append(loss)
+            power = power - loss
             sums["wires"] += power
             dc += power
             weighted += power * f["volts"]
