@@ -68,6 +68,9 @@ uv run --all-packages python -m apps.solar.batch variants.json --out /tmp/batch-
 uv run --all-packages python -m apps.solar.batch sizing.json --sizing
 uv run --all-packages python -m apps.solar.interchange pack apps/solar/demo.json /tmp/study.zip
 uv run --all-packages python -m apps.solar.interchange unpack /tmp/study.zip /tmp/reopened.json
+# Optional immutable input-and-result replay bundle, with exact local replay verification.
+uv run --all-packages python -m apps.solar.interchange pack-run apps/solar/demo.json /tmp/run.zip
+uv run --all-packages python -m apps.solar.interchange verify-run /tmp/run.zip /tmp/verified-result.json
 # Sizing JSON contains monthly_demand_kwh and monthly_specific_kwh_kwp, each 12 positive values
 # (demand may be zero).
 uv run --all-packages python -m apps.solar.qualification --minutes 60
