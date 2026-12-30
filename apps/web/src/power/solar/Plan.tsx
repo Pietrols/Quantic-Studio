@@ -196,10 +196,12 @@ function DesignHead({ design, drawing }: { design: Design; drawing: Drawing | nu
   const copy = () => { const id = fresh(doc.designs, "design"); solar.edit({ designs: [...doc.designs, { ...design, id, name: `${design.name}, copy` }] }); solar.set({ designId: id, selected: null }); };
   const drop = () => { solar.edit({ designs: doc.designs.filter((d) => d.id !== design.id), studies: doc.studies.filter((s) => s.design_id !== design.id) }); solar.set({ designId: "", selected: null }); };
   const picture = async (file: File) => {
-    const url = await shrink(file), id = fresh(state.files, "picture");
+    const still = solar.stay(), url = await shrink(file), id = fresh(solar.state.files, "picture");
+    if (!still()) return;
     const problem = await solar.file(api.solar.addFile(solar.project, { id, name: file.name, kind: "picture", text: `${url.aspect}|${url.data}` }), `Picture ${file.name} added`);
+    if (!still()) return;
     setError(problem);
-    if (!problem) { solar.edit({ site: { ...site, underlay: { picture_id: id, width_m: 100, at: [0, 0], turn_deg: 0 } } }); solar.set({ tool: "scale" }); }
+    if (!problem) { solar.edit({ site: { ...solar.doc.site, underlay: { picture_id: id, width_m: 100, at: [0, 0], turn_deg: 0 } } }); solar.set({ tool: "scale" }); }
   };
   return <section><div className="bar"><label>Design <select aria-label="Design" value={design.id} onChange={(e) => solar.set({ designId: e.target.value, selected: null })}>{doc.designs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label><button onClick={() => { const id = fresh(doc.designs, "design"); solar.edit({ designs: [...doc.designs, newDesign(id, `Design ${doc.designs.length + 1}`)] }); solar.set({ designId: id, selected: null }); }}>New</button><button onClick={copy}>Copy</button><button onClick={drop}>Delete</button></div>
     {drawing && <dl className="facts"><dt>Modules</dt><dd>{number(drawing.module_count)}{drawing.idle.length ? `, ${drawing.idle.length} left over` : ""}{drawing.removed_by_shade.length ? `, ${drawing.removed_by_shade.length} left out for shade` : ""}</dd><dt>Power</dt><dd>{number(drawing.dc_kw, 1)} kWp</dd><dt>Strings</dt><dd>{drawing.strings.length} on {drawing.inverters.length} inverter{drawing.inverters.length === 1 ? "" : "s"}</dd></dl>}

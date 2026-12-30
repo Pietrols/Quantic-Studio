@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, ApiError } from "../api";
 import { bench } from "../store";
 import { Form, NumberBox, type F } from "./Form";
-import { fresh, newZone, number, withOwnCurve, type Item } from "./model";
+import { fresh, number, withOwnCurve, type Item } from "./model";
 import { solar, useSolar } from "./store";
 
 type Kind = "modules" | "inverters";
@@ -27,15 +27,13 @@ function One({ kind, title, fields }: { kind: Kind; title: string; fields: F[] }
   const { doc } = useSolar(), rows = doc[kind], [open, setOpen] = useState(""), [notes, setNotes] = useState<string[]>([]), [error, setError] = useState("");
   const used = (id: string) => doc.designs.filter((d) => (kind === "modules" ? d.segments.some((s) => s.module_id === id) : d.zones.some((z) => z.inverter_id === id)));
   const add = (value: Item, more: string[]) => {
-    const id = rows.some((r) => r.id === value.id) ? fresh(rows, value.id) : value.id;
-    // Areas that were drawn before there was any inverter get their zone now.
-    const designs = kind === "modules" || rows.length ? doc.designs : doc.designs.map((d) => ({ ...d, zones: [...d.zones, ...d.segments.filter((s) => !d.zones.some((z) => z.segment_ids.includes(s.id))).map((s, k) => newZone(`zone-${d.zones.length + k + 1}`, [s.id], id))] }));
-    solar.edit({ [kind]: [...rows, { ...value, id }], designs });
+    const id = solar.addEquipment(kind, value);
     setOpen(id); setNotes(more); setError("");
     bench.say("info", `${value.name} added to the project`);
   };
   const file = async (f: File) => {
-    try { const { value, notes: more } = await api.solar.equipmentFile(kind === "modules" ? "pan" : "ond", await f.text()); add(value, more); } catch (e) { if (e instanceof ApiError) setError(e.message); else throw e; }
+    const still = solar.stay();
+    try { const { value, notes: more } = await api.solar.equipmentFile(kind === "modules" ? "pan" : "ond", await f.text()); if (still()) add(value, more); } catch (e) { if (!still()) return; if (e instanceof ApiError) setError(e.message); else throw e; }
   };
   const change = (edited: Item) => {
     const next = kind === "modules" ? withOwnCurve(rows.find((r) => r.id === edited.id)!, edited) : edited;
@@ -51,9 +49,10 @@ function One({ kind, title, fields }: { kind: Kind; title: string; fields: F[] }
 function Search({ kind, onAdd }: { kind: Kind; onAdd: (value: Item, notes: string[]) => void }) {
   const [words, setWords] = useState(""), [found, setFound] = useState<Awaited<ReturnType<typeof api.solar.search>> | null>(null);
   const look = async () => { try { setFound(await api.solar.search(kind, words)); } catch (e) { solar.complain(e); } };
+  const take = async (name: string) => { const still = solar.stay(); try { const { value, notes } = await api.solar.equipment(kind, name); if (still()) onAdd(value, notes); } catch (e) { solar.complain(e); } };
   return <section className="way wide"><h3>From the library</h3><p>{kind === "modules" ? "21,535 modules" : "3,264 inverters"} of the California Energy Commission, state of 2019. Newer models come as {kind === "modules" ? "PAN" : "OND"} files from their maker.</p>
     <form className="bar" onSubmit={(e) => { e.preventDefault(); void look(); }}><input type="text" aria-label={`Search ${kind}`} placeholder={kind === "modules" ? "Maker, model or watts" : "Maker or model"} value={words} onChange={(e) => setWords(e.target.value)} /><button className="primary">Search</button></form>
-    {found && <><p className="note">{found.total ? `${found.total} found${found.total > found.rows.length ? `, the ${found.rows.length} largest are shown` : ""}` : "Nothing found. Try fewer words"}</p><div className="scroll shelf"><table><tbody>{found.rows.map((r) => <tr key={r.name}><td>{r.name.replaceAll("_", " ")}</td><td>{r.watt >= 1000 ? `${number(r.watt / 1000, 1)} kW` : `${number(r.watt, 1)} W`}</td><td>{r.note}</td><td><button onClick={() => void api.solar.equipment(kind, r.name).then(({ value, notes }) => onAdd(value, notes), (e) => solar.complain(e))}>Add</button></td></tr>)}</tbody></table></div></>}</section>;
+    {found && <><p className="note">{found.total ? `${found.total} found${found.total > found.rows.length ? `, the ${found.rows.length} largest are shown` : ""}` : "Nothing found. Try fewer words"}</p><div className="scroll shelf"><table><tbody>{found.rows.map((r) => <tr key={r.name}><td>{r.name.replaceAll("_", " ")}</td><td>{r.watt >= 1000 ? `${number(r.watt / 1000, 1)} kW` : `${number(r.watt, 1)} W`}</td><td>{r.note}</td><td><button onClick={() => void take(r.name)}>Add</button></td></tr>)}</tbody></table></div></>}</section>;
 }
 function Curves({ inverter, onChange }: { inverter: Item; onChange: (next: Item) => void }) {
   type Curve = { v_dc_v: number | null; points: [number, number][] };
