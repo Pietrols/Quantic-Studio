@@ -9,6 +9,7 @@ import math
 import numpy as np
 import pytest
 from qe_core.studies.plant import validate_plant_command
+from qe_power.native.study import run_plant_study
 from test_unbalanced_load_flow import KINDS, command, load, network, solve
 
 MILE, FOOT = 1.609344, 0.0003048
@@ -112,3 +113,28 @@ def test_twin_lines_and_bad_matrices():
     assert any("must be smaller" in d.message for d in validate_plant_command(command(loads, untransposed_lines=[row | {"x_ab_ohm_per_km": 0.5}]), model))
     assert any("twice" in d.message for d in validate_plant_command(command(loads, untransposed_lines=[row, row]), model))
     assert any("Unknown line" in d.message for d in validate_plant_command(command(loads, untransposed_lines=[row | {"line_id": "ghost"}]), model))
+
+
+@pytest.mark.parametrize("own,mutual,word", [
+    (0.2 + 0.4j, 0.05 - 0.2j, "magnetic field"),  # reactances singular: three equal currents would need no field
+    (0.4j, -0.2j, "magnetic field"),  # the whole matrix is singular, its inverse does not exist
+    (0.2 + 0.4j, 0.05 - 0.2000001j, "magnetic field"),  # not singular, but no line
+    (0.4j, -0.19999999j, "magnetic field"),  # an inverse exists on paper, without a correct digit left
+    (0.01 + 0.4j, 0.05 + 0.1j, "power instead of losses"),
+])
+def test_a_matrix_that_no_line_can_have_is_refused_by_name(own, mutual, word):
+    """Each passes the check pair by pair in the command, so only the matrix as a whole shows the mistake."""
+    model = network()
+    model["loads"] = [load("one", 0.05, 0.02)]
+    order = command([("one", "star", (100, 0, 0))], untransposed_lines=[matrix("K", (own, mutual, mutual, own, mutual, own))])
+    assert validate_plant_command(order, model) == []
+    result, notes = run_plant_study(model, order)
+    assert result is None and [(d.code, d.element_ref["element_id"]) for d in notes] == [("LINE_MATRIX", "K")]
+    assert word in notes[0].message
+
+
+def test_matrices_with_unequal_phases_that_a_line_can_have_are_accepted():
+    model = network()
+    model["loads"] = [load("one", 0.05, 0.02)]
+    for z in (FOUR_WIRE, THREE_WIRE):
+        assert solve(model, command([("one", "star", (100, 0, 0))], untransposed_lines=[matrix("K", z, MILE)]))

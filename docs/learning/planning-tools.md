@@ -24,6 +24,11 @@ Money saved in ten years is worth less than money today. The study brings everyt
 It takes the set of banks with the lowest cost. Voltage comes first: a set that keeps voltages in the band always beats one
 that does not, whatever it costs.
 
+### Loads without supply
+
+Behind an open switch there is no voltage, so nothing can be too low there. The study lists such loads as exceeded limits, and says
+that voltages, losses and money belong to the supplied part only. A place without supply cannot take a bank.
+
 ### Is it really the best?
 
 With up to 600 combinations it calculates every one, so the answer is the best on your list. With more it climbs: from nothing, and

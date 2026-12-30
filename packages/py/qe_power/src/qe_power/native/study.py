@@ -1,6 +1,7 @@
 """Common frame of the plant studies: validate, prepare the network, and build the shared result (CC-9)."""
 from importlib import import_module
 
+from numpy.linalg import LinAlgError
 from qe_core.power import apply_scenario
 from qe_core.studies.plant import validate_plant_command
 
@@ -78,6 +79,10 @@ def run_plant_study(network, command, scenario_id=None, grid_ids=None, progress=
         found, notes = study(model, command, grid_ids, progress or (lambda *_: None))
     except StudyError as exc:
         return None, exc.diagnostics or [diagnostic("STUDY_REFUSED", str(exc), command["study"], command["id"], "command")]
+    except (LinAlgError, RuntimeError) as exc:
+        if "singular" not in str(exc).lower():
+            raise
+        return None, [diagnostic("SINGULAR_NETWORK", f"The equations of this network have no unique solution ({exc}). Check for impedances that are zero or cancel each other", command["study"], command["id"], "command")]
     empty = {"status": "completed", "summary": [], "tables": [], "charts": [], "limits_checked": False, "violations": [], "working": [], "assumptions": [], "messages": []}
     return {"schema_version": "1.0.0", "study": command["study"], "network_id": model["network_id"], "command_id": command["id"], "scenario_id": scenario_id,
             **empty, **found, "provenance": provenance(network, command, scenario_id, grid_ids)}, notes

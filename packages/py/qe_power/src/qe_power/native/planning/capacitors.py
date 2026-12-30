@@ -18,6 +18,7 @@ import numpy as np
 from qe_power.native.core import compile_model
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
+from qe_power.native.loadflow.report import without_supply
 from qe_power.native.protection.through import ThroughFault
 from qe_power.native.study import StudyError, axis, chart, column, fact, prepared, table
 
@@ -171,13 +172,19 @@ def capacitor_study(model, command, grid_ids, progress):
     nothing = (0,) * len(search.most)
     if math.isinf(search.trial(nothing)[0]):
         raise StudyError("The load flow without new banks does not converge at one of the load levels")
+    # Which terminals have supply follows from the topology, so it is the same at every load level and with every bank.
+    alive = search.trial(nothing)[2][0][0] > 0
+    lost = [p["terminal_id"] for p, node in zip(command["places"], search.nodes, strict=True) if not alive[node]]
+    if lost:
+        raise StudyError(f"No supply at {', '.join(lost)}, so a bank there does nothing. Close the switch or take the place off the list")
+    dead = without_supply(model, {"terminals": [{"terminal_id": t, "supplied": bool(alive[k])} for t, k in whole.terminal_to_node.items()]})
     best, path, complete = search.run()
     (fault, cost, solved), (fault_before, cost_before, before) = search.trial(best), search.trial(nothing)
     names = {}
     for name, node in whole.terminal_to_node.items():
         names.setdefault(node, name)
     low, high = command["v_min_pu"], command["v_max_pu"]
-    violations = []
+    violations = list(dead)
     for case, (volts, _) in zip(search.cases, solved, strict=True):
         for node in search.watched:
             v = float(volts[node])
@@ -198,6 +205,8 @@ def capacitor_study(model, command, grid_ids, progress):
         (c, weak), (d, strong) = extreme(new)
         levels.append((None, [case.level["load_percent"], case.level["hours"], 1000 * old[1], 1000 * new[1], a, c, weak, b, d, strong]))
     messages = []
+    if dead:
+        messages.append(f"Without supply: {', '.join(row['element_id'] for row in dead)}. Voltages, losses and money below are those of the supplied part only")
     if not any(best):
         messages.append("No bank on the list pays for itself, and the voltages need none" if fault_before <= SAME else "No bank on the list improves the voltages")
     if not complete:

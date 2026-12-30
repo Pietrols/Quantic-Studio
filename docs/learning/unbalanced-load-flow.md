@@ -39,6 +39,10 @@ remains:
 The study puts these means into the sequence networks and adds what is left as one more current at each end, renewed in every round.
 Give the matrix per km, with earth wires already eliminated, as line programs print it.
 
+Can any nine numbers be a line? No. For currents I, the losses are I* R I and the energy in the magnetic field goes with I* X I.
+Losses are never negative, so R has no eigenvalue below zero. A field always needs energy, so every eigenvalue of X is above zero.
+The study checks both before it solves, and names the line that fails. A matrix that passes always has an inverse.
+
 ## A rule for the workshop
 
 For one load between two phases:

@@ -164,3 +164,18 @@ def test_an_overloaded_feeder_is_refused_and_not_priced():
         load["p_mw"] = 9
     result, notes = run_plant_study(heavy, command([("p5", 1)]))
     assert result is None and "does not converge" in notes[0].message
+
+
+def test_a_load_without_supply_is_an_exceeded_limit_and_not_a_pass():
+    network, order = feeder(3), command([("p3", 2)])
+    good = solve(order, network)
+    assert good["violations"] == []
+    network["terminals"].append(network["terminals"][-1] | {"id": "island", "name": "island"})
+    network["loads"].append({"id": "lost", "name": "lost", "bus": {"terminal": "island"}, "model": "constant_power", "p_mw": 0.4, "q_mvar": 0.1})
+    result = solve(order, network)
+    assert result["limits_checked"] and result["violations"] == [{"kind": "no_supply", "element_id": "lost", "value": 0.4, "limit": 0.0, "unit": "MW"}]
+    assert any("Without supply: lost" in m and "supplied part only" in m for m in result["messages"])
+    assert facts(result) == pytest.approx(facts(good))  # the supplied part is as before
+    # A place without supply cannot take a bank.
+    refused, notes = run_plant_study(network, command([("p3", 2), ("island", 2)]))
+    assert refused is None and "No supply at island" in notes[0].message

@@ -199,3 +199,50 @@ def test_reference_machines_on_one_bus_share_what_the_schedule_leaves():
     machines = [{"machine_id": m, "inertia_h_s": 4, "xd_transient_pu": 0.3, "damping_pu": 0} for m in ("sg", "sh", "s2")]
     result, _ = solve(model, fault_terminal_id="M", fault_r_ohm=1e9, machines=machines, find_critical_time=False)
     assert max(np.ptp(s["y"]) for s in result["charts"][0]["series"]) < 1e-3
+
+
+class Broken:
+    """The real integrator, but one of its calls gives up half way, or returns numbers that are not finite."""
+
+    def __init__(self, call, how):
+        self.call, self.how, self.count = call, how, 0
+
+    def __call__(self, slope, span, state, **options):
+        self.count += 1
+        if self.count != self.call:
+            return solve_ivp(slope, span, state, **options)
+        middle = (span[0] + span[1]) / 2
+        part = solve_ivp(slope, (span[0], middle), state, method="DOP853")
+        if self.how == "gives up":
+            part.status, part.success, part.message = -1, False, "Required step size is less than spacing between numbers."
+        elif self.how == "not finite":
+            part = solve_ivp(slope, span, state, method="DOP853")
+            part.y[0, -1] = np.nan
+        return part  # "stops early": reports success, although the end was not reached
+
+
+@pytest.mark.parametrize("how", ["gives up", "not finite", "stops early"])
+@pytest.mark.parametrize("call,phase", [(1, "during the fault"), (2, "after clearing")])
+@pytest.mark.parametrize("detailed", [False, True])
+def test_a_failed_simulation_is_never_a_stable_one(monkeypatch, how, call, phase, detailed):
+    from qe_power.native import dynamics
+
+    network, order = one_machine(), command(find_critical_time=False)
+    if detailed:
+        folder = Path("examples/power_station_v1")
+        network = json.loads((folder / "network.json").read_text())
+        order = json.loads((folder / "stability-with-controls.json").read_text()) | {"find_critical_time": False}
+    monkeypatch.setattr(dynamics, "solve_ivp", Broken(call, how))
+    result, notes = run_plant_study(network, order)
+    assert result is None and len(notes) == 1
+    assert f"failed {phase}" in notes[0].message and "nothing is known about stability" in notes[0].message
+
+
+@pytest.mark.parametrize("call", [3, 4, 7, 8])
+def test_a_failed_simulation_gives_no_critical_time(monkeypatch, call):
+    """Calls 1 and 2 are the given fault; the search for the critical time starts with call 3."""
+    from qe_power.native import dynamics
+
+    monkeypatch.setattr(dynamics, "solve_ivp", Broken(call, "gives up"))
+    result, notes = run_plant_study(one_machine(), command())
+    assert result is None and "critical clearing time cannot be found" in notes[0].message

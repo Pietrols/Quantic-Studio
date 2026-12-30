@@ -9,4 +9,7 @@ three pairs). They replace the series data of that line in this study only. With
 The matrix is in the command and not in the network, because only this study uses it. When fault studies need it too, it should move
 into the line type.
 
+A matrix that no line can have is refused with the code `LINE_MATRIX` and the name of the line: R may not have a negative eigenvalue, and
+every eigenvalue of X must be above zero.
+
 The result has one more table: phase voltages with their angles.

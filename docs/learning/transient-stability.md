@@ -87,6 +87,12 @@ Without any fault: if you push the plant a little, does it come to rest? The stu
 eigenvalues s = growth + j 2 pi f. Damping ratio = -growth / |s|. A machine against a grid swings at 1 to 2 Hz. Below 3 to 5 %
 damping, operators worry.
 
+## When the simulation itself fails
+
+"Stable" means: the simulation reached its end and no machine fell out of step. If the integrator gives up half way, nobody
+knows what comes after. So the study then has no result at all, and says at which moment and in which phase it stopped. The search
+for the critical time does the same, because one failed trial would move the answer.
+
 ## What it does not do
 
 | Missing | Why |

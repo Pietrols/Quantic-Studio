@@ -21,6 +21,7 @@ import math
 from dataclasses import replace
 
 import numpy as np
+from qe_core.validation import diagnostic
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
@@ -36,6 +37,7 @@ from qe_power.native.loadflow.report import without_supply
 from qe_power.native.study import StudyError, column, fact, prepared, table
 
 ROUNDS, TOLERANCE = 200, 1e-9
+MATRIX_MARGIN = 1e-6  # numerical, not a rule of any standard: an eigenvalue this small beside the largest counts as zero
 SEQUENCES = np.linalg.inv(PHASES)
 DELTA = np.array([[1, -1, 0], [0, 1, -1], [-1, 0, 1]])  # a to b, b to c, c to a
 EXPONENT = {"constant_impedance": 2.0, "constant_current": 1.0, "constant_power": 0.0}
@@ -116,12 +118,31 @@ def _negative(snapshot, sources, alive):
     return splu(coo_matrix((values, (rows, cols)), shape=(size, size), dtype=complex).tocsc())
 
 
+def _not_a_line(z):
+    """Why this symmetric phase impedance matrix cannot belong to a line, or an empty text.
+
+    With any currents I the losses are I* R I and the energy in the magnetic field is proportional to I* X I. Losses cannot be
+    negative, so R has no negative eigenvalue. A field needs energy, so every eigenvalue of X is above zero, and then Z has an inverse.
+    """
+    if not np.all(np.isfinite(z)):
+        return "the impedance matrix holds values that are not finite"
+    r, x = np.linalg.eigvalsh(z.real), np.linalg.eigvalsh(z.imag)
+    if x[0] <= MATRIX_MARGIN * x[-1]:
+        return f"the reactances do not fit together. Some set of currents would need no magnetic field (smallest eigenvalue {x[0]:.3g} ohm/km, largest {x[-1]:.3g}). Check the values between the phases"
+    if r[0] < -MATRIX_MARGIN * np.abs(z).max():
+        return f"the resistances do not fit together. Some set of currents would produce power instead of losses (smallest eigenvalue {r[0]:.3g} ohm/km). Check the values between the phases"
+    return ""
+
+
 class _Untransposed:
     """Lines with a phase impedance matrix, as the difference from their mean."""
 
     def __init__(self, command):
         self.rows = {row["line_id"]: np.array([[complex(row[f"r_{k}_ohm_per_km"], row[f"x_{k}_ohm_per_km"]) for k in line] for line in (("aa", "ab", "ca"), ("ab", "bb", "bc"), ("ca", "bc", "cc"))])
                      for row in command.get("untransposed_lines") or []}
+        problems = [diagnostic("LINE_MATRIX", f"{name}: {why}", "line", name, "untransposed_lines") for name, z in self.rows.items() if (why := _not_a_line(z))]
+        if problems:
+            raise StudyError(diagnostics=problems)
 
     def averaged(self, model):
         """The network with mean values in these lines: self minus mutual, and self plus twice the mutual in zero sequence."""
