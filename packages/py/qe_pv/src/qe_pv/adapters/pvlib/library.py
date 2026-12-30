@@ -173,7 +173,7 @@ def read_pan(text):
 
 def diode_of(module, n):
     """The diode numbers of a file. Light current and dark current follow from open and short circuit."""
-    from .models import GAP
+    from .models import GAP, SHUNT
 
     series, isc, voc = module["cells"]["in_series"], module["i_sc_a"], module["v_oc_v"]
     a = n["Gamma"] * series * K_OVER_Q * 298.15
@@ -181,7 +181,7 @@ def diode_of(module, n):
     rise_sc, rise_oc = math.expm1(isc * rs / a), math.expm1(voc / a)
     dark = (isc * (1 + rs / rsh) - voc / rsh) / (rise_oc - rise_sc)
     return {"alpha_isc_a_per_k": module["alpha_isc_percent_per_k"] / 100 * isc, "ideality": n["Gamma"], "ideality_per_k": n["muGamma"] or 0.0, "i_light_a": dark * rise_oc + voc / rsh, "i_dark_a": dark, "r_shunt_ohm": rsh,
-            "r_shunt_dark_ohm": max(rsh, n["Rp_0"] or 4 * rsh), "r_shunt_exponent": n["Rp_Exp"] or 5.5, "r_series_ohm": rs, "cells_in_series": series, "gap_ev": GAP[module["technology"]]}
+            "r_shunt_dark_ohm": max(rsh, n["Rp_0"] or 4 * rsh), "r_shunt_exponent": n["Rp_Exp"] or SHUNT[module["technology"]], "r_series_ohm": rs, "cells_in_series": series, "gap_ev": GAP[module["technology"]]}
 
 
 def read_ond(text):

@@ -10,11 +10,15 @@ import pvlib
 from scipy.optimize import least_squares
 
 K_OVER_Q = 8.617333262e-5  # V/K, Boltzmann constant over elementary charge (CODATA 2018)
-GAP = {"mono": 1.12, "poly": 1.12, "cdte": 1.5, "cis": 1.03, "a_si": 1.7}  # eV
+# Energy gap in eV: silicon after De Soto and others (2006), CdTe and CIS after Madelung (2004), both from the table in the pvlib 0.16.1
+# documentation of calcparams_desoto; amorphous silicon after Masters (2004), page 495 (1.75 eV with hydrogen).
+GAP = {"mono": 1.121, "poly": 1.121, "cdte": 1.475, "cis": 1.010, "a_si": 1.75}
+# How fast the shunt resistance falls with light: Mermoud and Lejeune (2010), 2.0 for CdTe and 5.5 for the others.
+SHUNT = {"mono": 5.5, "poly": 5.5, "cdte": 2.0, "cis": 5.5, "a_si": 5.5}
 
 
 def sun(times, site, temperature=12.0):
-    """{height, bearing, zenith} in degrees with refraction, for UTC times."""
+    """{height, bearing, zenith} in degrees with refraction, for UTC times. 12 degC is the default of pvlib; it moves the refraction only."""
     pressure = pvlib.atmosphere.alt2pres(site["altitude_m"])
     found = pvlib.solarposition.spa_python(pd.DatetimeIndex(times), site["latitude_deg"], site["longitude_deg"], altitude=site["altitude_m"], pressure=pressure, temperature=temperature)
     return {"height": found["apparent_elevation"].to_numpy(), "bearing": found["azimuth"].to_numpy(), "zenith": found["apparent_zenith"].to_numpy()}
@@ -80,6 +84,7 @@ def glass(settings, aoi, tilts):
     if model == "ashrae":
         name, extra = "ashrae", {"b": settings["b0"]}
     else:
+        # Glass after De Soto and others (2006): refractive index 1.526, extinction 4 per m, 2 mm thick. Coat 1.29: pvlib documentation of iam.physical.
         name, extra = "physical", {"n": 1.526, "K": 4.0, "L": 0.002} | ({"n_ar": 1.29} if model == "fresnel_coated" else {})
     direct = np.nan_to_num(np.asarray(getattr(pvlib.iam, name)(aoi, **extra), dtype=float))
     # The integral over the sky is slow, so it is made once for each angle in steps of five degrees, and read between them.
@@ -151,7 +156,7 @@ def fit_diode(module):
         rise_sc, rise_oc = math.expm1(min(700, isc * rs / a)), math.expm1(min(700, voc / a))
         io = max(1e-30, (isc * (1 + rs / rsh) - voc / rsh) / (rise_oc - rise_sc))
         return {"alpha_isc_a_per_k": alpha, "ideality": ideality, "ideality_per_k": x[3], "i_light_a": io * rise_oc + voc / rsh, "i_dark_a": io, "r_shunt_ohm": rsh,
-                "r_shunt_dark_ohm": rsh * (math.exp(x[4]) if weak else 4.0), "r_shunt_exponent": 5.5, "r_series_ohm": rs, "cells_in_series": cells, "gap_ev": gap}
+                "r_shunt_dark_ohm": rsh * (math.exp(x[4]) if weak else 4.0), "r_shunt_exponent": SHUNT[module["technology"]], "r_series_ohm": rs, "cells_in_series": cells, "gap_ev": gap}
 
     def misses(x):
         m = model(x)

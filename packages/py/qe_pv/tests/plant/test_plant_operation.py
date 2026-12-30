@@ -191,6 +191,15 @@ def test_bill_by_hand():
     assert parts["total"] == pytest.approx(sum(parts[k] for k in ("energy", "demand", "fixed", "export", "fuel")))
 
 
+def test_a_typical_year_has_twelve_bills():
+    """8,760 hours from midnight in Greenwich reach into January again in Zambia. 20 kW all year: 12 x 20 x 10 and 12 x 7 (review of PR 103)."""
+    start = [datetime(2025, 1, 1, tzinfo=UTC) + timedelta(hours=k) for k in range(8760)]
+    when = calendar({"start": start, "hours": np.ones(8760), "zone": ZoneInfo("Africa/Lusaka")})
+    assert when[0][0] == when[-1][0] == 0 and len({m for m, *_ in when}) == 12
+    parts = bill(BASE | {"tariff": TARIFF | {"demand_charge": 10, "fixed_monthly": 7}}, {"imported": np.full(8760, 20.0), "exported": np.zeros(8760), "fuel_l": np.zeros(8760)}, when, np.ones(8760))
+    assert parts["demand"] == 2400 and parts["fixed"] == 84
+
+
 def test_years_by_hand():
     """Sun of 10 kW for every hour of a year, all used: 87600 kWh. Saving 8760 in the first year, 2 % less light and 5 % more price each year."""
     w = days(365)
