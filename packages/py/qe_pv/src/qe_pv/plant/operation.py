@@ -82,8 +82,11 @@ def export_limit(grid):
     return min((x for x in limits if x is not None), default=math.inf)
 
 
-def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery=True):
-    """{flow: kW for each interval} and the state of charge in kWh at the end of each interval."""
+def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery=True, headroom=None):
+    """{flow: kW for each interval} and the state of charge in kWh at the end of each interval.
+
+    `headroom`: kW that the solar inverters could give beside the sun. A battery on their direct-current side has no other way out or in.
+    """
     b = operation["battery"] if battery else None
     g, grid = operation["generator"], operation["grid"]
     critical = operation["demand"]["critical_percent"] / 100
@@ -102,19 +105,23 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
         s, need = float(sun[k]), float(demand[k])
         if s < 0:  # at night the plant itself is a small load
             need, s = need - s, 0.0
+        shared = b is not None and b["coupling"] == "dc" and headroom is not None
+        way_out = min(b["discharge_kw"], float(headroom[k])) if shared else b["discharge_kw"] if b else 0.0
+        way_in = float(headroom[k]) + s if shared else math.inf  # the inverters turned round: all of their rating
         whole = need
         forms = b is not None and b["forms_island"] and state > low + 1e-9
         if tank:
             most, urgent = tank.needs(k, h)
             # What can feed a pump whose tank is nearly empty. With the grid the battery keeps its reserve; in an outage it is there for this.
-            stored = min(b["discharge_kw"], max(0.0, state - (keep if on[k] else low)) * out_of / h) if b else 0.0
+            stored = min(way_out, max(0.0, state - (keep if on[k] else low)) * out_of / h) if b else 0.0
             if on[k] and b and b["coupling"] == "dc" and clipped[k] > 0:
                 stored = 0.0  # this hour the battery takes in what the inverter turns away, so it gives nothing
             supply = s + most_in + stored if on[k] else s + stored + g["p_kw"] if g else s + stored if forms else 0.0
             if tank.own:
                 direct = tank.usable(s, most)
                 s -= direct
-                more = min(most - direct, max(0.0, supply - direct - need)) if urgent else 0.0
+                # The drive needs its least power from both sources together, or it cannot lift the water.
+                more = max(0.0, tank.usable(direct + max(0.0, supply - direct - need), most) - direct) if urgent else 0.0
                 flows["pump_direct"][k] = direct
                 pumping = direct + more
                 need += more
@@ -142,14 +149,14 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
             sent = min(spare, most_out)
             flows["not_made"][k] = spare - sent
             if peak is not None and charge == 0:  # what was stored above the limit comes out below it
-                discharge = min(b["discharge_kw"], max(0.0, state - keep) * out_of / h, need + max(0.0, peak - spare))
+                discharge = min(way_out, max(0.0, state - keep) * out_of / h, need + max(0.0, peak - spare))
                 served_first = min(need, discharge)
                 need -= served_first
                 sent += discharge - served_first
             elif b and need > 0 and charge == 0:
                 wanted = {"own_use": need, "peak": max(0.0, need - b["peak_kw"]), "hours": need if hour in b["discharge_hours"] else 0.0, "outage_only": 0.0}[b["use"]]
                 wanted = max(wanted, need - most_in)  # better empty than dark
-                discharge = min(wanted, b["discharge_kw"], max(0.0, state - keep) * out_of / h)
+                discharge = min(wanted, way_out, max(0.0, state - keep) * out_of / h)
                 need -= discharge
             brought = min(need, most_in)
             need -= brought
@@ -163,7 +170,7 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
                 less = min(over, discharge)
                 discharge, over = discharge - less, over - less
                 if b and discharge == 0:
-                    more = min(over, room - charge)
+                    more = max(0.0, min(over, room - charge, way_in - charge))
                     charge, over = charge + more, over - more
                 more = min(over, most_out - sent)
                 sent, flows["dumped"][k] = sent + more, over - more
@@ -171,11 +178,11 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
                 # The reserve for outages fills up again as soon as the grid is back; more than that only in the chosen hours.
                 full = size if hour in b["grid_charge_hours"] else keep
                 ceiling = min(most_in, b["peak_kw"]) if b["use"] == "peak" else most_in
-                extra = max(0.0, min(room - charge, ceiling - brought, (full - state) / into / h - charge))
+                extra = max(0.0, min(room - charge, way_in - charge, ceiling - brought, (full - state) / into / h - charge))
                 charge += extra
                 brought += extra
         else:
-            ready = min(b["discharge_kw"], max(0.0, state - low) * out_of / h) if b else 0.0
+            ready = min(way_out, max(0.0, state - low) * out_of / h) if b else 0.0
             have = ready if forms else 0.0
             if g and need > (s if forms else 0.0) + have + 1e-9:
                 # The generator carries what is missing, but never less than its lowest load. Then the sun has to step back.
@@ -185,9 +192,10 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
                 used = min(s, max(0.0, need - made))
                 discharge = min(ready, max(0.0, need - made - used))
                 over = max(0.0, made - need)
-                charge = min(room, over + s - used) if b and discharge == 0 else 0.0
-                from_sun = max(0.0, charge - over)
-                flows["dumped"][k] = max(0.0, over - charge)
+                stored = min(over, way_in)  # of the generator; the sun needs no inverter to reach the battery
+                charge = min(room, stored + s - used) if b and discharge == 0 else 0.0
+                from_sun = max(0.0, charge - stored)
+                flows["dumped"][k] = over - (charge - from_sun)
                 flows["not_made"][k] = s - used - from_sun
                 need = max(0.0, need - made - used - discharge)
             elif forms:
@@ -247,6 +255,23 @@ def _rate_of_return(flows):
     return low
 
 
+def through_inverters(flow, coupling=None, limit=None):
+    """kW at the output of the solar inverters in one interval, after the dispatch. `flow[name]` holds the columns of the stored result.
+
+    The column inverter_kw is what the sun could give. What nobody takes never leaves the inverters, so it carries no reactive power.
+    A battery on the direct-current side passes the same inverters. One beside them, and a generator, do not.
+    """
+    meter, able = flow["meter_kw"], max(0.0, flow["inverter_kw"])
+    if "served_kw" not in flow:
+        out = meter
+    elif coupling == "dc":
+        out = flow["served_kw"] + flow["exported_kw"] + flow["dumped_kw"] - flow["imported_kw"] - flow["generated_kw"]
+    else:
+        out = meter - flow["not_made_kw"] - flow["no_voltage_kw"] - flow.get("pump_direct_kw", 0.0)
+    held = limit is not None and meter >= limit - 1e-6  # then the difference to the meter is no loss on the way
+    return max(0.0, out) * (able / meter if meter > 0 and not held else 1.0)
+
+
 def sun_to_demand(operation, flows, state, hours, fade=1.0):
     """kW of sun that reach the demand in each interval, straight or through the battery.
 
@@ -274,7 +299,7 @@ def sun_to_demand(operation, flows, state, hours, fade=1.0):
 
 
 def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda *_: None, year=1):
-    """`plant_year(year)` -> (power at the meter, input power turned away by the inverters), for a year of operation.
+    """`plant_year(year)` -> (power at the meter, input power turned away by the inverters, what the inverters could give beside it), for a year of operation.
 
     Energy, bill and hours belong to `year`, the same as every other table of the study. The years of the money start at 1.
     """
@@ -282,8 +307,8 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
     demand = demand_of(operation, when, weather, profiles)
     on = outages_of(operation, when)
     fade_in = lambda y: (1 - operation["battery"]["yearly_fade_percent"] / 100) ** (y - 1) if operation["battery"] else 1.0  # noqa: E731
-    sun, clipped = plant_year(year)
-    flows, state = dispatch(operation, sun, clipped, demand, on, when, hours, fade_in(year))
+    sun, clipped, headroom = plant_year(year)
+    flows, state = dispatch(operation, sun, clipped, demand, on, when, hours, fade_in(year), headroom=headroom)
     before, _ = dispatch(operation, np.zeros(len(sun)), np.zeros(len(sun)), demand, on, when, hours, battery=False)
     energy = {k: float(np.sum(flows[k] * hours)) for k in FLOWS}
     made = float(np.sum(np.maximum(sun, 0) * hours))
@@ -316,8 +341,8 @@ def evaluate(operation, plant_year, weather, profiles, complete, progress=lambda
             progress(y / money["years"], f"year {y}")
             low, high = max(m for m in marks if m <= y), min(m for m in marks if m >= y)
             w = (y - low) / (high - low) if high > low else 0.0
-            now, off = (known[low][i] * (1 - w) + known[high][i] * w for i in (0, 1))
-            own, _ = dispatch(operation, now, off, demand, on, when, hours, fade_in(y))
+            now, off, beside = (known[low][i] * (1 - w) + known[high][i] * w for i in (0, 1, 2))
+            own, _ = dispatch(operation, now, off, demand, on, when, hours, fade_in(y), headroom=beside)
             rise, cost_rise = ((1 + money[k] / 100) ** (y - 1) for k in ("tariff_growth_percent", "cost_growth_percent"))
             saving = (answer["bill"]["before"]["total"] - bill(operation, own, when, hours)["total"]) * rise
             cost = money["yearly_maintenance"] * cost_rise + sum(r["cost"] for r in money["replacements"] if r["year"] == y)

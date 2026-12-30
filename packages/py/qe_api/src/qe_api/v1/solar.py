@@ -33,8 +33,10 @@ from qe_pv.adapters.pvlib import library
 from qe_pv.adapters.pvlib.weather import average_days, read_profile, read_weather
 from qe_pv.plant.cad import DrawingError, read_dxf
 from qe_pv.plant.measured import MeasuredError, compare
+from qe_pv.plant.operation import through_inverters
 from qe_pv.plant.replay import ReplayError, pack, report, unpack
 from qe_pv.plant.series import MOST, refuse_values, run_series
+from qe_pv.plant.simulate import grid_limit
 from qe_pv.plant.study import ENGINE, preview, run
 from qe_pv.plant.weather import WeatherError, arrays, check, thin
 from qe_report import PDFRenderError, render_pdf
@@ -591,8 +593,9 @@ def register(api, store, jobs, lock):
         row, design = study(value, body.study_id), resolve(value, body.study_id)
         delivery = design["conditions"]["delivery"]
         factor = delivery.get("power_factor", 1)
-        # The power factor belongs to the output of the inverters, in the direction that the conditions name.
-        reactive = max(0.0, columns["inverter_kw"][k]) * math.tan(math.acos(factor)) * (-1 if delivery.get("reactive") == "take" else 1)
+        # The power factor belongs to what really leaves the inverters, in the direction that the conditions name.
+        battery = (design["operation"] or {}).get("battery")
+        reactive = through_inverters({name: values[k] for name, values in columns.items()}, battery and battery["coupling"], grid_limit(delivery)) * math.tan(math.acos(factor)) * (-1 if delivery.get("reactive") == "take" else 1)
         if any(i.get("output") == "dc" for i in design["inverters"]):
             raise fail(422, "DIRECT_CURRENT", "This plant feeds a direct-current network. The load flow of the workbench is for alternating current", body.study_id, "terminal_id", "study")
         identifier = f"solar-{body.study_id}"

@@ -358,6 +358,8 @@ def test_new_parts_over_http(client):
     curve = [[0, 60, 0], [40, 55, 60], [80, 42, 74], [120, 18, 55]]
     pump = {"name": "Return water", "use": "fill", "tank_m3": 600, "first_percent": 60, "alarm_percent": 20, "flow_m3_h": [35] * 24, "month_factor": [1] * 12, "static_head_m": 25, "friction_head_m": 12, "rated_m3_h": 80, "curve": curve, "count": 1, "motor_efficiency_percent": 92, "speed": "variable", "own_drive": False}
     operation = copy.deepcopy(value["operations"][0]) | {"id": "pumps", "name": "With a pump", "pump": pump, "money": None}
+    operation["demand"] |= {"weekday_kw": [90.0] * 24, "weekend_kw": None}  # less than the sun at noon, and nothing may be exported
+    operation["grid"]["export_limit_kw"] = 0
     weather = client.get(f"{BASE}/solar/files/{value['studies'][0]['weather_id']}").json()
     lines = ["time,ghi,air_c"] + [f"2025-06-{d:02d}T{h:02d}:00,{weather['ghi'][(d + 150) * 24 + h]},{weather['air_c'][(d + 150) * 24 + h]}" for d in range(1, 9) for h in range(24)]
     assert weather["start_utc"] == "2024-12-31T22:00:00Z"  # local midnight, so index and local hour agree
@@ -386,7 +388,15 @@ def test_new_parts_over_http(client):
         assert part in text
     terminal = client.get(BASE).json()["documents"]["network"]["data"]["terminals"][0]["id"]
     answer = client.post(f"{BASE}/solar/to-network", json={"study_id": "hill", "run_id": run_id, "terminal_id": terminal}).json()
-    assert answer["generator"]["q_mvar"] == pytest.approx(-c["inverter_kw"][answer["interval"]] * math.sqrt(1 - 0.81) / 0.9 / 1000, abs=2e-6)
+    # Only what leaves the inverters carries reactive power: in most hours of this plant nobody takes all of the sun, and nothing may be exported.
+    coupled, held_back = operation["battery"]["coupling"] == "dc", 0
+    for k in [answer["interval"], *range(6, 192, 5)]:
+        q = client.post(f"{BASE}/solar/to-network", json={"study_id": "hill", "run_id": run_id, "terminal_id": terminal, "moment": k}).json()["generator"]["q_mvar"]
+        out = c["served_kw"][k] + c["exported_kw"][k] + c["dumped_kw"][k] - c["imported_kw"][k] - c["generated_kw"][k] if coupled else c["meter_kw"][k] - c["not_made_kw"][k] - c["no_voltage_kw"][k]
+        way = c["inverter_kw"][k] / c["meter_kw"][k] if c["meter_kw"][k] > 0 else 1
+        assert q == pytest.approx(-max(0, out) * way * math.sqrt(1 - 0.81) / 0.9 / 1000, abs=2e-5), k
+        held_back += c["meter_kw"][k] > 0 and max(0, out) < 0.9 * c["meter_kw"][k]
+    assert held_back > 3
 
     # A meter that reads 5 percent less than the study, on the same dates.
     meter = "\n".join(["time,kw"] + [f"2025-06-{1 + k // 24:02d}T{k % 24:02d}:00,{0.95 * max(0, x)}" for k, x in enumerate(c["meter_kw"])])

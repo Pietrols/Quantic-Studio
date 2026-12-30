@@ -138,3 +138,14 @@ def test_east_west_sides_change_places_over_noon():
     morning = (r["sun"]["bearing"] > 20) & (r["sun"]["bearing"] < 160)
     evening = (r["sun"]["bearing"] > 200) & (r["sun"]["bearing"] < 340)
     assert np.all(east[morning] >= west[morning]) and np.all(west[evening] >= east[evening])
+
+
+def test_what_the_inverters_have_left():
+    """Beside the sun: their rating less their output, never above a limit of the grid, and less by the part of the time in which the plant stands still."""
+    p, r = run(conditions=NOTHING | {"delivery": NOTHING["delivery"] | {"unavailable_percent": 10}}, when=weather(days=(80,)))
+    out, _, rest = r["year"](1)
+    rating = 100 * len(p.inverters)
+    assert rest == pytest.approx(0.9 * (rating - r["made"])) and rest.max() == pytest.approx(0.9 * rating) and out.max() > 0
+    _, r = run(conditions=NOTHING | {"delivery": NOTHING["delivery"] | {"grid_limit_kw": 40}}, when=weather(days=(80,)))
+    out, _, rest = r["year"](1)
+    assert np.all(np.maximum(out, 0) + rest <= 40 + 1e-9) and out.max() == 40 and rest[np.argmax(out)] == 0

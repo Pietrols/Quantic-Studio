@@ -406,18 +406,19 @@ def _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, we
                                ("window", "Voltage or current limit of the input", total["window"]), *([("optimizer", "Conversion in the optimisers", sums["optimizer"])] if optimized else []), ("quality", "Module quality", sums["quality"]), ("early", "First hours of light", sums["early"]), ("age", "Age", old["age"]),
                                ("spread", "Differences between modules", old["spread"]), ("wires", "Cables on the direct-current side", old["wires"])):
         power = ledger.add(name, label, power, wide(value), "dc")
-    made, power, per_inverter = _to_meter(plant, weather, arrive, volts_of, wide, power, ledger)
+    made, power, per_inverter, _ = _to_meter(plant, weather, arrive, volts_of, wide, power, ledger)
     before_limit = power
     limit = grid_limit(conditions["delivery"])
     if limit is not None:
         power = ledger.add("grid_limit", "Limit of the grid", power, np.minimum(power, limit), "ac")
 
     def year(number):
-        """(power at the meter, input that the inverters turned away), kW for each interval, in any year of operation."""
+        """(power at the meter, input that the inverters turned away, output they have left), kW for each interval, in any year of operation."""
         dc, volts, _ = _aged(feeds, conditions, number, spread_in, K)
         note = Ledger()
-        _, out, _ = _to_meter(plant, weather, dc, volts, wide, wide(sum(dc)), note)
-        return out if limit is None else np.minimum(out, limit), next(x[3] for x in note.lines if x[0] == "clipping")
+        _, out, _, rest = _to_meter(plant, weather, dc, volts, wide, wide(sum(dc)), note)
+        turned = next(x[3] for x in note.lines if x[0] == "clipping")
+        return (out, turned, rest) if limit is None else (np.minimum(out, limit), turned, np.minimum(rest, np.maximum(0.0, limit - np.maximum(out, 0.0))))
 
     return {"ledger": ledger, "hours": hours, "month": month, "nominal": nominal, "grid": power, "meter": before_limit, "year": year, "inverter_volts": [wide(v) for v in volts_of], "feeds": feeds, **detail, "made": made, "dc": wide(sum(arrive) if arrive else np.zeros(K)), "plane": wide(mean("plane")), "cell": _whole(_mean_cell(faces), day, T, np.nan),
             "height": where["height"], "sun": {k: v[day] for k, v in where.items()}, "spread": spread, "faces": faces, "aoi": [f["aoi"] if f else None for f in faces], "day": day, "looks": looks, "members": members, "dark": dark, "per_inverter": per_inverter, "seen_sky": seen_sky, "area": area, "light": light}
@@ -458,17 +459,18 @@ def _aged(feeds, conditions, year, spread_in, count, detail=None):
 
 
 def _to_meter(plant, weather, arrive, volts_of, wide, power, ledger):
-    """From the inverter inputs to the meter: (output of all inverters, power at the meter, [(output, input, turned away)])."""
+    """From the inverter inputs to the meter: (output of all inverters, power at the meter, [(output, input, turned away)], output that the inverters have left)."""
     design, delivery = plant.design, plant.design["conditions"]["delivery"]
     factor = delivery.get("power_factor", 1)
     machines = {i["id"]: Converter(i, factor) for i in design["inverters"]}
     air = np.asarray(weather["air_c"], dtype=float)
-    ac, below, over, sleep, lost = (np.zeros(len(air)) for _ in range(5))
+    ac, below, over, sleep, lost, left = (np.zeros(len(air)) for _ in range(6))
     per_inverter = []
     for inverter, dc, volts in zip(plant.inverters, arrive, volts_of, strict=True):
         machine = machines[inverter.kind]
         out, used, small, clipped = machine.convert(wide(dc), wide(volts), air)
         ac, below, over = ac + out, below + small, over + clipped
+        left += np.maximum(0.0, machine.rating(air) - out)
         sleep += np.where(out > 0, 0.0, machine.kind["night_w"] / 1000)
         amps, cores = output_current(machine.kind, out, factor)
         lost += cores * amps ** 2 * resistance(design["zones"][inverter.zone]["ac_cable"], inverter.cable_m) / 1000
@@ -484,7 +486,7 @@ def _to_meter(plant, weather, arrive, volts_of, wide, power, ledger):
         power = ledger.add("transformer", "Transformer", power, power - iron - t["copper_kw"] * (power / factor / t["rated_kva"]) ** 2, "ac")
     power = ledger.add("own_use", "Own use", power, power - sleep - np.where(made > 0, delivery["own_use_kw"], delivery["own_use_night_kw"]), "ac")
     power = ledger.add("outage", "Plant not available", power, power - np.maximum(power, 0) * delivery["unavailable_percent"] / 100, "ac")
-    return made, power, per_inverter
+    return made, power, per_inverter, left * (1 - delivery["unavailable_percent"] / 100)
 
 
 def output_current(kind, kw, factor=1.0):

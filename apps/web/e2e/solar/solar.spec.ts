@@ -186,6 +186,16 @@ test("equipment files and demand", async ({ page }) => {
   await expect(page.getByRole("cell", { name: "Nobody Paper 500" })).toBeVisible();
   await expect(page.getByText("no largest system voltage")).toBeVisible();
   await fill(page, "Power with temperature", "-0.3");
+  // Two searches: the answer to the first comes last, and must not take the place of the second.
+  let first = true;
+  await page.route("**/solar/equipment/modules?**", async (route) => { const slow = first; first = false; if (slow) await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  const words = page.getByLabel("Search modules"), shelf = page.locator(".way", { has: words });
+  await words.fill("Canadian Solar"); await words.press("Enter");
+  await words.fill("SunPower"); await words.press("Enter");
+  await expect(shelf.locator("tbody tr").first()).toContainText("SunPower");
+  await page.waitForTimeout(2000);
+  await expect(shelf.locator("tbody tr").first()).toContainText("SunPower");
+  await page.unroute("**/solar/equipment/modules?**");
   await page.getByLabel("PAN file").setInputFiles({ name: "bad.PAN", mimeType: "text/plain", buffer: Buffer.from("nothing here") });
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("tab", { name: "5 Operation" }).click();

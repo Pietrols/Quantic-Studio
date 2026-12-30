@@ -6,7 +6,7 @@ import pytest
 from plant_cases import CONDITIONS, INVERTER, MODULE, SEGMENT, TRACKER, plant, wall, weather
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
-from qe_pv.plant.operation import export_limit, sun_to_demand
+from qe_pv.plant.operation import export_limit, sun_to_demand, through_inverters
 from qe_pv.plant.pump import Pump, PumpError
 from qe_pv.plant.results import _output_drop
 from qe_pv.plant.shade import kinds, shadows
@@ -87,6 +87,33 @@ def test_a_battery_feeds_the_pump_when_the_tank_is_nearly_empty():
     # No voltage, no pump. And a tank above its alarm waits for the sun.
     assert solve([0], [20], [0], battery=BATTERY | {"forms_island": False}, pump=low)[0]["pump"][0] == 0
     assert solve([0], [20], [0], battery=BATTERY, pump=PUMP)[0]["pump"][0] == 0
+
+
+def test_a_drive_of_its_own_needs_its_least_power_as_well():
+    """A fixed pump cannot run on 1 kW of the grid. With sun and grid together it may (review of PR 102)."""
+    full = Pump(PUMP).rated_power
+    fixed, thin = PUMP | {"first_percent": 10, "own_drive": True, "speed": "fixed"}, {"import_limit_kw": 1.0, "export_limit_kw": None, "outages": []}
+    f, _ = solve([0], [0], [1], pump=fixed, grid=thin)
+    assert f["pump"][0] == 0 and f["moved"][0] == 0 and f["imported"][0] == 0
+    f, _ = solve([full - 0.5], [0], [1], pump=fixed, grid=thin)
+    assert f["pump"][0] == pytest.approx(full) and f["imported"][0] == pytest.approx(0.5)
+    least = float(Pump(PUMP).powers[0])
+    f, _ = solve([0], [0], [1], pump=fixed | {"speed": "variable"}, grid=thin | {"import_limit_kw": 0.9 * least})
+    assert f["pump"][0] == 0 and f["moved"][0] == 0
+
+
+def test_only_what_leaves_the_inverters_counts():
+    """100 kW of sun, 10 kW of demand and no export: 10 kW leave the inverters, with their loss on the way (review of PR 102)."""
+    flow = {"inverter_kw": 102.0, "meter_kw": 100.0, "served_kw": 10.0, "exported_kw": 0.0, "dumped_kw": 0.0, "imported_kw": 0.0, "generated_kw": 0.0, "not_made_kw": 90.0, "no_voltage_kw": 0.0}
+    assert through_inverters(flow) == pytest.approx(10.2) and through_inverters(flow, "ac") == pytest.approx(10.2) and through_inverters({"inverter_kw": 102.0, "meter_kw": 100.0}) == pytest.approx(102)
+    # 40 kW more go into a battery: beside the inverters they pass them, before them they do not.
+    flow |= {"not_made_kw": 50.0}
+    assert through_inverters(flow, "ac") == pytest.approx(51) and through_inverters(flow, "dc") == pytest.approx(10.2)
+    # Night: a battery on the direct-current side comes through the inverters, one beside them does not.
+    night = flow | {"inverter_kw": 0.0, "meter_kw": -0.1, "not_made_kw": 0.0, "served_kw": 20.0}
+    assert through_inverters(night, "dc") == 20 and through_inverters(night, "ac") == 0
+    # A limit of 60 kW: the rest is not lost on the way, it is never made.
+    assert through_inverters({"inverter_kw": 102.0, "meter_kw": 60.0}, None, 60.0) == 60
 
 
 def test_an_urgent_pump_takes_nothing_from_the_site():
