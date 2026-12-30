@@ -57,7 +57,7 @@ for (const name of names)
       }
       await ok(page);
     };
-    await page.goto("/power.html");
+    await page.goto("/");
     await captions.say(`${film.title}. We start from an empty project.`, 2500);
     await page.getByRole("menuitem", { name: "File" }).click();
     await page.getByRole("menuitem", { name: "New project" }).click();
