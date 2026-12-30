@@ -67,11 +67,12 @@ def kinds(modules, tables, segments, keepouts, ground=None):
             same &= owner == table.segment
         ra, rb, rz = rel @ a, rel @ back, rel[:, 2]
         slope = math.atan2(table.up[2], float(table.up @ back))
-        off = np.abs(rb) > 1e-6 if table.tracker else -rb * math.sin(slope) + rz * math.cos(slope) > 1e-6
+        off = (np.abs(rb) > 1e-6) | (np.abs(rz) > 1e-6) if table.tracker else -rb * math.sin(slope) + rz * math.cos(slope) > 1e-6
         ahead = np.flatnonzero(same & off)
         chosen = []
-        for sign in (-1, 1):
-            levels = np.unique(np.round(rb[ahead][np.sign(rb[ahead]) == sign], 3))
+        side = np.sign(np.round(rb[ahead], 3))
+        for sign in (-1, 0, 1):  # 0: pieces of the own row that stand higher on uneven ground
+            levels = np.unique(np.round(rb[ahead][side == sign], 3))
             levels = levels[np.argsort(np.abs(levels))][:ROWS]
             chosen += [int(j) for j in ahead if np.round(rb[j], 3) in levels]
         mine = min(table.corner[2], table.corner[2] - (table.height / 2 if table.tracker else 0))
@@ -167,8 +168,8 @@ def _wall_hits(points, directions, polygon, height, bottom=0.0):
         first = np.where(hit, np.minimum(first, s), first)
     with np.errstate(invalid="ignore"):
         level = points[:, 2:3] + np.where(np.isfinite(first), first, 0) * directions[:, 2]
-    # Light from below meets the wall as well, down to the ground.
-    return np.isfinite(first) & (level < height) & (level > bottom - 1e-9)
+    # Light from below meets the wall as well, down to the ground. Light from above that arrives below the foot of the wall came through the hill.
+    return np.isfinite(first) & (level < height) & ((level > bottom - 1e-9) | (directions[:, 2] > 0))
 
 
 def _table_hits(points, directions, table):
@@ -205,6 +206,7 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
         pieces = parts(module, segment["orientation"], kind)
         area = np.zeros((len(pieces), len(directions)))
         cell = np.zeros((len(pieces), len(directions)))
+        rows = {}  # pieces of one row stand side by side, so their shadows add
         for (rb, rz, high), stretches in which.casters[c]:
             with np.errstate(divide="ignore", invalid="ignore"):
                 t = np.where(lit, (-rb * sine + rz * cosine) / np.where(lit, front, 1), -1)
@@ -223,7 +225,8 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
                     some[i] += np.where(meets, lu * lv, 0)
                     most[i] = np.maximum(most[i], np.where(meets, wu * wv, 0))
             # A further row hides behind a nearer one, so the larger shadow counts and not the sum.
-            area = np.maximum(area, np.minimum(1, some))
+            rows[round(rb, 3)] = np.minimum(1, rows.get(round(rb, 3), 0) + some)
+            area = np.maximum(area, rows[round(rb, 3)])
             cell = np.maximum(cell, most)
         if which.walls[c] or which.others[c]:
             corner = table.corner + module.u * table.along + module.v * table.up
