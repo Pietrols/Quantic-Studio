@@ -5,6 +5,8 @@
     equipment         voltages and currents in an order that can exist
     each design       one owner for each area; a racking with the fields it needs
 """
+from zoneinfo import ZoneInfo
+
 from .validation import diagnostic, validate
 
 FILES = {"weather": "pv/solar-weather", "profile": "pv/solar-profile", "picture": "pv/solar-picture"}
@@ -35,6 +37,14 @@ def validate_solar_file(value):
     return errors
 
 
+def zone_of(name):
+    """The time zone of an IANA name. Raises ValueError with a sentence for the reader when there is no such zone."""
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError) as exc:  # unknown name, a path instead of a name, the name of a whole region
+        raise ValueError(f"Unknown time zone {name!r}. Use an IANA name such as Africa/Lusaka") from exc
+
+
 def validate_solar(value, files=None):
     """Problems of a solar document. `files`: {"weather": ids, "profile": ids, "picture": ids} when they are known."""
     errors = validate(value, "pv/solar")
@@ -51,6 +61,10 @@ def validate_solar(value, files=None):
         _module(module, lambda message, field, name=module["id"]: issue("EQUIPMENT_DATA", message, "module", name, field))
     for inverter in value["inverters"]:
         _inverter(inverter, lambda message, field, name=inverter["id"]: issue("EQUIPMENT_DATA", message, "inverter", name, field))
+    try:
+        zone_of(value["site"]["time_zone"])
+    except ValueError as exc:
+        issue("UNKNOWN_TIME_ZONE", str(exc), "site", "site", "time_zone")
     if value["site"]["design_temperatures"]["cold_cell_c"] >= value["site"]["design_temperatures"]["hot_cell_c"]:
         issue("DESIGN_TEMPERATURE", "The cold design temperature must lie below the hot one", "site", "site", "design_temperatures")
     underlay = value["site"]["underlay"]

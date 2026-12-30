@@ -27,7 +27,6 @@ from .layout import build
 from .shade import horizon_line, kinds, shadows, sky
 from .wiring import connect, k_side, resistance
 
-HOT_CABLE = 60.0  # degC of the conductors when the plant works hard; a warm cable has more resistance
 TRACKER_ANGLES = np.radians(np.arange(-60, 61, 20))
 
 
@@ -331,8 +330,8 @@ def _electrical(plant, faces, dark, worst, seen_sky, seen_ground, day, light, we
                 points = energy_points(look["light"], faces[key[0]]["cell"], look["warm"], hours[day])
                 spread[key] = spread_loss(faces[key[0]]["model"], key[1], key[2], conditions["spread"], conditions["spread"]["seed"], points)
             # Resistance that the whole current of the input would meet: each string carries its share, each combiner cable the share of its strings.
-            ohm = sum(resistance(zone["string_cable"], plant.strings[j].cable_m, HOT_CABLE) for j in own) / len(own) ** 2
-            ohm += sum((len(box.strings) / len(own)) ** 2 * resistance(zone["main_cable"], box.cable_m, HOT_CABLE) for box in plant.combiners if box.inverter == number and plant.strings[box.strings[0]].input == k)
+            ohm = sum(resistance(zone["string_cable"], plant.strings[j].cable_m) for j in own) / len(own) ** 2
+            ohm += sum((len(box.strings) / len(own)) ** 2 * resistance(zone["main_cable"], box.cable_m) for box in plant.combiners if box.inverter == number and plant.strings[box.strings[0]].input == k)
             own_feeds.append({"power": power, "volts": np.maximum(answer["volts"], 1.0), "ohm": ohm, "spread": spread[key], "input": k})
         feeds.append(own_feeds)
     progress(0.9, "inverters and grid")
@@ -416,7 +415,7 @@ def _to_meter(plant, weather, arrive, volts_of, wide, power, ledger):
         out, used, small, clipped = machine.convert(wide(dc), wide(volts), air)
         ac, below, over = ac + out, below + small, over + clipped
         sleep += np.where(out > 0, 0.0, machine.kind["night_w"] / 1000)
-        lost += 3 * (out * 1000 / (3 ** 0.5 * machine.kind["v_ac_v"])) ** 2 * resistance(design["zones"][inverter.zone]["ac_cable"], inverter.cable_m, HOT_CABLE) / 1000
+        lost += 3 * (out * 1000 / (3 ** 0.5 * machine.kind["v_ac_v"])) ** 2 * resistance(design["zones"][inverter.zone]["ac_cable"], inverter.cable_m) / 1000
         per_inverter.append((out, used, clipped))
     power = ledger.add("start", "Below the start of the inverter", power, power - below, "ac")
     power = ledger.add("clipping", "Power limit of the inverter", power, power - over, "ac")

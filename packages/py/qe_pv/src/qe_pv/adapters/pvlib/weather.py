@@ -16,11 +16,11 @@ import re
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 import pvlib
+from qe_core.solar import zone_of
 
 from .library import FileProblem
 from .models import outside, split_global, sun
@@ -176,7 +176,7 @@ def _rows(text, names, needed, wish, options):
     where = {key: next((k for k, h in enumerate(header) if h in words), None) for key, words in names.items()}
     if any(where[k] is None for k in needed):
         raise FileProblem(f"The first line must name the columns: {wish}")
-    zone = ZoneInfo(options.get("time_zone") or "UTC")
+    zone = zone_of(options.get("time_zone") or "UTC")
     marks, values = [], {k: [] for k in names if k != "time" and where[k] is not None}
     comma = dialect.delimiter != ","
     for number, row in enumerate(rows[1:], 2):
@@ -217,7 +217,7 @@ def average_days(name, identifier, site, monthly_ghi_kwh_m2, monthly_air_c, dail
     The shape of the day follows the ratio of Collares-Pereira and Rabl (1979). Every day of a month is the same, so there are no dull
     and no bright days: clipping and a battery look better than they will be.
     """
-    zone = ZoneInfo(site["time_zone"])
+    zone = zone_of(site["time_zone"])
     first = datetime(YEAR, 1, 1, tzinfo=zone).astimezone(UTC)
     start = [first + timedelta(hours=k) for k in range(8760)]
     middle = [t + timedelta(minutes=30) for t in start]

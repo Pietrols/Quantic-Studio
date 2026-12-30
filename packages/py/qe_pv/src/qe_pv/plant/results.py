@@ -191,12 +191,12 @@ def summary(plant, run, weather, complete):
         dc = sum(len(plant.strings[k].modules) * _type(plant, plant.strings[k].modules[0])["p_mpp_w"] for k in x.strings) / 1000
         inverters.append({"number": number + 1, "zone": plant.design["zones"][x.zone]["id"], "inverter_id": x.kind, "strings": len(x.strings), "dc_kw": dc, "dc_ac_ratio": dc / sizes[x.kind]["p_ac_kw"], "energy_kwh": float(np.sum(out * hours)), "lost_at_limit_kwh": float(np.sum(off * hours)),
                           "hours_at_limit": float(np.sum(hours[off > 1e-9])), "efficiency_percent": 100 * float(np.sum(out * hours)) / float(np.sum(used * hours)) if used.any() else None, "ac_cable_m": x.cable_m,
-                          "ac_drop_percent": 100 * 3 ** 0.5 * sizes[x.kind]["p_ac_kw"] * 1000 / (3 ** 0.5 * sizes[x.kind]["v_ac_v"]) * resistance(plant.design["zones"][x.zone]["ac_cable"], x.cable_m, 60.0) / sizes[x.kind]["v_ac_v"]})
+                          "ac_drop_percent": 100 * 3 ** 0.5 * sizes[x.kind]["p_ac_kw"] * 1000 / (3 ** 0.5 * sizes[x.kind]["v_ac_v"]) * resistance(plant.design["zones"][x.zone]["ac_cable"], x.cable_m) / sizes[x.kind]["v_ac_v"]})
     strings = []
     for number, s in enumerate(plant.strings):
         kind = _type(plant, s.modules[0])
         volts = len(s.modules) * kind["v_mpp_v"]
-        drop = kind["i_mpp_a"] * resistance(plant.design["zones"][s.zone]["string_cable"], s.cable_m, 60.0)
+        drop = kind["i_mpp_a"] * resistance(plant.design["zones"][s.zone]["string_cable"], s.cable_m)
         strings.append({"number": number + 1, "inverter": s.inverter + 1, "input": s.input + 1, "modules": len(s.modules), "cable_m": s.cable_m, "drop_percent": 100 * drop / volts, "shade_percent": 100 * (1 - float(np.mean(left[s.modules])))})
     table, notes = checks(plant)
     worst = max(strings, key=lambda s: s["drop_percent"])

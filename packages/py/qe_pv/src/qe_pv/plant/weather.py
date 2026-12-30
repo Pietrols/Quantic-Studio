@@ -8,9 +8,9 @@ The limits are those of the BSRN network: docs/sources/entries/pv-weather-checks
 one minute. Taking the highest sun of the interval only makes them wider, so good data is not refused.
 """
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 import numpy as np
+from qe_core.solar import zone_of
 
 from qe_pv.adapters.pvlib import models
 
@@ -66,7 +66,7 @@ def arrays(document, site):
     n = len(values["ghi"])
     if values["wind_ms"] is None:
         values["wind_ms"] = np.zeros(n)
-    return {"start": [first + timedelta(minutes=step * join * k) for k in range(n)], "hours": np.full(n, step * join / 60), "zone": ZoneInfo(site["time_zone"]), **values}
+    return {"start": [first + timedelta(minutes=step * join * k) for k in range(n)], "hours": np.full(n, step * join / 60), "zone": zone_of(site["time_zone"]), **values}
 
 
 def _rise(times, site):
