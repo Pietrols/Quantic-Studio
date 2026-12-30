@@ -56,9 +56,10 @@ No real equipment energisation, calibrated hold-out site, licensed product compa
 | Check | Result |
 | --- | --- |
 | Dedicated solar Python suite on 091f5f6 | 55 passed |
-| Existing PV + solar Python subset before adding two archive tests | 68 passed |
-| Original full Python regression before the final additional features | 1,159 passed, 1 skipped |
-| Playwright Chromium on the final workspace UI | 5 passed |
+| Existing PV + solar Python subset in fresh locked environment | 70 passed |
+| Full Python regression on the implementation before adding the two independent archive tests | 1,169 passed, 1 skipped (278.62 s) |
+| Playwright Chromium against the fresh locked Python environment | 5 passed |
+| Fresh isolated Python environment | Locked uv sync succeeded; solar 55 passed and CLI reproduced identical run ID |
 | Repository guards | Text, references and import boundaries pass (rerun after final documentation commit). |
 | CLI smoke | Demo CSV/JSON/MD/PDF output, legacy archive and replay, row fill, portable pack and unpack. |
 
@@ -78,3 +79,8 @@ Both runs had zero critical unmet energy under the fictional dispatch inputs. Ag
 - Hourly run ID `70246a7f6e80d024ebca007fe3d98a1183854706ae392872e15c0e5ffb37924e`, canonical series SHA-256 `a8e17346f75ff1516be95c70f7b64b781b49718566202987670cf99ed9ac57cd`.
 - Fifteen-minute run ID `5a2b136740cca7d6ebc8d1fb895387be01c45c22e447d487230f5993d11ddf00`, canonical series SHA-256 `9db5caacd8b52eeb98f56c8e90631f11b59c8ae41e5a7d724116bd22692c70f5`.
 - Timing is indicative for this fixture. Large row-string products, concurrent runs and report memory need separately agreed budgets before production release.
+
+
+Clean installation was verified with `UV_PROJECT_ENVIRONMENT=/tmp/quantic-solar-clean-venv uv sync --locked --all-packages`. An offline-only attempt lacked a wheel; the normal locked dependency installation succeeded without lockfile changes. The final solar and existing-PV subset passed in that fresh environment. Full regression used the existing development environment at the tested power baseline. It started before the portable archive module and its two dedicated tests were added; the final fresh 70-test PV subset includes those tests. Full regression on the accepted Phase 3 baseline and other target platforms remains F01.
+
+Pinned runtime observed in the development environment was pvlib 0.16.1, numpy 2.4.6, pandas 2.3.3 and pydantic 2.13.5. No changes outside `apps/solar/` were made relative to the local Phase 3 baseline.
