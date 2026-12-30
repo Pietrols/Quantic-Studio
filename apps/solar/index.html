@@ -390,6 +390,60 @@
                 ><button id="remove">Remove</button>
               </div>
               <div class="grid" id="string"></div>
+              <details>
+                <summary>Polygon geometry and row placement</summary>
+                <label class="field"
+                  >Site boundary (east m, south m per line)
+                  <textarea
+                    id="boundary"
+                    rows="4"
+                    placeholder="Optional: one vertex per line"
+                  ></textarea>
+                </label>
+                <label class="field"
+                  >Polygon exclusions (blank line between polygons)
+                  <textarea
+                    id="polygon-exclusions"
+                    rows="4"
+                    placeholder="Optional: one vertex per line"
+                  ></textarea>
+                </label>
+                <button id="apply-polygons">Apply polygons</button>
+                <div class="grid">
+                  <label class="field"
+                    >Requested strings<input
+                      id="fill-count"
+                      type="number"
+                      min="1"
+                      max="100"
+                      value="2"
+                  /></label>
+                  <label class="field"
+                    >East gap m<input
+                      id="fill-east"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value="1"
+                  /></label>
+                  <label class="field"
+                    >South gap m<input
+                      id="fill-south"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value="1"
+                  /></label>
+                </div>
+                <button id="fill-layout">
+                  Replace layout from first string
+                </button>
+                <p>
+                  Placement uses the first string as the electrical and physical
+                  template and retains its route estimate. Review wiring before
+                  interpretation.
+                </p>
+              </details>
               <small
                 >Footprints are entered rectangles. Horizontal route and
                 vertical rise are one-way lengths. Optional shading is

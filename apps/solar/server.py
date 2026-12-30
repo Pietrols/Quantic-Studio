@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .design import Study
 from .engine import simulate, snapshot
+from .layout import Fill, fill
 from .reports import export
 from .resources import Resource, parse
 
@@ -185,3 +186,12 @@ def comparison(left: str, right: str, kind: str):
 @app.get("/options.js")
 def options_script():
     return FileResponse(ROOT / "options.js", media_type="text/javascript")
+
+
+@app.post("/layout/fill")
+def fill_layout(study: Study, spec: Fill):
+    try:
+        result, quantities = fill(study, spec)
+        return {"strings": result.design.strings, "quantities": quantities}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

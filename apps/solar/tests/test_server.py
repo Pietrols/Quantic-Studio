@@ -89,3 +89,12 @@ def test_cancelled_workers_remain_bounded(monkeypatch):
             if not any(j["worker_active"] for j in server.jobs.values()):
                 break
             time.sleep(0.01)
+
+
+def test_layout_fill_endpoint():
+    r = client.post(
+        "/layout/fill",
+        json={"study": demo(), "spec": {"count": 3, "gap_east_m": 1, "gap_south_m": 1}},
+    )
+    assert r.status_code == 200
+    assert r.json()["quantities"]["placed"] == 2

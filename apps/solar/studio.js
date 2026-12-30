@@ -200,6 +200,11 @@ function render() {
   const item = footprints()[selected];
   $("string").replaceChildren();
   if (item) fields($("string"), item, Object.keys(item));
+  $("boundary").value =
+    d.boundary?.points.map((p) => p.join(",")).join("\n") || "";
+  $("polygon-exclusions").value = (d.polygon_exclusions || [])
+    .map((p) => p.points.map((x) => x.join(",")).join("\n"))
+    .join("\n\n");
   draw();
   show();
 }
@@ -587,6 +592,66 @@ $("add").onclick = () =>
     d.strings.push(s);
     selected = i;
   }, true);
+$("apply-polygons").onclick = () => {
+  const readPolygon = (source) => ({
+    points: source
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => {
+        const values = line.split(",").map((s) => s.trim());
+        if (
+          values.length !== 2 ||
+          values.some((s) => !s || !Number.isFinite(Number(s)))
+        )
+          throw Error("Enter two finite coordinates per vertex");
+        return values.map(Number);
+      }),
+  });
+  try {
+    const boundary = $("boundary").value.trim();
+    const exclusions = $("polygon-exclusions").value.trim();
+    const polygon = boundary ? readPolygon(boundary) : null;
+    const holes = exclusions
+      ? exclusions.split(/\r?\n\s*\r?\n/).map(readPolygon)
+      : [];
+    edit(() => {
+      plant().boundary = polygon;
+      plant().polygon_exclusions = holes;
+    }, true);
+  } catch (e) {
+    report(e);
+  }
+};
+$("fill-layout").onclick = async () => {
+  if (running) return;
+  const frozen = JSON.stringify(current()),
+    index = active;
+  try {
+    const result = await request("/layout/fill", {
+      study: current(),
+      spec: {
+        count: $("fill-count").valueAsNumber,
+        gap_east_m: $("fill-east").valueAsNumber,
+        gap_south_m: $("fill-south").valueAsNumber,
+      },
+    });
+    if (running || active !== index || JSON.stringify(current()) !== frozen)
+      return;
+    edit(() => {
+      plant().strings = result.strings;
+      selected = 0;
+    }, true);
+    message(
+      "Placed " +
+        result.quantities.placed +
+        " strings of " +
+        result.quantities.requested +
+        " requested. Review route estimates.",
+    );
+  } catch (e) {
+    report(e);
+  }
+};
 $("exclude").onclick = () =>
   edit(() => {
     plant().exclusions.push({ x: 1, y: 1, width: 2, depth: 2 });
