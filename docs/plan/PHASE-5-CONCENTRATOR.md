@@ -1,6 +1,6 @@
 # Phase 5 extension | Process instrumentation and concentrator workbench
 
-Proposed 30 December 2026 in response to Peter's request for a large drag-and-drop concentrator plant with connected nodes, plant-wide SCADA and equipment-specific configuration and performance monitoring. This extends Phase 5 by ten WPs (5.38-5.47, milestone M5.P). No implementation or standards certification is implied.
+Proposed 30 December 2026 in response to Peter's request for a large drag-and-drop concentrator plant with connected nodes, plant-wide SCADA and equipment-specific configuration and performance monitoring. This extends Phase 5 by eleven WPs (5.38-5.48). Reworked the same day after product-owner review: the shared graph, canvas, streams and PID are built early (M5.2 and M5.3), one flotation bank follows (M5.5), then the connected plant (M5.6). No implementation or standards certification is implied.
 
 ## Product intent
 
@@ -48,6 +48,18 @@ Use a graph of typed equipment instances and streams, compiled to an explicit si
 
 Start with mass-balance/inventory models and authored synthetic transfer characteristics; add calibrated component-specific equations only when readable sources, parameters, and independent test cases are available. For example, level dynamics follow inventory change between defined flows and vessel geometry. Grinding/classification and flotation separation are not solved from a generic animation or a timer. Flotation recovery/grade and comminution throughput are unavailable without appropriate validated models and inputs. Detect divergence, nonphysical states and inconsistent recycles; preserve diagnostic and partial run status. Never fabricate acceptable engineering results.
 
+### First flotation model: bank level
+
+The first flotation deliverable (5.44) is level control of cells in series, because it needs only volumes, valves and a controller. For cell i:
+
+- Level balance: `A_i * dy_i/dt = Q_in,i - Q_out,i`
+- Flow through the level valve: `Q_out,i = K * Cv(u_i) * sqrt(y_i - y_(i+1) + h_i)`
+- Coupling: `Q_in,(i+1) = Q_out,i`, so a disturbance in one cell travels down the bank
+
+Here `y` is pulp level, `A` cell area, `u` valve signal, `Cv` valve coefficient, `h` the height difference between neighbouring cells and `K` a constant that carries units and slurry density. The form follows Jamsa-Jounela et al. (2003) in the register below. That paper, as read, does not give numeric controller gains, valve coefficients or cell areas, so the public example uses authored synthetic values and says so.
+
+Independent checks: the steady state solved by hand, a separately written integration of the same equations, timestep refinement and slurry volume closure. The laboratory bank in the 2023 Brunel record gives gains and delays that could become a published comparison. Resolve one point first: its printed process gain, 0.001018 cm/s per L/min, is about 18 times smaller than 0.0185 cm/s per L/min, which follows from its 300 x 300 mm cells (1000/60/900). Do not use it as an expected value until that is explained.
+
 Version control-loop semantics including discrete PID/PI, manual/auto, actuator saturation, anti-windup, control direction, bumpless transfer and bad-quality handling. Accepted configurations must define sample period and behavior explicitly. Cascade/ratio loops are optional supported compositions with independent hand-worked tests. No automatic safety tuning, no physical setpoint recommendations and no SIL claim.
 
 ## Concentrator demonstration
@@ -55,7 +67,7 @@ Version control-loop semantics including discrete PID/PI, manual/auto, actuator 
 A deliberately synthetic plant: feed bin/weigh feeder -> crushing or grinding abstraction -> sump/pump -> classification with recycle -> conditioning and reagent dosing -> rougher/scavenger/cleaner flotation -> concentrate and tailings boundaries; include a selected thickener and water return only when modeled. Flowsheets vary by ore and site; the example represents no particular mine. The layout is not a design recommendation.
 
 1. Start from an empty plant, create areas, drag equipment and instruments, connect typed ports, and validate unresolved links. Open a loop sheet from a transmitter.
-2. Simulate one local level loop, then an entire bank and finally the connected plant, with declared input boundary values and source-backed models. Open a cell faceplate and change a **virtual** setpoint; inspect PV, SP, command and feedback over logical time.
+2. Simulate one local level loop, then an entire bank (both M5.5) and finally the connected plant (M5.6), with declared input boundary values and source-backed models. Open a cell faceplate and change a **virtual** setpoint; inspect PV, SP, command and feedback over logical time.
 3. Inject a synthetic feed disturbance, degraded instrument measurement and actuator constraint. Look at the plant overview, navigate to the affected area, inspect the alarm and trace the responsible loop and equipment. Compare baseline and disturbed runs with explicit coverage.
 4. Export PFD/P&ID representations from supported symbols, instrument index, I/O list, per-loop wiring schedule, tag and alarm list, scenario/trace and balance report. Show unresolved assumptions and model fidelity; do not represent output as a certified drawing, plant design or commissioning record for real equipment.
 5. Verify a second engineer can reopen the model, reproduce the same run and obtain the same engineering results; view/layout edits do not invalidate simulation while physical edits clearly mark the previous run stale.
@@ -72,9 +84,11 @@ Public official scope summaries reviewed 30 December 2026; full normative conten
 | ISA-18.2-2016 | Alarm management and lifecycle | [ISA scope](https://www.isa.org/standard/isa-18-2) |
 | IEC 61131-3:2025 | Language semantics, ST/LD/FBD and SFC structuring | [IEC catalogue](https://webstore.iec.ch/en/publication/68533) |
 | Metso flotation control public article | Evidence for instrumentation and control variable selection: slurry level, air, pH, reagent and slurry flow; not equations, equipment IP or validated process model | [Public industry explanation](https://www.metso.com/insights/blog/mining-and-metals/your-path-to-optimized-flotation-control/) |
+| Jamsa-Jounela, Dietrich, Halmevaara and Tiili (2003), Control Engineering Practice 11, 73-81 | Level balance and valve relation for cells in series; PI and feed-forward comparison | [Aalto accepted manuscript](https://acris.aalto.fi/ws/portalfiles/portal/6354117/control_of_pulp_levels_in_flotation_cells.pdf). Copyright; research and educational copying only, so cite the method and copy no text, figures or tables |
+| Level control of a three-cell laboratory flotation bank (2023), doi 10.1016/j.mex.2023.102081 | Integrating-process model with delay, PI tuning and feed-forward values; gain to be reconciled first | [Brunel record](https://bura.brunel.ac.uk/bitstream/2438/28888/1/FullText.pdf), CC BY 4.0 |
 
 Additional research tasks: open or authorized mineral-processing textbooks and data for conservation, classification and separation models; documented device characteristics for instrumentation and virtual communication; model calibration rights; industrial cybersecurity and safe segregation for simulation, plus the relevant standards if later live deployment is approved.
 
 ## Acceptance and scope
 
-M5.P is a proposed mandatory milestone before full plant-wide HMI. Existing 38 WPs remain; add 5.38-5.47 and connect them to M5.4/M5.5/M5.6 in the main proposal. Complete independent tests at unit/loop/area/plant scale, real browser journeys and public synthetic evidence pack. Performance targets must be set after measurement, proving navigation, simulation and trace pagination at a declared tag/equipment scale. No field deployment, validated safety instrumented system, proprietary DCS clone or certified process design. Full standards compliance remains unclaimed until independently verified.
+M5.5 and M5.6 are proposed mandatory milestones. Grade and recovery are not: they stay unavailable until calibrated, authorised data exist, and they block neither milestone. Complete independent tests at unit/loop/area/plant scale, real browser journeys and public synthetic evidence pack. Performance targets must be set after measurement, proving navigation, simulation and trace pagination at a declared tag/equipment scale. No field deployment, validated safety instrumented system, proprietary DCS clone or certified process design. Full standards compliance remains unclaimed until independently verified.
