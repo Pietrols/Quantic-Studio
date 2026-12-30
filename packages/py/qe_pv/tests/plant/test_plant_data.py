@@ -1,5 +1,7 @@
 """Outlines from CAD files and the comparison with a meter, against small cases written by hand (Phase 4)."""
+import json
 import math
+import random
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -57,6 +59,24 @@ def test_drawings_that_cannot_be_read(text, says):
 
 
 ZONE = ZoneInfo("Africa/Lusaka")
+
+
+def test_damaged_drawings_give_a_reason_and_never_a_number_that_is_none():
+    """Any value of a good drawing replaced by nonsense: a reason, or outlines that JSON can hold (review of PR 102)."""
+    good = dxf(light([(0, 0, 0.5), (30, 0), (30, 12), (0, 12)]) + ["0", "CIRCLE", "8", "TREES", "10", "5", "20", "5", "40", "2"] + ["0", "POLYLINE", "8", "OLD", "70", "1", *(x for k in range(3) for x in ("0", "VERTEX", "10", str(k), "20", str(k * k))), "0", "SEQEND"], unit=6).split("\n")
+    for text in ("nan", "inf", "-Infinity", "1e400"):
+        with pytest.raises(DrawingError, match="is no coordinate"):
+            read_dxf(dxf(light([(0, 0), (text, 0), (3, 3)]), unit=6))
+    rng, refused = random.Random(6), 0
+    for _ in range(3000):
+        bad = list(good)
+        for _ in range(rng.choice([1, 1, 2, 5])):
+            bad[rng.randrange(len(bad))] = rng.choice(["nan", "inf", "-inf", "1e400", "1e300", "-1", "0", "", "x", "10", "20", "40", "42", "70", "230", "VERTEX", "CIRCLE"])
+        try:
+            json.dumps(read_dxf("\n".join(bad)), allow_nan=False)
+        except DrawingError:
+            refused += 1
+    assert 1000 < refused < 3000
 
 
 def series(kw, start="2025-03-01T00:00:00Z", step=60):

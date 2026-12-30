@@ -89,6 +89,16 @@ def test_a_battery_feeds_the_pump_when_the_tank_is_nearly_empty():
     assert solve([0], [20], [0], battery=BATTERY, pump=PUMP)[0]["pump"][0] == 0
 
 
+def test_a_generator_beside_a_weak_grid_feeds_the_pump():
+    """The grid gives its 20 kW to the site. A generator that may run beside it takes the pump; one that may not stays off (review of PR 102)."""
+    weak, low, full = {"import_limit_kw": 20, "export_limit_kw": None, "outages": []}, PUMP | {"first_percent": 10}, Pump(PUMP).rated_power
+    f, _ = solve([0], [20], [1], pump=low, grid=weak, generator=GENERATOR | {"with_grid": True})
+    assert f["pump"][0] == pytest.approx(full) and f["unmet"][0] == 0 and f["generated"][0] == pytest.approx(20)  # its lowest load
+    assert f["imported"][0] == pytest.approx(full)  # which takes the place of the grid
+    f, _ = solve([0], [20], [1], pump=low, grid=weak, generator=GENERATOR)
+    assert f["pump"][0] == 0 and f["generated"][0] == 0
+
+
 def test_a_drive_of_its_own_needs_its_least_power_as_well():
     """A fixed pump cannot run on 1 kW of the grid. With sun and grid together it may (review of PR 102)."""
     full = Pump(PUMP).rated_power

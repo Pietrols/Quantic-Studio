@@ -116,7 +116,8 @@ def dispatch(operation, sun, clipped, demand, on, when, hours, fade=1.0, battery
             stored = min(way_out, max(0.0, state - (keep if on[k] else low)) * out_of / h) if b else 0.0
             if on[k] and b and b["coupling"] == "dc" and clipped[k] > 0:
                 stored = 0.0  # this hour the battery takes in what the inverter turns away, so it gives nothing
-            supply = s + most_in + stored if on[k] else s + stored + g["p_kw"] if g else s + stored if forms else 0.0
+            engine = g["p_kw"] if g and (g["with_grid"] or not on[k]) else 0.0
+            supply = s + most_in + stored + engine if on[k] else s + stored + engine if g or forms else 0.0
             if tank.own:
                 direct = tank.usable(s, most)
                 s -= direct

@@ -8,6 +8,7 @@ import math
 
 UNITS = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0, 7: 1000.0, 10: 0.9144, 14: 0.1}  # $INSUNITS -> metres (DXF reference of Autodesk)
 MOST = 2000
+FARTHEST = 1e12  # in any unit of a drawing: far beyond the circumference of the earth in millimetres
 
 
 class DrawingError(ValueError):
@@ -25,6 +26,17 @@ def _pairs(text):
         except ValueError:
             raise DrawingError(f"Line {k + 1} is not a group code. The file is no DXF, or it is damaged") from None
     return out
+
+
+def _number(text):
+    """A coordinate. NaN, infinity and numbers beyond any drawing pass float(), but nothing can be built from them."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not abs(value) < FARTHEST:
+        raise DrawingError(f"The drawing is damaged: {text[:30]!r} is no coordinate")
+    return value
 
 
 def _arc(a, b, bulge):
@@ -63,7 +75,7 @@ def read_dxf(text, unit_m=None):
 
     for k, (code, value) in enumerate(pairs):
         if code == 9 and value == "$INSUNITS" and k + 1 < len(pairs):
-            unit = UNITS.get(int(float(pairs[k + 1][1])))
+            unit = UNITS.get(int(_number(pairs[k + 1][1])))
         if code == 2 and k and pairs[k - 1] == (0, "SECTION"):
             section = value
         if section != "ENTITIES":
@@ -89,18 +101,18 @@ def read_dxf(text, unit_m=None):
             elif code == 67 and not here["corners"]:
                 here["paper"] = value == "1"  # a frame or a legend of the printed sheet
             elif code == 230:
-                here["mirrored"] = float(value) < 0
+                here["mirrored"] = _number(value) < 0
             elif code == 70 and not here["corners"]:
-                here["closed"] = bool(int(value) & 1)
+                here["closed"] = bool(int(_number(value)) & 1)
             elif name == "LWPOLYLINE" and code == 10:
-                corner = [float(value), 0.0, 0.0]
+                corner = [_number(value), 0.0, 0.0]
                 here["corners"].append(corner)
             elif corner is not None and code in (10, 20, 42):
-                corner[{10: 0, 20: 1, 42: 2}[code]] = float(value)
+                corner[{10: 0, 20: 1, 42: 2}[code]] = _number(value)
         elif name == "CIRCLE" and code in (8, 10, 20, 40, 67):
             circle[code] = value
             if code == 40 and circle.get(67) != "1":
-                x, y, r = (float(circle[c]) for c in (10, 20, 40))
+                x, y, r = (_number(circle.get(c, "")) for c in (10, 20, 40))
                 shapes.append({"layer": circle.get(8, "0"), "closed": True, "points": [[x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a))] for a in range(0, 360, 15)]})
     finish()
     if not shapes:
