@@ -40,6 +40,16 @@ def _refuse(exc):
     return [diagnostic("WEATHER_REFUSED", str(exc), "weather", "weather", "ghi").to_dict()]
 
 
+def nothing_to_study(plant):
+    """The refusal for a drawing without any string, or None. For a study and for a series."""
+    return None if plant.strings else [diagnostic("NOTHING_TO_STUDY", "The design has no string. Draw an area and give it a zone with an inverter", "design", "design", "zones").to_dict()]
+
+
+def refuse_operation(exc, operation):
+    """The refusal for an operation whose inputs cannot be used. For a study and for a series."""
+    return [diagnostic("OPERATION_INPUT", str(exc), "operation", operation["id"], "demand").to_dict()]
+
+
 def preview(design):
     """(drawing, notices) without any weather, for the plan while it is being drawn. Modules show even when no string fits."""
     problems = []
@@ -65,8 +75,8 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
         if conditions["delivery"]["transformer"] and any(i.get("output") == "dc" for i in design["inverters"]):
             return None, [diagnostic("NOT_SUPPORTED", "A direct-current network has no transformer. Take it out of the conditions", "conditions", conditions["id"], "delivery.transformer").to_dict()]
         plant = Plant(design)
-        if not plant.strings:
-            return None, [diagnostic("NOTHING_TO_STUDY", "The design has no string. Draw an area and give it a zone with an inverter", "design", "design", "zones").to_dict()]
+        if nothing := nothing_to_study(plant):
+            return None, nothing
         answer = simulate(plant, weather, lambda part, text: progress(0.85 * part, text))
     except (LayoutError, WiringError, WeatherError) as exc:
         return None, _refuse(exc)
@@ -94,7 +104,7 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
         except PumpError as exc:
             return None, [diagnostic("PUMP_CURVE", str(exc), "operation", operation["id"], "pump.curve").to_dict()]
         except ValueError as exc:
-            return None, [diagnostic("OPERATION_INPUT", str(exc), "operation", operation["id"], "demand").to_dict()]
+            return None, refuse_operation(exc, operation)
         if operation["money"] and not complete:
             notes.append(("NO_LIFETIME", "warning", "Years and money need a whole year of weather", "operation", operation["id"]))
         if grid_limit(conditions["delivery"]) is not None:

@@ -47,6 +47,19 @@ def test_a_value_that_breaks_a_limit_is_no_candidate(weather):
     assert nothing is None and "can destroy the inverter" in notes[0]["message"]
 
 
+def test_a_series_refuses_what_a_study_refuses(weather):
+    """No zone, and a demand file of ten days: the same reason, code and field from both."""
+    bare = document()
+    bare["designs"][0]["zones"] = []
+    short = document()
+    short["operations"][0]["demand"] = {"kind": "file", "profile_id": "meter", "critical_percent": 0}
+    meter = {"meter": {"id": "meter", "start_utc": "2025-01-01T00:00:00Z", "step_minutes": 60, "kw": [5.0] * 240}}
+    for d, code in ((bare, "NOTHING_TO_STUDY"), (short, "OPERATION_INPUT")):
+        single, why = run(resolve(d, "S"), weather, meter)
+        many, reason = run_series(resolve(d, "S"), weather, meter, "tilt_deg", [10, 20])
+        assert single is None and many is None and why == reason and why[0]["code"] == code
+
+
 def test_closer_rows_hold_more_and_yield_less(weather):
     result, _ = run_series(resolve(document(operation=None), "S"), weather, {}, "pitch_m", [3, 5, 6, 9])
     low, *rows = result["rows"]
