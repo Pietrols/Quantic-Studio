@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, ApiError } from "../api";
 import { bench } from "../store";
 import { Form, NumberBox, type F } from "./Form";
-import { fresh, newZone, number, type Item } from "./model";
+import { fresh, newZone, number, withOwnCurve, type Item } from "./model";
 import { solar, useSolar } from "./store";
 
 type Kind = "modules" | "inverters";
@@ -37,7 +37,11 @@ function One({ kind, title, fields }: { kind: Kind; title: string; fields: F[] }
   const file = async (f: File) => {
     try { const { value, notes: more } = await api.solar.equipmentFile(kind === "modules" ? "pan" : "ond", await f.text()); add(value, more); } catch (e) { if (e instanceof ApiError) setError(e.message); else throw e; }
   };
-  const change = (next: Item) => solar.edit({ [kind]: rows.map((r) => (r.id === next.id ? next : r)) });
+  const change = (edited: Item) => {
+    const next = kind === "modules" ? withOwnCurve(rows.find((r) => r.id === edited.id)!, edited) : edited;
+    if (next !== edited) bench.say("info", `${next.name}: the imported curve does not belong to the new numbers. The curve is now made from the data on the screen`);
+    solar.edit({ [kind]: rows.map((r) => (r.id === next.id ? next : r)) });
+  };
   return <section><h2>{title}</h2>
     {rows.length > 0 && <table><thead><tr><th>Name</th>{kind === "modules" ? <><th>Power</th><th>Size</th><th>Open circuit</th></> : <><th>Output</th><th>Tracking range</th><th>Inputs</th></>}<th>Source</th><th /></tr></thead><tbody>{rows.map((r) => <tr key={r.id} className={open === r.id ? "selected" : ""}><td>{r.name}</td>{kind === "modules" ? <><td>{number(r.p_mpp_w, 1)} W</td><td>{r.length_m} x {r.width_m} m</td><td>{r.v_oc_v} V</td></> : <><td>{number(r.p_ac_kw, 1)} kW</td><td>{r.v_mpp_min_v} to {r.v_mpp_max_v} V</td><td>{r.mppt_count}</td></>}<td>{r.source}</td><td><button aria-expanded={open === r.id} onClick={() => { setOpen(open === r.id ? "" : r.id); setNotes([]); }}>{open === r.id ? "Close" : "Data"}</button> <button disabled={used(r.id).length > 0} title={used(r.id).length ? `Used by ${used(r.id).map((d) => d.name).join(", ")}` : ""} onClick={() => solar.edit({ [kind]: rows.filter((x) => x.id !== r.id) })}>Remove</button></td></tr>)}</tbody></table>}
     {rows.filter((r) => r.id === open).map((r) => <div key={r.id} className="data-sheet">{notes.length > 0 && <ul className="notices">{notes.map((n) => <li key={n} className="warning"><b>Check</b> {n}</li>)}</ul>}<Form fields={fields} value={r} onChange={change} />{kind === "inverters" && <Curves inverter={r} onChange={change} />}</div>)}

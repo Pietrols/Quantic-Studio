@@ -177,6 +177,7 @@ test("equipment files and demand", async ({ page }) => {
   await page.getByLabel("PAN file").setInputFiles({ name: "paper.PAN", mimeType: "text/plain", buffer: Buffer.from(pan) });
   await expect(page.getByRole("cell", { name: "Nobody Paper 500" })).toBeVisible();
   await expect(page.getByText("no largest system voltage")).toBeVisible();
+  await fill(page, "Power with temperature", "-0.3");
   await page.getByLabel("PAN file").setInputFiles({ name: "bad.PAN", mimeType: "text/plain", buffer: Buffer.from("nothing here") });
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("tab", { name: "5 Operation" }).click();
