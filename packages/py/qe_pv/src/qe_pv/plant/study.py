@@ -8,6 +8,7 @@ from . import operation as operate
 from .layout import LayoutError
 from .results import drawing, series, summary
 from .simulate import Plant, simulate
+from .trace import working
 from .weather import WeatherError, arrays, check
 from .wiring import WiringError
 
@@ -81,13 +82,13 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
     extra, plan = {}, None
     if operation:
         try:
-            plan, extra = operate.evaluate(operation, answer["year"], weather, profiles or {}, complete, lambda part, text: progress(0.85 + 0.13 * part, text))
+            plan, extra = operate.evaluate(operation, answer["year"], weather, profiles or {}, complete, lambda part, text: progress(0.85 + 0.13 * part, text), conditions["year"])
         except ValueError as exc:
             return None, [diagnostic("OPERATION_INPUT", str(exc), "operation", operation["id"], "demand").to_dict()]
         if operation["money"] and not complete:
             notes.append(("NO_LIFETIME", "warning", "Years and money need a whole year of weather", "operation", operation["id"]))
         if conditions["delivery"]["grid_limit_kw"] is not None:
-            notes.append(("TWO_LIMITS", "info", "The operation uses its own limits of the grid. The limit in the conditions counts only for the energy of the plant alone", "operation", operation["id"]))
+            notes.append(("TWO_LIMITS", "info", "The conditions and the operation both limit the power into the grid. The limit in the conditions acts first, on the plant alone, also on power that the site could use itself", "operation", operation["id"]))
         if plan["energy"]["no_voltage_kwh"] > 0:
             notes.append(("NO_VOLTAGE", "info", f"{plan['energy']['no_voltage_kwh']:.0f} kWh of sun are lost in outages, because solar inverters stop without a voltage to follow", "operation", operation["id"]))
         battery = operation["battery"]
@@ -95,6 +96,6 @@ def run(design, weather_document, profiles=None, progress=lambda *_: None):
             notes.append(("BATTERY_START", "info", f"The battery starts with {plan['battery']['first_kwh']:.0f} kWh and ends with {plan['battery']['last_kwh']:.0f} kWh", "operation", operation["id"]))
         if operation["uncertainty"] and complete:
             plan["exceedance"] = operate.exceedance(result["totals"]["energy_kwh"], operation["uncertainty"])
-    result = {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), **result, "operation": plan, "series": series(answer, weather, extra), "drawing": drawing(plant), "left_out": list(LEFT_OUT)}
+    result = {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), **result, "operation": plan, "series": series(answer, weather, extra), "drawing": drawing(plant), "left_out": list(LEFT_OUT), "working": working(plant, answer, weather)}
     progress(1.0, "result")
     return result, _notes(notes)

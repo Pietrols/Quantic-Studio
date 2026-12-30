@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from plant_cases import EAST_WEST, INVERTER, MODULE, plant
 from qe_pv.adapters.pvlib.models import best_point, fit_diode
-from qe_pv.plant.electrical import Curves, depths, peak, side_by_side, spread_loss
+from qe_pv.plant.electrical import Curves, depths, energy_points, peak, side_by_side, spread_loss
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
 from qe_pv.plant.wiring import WiringError, connect
@@ -96,6 +96,17 @@ def test_spread_is_nothing_for_equal_modules_and_grows_with_the_square():
     c = MODULE["v_mpp_v"] / slope
     assert losses[0] == pytest.approx((c + 2) / 2 * 0.02 ** 2, rel=0.45)
     assert spread_loss(MODEL, 18, 6, none | {"light_spread_percent": 3}, 7) == spread_loss(MODEL, 18, 6, none | {"light_spread_percent": 3}, 7)
+
+
+def test_spread_is_worked_out_where_the_energy_is_made():
+    """Four hours of equal energy in four classes, then the same with one long dull hour that must not pull the mean."""
+    points = energy_points(np.array([800.0, 200, 600, 400]), np.array([60.0, 20, 50, 30]), np.array([1.0, 2, 1, 1]), np.array([1.0, 0.5, 1, 1]), 4)
+    assert points == [(200, 20, 0.25), (400, 30, 0.25), (600, 50, 0.25), (800, 60, 0.25)]
+    assert sum(w for *_, w in energy_points(np.arange(1.0, 50), np.arange(1.0, 50), np.arange(1.0, 50) ** 2, np.ones(49))) == pytest.approx(1)
+    spread = {"light_spread_percent": 3, "temperature_spread_k": 4, "tolerance_percent": [0, 2]}
+    a, b = (spread_loss(MODEL, 18, 6, spread, 1, [p]) for p in ((1000.0, 25.0, 1.0), (300.0, 35.0, 1.0)))
+    both = spread_loss(MODEL, 18, 6, spread, 1, [(1000.0, 25.0, 0.25), (300.0, 35.0, 0.75)])
+    assert both == pytest.approx(0.25 * a + 0.75 * b)
 
 
 VOLTS = [(53.0, 35.5, 44.7)]

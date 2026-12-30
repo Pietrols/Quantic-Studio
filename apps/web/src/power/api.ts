@@ -79,7 +79,7 @@ const solar = {
   startSeries: (name: string, body: { study_id: string; parameter: string; values: number[] }) => call<{ run_id: string }>(`${at(name)}/series`, "POST", body),
   series: (name: string, study: string, run: string) => call<{ envelope: Envelope; result: Record<string, any> | null }>(`${at(name)}/studies/${p(study)}/series/${p(run)}`),
   export: async (name: string, study: string, run: string, format: ExportFormat, stale: boolean) => (await send(`${at(name)}/studies/${p(study)}/runs/${p(run)}/export?format=${format}${stale ? "&allow_stale=true" : ""}`)).blob(),
-  toNetwork: (name: string, body: Record<string, unknown>) => call<{ network: Network; generator: Record<string, any>; interval: number; start_utc: string; step_minutes: number; demand_kw: number | null }>(`${at(name)}/to-network`, "POST", body),
+  toNetwork: (name: string, body: Record<string, unknown>) => call<{ network: Network; generator: Record<string, any>; interval: number; start_utc: string; step_minutes: number; demand_kw: number | null; sun_kw: number; grid_on: boolean }>(`${at(name)}/to-network`, "POST", body),
 };
 /** Live events of one run. Calls lost() once if the connection ends before the run does. */
 export function watch(project: string, run: string, seen: (event: RunEvent) => void, lost: () => void) {

@@ -125,7 +125,7 @@ function Canvas({ design, drawing }: { design: Design; drawing: Drawing | null }
     else if (e.key === "Delete" && selected) { e.stopPropagation(); remove(design, selected); }
     else if (e.key === "+" || e.key === "=") zoom(1 / 1.25); else if (e.key === "-") zoom(1.25);
   };
-  const result = shown?.run.result && doc.studies.find((s) => s.id === shown.study)?.design_id === design.id && shown.run.result.modules.light_left_percent.length === drawing?.modules.length ? shown.run.result : null;
+  const result = shown?.run.result && doc.studies.find((s) => s.id === shown.study)?.design_id === design.id && solar.fresh(shown.study, shown.run.envelope.run_id) && shown.run.result.modules.light_left_percent.length === drawing?.modules.length ? shown.run.result : null;
   const paths = useMemo(() => {
     if (!drawing) return [];
     const groups = new Map<string, Drawing["modules"]>();

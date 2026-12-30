@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiError, watch, type Diagnostic, type Envelope } from "../api";
 import { bench, describe } from "../store";
-import { EMPTY_SOLAR, type Design, type Drawing, type SolarDoc, type SolarFile } from "./model";
+import { EMPTY_SOLAR, inputKey, type Design, type Drawing, type SolarDoc, type SolarFile } from "./model";
 
 export type Tab = "plan" | "place" | "equipment" | "conditions" | "operation" | "studies";
 export type Tool = "select" | "area" | "obstacle" | "module" | "meter" | "inverter" | "measure" | "scale";
@@ -11,9 +11,9 @@ export type Listed = { envelope: Envelope; freshness: string; totals?: Record<st
 type State = {
   tab: Tab; designId: string; tool: Tool; selected: string | null; colour: "none" | "string" | "inverter" | "light"; files: SolarFile[]; filesOf: string | null;
   drawing: Drawing | null; notes: Diagnostic[]; drawingOf: SolarDoc | null; drawingFor: string; busy: boolean;
-  running: { id: string; study: string; done: number; text: string } | null; runs: Record<string, Listed[]>; shown: { study: string; run: SolarRun } | null;
+  running: { id: string; study: string; done: number; text: string } | null; runs: Record<string, Listed[]>; keys: Record<string, string | null>; shown: { study: string; run: SolarRun } | null;
 };
-const START: State = { tab: "plan", designId: "", tool: "select", selected: null, colour: "string", files: [], filesOf: null, drawing: null, notes: [], drawingOf: null, drawingFor: "", busy: false, running: null, runs: {}, shown: null };
+const START: State = { tab: "plan", designId: "", tool: "select", selected: null, colour: "string", files: [], filesOf: null, drawing: null, notes: [], drawingOf: null, drawingFor: "", busy: false, running: null, runs: {}, keys: {}, shown: null };
 
 class Solar {
   state = START;
@@ -80,8 +80,8 @@ class Solar {
       const end = async () => {
         if (project !== bench.state.project) return;
         this.set({ running: null });
-        await this.show(study, run_id, true);
         await this.refreshRuns(study);
+        await this.show(study, run_id, true);
       };
       watch(project, run_id, (event) => {
         if (event.type === "progress" && this.state.running?.id === run_id) this.set({ running: { ...this.state.running, done: event.done, text: event.text } });
@@ -119,9 +119,17 @@ class Solar {
       bench.say(done ? "info" : "error", `Solar study ${study}: ${found.envelope.lifecycle}`);
     } catch (e) { this.complain(e); }
   }
+  /** Whether a run still belongs to the inputs on the screen. */
+  fresh(study: string, run: string) { const key = this.state.keys[run]; return !!key && key === inputKey(this.doc, study); }
   async refreshRuns(study: string) {
     const project = this.project;
-    try { const { runs } = await api.solar.runs(project, study); if (project === bench.state.project) this.set({ runs: { ...this.state.runs, [study]: runs } }); }
+    try {
+      const saved = bench.state.saved!.solar, { runs } = await api.solar.runs(project, study);
+      if (project !== bench.state.project) return;
+      // The service compares with the saved document. Remembering what that was lets every later edit show at once, saved or not.
+      const key = inputKey(saved, study), keys = Object.fromEntries(runs.map((r) => [r.envelope.run_id, r.freshness === "current" ? key : null]));
+      this.set({ runs: { ...this.state.runs, [study]: runs }, keys: { ...this.state.keys, ...keys } });
+    }
     // A study that is not saved yet has no runs on the server.
     catch (e) { if (!(e instanceof ApiError && e.status === 404)) this.complain(e); }
   }
