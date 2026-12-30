@@ -37,7 +37,7 @@ def reader(network, result):
     return read
 
 
-@pytest.mark.parametrize("example", ["glover-7-5", "glover-9-1", "grainger-12-2", "grainger-12-3"])
+@pytest.mark.parametrize("example", ["glover-7-5", "glover-9-1", "grainger-12-2", "grainger-12-3", "kasikci-9"])
 def test_printed_fault_currents_and_voltages(example):
     fixture = load_private_fixture(f"{example}.json")
     for case in fixture.get("cases", [{"expected": fixture.get("expected")}]):

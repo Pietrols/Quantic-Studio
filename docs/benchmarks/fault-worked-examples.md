@@ -16,6 +16,7 @@ Error is in units of half the last printed digit.
 | Grainger 12.2 | phase to earth | 7 | 0.60 |
 | Grainger 12.3 | phase to phase, voltages behind a star-delta transformer | 6 | 0.57 |
 | Grainger 12.4 | two phases to earth | 6 | 0.99 |
+| Kasikci, example 9: meshed 50 kV network of seven lines | three-phase, impedance at the fault | 1 | 0.77 of 0.01 ohm |
 
 Grainger calculates with impedances rounded to four decimals. Where a current comes from them, half a digit means half a digit of the
 impedance.
@@ -31,11 +32,11 @@ impedance.
 ## IEC 60909
 
 Seven machines from Das (2002) were compared by hand; `docs/learning/iec-60909-native.md` lists the deviations and their reasons. The ten-bus plant of a
-commercial program is there too. A meshed IEC example from a book as an automatic test is still open.
+commercial program is there too.
 
 ## Transient stability
 
 `tests/benchmarks/textbook/test_stability_examples.py`, Kundur examples 12.3 to 12.5 and 13.2: 14 sets of eigenvalues of one machine on
-a grid, from the field winding alone to dampers, regulator and stabiliser, and six simulated faults. All eigenvalues agree in every
-printed digit except three that are one unit off; all six faults end as printed, and in the same swing. The comparison of eigenvalues
+a grid, from the field winding alone to dampers, regulator and stabiliser, and six simulated faults. In 13 sets the eigenvalues agree
+in every printed digit but one value; in the set with the highest stabiliser gain five values are one unit off. All six faults end as printed, and in the same swing. The comparison of eigenvalues
 treats small changes of saturation as the book does; `docs/learning/transient-stability.md` explains the difference.

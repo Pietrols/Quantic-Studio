@@ -106,7 +106,7 @@ damping, operators worry.
 | Field, regulator, steam and hydro governor through a fault with the ceiling reached | the same plant written in the test with other state variables, angle within 0.02 deg |
 | Transfer functions of all controls | block diagrams, from 0.05 to 20 rad/s |
 | Six fault cases of a textbook with manual field, regulator and stabiliser (private) | same outcome in all six, and the same swing in which it is lost |
-| 14 sets of eigenvalues of the same book, from the field alone to dampers, regulator and stabiliser (private) | every printed digit of all but three values, which are one unit off, when small changes of saturation are treated as the book does |
+| 14 sets of eigenvalues of the same book, from the field alone to dampers, regulator and stabiliser (private) | every printed digit in 13 sets; in the set with the highest stabiliser gain five values are one unit off, when small changes of saturation are treated as the book does |
 
 On the last point: the book keeps the two axes apart when saturation changes a little. We follow the real saturation curve, where one
 axis also changes the other. That moves the swing of that example from 6.41 to 6.33 rad/s, 1 %.
