@@ -1,6 +1,7 @@
 # Proposal CC-16: five more studies in the plant study frame
 
-Status: **built on the integration branch on 2026-12-29 with WP-3.27, WP-3.30, WP-3.31, WP-3.32 and WP-3.33; waits for Peter's approval.**
+Status: **built on the integration branch on 2026-12-29 with WP-3.27, WP-3.30, WP-3.31, WP-3.32 and WP-3.33; decided by Claude on 2026-12-30
+under Peter's instruction of that day to take decisions while he is away; for his review.**
 
 ## Five commands, no new result
 
