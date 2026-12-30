@@ -143,12 +143,35 @@ def solstice_pitch(segment, depth, rise, latitude, sun):
     return depth + rise * max(0.0, float(across.max()))
 
 
+STEP = 12.0  # m: on uneven ground a row is built in pieces of this length, each level and at the height of the ground below it
+
+
+def ground_of(design):
+    """Height of the ground at a point of the plan. Between the measured points it is flat triangles, outside them that of the nearest."""
+    points = np.array(design.get("ground") or [], dtype=float).reshape(-1, 3)
+    if not len(points):
+        return None
+    from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+
+    near = NearestNDInterpolator(points[:, :2], points[:, 2])
+    try:
+        inner = LinearNDInterpolator(points[:, :2], points[:, 2])
+    except Exception:  # fewer than three points, or all on one line: qhull has no triangle  # noqa: BLE001
+        inner = None
+
+    def height(x, y):
+        z = float(inner(x, y)) if inner is not None else math.nan
+        return z if math.isfinite(z) else float(near(x, y))
+
+    return height
+
+
 def build(design, sun=None):
     """(modules, tables) of all areas. `sun(latitude, from_h, to_h)` gives heights and bearings on the darkest day."""
     types = {m["id"]: m for m in design["modules"]}
-    modules, tables = [], []
+    modules, tables, ground = [], [], ground_of(design)
     for number, segment in enumerate(design["segments"]):
-        _segment(number, segment, types[segment["module_id"]], design, sun, modules, tables)
+        _segment(number, segment, types[segment["module_id"]], design, sun, modules, tables, ground)
     return modules, tables
 
 
@@ -158,7 +181,7 @@ def frame_of(segment, module):
     return (short, long) if segment["orientation"] == "portrait" else (long, short)
 
 
-def _segment(number, segment, module, design, sun, modules, tables):
+def _segment(number, segment, module, design, sun, modules, tables, terrain=None):
     name, outline = segment["id"], segment["polygon"]
     if crosses_itself(outline) or abs(area(outline)) < 1e-6:
         raise LayoutError("The outline crosses itself or has no area", name, "polygon")
@@ -221,6 +244,9 @@ def _segment(number, segment, module, design, sun, modules, tables):
                 up_vector = np.array([*(own_back * math.cos(flat)), math.sin(flat)])
                 along_vector = np.array([*own_along, 0.0])
                 groups = [range(count)] if joined else [[k] for k in range(count)]
+                if terrain and joined and racking != "flush":
+                    several = max(1, int(STEP // step))
+                    groups = [range(k, min(k + several, count)) for k in range(0, count, several)]
                 for group in groups:
                     group = list(group)
                     left = first + group[0] * step
@@ -228,6 +254,9 @@ def _segment(number, segment, module, design, sun, modules, tables):
                     a0 = left if side == 0 else right
                     ground = a0 * along + low * back
                     base = segment["base_height_m"]
+                    if terrain:  # to 5 cm, so that pieces at almost the same height are calculated once
+                        x, y = np.mean(np.asarray(outline, dtype=float), axis=0) if racking == "flush" else (left + right) / 2 * along + (b + unit / 2) * back
+                        base += round(terrain(x, y) * 20) / 20
                     if racking == "flush":  # the roof rises with b
                         base += (low - lowest) * math.tan(flat)
                     corner = np.array([*ground, base])

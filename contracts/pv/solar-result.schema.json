@@ -699,6 +699,89 @@
                 "fuel_l"
               ]
             },
+            "water": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "moved_m3": {
+                      "type": "number"
+                    },
+                    "missing_m3": {
+                      "type": "number"
+                    },
+                    "overflow_m3": {
+                      "type": "number"
+                    },
+                    "pump_kwh": {
+                      "type": "number"
+                    },
+                    "first_m3": {
+                      "type": "number"
+                    },
+                    "last_m3": {
+                      "type": "number"
+                    },
+                    "rated_kw": {
+                      "type": "number"
+                    },
+                    "rated_m3_h": {
+                      "type": "number"
+                    },
+                    "kwh_per_m3": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "before": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "moved_m3": {
+                          "type": "number"
+                        },
+                        "missing_m3": {
+                          "type": "number"
+                        },
+                        "overflow_m3": {
+                          "type": "number"
+                        },
+                        "pump_kwh": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "moved_m3",
+                        "missing_m3",
+                        "overflow_m3",
+                        "pump_kwh"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "moved_m3",
+                    "missing_m3",
+                    "overflow_m3",
+                    "pump_kwh",
+                    "first_m3",
+                    "last_m3",
+                    "rated_kw",
+                    "rated_m3_h",
+                    "kwh_per_m3",
+                    "before"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "battery": {
               "anyOf": [
                 {
@@ -982,6 +1065,7 @@
             "dark_hours",
             "dark_hours_before",
             "before",
+            "water",
             "battery",
             "highest_import_kw",
             "bill",

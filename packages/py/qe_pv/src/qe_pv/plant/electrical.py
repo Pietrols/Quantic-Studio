@@ -104,11 +104,11 @@ def side_by_side(curves, counts, points=140):
     return grid, total
 
 
-def spread_loss(model, size, strings, settings, seed):
+def spread_loss(model, size, strings, settings, seed, ageing=0.0):
     """Part of the energy that is lost because no two modules are alike.
 
     Each module gets its own light (normal spread), its own temperature (even spread) and its own current (even spread within the
-    tolerance). One input is then solved twice: module by module each at its own best point, and all together with their real wiring.
+    tolerance). `ageing` is the standard deviation of what the years have taken from each module. One input is then solved twice: module by module each at its own best point, and all together with their real wiring.
     """
     rng = np.random.default_rng(seed)
     strings = min(strings, 24)
@@ -117,6 +117,8 @@ def spread_loss(model, size, strings, settings, seed):
     heat = rng.uniform(-0.5, 0.5, n) * settings["temperature_spread_k"]
     low, high = settings["tolerance_percent"]
     rated = 1 + rng.uniform(low, high, n) / 100
+    if ageing:
+        rated = rated * np.maximum(0.05, 1 + rng.normal(0, ageing, n))
     lost, whole = 0.0, 0.0
     for level, weight in ((1000.0, 0.35), (700.0, 0.35), (350.0, 0.3)):  # light levels that carry most of the energy of a year
         g, t = level * light * rated, 25 + 0.03 * level + heat

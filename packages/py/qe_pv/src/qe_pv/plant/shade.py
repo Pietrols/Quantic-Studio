@@ -42,9 +42,10 @@ def _frame(table):
     return along, np.array([along[1], -along[0], 0.0])
 
 
-def kinds(modules, tables, segments, keepouts):
+def kinds(modules, tables, segments, keepouts, ground=None):
     """Groups the modules by what stands around them."""
-    walls = [(np.asarray(k["polygon"], dtype=float), k["height_m"]) for k in keepouts if k["height_m"] > 0]
+    foot = lambda k: ground(*np.mean(np.asarray(k["polygon"], dtype=float), axis=0)) if ground else 0.0  # noqa: E731
+    walls = [(np.asarray(k["polygon"], dtype=float), foot(k) + k["height_m"], foot(k)) for k in keepouts if k["height_m"] > 0]
     if not tables:
         return Kinds(np.zeros(0, dtype=int), [], [], [], [])
     corner = np.array([t.corner for t in tables])
@@ -92,7 +93,7 @@ def kinds(modules, tables, segments, keepouts):
                 rows.setdefault((round(rb, 3), round(rz, 3), round(height[j], 3)), []).append((round(max(start, -ENDLESS), 3), round(min(end, module.width + ENDLESS), 3)))
         shadows = tuple(sorted((key, tuple(sorted(parts))) for key, parts in rows.items()))
         centre = np.array(module.centre)
-        touching = tuple(w for w, (polygon, h) in enumerate(walls) if _distance(centre[:2], polygon) * math.tan(math.radians(LOW_SUN)) < h - centre[2] + module.height)
+        touching = tuple(w for w, (polygon, h, _) in enumerate(walls) if _distance(centre[:2], polygon) * math.tan(math.radians(LOW_SUN)) < h - centre[2] + module.height)
         a, back = _frame(table)
         around = tuple(tuple(np.round([(corner[j] - table.corner) @ a - module.u, (corner[j] - table.corner) @ back, corner[j][2] - table.corner[2]], 2)) + (round(length[j], 2), owner[j] if turns[j] else -1, round(float(along[j] @ a), 6), round(float(along[j] @ back), 6), round(float(up[j][2]), 6)) for j in other)
         # The two sides of an east-west row have mirrored surroundings, but the sun reaches them at other hours.
@@ -147,7 +148,7 @@ def parts(module, orientation, kind):
     return found
 
 
-def _wall_hits(points, directions, polygon, height):
+def _wall_hits(points, directions, polygon, height, bottom=0.0):
     """[points, directions]: whether the ray meets a vertical prism that stands on the ground."""
     from .layout import inside
 
@@ -166,8 +167,8 @@ def _wall_hits(points, directions, polygon, height):
         first = np.where(hit, np.minimum(first, s), first)
     with np.errstate(invalid="ignore"):
         level = points[:, 2:3] + np.where(np.isfinite(first), first, 0) * directions[:, 2]
-    # Light from below the horizon meets the wall as well, down to the ground.
-    return np.isfinite(first) & (level < height) & (level > -1e-9)
+    # Light from below meets the wall as well, down to the ground.
+    return np.isfinite(first) & (level < height) & (level > bottom - 1e-9)
 
 
 def _table_hits(points, directions, table):
@@ -229,8 +230,8 @@ def shadows(which, modules, tables, segments, types, directions, slopes=None):
             grid = [(u0 + (u1 - u0) * x, v0 + (v1 - v0) * y) for _, u0, u1, _, v0, v1, _ in pieces for x, y in _SPOTS[len(pieces) > 3]]
             spots = np.array([corner + u * table.along + v * table.up for u, v in grid])
             hit = np.zeros((len(spots), len(directions)), dtype=bool)
-            for polygon, high in which.walls[c]:
-                hit |= _wall_hits(spots, directions, polygon, high)
+            for polygon, high, bottom in which.walls[c]:
+                hit |= _wall_hits(spots, directions, polygon, high, bottom)
             for other in which.others[c]:
                 hit |= _table_hits(spots, directions, other)
             hit = hit.reshape(len(pieces), -1, len(directions))

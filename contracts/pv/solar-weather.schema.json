@@ -127,6 +127,14 @@
         }
       ]
     },
+    "rights": {
+      "enum": [
+        "may_share",
+        "own_use",
+        "unknown"
+      ],
+      "description": "Whether the data may be passed on. Exports leave out weather that may not"
+    },
     "notes": {
       "type": "array",
       "items": {

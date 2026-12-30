@@ -417,10 +417,27 @@
             "exclusiveMinimum": 0,
             "maximum": 20000
           },
+          "s_ac_max_kva": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 20000,
+            "description": "Largest apparent power. With a power factor below 1 it limits the output"
+          },
+          "output": {
+            "enum": [
+              "ac",
+              "dc"
+            ],
+            "description": "dc: a converter that feeds a direct-current network of voltage v_ac_v"
+          },
           "v_ac_v": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "maximum": 40000
+            "maximum": 40000,
+            "description": "Voltage at the output"
           },
           "p_dc_start_kw": {
             "type": "number",
@@ -743,6 +760,12 @@
                   "maxItems": 50000,
                   "description": "Keys of modules that were taken out by hand"
                 },
+                "extra_dust_percent": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "More dust than the rest of the site, for example beside a haul road"
+                },
                 "tracker": {
                   "anyOf": [
                     {
@@ -1017,6 +1040,28 @@
                       "type": "null"
                     }
                   ]
+                },
+                "optimizer": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "efficiency_percent": {
+                          "type": "number",
+                          "minimum": 50,
+                          "maximum": 100
+                        }
+                      },
+                      "required": [
+                        "efficiency_percent"
+                      ],
+                      "description": "Every module works at its own best point"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -1033,6 +1078,22 @@
             },
             "minItems": 0,
             "maxItems": 200
+          },
+          "ground": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000.0,
+                "maximum": 100000.0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "minItems": 0,
+            "maxItems": 5000,
+            "description": "Heights of the ground: [east, north, height] in metres. Empty for level ground"
           },
           "meter_at": {
             "anyOf": [
@@ -1175,6 +1236,15 @@
                 "minimum": 0,
                 "maximum": 50,
                 "description": "W/m2K for each m/s"
+              },
+              "capacity_kj_per_m2k": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "maximum": 200,
+                "description": "Heat that a square metre of module stores. Empty: the temperature follows at once"
               }
             },
             "required": [
@@ -1197,6 +1267,12 @@
             "type": "number",
             "minimum": 0,
             "maximum": 10
+          },
+          "yearly_spread_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Standard deviation of the yearly loss from module to module"
           },
           "year": {
             "type": "integer",
@@ -1326,6 +1402,19 @@
                   "null"
                 ],
                 "minimum": 0
+              },
+              "grid_limit_kva": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "power_factor": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 1,
+                "description": "At the output of the inverters"
               }
             },
             "required": [
@@ -1474,6 +1563,18 @@
                     ],
                     "minimum": 0
                   },
+                  "export_limit_kva": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "power_factor": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 1
+                  },
                   "outages": {
                     "type": "array",
                     "items": {
@@ -1591,12 +1692,18 @@
                       "own_use",
                       "peak",
                       "hours",
-                      "outage_only"
+                      "outage_only",
+                      "export_peak"
                     ]
                   },
                   "peak_kw": {
                     "type": "number",
                     "minimum": 0
+                  },
+                  "export_peak_kw": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Export above this goes into the battery and comes out again when there is room below it"
                   },
                   "discharge_hours": {
                     "type": "array",
@@ -1643,6 +1750,134 @@
                   "grid_charge_hours",
                   "forms_island",
                   "yearly_fade_percent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pump": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "use": {
+                    "enum": [
+                      "fill",
+                      "drain"
+                    ],
+                    "description": "fill: the tank gives water to users. drain: water flows into the sump and must be pumped out"
+                  },
+                  "tank_m3": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "first_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "alarm_percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "fill: below it the pump runs from any source. drain: above it"
+                  },
+                  "flow_m3_h": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "minItems": 24,
+                    "maxItems": 24,
+                    "description": "Water taken from the tank, or flowing into the sump, for each hour of the day"
+                  },
+                  "month_factor": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10
+                    },
+                    "minItems": 12,
+                    "maxItems": 12
+                  },
+                  "static_head_m": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3000
+                  },
+                  "friction_head_m": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3000,
+                    "description": "At the rated flow; it grows with the square of the flow"
+                  },
+                  "rated_m3_h": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "curve": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "minItems": 2,
+                    "maxItems": 30,
+                    "description": "[flow m3/h, head m, efficiency of the pump in percent] at full speed"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "description": "Pumps side by side in the same pipe"
+                  },
+                  "motor_efficiency_percent": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  },
+                  "speed": {
+                    "enum": [
+                      "variable",
+                      "fixed"
+                    ]
+                  },
+                  "own_drive": {
+                    "type": "boolean",
+                    "description": "Runs straight from the sun without any grid or battery"
+                  }
+                },
+                "required": [
+                  "name",
+                  "use",
+                  "tank_m3",
+                  "first_percent",
+                  "alarm_percent",
+                  "flow_m3_h",
+                  "month_factor",
+                  "static_head_m",
+                  "friction_head_m",
+                  "rated_m3_h",
+                  "curve",
+                  "count",
+                  "motor_efficiency_percent",
+                  "speed",
+                  "own_drive"
                 ]
               },
               {

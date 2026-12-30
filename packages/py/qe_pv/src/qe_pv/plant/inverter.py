@@ -6,8 +6,8 @@ class Converter:
     """Output for a given input. The curve is read between its points on the output power, not on the efficiency, because that is
     nearly a straight line. Curves at three voltages are joined by a parabola in the voltage, two by a straight line."""
 
-    def __init__(self, kind):
-        self.kind = kind
+    def __init__(self, kind, power_factor=1.0):
+        self.kind, self.power_factor = kind, power_factor
         rated = kind["p_ac_kw"]
         self.start = kind["p_dc_start_kw"]
         self.curves = []
@@ -40,6 +40,8 @@ class Converter:
     def rating(self, air_c):
         """Largest output in kW at an air temperature, from the points of the data sheet, or the same at all temperatures."""
         most = self.kind.get("p_ac_max_kw") or self.kind["p_ac_kw"]
+        if self.kind.get("s_ac_max_kva"):
+            most = min(most, self.kind["s_ac_max_kva"] * self.power_factor)
         points = self.kind.get("derating")
         if not points:
             return np.full_like(np.asarray(air_c, dtype=float), most)
