@@ -1396,7 +1396,7 @@ Change record: none
 
 ### WP-5.01 Contract Change CC-22: automation model v1
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 7c34155 | 2026-12-30
 Lane: D (Claude), runs alone on `contracts/automation/`
 Depends on: WP-5.00
 Owned paths: `contracts/automation/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/ts/contracts/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-22-automation-v1.md`
