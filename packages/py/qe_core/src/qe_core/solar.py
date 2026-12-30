@@ -31,6 +31,8 @@ def validate_solar_file(value):
             errors.append(diagnostic("INPUT_LIMIT", f"{field} holds more than one leap year of minutes", kind, value["id"], field))
     if kind == "weather":
         count = len(value["ghi"])
+        if count * value["step_minutes"] > 527040:  # every table, bill and performance ratio of a study is that of one year
+            errors.append(diagnostic("INPUT_LIMIT", f"The weather covers {count * value['step_minutes'] / 1440:.0f} days. A study takes one year at most, so give each year its own file", "weather", value["id"], "ghi"))
         for field in ("dhi", "air_c", "wind_ms"):
             if value[field] is not None and len(value[field]) != count:
                 errors.append(diagnostic("LENGTH_MISMATCH", f"{field} has {len(value[field])} values and ghi has {count}", "weather", value["id"], field))

@@ -131,7 +131,8 @@ function Canvas({ design, drawing }: { design: Design; drawing: Drawing | null }
     const groups = new Map<string, Drawing["modules"]>();
     drawing.modules.forEach((m, k) => {
       const s = m[7], tone = colour === "light" ? (result ? LOSS.find(([most]) => 100 - result.modules.light_left_percent[k] < most)![1] : "#e2e0dc") : s < 0 ? "#ffffff" : colour === "none" ? "#d8d3c8" : TONES[(colour === "string" ? s : drawing.strings[s]!.inverter) % TONES.length]!;
-      groups.set(tone, [...(groups.get(tone) ?? []), m]);
+      const group = groups.get(tone);
+      if (group) group.push(m); else groups.set(tone, [m]); // 40,000 modules: a copy of the group for each of them would take seconds
     });
     return [...groups].map(([tone, rows]) => ({ tone, d: outline(rows) }));
   }, [drawing, colour, result]);
