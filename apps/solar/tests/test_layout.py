@@ -28,3 +28,38 @@ def test_row_fill_respects_mppt_and_clearance():
     assert result.design.strings[0].y == 1
     assert result.design.strings[1].y == 5
     Study.model_validate(result.model_dump())
+
+
+def test_polygon_setback_rejects_inside_but_too_close():
+    d = demo()
+    d["design"]["boundary"] = {"points": [[1.5, 0], [30, 0], [30, 14], [1.5, 14]]}
+    with pytest.raises(ValueError, match="polygon setback"):
+        Study.model_validate(d)
+    d["design"]["boundary"]["points"] = [[1, 0], [30, 0], [30, 14], [1, 14]]
+    result = Study.model_validate(d)
+    assert result.design.boundary.clearance(result.design.strings[0]) == pytest.approx(
+        1
+    )
+
+
+def test_polygon_clearance_to_diagonal_and_reentrant_vertex():
+    from types import SimpleNamespace
+
+    rect = SimpleNamespace(x=2, y=2, width=1, depth=1)
+    diamond = Polygon(points=[(0, 2.5), (2.5, 0), (5, 2.5), (2.5, 5)])
+    assert diamond.contains(rect)
+    assert diamond.clearance(rect) == pytest.approx(1.5 / 2**0.5)
+    notch = Polygon(
+        points=[(0, 0), (5, 0), (5, 5), (3.4, 5), (3.4, 2.5), (3.3, 5), (0, 5)]
+    )
+    assert notch.contains(rect)
+    assert notch.clearance(rect) < 0.4
+
+
+def test_auto_fill_observes_polygon_setback():
+    d = demo()
+    d["design"]["boundary"] = {"points": [[1, 0], [30, 0], [30, 14], [1, 14]]}
+    result, _ = fill(
+        Study.model_validate(d), Fill(count=2, gap_east_m=1, gap_south_m=1)
+    )
+    assert all(result.design.boundary.clearance(s) >= 1 for s in result.design.strings)

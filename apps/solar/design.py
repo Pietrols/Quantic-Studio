@@ -147,6 +147,10 @@ class Design(Record):
                 "Outside polygon boundary",
             )
             require(
+                self.boundary is None or self.boundary.clearance(s) >= m - 1e-9,
+                "Outside polygon setback",
+            )
+            require(
                 not any(p.conflicts(s) for p in self.polygon_exclusions),
                 "Polygon exclusion overlap",
             )

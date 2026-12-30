@@ -37,6 +37,27 @@ def intersects(a, b, c, d):
     )
 
 
+def point_segment_distance(point, a, b):
+    """Shortest Euclidean distance to a closed line segment, in metres."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length2 = dx * dx + dy * dy
+    if not length2:
+        return math.dist(point, a)
+    t = max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2))
+    return math.dist(point, (a[0] + t * dx, a[1] + t * dy))
+
+
+def segment_distance(a, b, c, d):
+    if intersects(a, b, c, d):
+        return 0.0
+    return min(
+        point_segment_distance(a, c, d),
+        point_segment_distance(b, c, d),
+        point_segment_distance(c, a, b),
+        point_segment_distance(d, a, b),
+    )
+
+
 def inside(pt, polygon):
     x, y = pt
     return (
@@ -89,6 +110,14 @@ class Polygon(Record):
             for c, d in edges(self.points)
         )
 
+    def clearance(self, rect):
+        """Minimum unsigned edge distance; use only after containment is verified."""
+        return min(
+            segment_distance(a, b, c, d)
+            for a, b in edges(corners(rect))
+            for c, d in edges(self.points)
+        )
+
     def conflicts(self, rect):
         bound = corners(rect)
         return (
@@ -114,10 +143,16 @@ def fill(study, spec):
 
     d = study.design
     template = d.strings[0].model_dump()
-    x0 = y0 = d.setback_m
+    m = d.setback_m
+    x0 = y0 = m
+    x1, y1 = d.width_m - m, d.depth_m - m
+    if d.boundary:
+        x, y = zip(*d.boundary.points)
+        x0, y0 = max(x0, min(x) + m), max(y0, min(y) + m)
+        x1, y1 = min(x1, max(x) - m), min(y1, max(y) - m)
     dx, dy = template["width"] + spec.gap_east_m, template["depth"] + spec.gap_south_m
-    nx = max(0, math.floor((d.width_m - 2 * x0 - template["width"]) / dx) + 1)
-    ny = max(0, math.floor((d.depth_m - 2 * y0 - template["depth"]) / dy) + 1)
+    nx = max(0, math.floor((x1 - x0 - template["width"]) / dx) + 1)
+    ny = max(0, math.floor((y1 - y0 - template["depth"]) / dy) + 1)
     if nx * ny > 10000:
         raise ValueError("Too many candidate sites; reduce the layout extent")
     data = study.model_dump()
