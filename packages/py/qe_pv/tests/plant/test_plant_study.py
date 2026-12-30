@@ -106,6 +106,27 @@ def test_dangerous_strings_are_named(weather):
     assert {"INPUT_CURRENT", "SHORT_CIRCUIT_CURRENT"} <= {x["code"] for x in preview(resolve(many, "S"))[1]}
 
 
+def test_the_followed_string_has_light(weather):
+    """The first area looks away from the sun at a steep tilt: at the highest power its strings lie almost dark. The steps follow the other area."""
+    dark, bright = {"id": "A", "tilt_deg": 85, "azimuth_deg": 180}, {"id": "B", "polygon": [[80, 0], [140, 0], [140, 40], [80, 40]]}
+    d = document(dark, bright, operation=None, site={"albedo": [0.0] * 12})
+    d["designs"][0]["zones"] = [d["designs"][0]["zones"][0] | {"id": f"Z{s}", "segment_ids": [s]} for s in "AB"]
+    result, notes = run(resolve(d, "S"), weather | {"dhi": [0.0] * len(weather["ghi"])})
+    assert result is not None, notes
+    string = next(x for x in result["working"] if x["equation"].startswith("I = I_light"))
+    assert string["substitutions"]["G_string"]["value"] > 500
+
+
+def test_a_curve_that_does_not_belong_to_its_data(weather):
+    from qe_pv.adapters.pvlib.models import fit_diode
+    d = document(operation=None)
+    d["modules"][0]["diode"] = fit_diode(d["modules"][0])[0]
+    assert "MODULE_CURVE" not in {n["code"] for n in preview(resolve(d, "S"))[1]}
+    d["modules"][0]["gamma_pmpp_percent_per_k"] = -0.5
+    note = next(n for n in preview(resolve(d, "S"))[1] if n["code"] == "MODULE_CURVE")
+    assert note["severity"] == "warning" and "gives 545 W, 49.9 V open and -0.3" in note["message"] and "-0.50 %/K" in note["message"]
+
+
 def test_preview_without_weather():
     drawing, notes = preview(resolve(document(operation=None), "S"))
     assert drawing["module_count"] == 500 and drawing["dc_kw"] == pytest.approx(500 * 0.54549)

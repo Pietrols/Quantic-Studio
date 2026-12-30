@@ -76,6 +76,13 @@ def checks(plant):
                 notes.append(("MODULE_FIT", "warning", f"No diode curve meets all numbers of this data sheet. The rated power is missed by {miss:.1f} percent", "module", name))
             if not plant.types[name].get("weak_light_efficiency_percent"):
                 notes.append(("WEAK_LIGHT", "info", "The efficiency in weak light is estimated from the data at full light. Enter the value at 200 W/m2 if the data sheet has it", "module", name))
+    for name, module in plant.types.items():
+        if module.get("diode"):
+            model = module["diode"]
+            power, hot = (float(models.best_point(model, 1000.0, t)[0]) for t in (25.0, 65.0))
+            volts, slope = float(models.open_circuit(model, 1000.0, 25.0)), 100 * (hot / power - 1) / 40
+            if abs(power / module["p_mpp_w"] - 1) > 0.03 or abs(volts / module["v_oc_v"] - 1) > 0.03 or abs(slope - module["gamma_pmpp_percent_per_k"]) > 0.1:
+                notes.append(("MODULE_CURVE", "warning", f"The stored curve of this module gives {power:.0f} W, {volts:.1f} V open and {slope:.2f} %/K. Its data say {module['p_mpp_w']:.0f} W, {module['v_oc_v']:.1f} V and {module['gamma_pmpp_percent_per_k']:.2f} %/K. The study uses the curve", "module", name))
     return table, notes
 
 

@@ -1,4 +1,4 @@
-"""How one interval was calculated, step by step, for the first string that works in it: equation, numbers, result and source.
+"""How one interval was calculated, step by step, for the string that has the most light in it: equation, numbers, result and source.
 
 Each result is worked out here again from the numbers that stand beside it. It is then compared with what the engine used, so a step
 that no longer describes the engine stops the study instead of telling a story.
@@ -27,8 +27,11 @@ def working(plant, run, weather):
     if not len(found):
         return []
     j, steps = int(found[0]), []
-    string = plant.strings[0]
-    look = run["looks"][run["members"][0]]
+    # Areas can look several ways, and one of them can lie in the dark while another works. The string with the most light is followed.
+    chosen = max(range(len(plant.strings)), key=lambda s: run["looks"][run["members"][s]]["light"][j])
+    string, look = plant.strings[chosen], run["looks"][run["members"][chosen]]
+    if look["light"][j] <= 0:
+        return []
     face, conditions = run["faces"][look["face"]], plant.design["conditions"]
     module, model = face["module"], face["model"]
 
@@ -73,10 +76,10 @@ def working(plant, run, weather):
          I_light=(il, "A"), I_dark=(io, "A"), V=(volts, "V"), Rs=(rs, "ohm"), a=(a, "V"), Rsh=(rsh, "ohm"), G_string=(bright, "W/m2"), T_cell=(cell, "degC"))
     size = len(string.modules)
     step("P_string = modules V I, without shadows and differences", "W", size * volts * amps, look["warm"][j], "series connection", ENTRY, modules=(size, "1"), V=(volts, "V"), I=(amps, "A"))
-    feed = run["feeds"][string.inverter][0]
-    into = run["fed"][string.inverter][0]
+    n = next(i for i, f in enumerate(run["feeds"][string.inverter]) if f["input"] == string.input)
+    feed, into = run["feeds"][string.inverter][n], run["fed"][string.inverter][n]
     at, before = float(feed["volts"][j]), float(into[j])
-    step("P_cable = (P / V)^2 R", "kW", (before * 1000 / at) ** 2 * feed["ohm"] / 1000, float(run["cable_loss"][string.inverter][0][j]), "Joule loss; resistivity IEC 60028 and IEC 60889 at 60 degC", ENTRY, P=(before, "kW"), V=(at, "V"), R=(feed["ohm"], "ohm"))
+    step("P_cable = (P / V)^2 R", "kW", (before * 1000 / at) ** 2 * feed["ohm"] / 1000, float(run["cable_loss"][string.inverter][n][j]), "Joule loss; resistivity IEC 60028 and IEC 60889 at 60 degC", ENTRY, P=(before, "kW"), V=(at, "V"), R=(feed["ohm"], "ohm"))
     lines = run["ledger"].lines
     leaving = float(run["made"][k])
     _inverter(step, plant, run, string.inverter, k, float(weather["air_c"][k]))
@@ -86,7 +89,7 @@ def working(plant, run, weather):
 
 
 def _inverter(step, plant, run, number, k, air):
-    """The first inverter by itself: its curves read at this input, joined over the voltage, and its limit."""
+    """The inverter of that string by itself: its curves read at this input, joined over the voltage, and its limit."""
     out, taken, away = (float(x[k]) for x in run["per_inverter"][number])
     if out <= 0:
         return

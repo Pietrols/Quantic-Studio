@@ -85,6 +85,14 @@ export function inputKey(doc: SolarDoc, id: string): string | null {
   return JSON.stringify([{ ...doc.site, underlay: null }, drawn, doc.modules.filter((m) => design.segments.some((s) => s.module_id === m.id)), doc.inverters.filter((i) => design.zones.some((z) => z.inverter_id === i.id)), conditions, pick(doc.operations, study.operation_id), study.weather_id]);
 }
 
+/** What the curve of a module is made of. An imported curve does not fit any more when one of these is changed by hand. */
+const CURVE = ["technology", "p_mpp_w", "v_mpp_v", "i_mpp_a", "v_oc_v", "i_sc_a", "gamma_pmpp_percent_per_k", "beta_voc_percent_per_k", "alpha_isc_percent_per_k", "weak_light_efficiency_percent", "cells.in_series"];
+export function withOwnCurve(before: Item, after: Item): Item {
+  if (!after.diode || CURVE.every((path) => at(before, path) === at(after, path))) return after;
+  const { diode: _imported, ...rest } = after;
+  return rest as Item;
+}
+
 // The plan ------------------------------------------------------------------
 export const area = (p: XY[]) => Math.abs(p.reduce((sum, [x, y], k) => { const [u, v] = p[(k + 1) % p.length]!; return sum + x * v - u * y; }, 0)) / 2;
 export const distance = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]);

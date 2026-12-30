@@ -6,7 +6,7 @@ import { api } from "../../../src/power/api";
 import { NumberBox } from "../../../src/power/solar/Form";
 import { solar } from "../../../src/power/solar/store";
 import { bench } from "../../../src/power/store";
-import { aligned, area, compass, fresh, heights, identifier, inputKey, inside, moduleAt, newSegment, number, onPlan, outline, put, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
+import { aligned, area, compass, fresh, heights, identifier, inputKey, inside, moduleAt, newSegment, number, onPlan, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
 
 afterEach(cleanup);
 const field: XY[] = [[0, 0], [10, 0], [10, 4], [0, 4]];
@@ -51,6 +51,11 @@ describe("small helpers", () => {
     const a = { x: { y: [1, 2], z: 3 }, w: {} }, b = put(a, "x.y.1", 9);
     expect(b).toEqual({ x: { y: [1, 9], z: 3 }, w: {} });
     expect(a.x.y[1]).toBe(2); expect(b.w).toBe(a.w);
+  });
+  it("drops an imported curve when its numbers change, and only then", () => {
+    const module = { id: "m", name: "M", p_mpp_w: 500, length_m: 2, cells: { in_series: 66, across: 6 }, diode: { i_dark_a: 1e-10 } };
+    expect(withOwnCurve(module, { ...module, name: "N", length_m: 2.1 }).diode).toBe(module.diode);
+    for (const changed of [put(module, "p_mpp_w", 510), put(module, "gamma_pmpp_percent_per_k", -0.3), put(module, "cells.in_series", 72)]) expect("diode" in withOwnCurve(module, changed)).toBe(false);
   });
   it("names things", () => {
     expect(fresh([{ id: "area-1" }, { id: "area-3" }], "area")).toBe("area-2");
