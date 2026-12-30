@@ -102,6 +102,14 @@ test("compare two designs, export them and send the sun into the load flow", asy
   // A change of the inputs shows on the result at once, still after saving, and goes away when it is undone.
   await row("Rows on the ground").getByRole("button", { name: "Result" }).click();
   await expect(result.getByText("Inputs changed since this run")).toHaveCount(0);
+  // The transfer reads the stored network. So it waits as long as the network on screen is another one, here after an undo of the generator.
+  const transfer = result.getByRole("button", { name: "Use in the load flow" });
+  await expect(transfer).toBeEnabled();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(result.getByText("Inputs changed since this run")).toHaveCount(0);
+  await expect(transfer).toBeDisabled();
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(transfer).toBeEnabled();
   await page.getByRole("tab", { name: "4 Conditions" }).click();
   await fill(page, "Loss each year", "0.7");
   await page.getByRole("tab", { name: "6 Studies and results" }).click();

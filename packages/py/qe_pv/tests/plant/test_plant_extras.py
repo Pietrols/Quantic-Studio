@@ -125,7 +125,7 @@ def test_direct_current_output_by_hand():
     cable = {"material": "copper", "mm2": 95}
     dc, ac = INVERTER | {"output": "dc", "v_ac_v": 700}, INVERTER
     ohm = resistance(cable, 100)
-    assert ohm == pytest.approx(1.7241e-2 * (1 + 0.00393 * 40) * 100 / 95, rel=0.01)
+    assert ohm == pytest.approx(0.0225 * 100 / 95)  # in normal service, IEC 60364-5-52 Annex G
     assert _output_drop(dc, cable, 100) == pytest.approx(100 * 2 * 100000 / 700 * ohm / 700)
     assert _output_drop(ac, cable, 100) == pytest.approx(100 * 100000 / 400 * ohm / 400)
     wide = {"efficiency": [{"v_dc_v": None, "points": [[1, 100], [100, 100]]}], "p_dc_start_kw": 0, "night_w": 0, "p_ac_kw": 500, "i_dc_max_a": None, "output": "dc", "v_ac_v": 700}

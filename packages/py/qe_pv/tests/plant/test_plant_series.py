@@ -1,11 +1,12 @@
 """One study with one value changed several times (Phase 4, series)."""
 import copy
+import json
 
 import pytest
 from qe_core.solar import resolve
-from qe_core.validation import validate
+from qe_core.validation import contract_root, validate
 from qe_pv.adapters.pvlib.weather import average_days
-from qe_pv.plant.series import changed, run_series
+from qe_pv.plant.series import LIMITS, changed, refuse_values, run_series
 from qe_pv.plant.study import run
 from test_plant_study import OPERATION, PUMP, document
 from test_plant_weather import AIR, GHI
@@ -79,3 +80,16 @@ def test_what_concerns_nothing_is_refused(weather):
     assert result is None and problems[0]["code"] == "NOTHING_TO_CHANGE"
     result, problems = run_series(resolve(document(operation=None), "S"), weather, {}, "pitch_m", [1, 2])
     assert result is None and "None of the values" in problems[0]["message"]
+
+
+def test_limits_are_those_of_the_contract(weather):
+    """The engine refuses what the document itself could not hold. A direction may pass north, because it is brought back into the circle."""
+    design = json.loads((contract_root() / "pv" / "solar.schema.json").read_text(encoding="utf-8"))["properties"]["designs"]["items"]["properties"]
+    area = design["segments"]["items"]["properties"]
+    fields = {"tilt_deg": area["tilt_deg"], "pitch_m": area["row_spacing"]["properties"]["pitch_m"], "dc_ac_ratio": design["zones"]["items"]["properties"]["dc_ac_ratio"]}
+    for name, field in fields.items():
+        assert LIMITS[name] == (field["minimum"], field["maximum"])
+        for value in (field["minimum"], field["maximum"]):
+            assert refuse_values(name, [value]) is None
+    result, notes = run_series(resolve(document(operation=None), "S"), weather, {}, "dc_ac_ratio", [0, 1])
+    assert result is None and notes[0]["code"] == "VALUE_RANGE" and "0 is not between 0.2 and 4" in notes[0]["message"]
