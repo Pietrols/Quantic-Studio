@@ -138,3 +138,25 @@ def test_matrices_with_unequal_phases_that_a_line_can_have_are_accepted():
     model["loads"] = [load("one", 0.05, 0.02)]
     for z in (FOUR_WIRE, THREE_WIRE):
         assert solve(model, command([("one", "star", (100, 0, 0))], untransposed_lines=[matrix("K", z, MILE)]))
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1.0, 1e3])
+def test_resistance_passivity_is_independent_of_reactance_scale(scale):
+    model = network()
+    model["loads"] = [load("one", 0.05, 0.02)]
+    # Negative resistance modes are large relative to R, even though tiny relative to X.
+    own, mutual = scale * (1e-8 + 1j), scale * (5e-7 + 0.1j)
+    order = command([("one", "star", (100, 0, 0))], untransposed_lines=[matrix("K", (own, mutual, mutual, own, mutual, own))])
+    assert validate_plant_command(order, model) == []
+    result, notes = run_plant_study(model, order)
+    assert result is None and [(d.code, d.element_ref["element_id"]) for d in notes] == [("LINE_MATRIX", "K")]
+    assert "power instead of losses" in notes[0].message
+
+
+def test_positive_semidefinite_resistance_with_zero_modes_is_accepted():
+    from qe_power.native.unbalanced import _not_a_line
+
+    # All-ones R has two exact zero eigenvalues; floating-point eigensolvers may return tiny negative values.
+    z = np.full((3, 3), 0.001 + 0.1j)
+    np.fill_diagonal(z, 0.001 + 1j)
+    assert _not_a_line(z) == ""

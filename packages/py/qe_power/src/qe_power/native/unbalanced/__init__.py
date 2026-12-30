@@ -38,6 +38,7 @@ from qe_power.native.study import StudyError, column, fact, prepared, table
 
 ROUNDS, TOLERANCE = 200, 1e-9
 MATRIX_MARGIN = 1e-6  # numerical, not a rule of any standard: an eigenvalue this small beside the largest counts as zero
+RESISTANCE_ROUNDOFF = 32 * np.finfo(float).eps  # allow only eigensolver roundoff relative to R, not to reactance
 SEQUENCES = np.linalg.inv(PHASES)
 DELTA = np.array([[1, -1, 0], [0, 1, -1], [-1, 0, 1]])  # a to b, b to c, c to a
 EXPONENT = {"constant_impedance": 2.0, "constant_current": 1.0, "constant_power": 0.0}
@@ -129,7 +130,8 @@ def _not_a_line(z):
     r, x = np.linalg.eigvalsh(z.real), np.linalg.eigvalsh(z.imag)
     if x[0] <= MATRIX_MARGIN * x[-1]:
         return f"the reactances do not fit together. Some set of currents would need no magnetic field (smallest eigenvalue {x[0]:.3g} ohm/km, largest {x[-1]:.3g}). Check the values between the phases"
-    if r[0] < -MATRIX_MARGIN * np.abs(z).max():
+    # Losses depend on R alone. A large X must not hide a negative resistance mode.
+    if r[0] < -RESISTANCE_ROUNDOFF * np.max(np.abs(r)):
         return f"the resistances do not fit together. Some set of currents would produce power instead of losses (smallest eigenvalue {r[0]:.3g} ohm/km). Check the values between the phases"
     return ""
 
