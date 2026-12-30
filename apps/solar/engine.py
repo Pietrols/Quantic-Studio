@@ -12,13 +12,14 @@ import pvlib
 from .handoff import InjectionPreview
 from .iv import interpolate
 from .lifetime import evaluate
-from .optics import optics
+from .optics import optics, row_spacing
 from .resources import digest, hour_boundary, parse
 from .specialist import standalone
 from .storage import Storage
+from .weather import check as check_weather
 
 METHOD = (
-    "solar-4.0.5 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
+    "solar-4.1.0 / SPA / isotropic / Ross / PVWatts DC / constant inverter efficiency"
 )
 
 
@@ -137,6 +138,51 @@ def check_balance(p, storage, hours):
         )
 
 
+def limits(study, rows, hottest):
+    """What this result leaves out or could not check, in plain words. It travels with every report."""
+    d, c, b, notes = study.design, study.optics, study.battery, []
+    if not c or not c.regular_level_rows:
+        if any(s.tilt for s in d.strings):
+            notes.append(
+                "Shading of one row by the next is not included. Close rows and a low sun give less energy than shown. Enable shading with regular level rows to include it."
+            )
+    else:
+        notes.append(
+            "Row shading takes away light in proportion to the shaded area. Real strings can lose more, because the weakest cells limit the current."
+        )
+        spacing = row_spacing(d.strings, c)
+        if spacing is not None and abs(spacing - c.pitch_m) > 0.01 * c.pitch_m:
+            notes.append(
+                f"The rows in the layout stand {spacing:.3g} m apart, but the row pitch for shading is {c.pitch_m:g} m. The energy follows the pitch, not the layout."
+            )
+    coldest = min(r.air_c for r in rows)
+    if d.cold_design_c is None:
+        notes.append(
+            f"The cold voltages carry no temperature, so nobody has checked them against the site. The coldest air in the data is {coldest:.1f} degC. Enter the cold design temperature."
+        )
+    if d.hot_design_c is None:
+        notes.append(
+            f"The hot voltage carries no temperature. The hottest cell in this run reaches {hottest:.1f} degC. Enter the hot design temperature."
+        )
+    elif hottest > d.hot_design_c:
+        notes.append(
+            f"Cells reach {hottest:.1f} degC, hotter than the {d.hot_design_c:g} degC of the hot voltage. The string can fall below the tracking range of the inverter."
+        )
+    if d.iam == "physical":
+        notes.append(
+            "The incidence-angle loss covers direct light. Diffuse light from sky and ground has none."
+        )
+    if b and b.backup:
+        notes.append(
+            "In an outage the balance of power and energy is checked, not voltage, frequency, inrush or protection of the island. Loads are assumed to shed so that they fit the supply."
+        )
+        if b.island_kw is None:
+            notes.append(
+                "No power limit is given for the inverter that forms the island. Enter the largest island load."
+            )
+    return notes
+
+
 def simulate(study, progress=lambda *_: None):
     rows, provenance = parse(study.resource)
     d = study.design
@@ -152,6 +198,13 @@ def simulate(study, progress=lambda *_: None):
             "Scheduled dispatch or maintenance requires intervals split at local hour boundaries"
         )
     progress(0, len(rows))
+    notices = check_weather(rows, study)
+    coldest = min(rows, key=lambda r: r.air_c)
+    if d.cold_design_c is not None and coldest.air_c < d.cold_design_c:
+        raise ValueError(
+            f"The air falls to {coldest.air_c:.1f} degC at {coldest.start.isoformat()}, below the {d.cold_design_c:g} degC of the cold voltages. "
+            "A cold module gives more voltage than was checked. Repeat the string design for the lower temperature"
+        )
     times = pd.DatetimeIndex([r.start + (r.end - r.start) / 2 for r in rows])
     temp = np.array([r.air_c for r in rows])
     sun = pvlib.solarposition.spa_python(
@@ -171,13 +224,19 @@ def simulate(study, progress=lambda *_: None):
     gross = np.zeros(len(rows))
     cable = np.zeros(len(rows))
     detail = {}
+    hottest = -math.inf
+    dim = [0, 0.0]  # intervals and kWh of light below the lowest I-V curve
+    hours = np.array([r.hours for r in rows])
     for s in sorted(d.strings, key=lambda x: x.id):
         progress(0, len(rows))
         beam, sky, ground, rear, geometry = optics(
             s, study.optics, zenith, bearing, ghi, dni, dhi, study.albedo
         )
         poa = beam + sky + ground + rear
-        optical = (beam * d.beam_modifier + sky + ground + rear) * d.spectral_modifier
+        modifier = d.beam_modifier
+        if d.iam == "physical":
+            modifier = np.nan_to_num(pvlib.iam.physical(geometry["incidence_deg"]))
+        optical = (beam * modifier + sky + ground + rear) * d.spectral_modifier
         optical *= 1 - np.divide(
             geometry["mismatch_wm2"], poa, out=np.zeros_like(poa), where=poa > 0
         )
@@ -191,6 +250,7 @@ def simulate(study, progress=lambda *_: None):
                 d.initial_cell_c,
                 d.time_constant_s,
             )
+        hottest = max(hottest, float(np.max(cell)), float(np.max(end_cell)))
         dc = np.maximum(
             0.0,
             pvlib.pvsystem.pvwatts_dc(
@@ -203,6 +263,9 @@ def simulate(study, progress=lambda *_: None):
                 study.iv, effective, cell
             )
             dc = module_power * s.modules
+            low = (effective > 0) & (effective < min(r[0] for r in study.iv.curves))
+            dim[0] = max(dim[0], int(low.sum()))
+            dim[1] += float(np.sum((dc * hours)[low])) / 1000
             active = dc > 0
             series_v = operating_v * s.modules
             if np.any(
@@ -280,6 +343,23 @@ def simulate(study, progress=lambda *_: None):
                 },
             }
         )
+    notices += limits(study, rows, hottest)
+    if dim[0]:
+        rule = {
+            "zero": "counted as no energy, so the result is a little too low",
+            "scale_current": f"calculated from the lowest curve with less current ({dim[1]:.3g} kWh DC), so the result is a little too high",
+        }[study.iv.below_lowest]
+        notices.append(
+            f"In up to {dim[0]} of {len(rows)} intervals the light is below the lowest I-V curve. It is {rule}."
+        )
+    if battery:
+        dark = math.fsum(r.hours for r in rows if not r.grid) - math.fsum(
+            r["storage"]["island_h"] for r in output
+        )
+        if study.battery.backup and dark > 0:
+            notices.append(
+                f"The battery was empty in {dark:g} h of outage. Without a battery that forms the voltage the solar inverter stops too, so nothing was supplied."
+            )
     zone = ZoneInfo(study.resource.timezone)
     months = monthly(rows, output, zone)
     totals = {
@@ -320,6 +400,10 @@ def simulate(study, progress=lambda *_: None):
         version += " / tabulated IV instead of PVWatts DC"
     if study.optics:
         version += " / " + study.optics.shade_model + " shade"
+    if d.iam == "physical":
+        version += " / physical incidence-angle modifier"
+    if study.iv and study.iv.below_lowest != "refuse":
+        version += " / low light " + study.iv.below_lowest
     if d.transient:
         version += " / first-order thermal lag"
     analyses = evaluate(
@@ -335,6 +419,7 @@ def simulate(study, progress=lambda *_: None):
         "inputs": inputs,
         "provenance": provenance,
         "method": version,
+        "notices": notices,
         "analyses": analyses,
         "monthly_kwh": months,
         "totals_kwh": totals,

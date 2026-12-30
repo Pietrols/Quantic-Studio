@@ -23,12 +23,19 @@ class Battery(Record):
     discharge_efficiency: Efficiency
     backup: bool
     peak_kw: float = Field(ge=0)
+    # The battery inverter forms the island. Below this energy it stops, and the solar inverter stops with it.
+    island_min_kwh: float = Field(ge=0, default=0)
+    # Largest load of an island. Left out, only the power of battery and sun limits it, and the result says so.
+    island_kw: Positive | None = None
     discharge_hours: list[Annotated[int, Field(ge=0, le=23)]]
 
     @model_validator(mode="after")
     def checks(self):
-        if max(self.initial_kwh, self.reserve_kwh) > self.capacity_kwh:
-            raise ValueError("Initial or reserve energy exceeds capacity")
+        if (
+            max(self.initial_kwh, self.reserve_kwh, self.island_min_kwh)
+            > self.capacity_kwh
+        ):
+            raise ValueError("Initial, reserve or island energy exceeds capacity")
         if self.strategy == "schedule" and not self.discharge_hours:
             raise ValueError("Select scheduled discharge hours")
         if self.strategy == "reserve" and not self.backup:
@@ -47,15 +54,20 @@ class Storage:
         b = self.b
         h = row.hours
         opening = self.initial + self.pv
-        active = row.grid or b.backup
         grid = row.grid
+        # Solar inverters follow a voltage. In an outage only a battery with energy left can make one.
+        least = max(b.island_min_kwh, 1e-6 * b.capacity_kwh)
+        active = grid or (b.backup and opening > least)
         dc = b.coupling == "DC"
         to_meter = d.efficiency * (1 - d.transformer_loss)
         if dc and not to_meter:
             raise ValueError("DC coupling needs nonzero delivery efficiency")
         demand = row.demand_kw
         aux = d.auxiliary_kw if active else 0.0
-        need = demand + aux
+        reachable = demand
+        if not grid and b.island_kw is not None:
+            reachable = min(demand, max(0.0, b.island_kw - aux))
+        need = reachable + aux
         # DC charging intercepts surplus before clipping. AC charging is at the meter.
         free = max(0.0, b.capacity_kwh - opening) / (b.charge_efficiency * h)
         room = min(b.charge_kw, free)
@@ -79,7 +91,7 @@ class Storage:
                 and row.start.astimezone(self.zone).hour not in b.discharge_hours
             ):
                 target = 0.0
-        floor = b.reserve_kwh if grid else 0.0
+        floor = b.reserve_kwh if grid else b.island_min_kwh
         available_kw = max(0.0, opening - floor) * b.discharge_efficiency / h
         factor = to_meter if dc else 1.0
         discharge = (
@@ -98,7 +110,7 @@ class Storage:
             + charge * b.charge_efficiency * h
         )
         balance = supply + delivered - charge_ac
-        served = demand if grid else min(demand, max(0.0, balance - aux))
+        served = demand if grid else min(reachable, max(0.0, balance - aux))
         actual_aux = aux if grid else min(aux, balance)
         residual = balance - served - actual_aux
         limit = d.export_limit * (d.pf if d.limit_unit == "kVA" else 1) if grid else 0.0
@@ -133,5 +145,6 @@ class Storage:
             "closing_kwh": self.initial + self.pv,
             "initial_remaining_kwh": self.initial,
             "solar_remaining_kwh": self.pv,
+            "island_h": h if active and not grid else 0.0,
         }
         return power, state

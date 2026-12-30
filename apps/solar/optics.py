@@ -45,14 +45,51 @@ class Optics(Record):
             raise ValueError("Horizon already applied in weather")
         if len({a for a, _ in self.horizon}) != len(self.horizon):
             raise ValueError("Repeated horizon azimuth")
-        if self.tracking or self.bifaciality:
-            if not self.regular_level_rows or self.pitch_m <= self.chord_m:
-                raise ValueError(
-                    "Regular level rows with pitch greater than chord required"
-                )
-            if self.height_m <= self.chord_m / 2:
-                raise ValueError("Insufficient axis clearance for full rotation")
+        if (self.tracking or self.bifaciality) and not self.regular_level_rows:
+            raise ValueError(
+                "Regular level rows with pitch greater than chord required"
+            )
+        if self.regular_level_rows and self.pitch_m <= self.chord_m:
+            raise ValueError(
+                "Regular level rows with pitch greater than chord required"
+            )
+        if self.tracking and self.height_m <= self.chord_m / 2:
+            raise ValueError("Insufficient axis clearance for full rotation")
         return self
+
+
+def row_spacing(strings, c):
+    """Smallest distance in metres between the middles of two rows that stand behind each other in the layout, or None.
+
+    Footprints are parallel to the site axes, so only rows that face north, east, south or west can be measured.
+    """
+    found = []
+    for i, a in enumerate(strings):
+        for b in strings[:i]:
+            facing = c.axis_azimuth + 90 if c.tracking else a.azimuth
+            if facing % 90 or (
+                not c.tracking and (a.azimuth, a.tilt) != (b.azimuth, b.tilt)
+            ):
+                continue
+            north_south = facing % 180 == 0
+            along, size, across, width = (
+                ("y", "depth", "x", "width")
+                if north_south
+                else ("x", "width", "y", "depth")
+            )
+            overlap = min(
+                getattr(a, across) + getattr(a, width),
+                getattr(b, across) + getattr(b, width),
+            ) - max(getattr(a, across), getattr(b, across))
+            distance = abs(
+                getattr(a, along)
+                + getattr(a, size) / 2
+                - getattr(b, along)
+                - getattr(b, size) / 2
+            )
+            if overlap > 0 and distance > 0:
+                found.append(distance)
+    return min(found, default=None)
 
 
 def obstructed(x, y, height, bearing, elevation, objects):
@@ -118,7 +155,9 @@ def optics(s, c, zenith, az, ghi, dni, dhi, albedo):
         )
     rear = np.zeros_like(az)
     row_shade = np.zeros_like(az)
-    if c and (c.tracking or c.bifaciality):
+    if (
+        c and c.regular_level_rows
+    ):  # trackers and rear light need it too, see check_geometry
         result = pvlib.bifacial.infinite_sheds.get_irradiance(
             tilt,
             bearing,
@@ -186,6 +225,7 @@ def optics(s, c, zenith, az, ghi, dni, dhi, albedo):
             "sun_azimuth_deg": az,
             "horizon_blocked": mask,
             "tracker_deg": rotation,
+            "incidence_deg": pvlib.irradiance.aoi(tilt, bearing, zenith, az),
             "row_shade": row_shade,
             "near_shade": fraction,
             "mismatch_wm2": np.maximum(0.0, beam + sky + ground + rear - adjusted),

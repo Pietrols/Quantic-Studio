@@ -10,6 +10,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
+# A limit of the model, not of a standard: see docs/learning/solar-design-checks.md for the error against the interval length.
+MAX_INTERVAL_S = 3600
+
 
 def digest(value):
     raw = (
@@ -131,8 +134,11 @@ def parse(resource):
             if None in r or None in r.values() or r["grid"] not in ("0", "1"):
                 raise ValueError("Check column count and grid (0 or 1)")
             start, end = instant(r["start"]), instant(r["end"])
-            if not 0 < (end - start).total_seconds() <= 86400:
-                raise ValueError("Interval must be positive and at most one day")
+            if not 0 < (end - start).total_seconds() <= MAX_INTERVAL_S:
+                raise ValueError(
+                    "Interval must be positive and at most one hour. The sun is taken at the middle of each interval, "
+                    "so a daily mean would be calculated as if it all fell at noon"
+                )
             if rows and start != rows[-1].end:
                 raise ValueError("Gap, overlap or duplicate time")
             scale = (end - start).total_seconds() / 3600 if units == "kwh" else 1

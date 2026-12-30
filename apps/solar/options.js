@@ -2,8 +2,8 @@
 const presets = {
   iv: [
     "Module I-V curves",
-    { source: "", voltages_v: [], curves: [] },
-    "Supply a common increasing voltage grid beginning at zero. Enter irradiance W/m², cell temperature °C, then a current A for each voltage. Each curve must end at zero current. Out-of-grid conditions are rejected. Use one string per MPPT.",
+    { source: "", below_lowest: "refuse", voltages_v: [], curves: [] },
+    "Supply a common increasing voltage grid beginning at zero. Enter irradiance W/m², cell temperature °C, then a current A for each voltage. Each curve must end at zero current. Out-of-grid conditions are rejected. For light below the lowest curve, as at dawn, choose: refuse, zero (a little too low) or scale current (a little too high). Use one string per MPPT.",
   ],
   optics: [
     "Shading & trackers",
@@ -24,7 +24,7 @@ const presets = {
       substrings: 3,
       optimiser_efficiency: 0.96,
     },
-    "Azimuth clockwise from north. Regular level rows only for trackers and rear irradiance. Obstacles use metres east and south.",
+    "Azimuth clockwise from north. Regular level rows shade each other: pitch is the distance from row to row, chord the depth of a row along its slope, height that of its middle. Trackers and rear light need regular level rows. Obstacles use metres east and south.",
   ],
   battery: [
     "Battery dispatch",
@@ -40,9 +40,11 @@ const presets = {
       discharge_efficiency: 0.8,
       backup: false,
       peak_kw: 1,
+      island_min_kwh: 0,
+      island_kw: null,
       discharge_hours: [10, 17, 18],
     },
-    "PV charging only. Discharge serves local loads. Check backup only if the system can operate independently during an outage.",
+    "PV charging only. Discharge serves local loads. Check backup only if the battery inverter can form the voltage of an island. An empty battery cannot, and then the solar inverter stops too.",
   ],
   tariff: [
     "Tariff & costs",
@@ -112,6 +114,8 @@ const choices = {
   bus: ["standalone_ac", "regulated_dc"],
   shade_model: ["area", "series", "optimiser"],
   limit_unit: ["kW", "kVA"],
+  iam: ["constant", "physical"],
+  below_lowest: ["refuse", "zero", "scale_current"],
 };
 const vectors = {
   curves: "Irradiance, cell temperature, currents (A)",

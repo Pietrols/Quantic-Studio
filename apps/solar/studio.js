@@ -75,7 +75,20 @@ const unit = {
   redistribute: "Redistribution",
   module_w: "Module W",
   ac_kw: "AC rating kW",
+  cold_design_c: "Cold design cell °C",
+  hot_design_c: "Hot design cell °C",
+  iam: "Incidence-angle loss",
+  island_min_kwh: "Island needs at least kWh",
+  island_kw: "Largest island load kW",
+  below_lowest: "Light below lowest curve",
 };
+// May stay empty: the study then says what it could not check.
+const optional = [
+  "ac_line_voltage_v",
+  "cold_design_c",
+  "hot_design_c",
+  "island_kw",
+];
 function fields(parent, obj, keys) {
   for (const k of keys) {
     if (Array.isArray(obj[k])) {
@@ -89,7 +102,7 @@ function fields(parent, obj, keys) {
     if (choices[k]) input.append(...choices[k].map((v) => new Option(v, v)));
     else
       input.type =
-        typeof v === "number" || k === "ac_line_voltage_v"
+        typeof v === "number" || optional.includes(k)
           ? "number"
           : typeof v === "boolean"
             ? "checkbox"
@@ -101,7 +114,7 @@ function fields(parent, obj, keys) {
     }
     input.onchange = () => {
       if (input.type === "number" && !Number.isFinite(input.valueAsNumber)) {
-        if (k === "ac_line_voltage_v" && !input.value) {
+        if (optional.includes(k) && !input.value) {
           edit(() => {
             obj[k] = null;
           });
@@ -389,7 +402,14 @@ function show() {
     card.append(text("strong", fmt(p[key])));
     cards.append(card);
   }
+  const notes = text("section", "");
+  notes.className = "notices";
+  notes.append(text("h3", "Read this before you use the numbers"));
+  const list = text("ul", "");
+  list.append(...s.notices.map((note) => text("li", note)));
+  notes.append(list);
   box.replaceChildren(
+    ...(s.notices.length ? [notes] : []),
     cards,
     text(
       "p",
@@ -520,8 +540,14 @@ function reset(values) {
       ac_ohm_per_m: 0,
       ac_line_voltage_v: null,
       transformer_idle_kw: 0,
+      cold_design_c: null,
+      hot_design_c: null,
+      iam: "constant",
       ...v.design,
     };
+    if (v.battery)
+      v.battery = { island_min_kwh: 0, island_kw: null, ...v.battery };
+    if (v.iv) v.iv = { below_lowest: "refuse", ...v.iv };
     return v;
   });
   active = selected = 0;

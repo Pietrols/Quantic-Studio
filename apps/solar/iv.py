@@ -1,6 +1,7 @@
 """Tabulated module I-V interpolation and analytic piecewise-linear MPP search."""
 
 import itertools
+from typing import Literal
 
 import numpy as np
 from pydantic import Field, model_validator
@@ -10,6 +11,8 @@ from .resources import Record
 
 class IV(Record):
     source: str
+    # Light below the lowest curve, as at dawn: stop, count no energy, or scale the currents of the lowest curve with the light.
+    below_lowest: Literal["refuse", "zero", "scale_current"] = "refuse"
     voltages_v: list[float] = Field(min_length=2, max_length=200)
     # Each row: irradiance W/m2, cell temperature C, currents A at listed voltages.
     curves: list[list[float]] = Field(min_length=1, max_length=200)
@@ -54,7 +57,9 @@ def interpolate(config, effective, cell):
 
     def brackets(values, value):
         if value < values[0] or value > values[-1]:
-            raise ValueError("I-V operating condition outside supplied curve grid")
+            raise ValueError(
+                f"I-V operating condition outside supplied curve grid ({value:.4g} is not between {values[0]:g} and {values[-1]:g})"
+            )
         i = int(np.searchsorted(values, value, side="right"))
         a, b = values[i - 1], values[min(i, len(values) - 1)]
         return a, b, (value - a) / (b - a) if b != a else 0
@@ -62,11 +67,21 @@ def interpolate(config, effective, cell):
     for i, (irr, temp) in enumerate(zip(effective, cell, strict=True)):
         if irr <= 0:
             continue
+        scale = 1.0
+        if irr < g[0]:
+            if config.below_lowest == "refuse":
+                raise ValueError(
+                    f"I-V operating condition outside supplied curve grid: {irr:.4g} W/m2 is below the lowest curve of {g[0]:g} W/m2. "
+                    "Add a curve, or choose under 'below lowest' how such light counts"
+                )
+            if config.below_lowest == "zero":
+                continue
+            irr, scale = g[0], irr / g[0]
         ga, gb, fg = brackets(g, irr)
         ta, tb, ft = brackets(t, temp)
         low = grid[ga, ta] * (1 - ft) + grid[ga, tb] * ft
         high = grid[gb, ta] * (1 - ft) + grid[gb, tb] * ft
-        currents = low * (1 - fg) + high * fg
+        currents = (low * (1 - fg) + high * fg) * scale
         slope = np.diff(currents) / np.diff(voltages)
         intercept = currents[:-1] - slope * voltages[:-1]
         stationary = np.clip(

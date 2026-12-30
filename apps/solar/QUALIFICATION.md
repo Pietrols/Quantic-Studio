@@ -10,7 +10,7 @@ The table below distinguishes exercised screening functionality from release fin
 | 4.01 | Strict versioned study object, IDs, variant copies and archived legacy bytes | F02 Shared schemas and code generation, full migration/asset references and installed catalogue revisions. |
 | 4.02 | Input preview, resource rights, strict CSV, raw/transformed hashes and optional alignment hashes | F03 Provider-specific provenance and independent validation of external datasets/licences. |
 | 4.03 | UTC offsets, duration, kW/kWh conversion, gaps, leap-year, monthly boundary, declared interval quality and DST/irregular interval tests | F04 Shared quality schema and provider-specific quality evidence. |
-| 4.04 | SPA, isotropic and supplied spectral/beam modifiers, optional horizon corrections | F05 Qualified incidence-angle and spectral response from appropriate equipment data. |
+| 4.04 | SPA, isotropic and supplied spectral/beam modifiers, optional horizon corrections | F05 Spectral response, incidence-angle loss of diffuse light, and equipment data. Direct light has a physical incidence-angle model. |
 | 4.05 | Ross, PVWatts, thermal lag, DC conversion and explicit interval residual guards | F06 Detailed inverter efficiency/MPPT response, measured temperature and conversion references. |
 | 4.06 | Two-worker bounded jobs, cancellation, stale variants, fixed run hash, 25-row pages and immutable portable replay archive | F07 Shared job registry, automatic persisted run history, command dispatch and integration tests. |
 | 4.07 | Site and equipment forms, edit/clone/undo/save/reopen, polygon editing | F08 Shared typed ports and desktop shell, complete keyboard/screen-reader audit. Basic keyboard opening and accessible tables tested. |
@@ -18,7 +18,7 @@ The table below distinguishes exercised screening functionality from release fin
 | 4.09 | Local validated plant, module and string IDs, MPPT and meter references | F02 Shared equipment asset contract and catalogue lifecycle. |
 | 4.10 | Rectangles, polygons, exclusions, planar polygon setbacks, manual placement, row fill and quantities | F10 Terrain and geometric rack/route placement. Existing pre-inset polygon inputs may need revisiting because the declared setback now also applies to the polygon. |
 | 4.11 | Thermal lag, tabulated I-V grid, analytic piecewise MPP and no extrapolation | F11 Independent module curves and fit, physical mass inputs, field thermal restart and IV validation. |
-| 4.12 | Sourced user ratings, hot/cold limits, current and shared AC clipping | F06 Full inverter curves and multiple strings sharing an optimised IV operating point. |
+| 4.12 | Sourced user ratings, hot/cold limits with their design temperatures, current and shared AC clipping | F06 Full inverter curves and multiple strings sharing an optimised IV operating point. |
 | 4.13 | DC one-way resistance/rise, AC feeder, transformer fraction and idle power | F12 Detailed route-derived lengths, standby/energisation assumptions and validation with storage. |
 | 4.14 | Independent weather/load/outage aligned by UTC boundary union, critical priority | F13 Circuit-level allocation and scheduled site outage data, site measurement checks. |
 | 4.15 | kW/kVA export constraints, signed meter balance, losses and curtailment | F14 Verified reactive mode and delivery-meter mapping in an accepted network. |
@@ -29,7 +29,7 @@ The table below distinguishes exercised screening functionality from release fin
 | 4.20 | pvlib tracker limits and backtracking for regular level rows | F17 Unequal-elevation and terrain-qualified model. Non-level cases rejected. |
 | 4.21 | Infinite-row rear model, front/rear ledger, albedo/height controls | F18 Finite edge, rear mismatch and field validation. |
 | 4.22 | AC/DC storage equations, SOC, initial-vs-solar origins, conversion losses and energy residuals | F19 Shared contract, durable restart/recovery and equipment-specific cycle limits. |
-| 4.23 | Four dispatch strategies, reserves, no export from discharge and backup switch | F19 Compare WP-3.34 network storage assumptions and validate backup feasibility. |
+| 4.23 | Four dispatch strategies, reserves, no export from discharge, backup switch, and an island only while the battery holds energy | F19 Compare WP-3.34 network storage assumptions and validate backup feasibility. |
 | 4.24 | Seeded per-string ageing, repeating maintenance and replacements | F20 Warranty/expected-life evidence and battery degradation or replacement model. |
 | 4.25 | Explicit joint samples, annual coverage and P50/P90 exceedance check | F21 Source-specific uncertainty calibration, empirical correlations and calibrated lifetime forecasts. |
 | 4.26 | User currency, time-of-use, monthly observed peaks, export, discounted replacement cash flows | F22 Actual tariffs, financial suitability, tax/escalation and validation. |
@@ -66,6 +66,8 @@ No real equipment energisation, calibrated hold-out site, licensed product compa
 Browser journeys use synthetic inputs, including clone/undo, stale result handling, mobile-width overflow, reports and transfer; invalid string recovery; storage, tracker, bill and pumping; polygon placement and sun path; and tabulated IV including out-of-grid rejection. The current test environment initially lacked Chromium's backing executable. A local Chromium package was installed in a separate scratch directory and the rerun passed. No app dependency changes were needed.
 
 ### Annual benchmark
+
+The run IDs and times below belong to method 4.0.5. The figures of 4.1.0 are at the end of this page.
 
 Command is `python -m apps.solar.qualification --minutes 60` or `--minutes 15`. Use separate processes for the peak RSS figures. Linux 6.18.64 x86-64 (glibc 2.41), Python 3.12.16, two strings, AC battery and synthetic fixed daily profile. Compute time includes construction, validation and simulation; export time is CSV encoding. Resource use includes imports and process overhead.
 
@@ -106,3 +108,30 @@ Small commits extend the standalone implementation without altering shared contr
 | Text, references, import boundaries and solar Ruff checks | Passed |
 
 The combined preview establishes coexistence on the tested Phase 3 revision, not typed shared-network integration. The full repository suite has not been rerun on that combined revision. The private site, manufacturer and licensed-product references are still required. Existing work-package and release findings remain open until formally accepted; the items above narrow them rather than certify the suite.
+
+## Rework after the review of 30 December 2026 (Claude)
+
+Method 4.1.0. Every run ID changes with it. Old projects still open; new fields have a value that means "not given", and the result says so.
+
+| Finding | Change | How it is checked |
+| --- | --- | --- |
+| 1. Rows at a fixed tilt did not shade each other | the row model runs for all regular rows. Without row data, or when the pitch differs from the layout, the result says so | shaded part and direct light by hand at three pitches; closer rows never give more |
+| 2. `uv run pytest` stopped for the whole repository | `conftest.py` puts the repository root on the import path | full run of the repository |
+| 3. Energy with the sun below the horizon | limits of BSRN for each interval; the balance of GHI, DNI and DHI as a notice | wrong time zone found; two real typical years pass without a notice and are refused when moved by one hour |
+| 4. Long intervals changed the answer | at most one hour | error of 0.2 % at one hour, table in the learning note |
+| 5. Cold voltage without a temperature | design temperatures; colder air stops the study | tests |
+| 6. An empty battery formed an island | energy left is needed, with an optional least energy and largest load | tests for both couplings; 400 random days |
+| 7. I-V curves stopped at dawn | three named rules for light below the lowest curve | by hand |
+| 8. Incidence-angle loss was one constant | physical model for direct light | Snell, Fresnel and Bouguer written out in the test |
+
+Still open from the same review: shared contracts, shared jobs and shell, the power study behind the handoff, and the colours of the page.
+These need PR #89 on `main`, or a decision by Peter. No package is accepted by this rework.
+
+| Check | Result |
+| --- | --- |
+| Solar tests | 88 passed, of them 22 new; 17 of the new ones fail on the code before |
+| Browser journeys | 7 passed |
+| Hourly benchmark, 4.1.0 | run `7fc1a6ec5d1e`, 12,345.9758 kWh, 0.92 s |
+| 15-minute benchmark, 4.1.0 | run `599b47502877`, 12,345.9758 kWh, 2.07 s |
+
+In both benchmark runs critical load is now unmet for 365 h a year. The battery is empty at every outage, and an empty battery no longer forms an island.

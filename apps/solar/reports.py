@@ -73,6 +73,9 @@ def export(run, kind):
         "AC is potential before outage and delivery limits. DC charging precedes inverter clipping.",
         "Default fixed DC operating voltage or optional tabulated IV, one inverter efficiency, optional AC feeder and transformer idle loss.",
         "Scalar optical factors. No reactive study or network validation.",
+        "## Read this before you use the numbers",
+        *("- " + note for note in run["notices"]),
+        "",
         "## Period energy",
         "| Stage | kWh |",
         "| --- | ---: |",
@@ -187,6 +190,8 @@ def compare(a, b, kind):
         y = b["totals_kwh"].get(key, 0.0)
         lines.append(f"| {key} | {x:.5f} | {y:.5f} | {y - x:.5f} |")
     for name, r in (("A", a), ("B", b)):
+        lines.append(f"\n## {name}: read this before you use the numbers")
+        lines.extend("- " + note for note in r["notices"])
         lines.append(f"\n## {name} operating points")
         for key, index in r["peaks"].items():
             if index is None:

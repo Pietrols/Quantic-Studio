@@ -53,11 +53,15 @@ def test_partial_billing():
 def test_projection_and_quantiles():
     study = Study.model_validate(demo() | assumptions())
     start = datetime(2022, 12, 31, 22, tzinfo=UTC)
-    times = [(start + timedelta(days=i)).isoformat() for i in range(366)]
+    times = [(start + timedelta(hours=i)).isoformat() for i in range(8761)]
+    light = [200 if 8 <= i % 24 < 16 else 0 for i in range(8760)]
     study.resource.csv_text = (
         study.resource.csv_text.splitlines()[0]
         + "\n"
-        + "\n".join(f"{a},{b},200,0,200,20,5,2,1" for a, b in itertools.pairwise(times))
+        + "\n".join(
+            f"{a},{b},{g},0,{g},20,5,2,1"
+            for (a, b), g in zip(itertools.pairwise(times), light, strict=True)
+        )
     )
     r = simulate(study)
     a = r["analyses"]

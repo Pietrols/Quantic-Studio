@@ -147,11 +147,17 @@ def test_hourly_mine_against_independent_equations():
     records = []
     for i, (a, b) in enumerate(pairwise(times)):
         diffuse = 1000 if 6 <= i % 24 < 18 else 0
-        records.append(f"{a},{b},{diffuse},0,{diffuse},20,2,1,{int(i % 24 != 12)}")
+        # Declared synthetic: no sky gives 1000 W/m2 at six in the morning. The sum by hand needs a flat day.
+        records.append(
+            f"{a},{b},{diffuse},0,{diffuse},20,2,1,{int(i % 24 != 12)},synthetic"
+        )
     study.resource.csv_text = (
-        study.resource.csv_text.splitlines()[0] + "\n" + "\n".join(records)
+        study.resource.csv_text.splitlines()[0]
+        + ",quality\n"
+        + "\n".join(records)
     )
     result = simulate(study)
+    assert "more light than the sun can give" in result["notices"][0]
     totals = result["totals_kwh"]
     cell = 20 + (45 - 20) * 1000 / 800
     watts = 4000 * 0.98 * (1 - 0.004 * (cell - 25))

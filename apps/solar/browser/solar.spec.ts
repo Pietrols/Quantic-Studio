@@ -184,3 +184,35 @@ test("keyboard project action and accessible result structure", async ({ page })
   await expect(page.locator("#ledger tbody tr").first()).toBeVisible();
   await expect(page.locator("#page")).toHaveAttribute("role", "status");
 });
+
+test("a result says what it leaves out, and closer rows give less", async ({ page }) => {
+  await page.goto("http://127.0.0.1:8766/");
+  const status = page.locator("#status");
+  await expect(status).toContainText("Synthetic");
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  const notices = page.locator("#summary .notices");
+  await expect(notices).toContainText("Shading of one row by the next is not included");
+  await page.getByText("Shading & trackers", { exact: true }).click();
+  await page.getByLabel("Enable Shading & trackers").check();
+  await page.getByLabel("Pitch m", { exact: true }).fill("8");
+  await page.getByLabel("Pitch m", { exact: true }).blur();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  await expect(notices).toContainText("stand 5 m apart, but the row pitch for shading is 8 m");
+  await expect(notices).not.toContainText("is not included");
+  // An emptied design temperature is allowed, and then named.
+  await page.getByText("Equipment & losses", { exact: true }).click();
+  await page.getByLabel("Cold design cell °C", { exact: true }).fill("");
+  await page.getByLabel("Cold design cell °C", { exact: true }).blur();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Study complete");
+  await expect(notices).toContainText("The cold voltages carry no temperature");
+  // The same weather, ten hours early: light before sunrise.
+  const series = page.locator("#series");
+  const text = await series.inputValue();
+  await series.fill(text.replaceAll("2024-02-29T1", "2024-02-29T0"));
+  await series.blur();
+  await page.locator("#run").click();
+  await expect(status).toContainText("Impossible weather");
+});

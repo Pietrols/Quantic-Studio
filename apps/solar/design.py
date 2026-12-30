@@ -1,5 +1,6 @@
 """Isolated proposal. No writes to shared CC-5 project files."""
 
+import math
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -64,10 +65,14 @@ class Design(Record):
     time_constant_s: Nonnegative = 0
     initial_cell_c: float | None = None
     beam_modifier: Fraction = 1
+    iam: Literal["constant", "physical"] = "constant"
     spectral_modifier: Fraction = 1
     cold_voc_v: Positive
     cold_vmp_v: Positive
     hot_vmp_v: Positive
+    # Cell temperatures that belong to the voltages above. Without them the voltage check is incomplete and the result says so.
+    cold_design_c: float | None = None
+    hot_design_c: float | None = None
     max_string_a: Positive
     max_v: Positive
     mppt_min_v: Positive
@@ -91,6 +96,15 @@ class Design(Record):
 
     @model_validator(mode="after")
     def validate_plant(self):
+        if self.iam == "physical" and self.beam_modifier != 1:
+            raise ValueError(
+                "The physical incidence-angle model replaces the constant beam modifier. Set the modifier to 1"
+            )
+        if (
+            None not in (self.cold_design_c, self.hot_design_c)
+            and self.cold_design_c >= self.hot_design_c
+        ):
+            raise ValueError("The cold design temperature must be below the hot one")
         if self.ac_route_m and (
             self.ac_line_voltage_v is None or not self.ac_ohm_per_m
         ):
@@ -210,6 +224,13 @@ class Study(Record):
             self.design.strings
         ):
             raise ValueError("Tabulated IV requires one string per MPPT")
+        c = self.optics
+        if c and c.regular_level_rows and not c.tracking:
+            for s in self.design.strings:
+                if c.height_m <= c.chord_m / 2 * math.sin(math.radians(s.tilt)):
+                    raise ValueError(
+                        f"{s.id}: the lower edge of a row {c.chord_m:g} m deep, tilted {s.tilt:g} degrees with its middle at {c.height_m:g} m, is in the ground"
+                    )
         if self.battery and (self.design.ac_route_m or self.design.transformer_idle_kw):
             raise ValueError(
                 "Detailed AC feeder and idle transformer losses are supported only without storage"

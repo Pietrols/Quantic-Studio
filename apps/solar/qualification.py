@@ -21,14 +21,15 @@ def annual(step_minutes):
     start = datetime(2022, 12, 31, 22, tzinfo=UTC)
     step = timedelta(minutes=step_minutes)
     count = 365 * 24 * 60 // step_minutes
-    lines = [data["resource"]["csv_text"].splitlines()[0]]
+    # Declared synthetic, because a flat day holds more light at dawn than the sun can give.
+    lines = [data["resource"]["csv_text"].splitlines()[0] + ",quality"]
     for i in range(count):
         t = start + i * step
         hour = (i * step_minutes // 60) % 24
         sun = 400 if 6 <= hour < 18 else 0
         grid = int(hour != 12)
         lines.append(
-            f"{t.isoformat()},{(t + step).isoformat()},{sun},0,{sun},25,3,1,{grid}"
+            f"{t.isoformat()},{(t + step).isoformat()},{sun},0,{sun},25,3,1,{grid},synthetic"
         )
     data["resource"]["csv_text"] = "\n".join(lines)
     data["resource"]["revision"] = f"synthetic-year-{step_minutes}min"
