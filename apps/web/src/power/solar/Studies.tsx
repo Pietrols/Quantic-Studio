@@ -47,7 +47,7 @@ function Result({ study, run }: { study: Study; run: SolarRun }) {
     {messages}
     <Losses losses={r.losses} />
     <MonthBars months={r.months} />
-    <Day series={r.series} zone={solar.doc.site.time_zone} operation={!!o} />
+    <Day series={r.series} zone={r.about.time_zone} operation={!!o} />
     {o && <OperationTables o={o} />}
     <Tables r={r} />
     {asking && <ToNetwork study={study} run={run} operation={!!o} onClose={() => setAsking(false)} />}

@@ -86,6 +86,28 @@ def test_best_plane_and_shares_of_the_light(weather):
     assert max(left) <= 100 and result["operation"] is None
 
 
+def test_best_plane_far_from_the_equator():
+    """June at 60 degrees south, and a year at 60 north: the answer against every whole degree of tilt, by the engine's own plane but another search."""
+    from qe_pv.adapters.pvlib import models
+    from qe_pv.plant.results import summary
+    from qe_pv.plant.simulate import Plant, simulate
+    from qe_pv.plant.weather import arrays
+    for latitude, months in ((-60, range(5, 7)), (60, range(12))):
+        d = document(operation=None, site={"latitude_deg": latitude, "horizon": []})
+        w = arrays(average_days("Far", "avg", d["site"], [max(4, 60 + 55 * np.cos((m - (0 if latitude < 0 else 6)) / 6 * np.pi)) for m in range(12)], AIR, 8), d["site"])
+        keep = [i for i, t in enumerate(w["start"]) if t.month - 1 in months]
+        w = {k: [v[i] for i in keep] if k == "start" else np.asarray(v)[keep] if isinstance(v, np.ndarray) else v for k, v in w.items()}
+        plant_ = Plant(resolve(d, "S"))
+        r = simulate(plant_, w)
+        best = summary(plant_, r, w, False)[0]["best_plane"]
+        def light(tilt, azimuth, r=r):
+            p = models.plane_light(float(tilt), float(azimuth), r["sun"], r["light"], r["albedo"], "perez")
+            return float(np.sum(p["direct"] + p["ring"] + p["sky"] + p["ground"])) / 1000
+        by_hand = max((light(t, a), t) for t in range(91) for a in ((0, 10, 350) if latitude < 0 else (170, 180, 190)))
+        assert best["light_kwh_m2"] >= by_hand[0] * 0.9995
+        assert latitude > 0 or best["tilt_deg"] > 55
+
+
 def test_part_of_a_year_gives_no_yearly_statement(weather):
     d = document()
     n = 24 * 40

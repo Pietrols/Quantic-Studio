@@ -199,7 +199,13 @@ def test_change_makes_results_old(client, solved):
     assert freshness(client, solved) == "stale"
     refused = client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=pdf")
     assert refused.status_code == 409 and refused.json()["diagnostics"][0]["code"] == "STALE_RESULT"
-    assert "historical" in client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=markdown&allow_stale=true").text
+    # The report of an old result names the place and the weather of that run, not those of today.
+    before = documents["data"]["site"]
+    data["site"] = data["site"] | {"name": "Moved away", "latitude_deg": -11.5, "design_temperatures": {"cold_cell_c": -9, "hot_cell_c": 81}}
+    etag = client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": data}).json()["etag"]
+    old = client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=markdown&allow_stale=true").text
+    assert "historical" in old and "Moved away" not in old and "-11.5" not in old and "hottest cell 81" not in old
+    assert f"Site: {before['name']}, latitude {before['latitude_deg']:.4f}" in old and f"Coldest cell {before['design_temperatures']['cold_cell_c']:g} degC" in old
     assert client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": documents["data"]}).status_code == 200
 
 
