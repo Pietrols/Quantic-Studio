@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from datetime import UTC, datetime, timedelta
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
@@ -30,6 +31,21 @@ class Record(BaseModel):
     )
 
 
+class Alignment(Record):
+    method: Literal["union of boundaries; piecewise constant means"]
+    source_sha256: dict[
+        Literal["weather", "demand", "availability"],
+        Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")],
+    ]
+    output_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
+    @model_validator(mode="after")
+    def complete(self):
+        if len(self.source_sha256) != 3:
+            raise ValueError("Alignment requires all three source hashes")
+        return self
+
+
 class Resource(Record):
     supplier: str
     revision: str
@@ -41,6 +57,7 @@ class Resource(Record):
     redistribute: bool
     timezone: str
     csv_text: str = Field(max_length=8_000_000)
+    alignment: Alignment | None = None
 
     @model_validator(mode="after")
     def rights(self):
@@ -77,6 +94,13 @@ def instant(value):
 
 
 def parse(resource):
+    if (
+        resource.alignment
+        and digest(resource.csv_text.encode()) != resource.alignment.output_sha256
+    ):
+        raise ValueError(
+            "Aligned CSV changed; regenerate or remove alignment provenance"
+        )
     reader = csv.DictReader(
         io.StringIO(resource.csv_text.lstrip("\ufeff")), strict=True
     )
@@ -135,6 +159,7 @@ def parse(resource):
         "start": rows[0].start.isoformat(),
         "end": rows[-1].end.isoformat(),
         "columns": header,
+        "alignment": resource.alignment.model_dump() if resource.alignment else None,
     }
 
 

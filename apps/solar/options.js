@@ -228,6 +228,7 @@ function showAdvanced(box, s, page) {
     wrap.append(table(headers, rows));
     d.append(text("summary", title), wrap);
     box.append(d);
+    return d;
   };
   if (s.inputs.battery)
     section(
@@ -242,7 +243,7 @@ function showAdvanced(box, s, page) {
       ]),
     );
   if (s.inputs.optics) {
-    section(
+    const sunSection = section(
       "Sun path and shading · current page",
       [
         "UTC",
@@ -269,6 +270,62 @@ function showAdvanced(box, s, page) {
         ]),
       ),
     );
+    const plot = document.createElement("canvas");
+    plot.width = 720;
+    plot.height = 270;
+    plot.style.width = "100%";
+    plot.setAttribute("role", "img");
+    plot.setAttribute(
+      "aria-label",
+      "Solar elevation against azimuth for the displayed intervals. Exact values follow in the table.",
+    );
+    sunSection.insertBefore(plot, sunSection.lastChild);
+    const ctx = plot.getContext("2d");
+    const x = (angle) => 42 + (angle * 650) / 360,
+      y = (angle) => 116 - angle * 1.1;
+    ctx.fillStyle = "#f4faff";
+    ctx.fillRect(0, 0, 720, 270);
+    ctx.strokeStyle = "#8aa4b5";
+    ctx.fillStyle = "#16405c";
+    ctx.font = "12px sans-serif";
+    for (const a of [-90, -45, 0, 45, 90]) {
+      ctx.beginPath();
+      ctx.moveTo(x(0), y(a));
+      ctx.lineTo(x(360), y(a));
+      ctx.stroke();
+      ctx.fillText(a + "°", 4, y(a) + 4);
+    }
+    for (const [a, name] of [
+      [0, "N"],
+      [90, "E"],
+      [180, "S"],
+      [270, "W"],
+      [360, "N"],
+    ])
+      ctx.fillText(name, x(a) - 4, 239);
+    ctx.fillText("Azimuth clockwise from north", 250, 259);
+    const horizon = [...s.inputs.optics.horizon].sort((a, b) => a[0] - b[0]);
+    if (horizon.length) {
+      const first = horizon[0],
+        last = horizon.at(-1);
+      const zero =
+        last[1] +
+        ((first[1] - last[1]) * (360 - last[0])) / (360 - last[0] + first[0]);
+      ctx.strokeStyle = "#815023";
+      ctx.beginPath();
+      ctx.moveTo(x(0), y(zero));
+      for (const [az, el] of horizon) ctx.lineTo(x(az), y(el));
+      ctx.lineTo(x(360), y(zero));
+      ctx.stroke();
+    }
+    for (const row of page) {
+      const v = Object.values(row.strings)[0];
+      if (!v) continue;
+      ctx.fillStyle = v.horizon_blocked ? "#a34824" : "#146aa2";
+      ctx.beginPath();
+      ctx.arc(x(v.sun_azimuth_deg), y(v.sun_elevation_deg), 4, 0, 2 * Math.PI);
+      ctx.fill();
+    }
   }
   for (const [key, title] of [
     ["bill", "Bill"],

@@ -84,13 +84,13 @@ def simulate(study, progress=lambda *_: None):
         raise ValueError("Reduce interval or string count for this local study")
     # Time-of-use dispatch and maintenance require actual decision boundaries.
     zone = ZoneInfo(study.resource.timezone)
-    if (study.battery and study.battery.strategy == "schedule") or (
-        study.life and study.life.maintenance_hours
-    ):
-        if any(r.end > hour_boundary(r.start, zone) for r in rows):
-            raise ValueError(
-                "Scheduled dispatch or maintenance requires intervals split at local hour boundaries"
-            )
+    if (
+        (study.battery and study.battery.strategy == "schedule")
+        or (study.life and study.life.maintenance_hours)
+    ) and any(r.end > hour_boundary(r.start, zone) for r in rows):
+        raise ValueError(
+            "Scheduled dispatch or maintenance requires intervals split at local hour boundaries"
+        )
     progress(0, len(rows))
     times = pd.DatetimeIndex([r.start + (r.end - r.start) / 2 for r in rows])
     temp = np.array([r.air_c for r in rows])

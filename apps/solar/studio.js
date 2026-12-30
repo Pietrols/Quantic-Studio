@@ -176,7 +176,9 @@ function render() {
   group(
     "Resource & permissions",
     c.resource,
-    Object.keys(c.resource).filter((k) => k !== "csv_text"),
+    Object.keys(c.resource).filter(
+      (k) => !["csv_text", "alignment"].includes(k),
+    ),
   );
   optionsPanel(c);
   $("series").value = c.resource.csv_text;
@@ -262,6 +264,18 @@ function draw() {
       fill: "white",
     }).textContent = s.id || "Excluded";
   });
+  for (const obstacle of current().optics?.obstacles || []) {
+    shape("rect", {
+      x: obstacle.east_m,
+      y: obstacle.south_m,
+      width: obstacle.width_m,
+      height: obstacle.depth_m,
+      fill: "#8c6550",
+      "fill-opacity": 0.75,
+      stroke: "#613924",
+      "stroke-width": 0.08,
+    }).append(document.createTextNode(""));
+  }
   $("wiring").textContent =
     d.strings.map((s) => s.id + " → MPPT " + s.mppt).join("   |   ") +
     "   →   " +
@@ -561,6 +575,7 @@ $("remove").onclick = () =>
 $("series").onchange = (e) =>
   edit(() => {
     current().resource.csv_text = e.target.value;
+    delete current().resource.alignment;
     $("sample").replaceChildren();
   });
 $("csv").onchange = async (e) => {
@@ -572,6 +587,7 @@ $("csv").onchange = async (e) => {
   if (c !== current()) return;
   edit(() => {
     c.resource.csv_text = value;
+    delete c.resource.alignment;
     c.resource.supplier = "";
     c.resource.revision = "";
     c.resource.licence = "";
