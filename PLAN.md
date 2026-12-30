@@ -1325,7 +1325,7 @@ Change record: none
 
 ### WP-2.6 Industrial automation first end-to-end scan slice
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 1bd5bee | 2026-12-30
 Lane: A, parked; full text in `docs/plan/PLAN-v1.md`
 Depends on: WP-2.4, WP-2.9 (Done, see archive)
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/plc/**`, `packages/py/qe_cli/src/qe_cli/plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `apps/web/src/workspaces/plc/**`, `apps/web/tests/plc/**`, `apps/web/e2e/plc/**`, `tests/fixtures/plc/**`, `tests/integration/plc/**`, `examples/plc/**`
@@ -1359,4 +1359,202 @@ Authorized by Peter on 2026-12-30: deliver the reworked Phase 5 proposal from a 
 Acceptance: every CI check passes on the PR head, including the ownership check; every dependency in the plan comes earlier in its build order; Peter merges.
 
 Learning note: none.
+Change record: none
+
+---
+
+## 14. Milestone M5.0: Automation foundation
+
+Authorized by Peter on 2026-12-30: start Phase 5 isolated from Phase 4, then integrate when Phase 4 is ready. Claude builds, Peter approves contract changes and merges. Requirements and reasons are in `docs/plan/PHASE-5-AUTOMATION.md`; this section makes the first milestone buildable. Later milestones are added here one at a time.
+
+**Isolation rule.** Phase 4 (PR #94) works in the shared API jobs, the workbench shell and the web entry pages. Until it is merged, a Phase 5 WP changes none of these: `packages/py/qe_api/**`, `packages/py/qe_core/src/qe_core/results/**`, `apps/web/**`, `examples/solar*/**`, `contracts/pv/**`, `packages/py/qe_pv/**`. WP-5.00 to WP-5.02 stay outside them. WP-5.03 and WP-5.04 are the integration step and start only after that merge.
+
+**Integration check.** Before each Phase 5 merge, the branch is merged with the current Phase 4 branch in a scratch worktree and the PLC tests run there. The result goes in the PR.
+
+### WP-5.00 Automation baseline and research refresh
+
+Status: [x] Done | implemented by Claude | commit d16d56e | 2026-12-30
+Lane: E and V (Claude)
+Depends on: WP-2.6, WP-2.28 (Done, see archive), WP-5.90
+Owned paths: `tests/benchmarks/automation/**`, `docs/benchmarks/automation-baseline-2026-12.md`, `docs/research/automation/capability-register.md`, `docs/specs/structured-text-subset.md`, `docs/plan/PHASE-5-AUTOMATION.md`
+
+1. Freeze the behaviour of `quantic-st-0.1`: authored programs that use every operator, type, statement and block and raise every diagnostic code, with their complete traces stored in the repository. Label them as a freeze against change, not as proof of correctness, and name the handwritten tables that are the proof.
+2. Record the baseline: revision, versions, input hashes and the result of every legacy PLC test group (contracts, parser, blocks, scan, plant, event preview, CLI, API, report, browser), with passed, failed, skipped and not run kept apart.
+3. Write the capability register: every finding AF1 to AF12 and gap AG1 to AG9 with its status (supported, limited, missing, deferred), its evidence and the WP that closes it, with the rights of each source.
+4. Add the limits of WP-2.6 to the language specification.
+5. Refresh section 1 of the Phase 5 plan against main and write down the isolation from Phase 4.
+
+Acceptance:
+
+- `uv run pytest tests/benchmarks/automation` passes; a changed trace, a removed case or a missing diagnostic code fails it.
+- Every operator, type, block and diagnostic code of the parser, scanner and blocks is covered, checked by a test that reads them from the code.
+- The register names all 21 items, each with a status and an owner WP.
+- No product code changes.
+
+Learning note: none.
+Change record: none
+
+### WP-5.01 Contract Change CC-22: automation model v1
+
+Status: [x] Done | implemented by Claude | commit 7c34155 | 2026-12-30
+Lane: D (Claude), runs alone on `contracts/automation/`
+Depends on: WP-5.00
+Owned paths: `contracts/automation/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/ts/contracts/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-22-automation-v1.md`
+
+Versioned contracts for project, controller, resource, task, program organisation unit, tag, instance, I/O and diagram, with stable IDs, typed units and named capability profiles. The CC-6 files stay readable and unchanged. Peter approved the build on 2026-12-30 ("build to 5.07, ask when you need clarity"); the proposal document records every choice for his review.
+
+Acceptance:
+
+- A CC-6 model migrates on a copy and gives the frozen traces of WP-5.00; the original bytes are unchanged.
+- Duplicate IDs, missing links and unsupported major versions are refused with the element and field.
+- Python and TypeScript bindings are generated and checked in CI; every existing contract test passes.
+
+Learning note: `docs/learning/automation-project-model.md`, explaining controller, resource, task, program and I/O, and why each has its own identity.
+Change record: none
+
+### WP-5.02 Typed intermediate representation for PLC programs
+
+Status: [x] Done | implemented by Claude | commit a174ca1 | 2026-12-30
+Lane: E (Claude)
+Depends on: WP-5.01
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/automation-ir.md`
+
+Lexer, syntax tree and type checker that produce a versioned intermediate representation with source spans, stable node IDs and a declared execution order, so that ST, LD, FBD and SFC share one engine. The old parser and its results stay as they are.
+
+Acceptance:
+
+- Every program frozen in WP-5.00 gives the same trace through the new representation as through the old engine.
+- The same program always gives the same representation; every node maps back to its source position.
+- Name collisions, wrong types and unsupported features stop at build time with line and column; an unknown instruction is never skipped.
+
+Learning note: `docs/learning/plc-intermediate-representation.md`, explaining how four languages become one program.
+Change record: none
+
+### WP-5.03 Automation studies in the shared job system
+
+Status: [ ] Not started
+Lane: D (Claude), integration with Phase 4
+Depends on: WP-5.01, WP-5.02, the merge of the Phase 4 workbench (PR #94)
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/src/qe_cli/plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `docs/api/v1.md`
+
+Automation runs through the merged `/api/v1` jobs and result store, with explicit dispatch by domain, an immutable snapshot, bounded trace pages, cancellation and replay.
+
+Acceptance:
+
+- An unknown command and a stale revision are refused before any engine runs; a cancelled run never looks successful.
+- Every power and solar v1 test passes unchanged.
+- The same run through CLI and API gives the same result and input hash.
+
+Learning note: none.
+Change record: none
+
+### WP-5.04 Automation workspace in the workbench
+
+Status: [ ] Not started
+Lane: U (Claude), integration with Phase 4
+Depends on: WP-5.02, WP-5.03
+Owned paths: `apps/web/**`, `examples/automation/**`
+
+The automation workspace inside the merged workbench shell: controller, tag and task editors, typed validation, save, open and undo. Every dialog also has a JSON tab.
+
+Acceptance:
+
+- A browser journey builds a minimal program from fields, runs the legacy example, follows an error to its source and keeps unsaved changes while moving around.
+- Every power and solar journey passes unchanged; the old PLC page keeps working until WP-5.10.
+
+Learning note: none.
+Change record: none
+
+---
+
+## 15. Milestone M5.1: PLC programming, engine part
+
+Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applies. The rest of M5.1 (runtime, editors, motor starter) is added after the integration step.
+
+### WP-5.05 Structured Text types and expressions
+
+Status: [x] Done | implemented by Claude | commit 0507153 | 2026-12-30
+Lane: E (Claude)
+Depends on: WP-5.02
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`
+
+The named subset `quantic-st-1.0`: all integer, real, bit string and text types with their exact ranges, enumerations, arrays, structures and aliases, typed and based literals, implicit widening only where no value can change, and explicit conversions.
+
+Acceptance:
+
+- Numeric ranges, rounding and bit operations agree with an independent oracle over every type.
+- Overflow, a value outside a conversion target, an index outside its bounds and a division by zero stop the run with line and column; nothing wraps silently.
+- Time arithmetic is exact in whole milliseconds. Unsupported syntax fails at build time.
+
+Learning note: `docs/learning/plc-data-types.md`, explaining ranges, two's complement, rounding and why nothing wraps silently.
+Change record: none
+
+### WP-5.06 Functions, function blocks and control statements
+
+Status: [x] Done | implemented by Claude | commit edac726 | 2026-12-30
+Lane: E (Claude)
+Depends on: WP-5.05
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`
+
+User functions and function blocks with input, output, in-out, local, temporary and constant variables; named and positional calls; IF, CASE, FOR, WHILE, REPEAT, EXIT, CONTINUE and RETURN.
+
+Acceptance:
+
+- Two instances of a block never share state; parameter modes, aliasing, return values and scope are each tested against answers worked by hand.
+- Recursion is refused at build time. A loop that does not end stops at the execution budget with its line and column.
+- The worked examples of the owned PLC books that use these statements give the printed behaviour.
+
+Learning note: `docs/learning/plc-functions-and-blocks.md`, explaining state, instances, parameter modes and the scan budget.
+Change record: none
+
+### WP-5.07 Versioned instruction library
+
+Status: [x] Done | implemented by Claude | commit 13a8ab4 | 2026-12-30
+Lane: E (Claude)
+Depends on: WP-5.06
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/instruction-library-1.0.md`, `docs/specs/structured-text-1.0.md`, `docs/specs/automation-ir.md`, `docs/research/automation/capability-register.md`
+
+Library `quantic-iec-1.0`: edge detection, bistables, timers, counters, comparison, selection, mathematics, bit and text functions, each with its rule, source and corner cases. An omitted block input keeps its previous value.
+
+Acceptance:
+
+- Zero and changed preset, omitted arguments, conditional and repeated calls, simultaneous reset, load and edge, and saturation are worked by hand for every block.
+- Each rule names its source or is marked as our choice. No equivalence with a vendor is claimed.
+- The register of WP-5.00 is updated for AF5 to AF8 and AG8.
+
+Learning note: `docs/learning/plc-instruction-library.md`, explaining edges, timers, counters and what happens when a call is skipped.
+Change record: none
+
+---
+
+## 16. Phase 4: solar plants
+
+Peter handed Phase 4 to Claude on 2026-12-30. The scope and its evidence are in `docs/plan/PHASE-4-SOLAR.md`, which replaces the draft of PR #90 and the stand-alone app of PR #91.
+
+### WP-4.90 Contract Change CC-21 and the solar workbench
+
+Status: [x] Done | implemented by Claude | commit be65c97 | 2026-12-30
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: none
+Owned paths: `contracts/pv/solar*.schema.json`, `packages/py/qe_pv/**`, `packages/py/qe_core/src/qe_core/solar.py`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/src/qe_core/results/__init__.py`, `packages/py/qe_api/**`, `packages/py/qe_report/src/qe_report/pv/**`, `apps/web/**`, `examples/solar_mine/**`, `docs/api/v1.md`, `docs/contracts/solar-v1.md`, `docs/plan/PHASE-4-SOLAR.md`, `docs/release/**`, `README.md`
+
+Solar plants inside the workbench: contracts, engine, weather and equipment, operation of a mine, API, exports, screens, and the link to the load flow. CC-21 adds the schemas `pv/solar*`; no existing schema changes. The start page switch of WP-3.59 travels in the same branch, because the screens stand on it.
+
+Acceptance: every CI check passes on the PR head, the ownership check included; every finding of the independent review is fixed or answered with evidence; Peter merges.
+
+Learning note: `docs/learning/solar-plant-engine.md`
+Change record: none
+
+### WP-4.91 Contract Change CC-22 and the remaining solar capabilities
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: WP-4.90
+Owned paths: `contracts/pv/solar*.schema.json`, `packages/py/qe_pv/**`, `packages/py/qe_core/src/qe_core/solar.py`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_api/**`, `packages/py/qe_report/src/qe_report/pv/**`, `apps/web/**`, `examples/solar_mine/**`, `docs/api/v1.md`, `docs/contracts/solar-v1.md`, `docs/plan/PHASE-4-SOLAR.md`, `README.md`
+
+What the coverage table of WP-4.90 names as missing: pumping, comparison with measured energy, uneven ground, optimisers, limits in kVA, drawings in, export peaks cut by the battery, modules that age differently, heat stored in modules, direct-current networks, rights of each data set, dust that differs from area to area. CC-22 only adds optional fields and new schemas `pv/solar*`, so projects of WP-4.90 stay valid.
+
+Acceptance: each capability is tested against a reference that shares no code with it; every CI check passes on the PR head, the ownership check included; Peter merges.
+
+Learning note: `docs/learning/solar-water-and-measurement.md`
 Change record: none

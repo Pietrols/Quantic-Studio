@@ -1,0 +1,26 @@
+id: plc-library-pages-2026-12-30
+title: "Public product help pages on standard PLC blocks and functions"
+publisher: Beckhoff Automation; ABB; Rockwell Automation; Panasonic; Schneider Electric
+urls:
+  - https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74396043.html
+  - https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74394507.html
+  - https://infosys.beckhoff.com/content/1033/tcplclib_tc2_standard/74415627.html
+  - https://infosys.beckhoff.com/content/1033/tcplclibstandard/11931079179.html
+  - https://help.plc.abb.com/F_TRIG.html
+  - https://help.plc.abb.com/R_TRIG.html
+  - https://help.plc.abb.com/limit.html
+  - https://help.plc.abb.com/_cds_operator_SEL.html
+  - https://help.plc.abb.com/_cds_operator_MUX.html
+  - https://help.plc.abb.com/shl.html
+  - https://help.plc.abb.com/_cds_operator_ROL.html
+  - https://help.plc.abb.com/standard_library_2.html
+  - https://www.rockwellautomation.com/en-se/docs/aadvance-trusted-sis-workstation/2-01-00/aadvance-trusted-sis-workstation-software-ditamap/working-with--tr--applications/function-blocks/f_trig.html
+  - https://infohub.industry.panasonic.eu/data/fpwin/en/topics/t-0000018477.html
+  - https://product-help.schneider-electric.com/Machine%20Expert/V1.1/en/m241pto/m241pto/PWM_FG_Generalities/PWM_FG_Generalities-3.htm
+accessed: 2026-12-30
+type: free-vendor-documentation
+citation: SR is set dominant and RS reset dominant; R_TRIG and F_TRIG report one call; LIMIT is MIN(MAX(IN, MN), MX); SEL takes IN1 when G is TRUE; MUX counts from 0; SHL of 16#45 by 2 gives 16#14 as BYTE and 16#0114 as WORD; INSERT puts the text behind position P; an omitted block input keeps the value of the previous call.
+gaps: Read as search extracts, except the Schneider page, which was read as a summary of the whole page. The pages disagree on F_TRIG at the first call and on CTU beyond PV. They leave open shifts beyond the width, positions outside a text and calls that are skipped or repeated. These are choices in docs/specs/instruction-library-1.0.md.
+purpose: WP-5.07 instruction library quantic-iec-1.0
+terms: Behaviour cited, no vendor text, figures or code copied.
+evidence: docs/specs/instruction-library-1.0.md; packages/py/qe_plc/tests/test_instruction_library.py

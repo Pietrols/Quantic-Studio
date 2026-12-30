@@ -1,0 +1,173 @@
+"""Types and values of PLC programs: which types exist, which widen without loss, which convert, and start values.
+
+A type is a name ("INT") or one of {"string": n}, {"array": [[low, high], ...], "of": type},
+{"enumeration": KEY}, {"structure": KEY}, {"block": KEY, "library": id}, {"unit": KEY}.
+"""
+from __future__ import annotations
+
+import math
+import struct
+from itertools import product
+
+from qe_core.automation.types import (
+    BITS,
+    INTEGERS,
+    MAX_ELEMENTS,
+    RANGES,
+    REALS,
+    SIGNED,
+    UNSIGNED,
+    elementary_fault,
+)
+
+SCALARS = frozenset(RANGES) | REALS | {"BOOL"}
+WIDTH = {**SIGNED, **UNSIGNED, **BITS}
+# Whole numbers up to 2**24 and 2**53 are exact in binary32 and binary64 (IEEE 754 precision p = 24 and 53).
+EXACT = {"REAL": 2**24, "LREAL": 2**53}
+ORDER = ("SINT", "USINT", "INT", "UINT", "DINT", "UDINT", "LINT", "ULINT", "REAL", "LREAL")
+BIT_ORDER = ("BYTE", "WORD", "DWORD", "LWORD")
+
+
+def text(kind) -> str:
+    """The type as a reader knows it."""
+    if isinstance(kind, str):
+        return kind
+    if "string" in kind:
+        return f"STRING[{kind['string']}]"
+    if "array" in kind:
+        return "ARRAY[" + ", ".join(f"{low}..{high}" for low, high in kind["array"]) + "] OF " + text(kind["of"])
+    return next(str(kind[k]) for k in ("enumeration", "structure", "block", "unit") if k in kind)
+
+
+def is_string(kind):
+    return isinstance(kind, dict) and "string" in kind
+
+
+def is_enumeration(kind):
+    return isinstance(kind, dict) and "enumeration" in kind
+
+
+def is_block(kind):
+    return isinstance(kind, dict) and ("block" in kind or "unit" in kind)
+
+
+def widens(source, target) -> bool:
+    """True when every value of `source` is a value of `target`, so no conversion can lose anything."""
+    if source == target:
+        return True
+    if is_string(source) and is_string(target):
+        return source["string"] <= target["string"]
+    if not isinstance(source, str) or not isinstance(target, str):
+        return False
+    if source in INTEGERS and target in INTEGERS:
+        return RANGES[target][0] <= RANGES[source][0] and RANGES[source][1] <= RANGES[target][1]
+    if source in INTEGERS and target in REALS:
+        return max(-RANGES[source][0], RANGES[source][1]) <= EXACT[target]
+    if source in BITS and target in BITS:
+        return BITS[source] <= BITS[target]
+    return (source, target) == ("REAL", "LREAL")
+
+
+def common(left, right):
+    """The smallest type that holds every value of both, or None."""
+    if is_string(left) and is_string(right):
+        return left if left["string"] >= right["string"] else right
+    if left == right:
+        return left
+    return next((t for t in (*ORDER, *BIT_ORDER) if widens(left, t) and widens(right, t)), None)
+
+
+def converts(source, target) -> bool:
+    """Conversions that a program may ask for by name (SOURCE_TO_TARGET)."""
+    return isinstance(source, str) and isinstance(target, str) and source != target and {source, target} <= SCALARS
+
+
+def start(kind, types):
+    """The value of a variable without an initial value: zero, FALSE, empty text or the first name."""
+    if isinstance(kind, str):
+        return False if kind == "BOOL" else 0.0 if kind in REALS else 0
+    if "string" in kind:
+        return ""
+    if "array" in kind:
+        return [start(kind["of"], types) for _ in range(size(kind))]
+    if "enumeration" in kind:
+        return types[kind["enumeration"]]["initial"]
+    if "structure" in kind:
+        return {f["key"]: copy(f["initial"]) for f in types[kind["structure"]]["fields"]}
+    return None
+
+
+def copy(value):
+    """A structure or array is a value: storing it copies it."""
+    if isinstance(value, list):
+        return [copy(v) for v in value]
+    if isinstance(value, dict):
+        return {k: copy(v) for k, v in value.items()}
+    return value
+
+
+def size(kind):
+    return math.prod(high - low + 1 for low, high in kind["array"])
+
+
+def labels(kind):
+    """The indices of an array as the program writes them, in the order in which it is stored: "1, 2"."""
+    return [", ".join(map(str, index)) for index in product(*(range(low, high + 1) for low, high in kind["array"]))]
+
+
+def fits(value, kind, types) -> bool:
+    """True when `value` is a complete value of the type."""
+    if isinstance(kind, str):
+        if kind in REALS:
+            return isinstance(value, float) and elementary_fault(value, kind) is None
+        if kind == "BOOL":
+            return isinstance(value, bool)
+        return type(value) is int and RANGES[kind][0] <= value <= RANGES[kind][1]
+    if "string" in kind:
+        return isinstance(value, str) and len(value) <= kind["string"]
+    if "array" in kind:
+        return isinstance(value, list) and len(value) == size(kind) <= MAX_ELEMENTS and all(fits(v, kind["of"], types) for v in value)
+    if "enumeration" in kind:
+        return isinstance(value, str) and value in types[kind["enumeration"]]["values"]
+    if "structure" in kind:
+        fields = types[kind["structure"]]["fields"]
+        return isinstance(value, dict) and set(value) == {f["key"] for f in fields} and all(fits(value[f["key"]], f["type"], types) for f in fields)
+    return value is None
+
+
+def round32(value: float) -> float:
+    """Nearest IEEE 754 binary32 value; infinity when the value is beyond its range."""
+    try:
+        return struct.unpack("<f", struct.pack("<f", value))[0]
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
+def elements(kind, types, units=None, known=None) -> int:
+    """How many single values a variable of this type holds, with everything inside its function blocks."""
+    if not isinstance(kind, dict) or "string" in kind or "enumeration" in kind or "block" in kind:
+        return 1
+    if "array" in kind:
+        return size(kind) * elements(kind["of"], types, units, known)
+    known = {} if known is None else known
+    key = next(iter(kind.items()))
+    if key not in known:
+        if "structure" in kind:
+            parts = [f["type"] for f in types[kind["structure"]]["fields"]]
+        else:
+            parts = [v["type"] for v in units[kind["unit"]]["variables"] if v["section"] != "in_out"]
+        known[key] = sum(elements(p, types, units, known) for p in parts)
+    return known[key]
+
+
+def store(container, key, value):
+    """Write a value where it lives. An array or structure keeps its place in memory and gets new contents, so
+    a reference to one of its parts stays valid."""
+    if isinstance(value, dict):
+        for name, part in value.items():
+            store(container[key], name, part)
+    elif isinstance(value, list):
+        for i, part in enumerate(value):
+            store(container[key], i, part)
+    else:
+        container[key] = value

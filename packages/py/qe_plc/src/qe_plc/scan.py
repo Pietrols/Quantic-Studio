@@ -31,6 +31,13 @@ class InputEvent:
     value: object
 
 
+@dataclass(frozen=True)
+class InputPort:
+    """What a run must know about an input: its declared name and type."""
+    name: str
+    type: str
+
+
 def _real(value):
     """REAL is IEEE 754 binary32: results are rounded to single precision on assignment."""
     if not math.isfinite(value):
@@ -68,6 +75,20 @@ class ScanEngine:
         self.output_image = {d.name: self.values[k] for k, d in self.outputs.items()}
         self.time_ms = 0
         self.scan_count = 0
+
+    def accept(self, port, value):
+        """An input value in the form of its declared type, or None when it is not one."""
+        if port.type == "BOOL":
+            return value if isinstance(value, bool) else None
+        if isinstance(value, bool) or not isinstance(value, (int, float) if port.type == "REAL" else int):
+            return None
+        if port.type == "REAL":
+            try:
+                return _real(float(value))
+            except ArithmeticError:
+                return None
+        low, high = (INT_MIN, INT_MAX) if port.type == "INT" else (TIME_MIN, TIME_MAX)
+        return value if low <= value <= high else None
 
     # expression evaluation
     def value(self, node):
@@ -123,15 +144,10 @@ class ScanEngine:
         if node.type == "TIME":
             return _time(left + right if op == "+" else left - right, node)
         try:
-            if op == "+":
-                return float(left) + float(right)
-            if op == "-":
-                return float(left) - float(right)
-            if op == "*":
-                return float(left) * float(right)
-            if op == "/":
-                return float(left) / float(right)
-            result = float(left) ** float(right)
+            left, right = float(left), float(right)
+            result = (left + right if op == "+" else left - right if op == "-" else left * right if op == "*"
+                      else left / right if op == "/" else left**right)
+            # An infinity must stop the run here: compared with a limit it would look like a valid number.
             if isinstance(result, complex) or not math.isfinite(result):
                 raise ValueError("no real result")
             return result
@@ -197,9 +213,15 @@ def run_program(source: str, *, period_ms: int, duration_ms: int, events=(), pro
     A program error stops the run at that scan, as a PLC faults, and is reported with its line and
     column; scans completed before it are kept. Nothing here touches files, the network or hardware.
     """
+    return drive(lambda: ScanEngine(source, period_ms), period_ms=period_ms, duration_ms=duration_ms, events=events,
+                 program_id=program_id)
+
+
+def drive(build, *, period_ms, duration_ms, events=(), program_id="program") -> dict:
+    """Send events to the engine that `build` makes, scan by scan. Used by every engine of this package."""
     result = {"status": "success", "period_ms": period_ms, "scans": [], "diagnostics": [], "reached_time_ms": 0}
     try:
-        engine = ScanEngine(source, period_ms)
+        engine = build()
     except PlcError as error:
         result.update(status="failed", diagnostics=[error.diagnostic(program_id).to_dict()])
         return result
@@ -211,11 +233,8 @@ def run_program(source: str, *, period_ms: int, duration_ms: int, events=(), pro
     ordered = sorted(events, key=lambda e: e.time_ms)
     for event in ordered:
         decl = names.get(event.name.upper())
-        ok_type = decl is not None and (isinstance(event.value, bool) if decl.type == "BOOL" else
-                                        isinstance(event.value, int) and not isinstance(event.value, bool)
-                                        if decl.type in ("INT", "TIME") else
-                                        isinstance(event.value, (int, float)) and not isinstance(event.value, bool))
-        if not ok_type:
+        value = None if decl is None else engine.accept(decl, event.value)
+        if value is None:
             result.update(status="failed", diagnostics=[{"code": "INPUT_EVENT", "severity": "error",
                 "message": f"Event for {event.name} at {event.time_ms} ms does not match a declared input and its type",
                 "element_ref": {"element_type": "input_event", "element_id": event.name, "field": "value"}}])
@@ -230,7 +249,8 @@ def run_program(source: str, *, period_ms: int, duration_ms: int, events=(), pro
     for _ in range(scans):
         while position < len(ordered) and ordered[position].time_ms <= engine.time_ms:
             event = ordered[position]
-            current[names[event.name.upper()].name] = event.value
+            port = names[event.name.upper()]
+            current[port.name] = engine.accept(port, event.value)
             position += 1
         try:
             result["scans"].append(engine.scan(current))

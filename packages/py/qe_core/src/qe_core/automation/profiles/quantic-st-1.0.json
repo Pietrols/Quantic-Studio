@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "quantic-st-1.0",
+  "version": "1.0.0",
+  "status": "released",
+  "languages": [
+    "st"
+  ],
+  "types": [
+    "BOOL",
+    "SINT",
+    "INT",
+    "DINT",
+    "LINT",
+    "USINT",
+    "UINT",
+    "UDINT",
+    "ULINT",
+    "BYTE",
+    "WORD",
+    "DWORD",
+    "LWORD",
+    "REAL",
+    "LREAL",
+    "TIME",
+    "STRING"
+  ],
+  "derived_types": [
+    "alias",
+    "array",
+    "enumeration",
+    "structure"
+  ],
+  "statements": [
+    "assignment",
+    "block_call",
+    "IF",
+    "CASE",
+    "FOR",
+    "WHILE",
+    "REPEAT",
+    "EXIT",
+    "CONTINUE",
+    "RETURN"
+  ],
+  "operators": [
+    "OR",
+    "XOR",
+    "AND",
+    "&",
+    "=",
+    "<>",
+    "<",
+    ">",
+    "<=",
+    ">=",
+    "+",
+    "-",
+    "*",
+    "/",
+    "MOD",
+    "NOT",
+    "**"
+  ],
+  "program_unit_kinds": [
+    "program",
+    "function",
+    "function_block"
+  ],
+  "library": {
+    "library_id": "quantic-iec-1.0",
+    "version": "1.0.0",
+    "blocks": [
+      "R_TRIG",
+      "F_TRIG",
+      "SR",
+      "RS",
+      "TON",
+      "TOF",
+      "TP",
+      "CTU",
+      "CTD",
+      "CTUD"
+    ],
+    "functions": [
+      "MAX",
+      "MIN",
+      "LIMIT",
+      "SEL",
+      "MUX",
+      "ABS",
+      "SQRT",
+      "LN",
+      "LOG",
+      "EXP",
+      "SIN",
+      "COS",
+      "TAN",
+      "ASIN",
+      "ACOS",
+      "ATAN",
+      "EXPT",
+      "TRUNC",
+      "SHL",
+      "SHR",
+      "ROL",
+      "ROR",
+      "LEN",
+      "LEFT",
+      "RIGHT",
+      "MID",
+      "CONCAT",
+      "INSERT",
+      "DELETE",
+      "REPLACE",
+      "FIND"
+    ]
+  },
+  "limits": {
+    "max_scans": 100000,
+    "max_nesting": 64,
+    "max_expression_nesting": 40,
+    "max_steps_per_scan": 1000000
+  },
+  "semantics": {
+    "omitted_block_input": "previous_value",
+    "integer_overflow": "fault",
+    "real_not_finite": "fault",
+    "real_expression": "round_every_operation",
+    "real_to_integer": "nearest_ties_to_even",
+    "timer_clock": "scan_time_at_call"
+  },
+  "notes": [
+    "The language of docs/specs/structured-text-1.0.md. It names no edition of IEC 61131-3 and claims no conformance.",
+    "Blocks and functions: docs/specs/instruction-library-1.0.md. An omitted block input keeps the value of the previous call."
+  ]
+}
