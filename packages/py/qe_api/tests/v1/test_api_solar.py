@@ -310,8 +310,8 @@ def test_new_parts_over_http(client):
     # A meter that reads 5 percent less than the study, on the same dates.
     meter = "\n".join(["time,kw"] + [f"2025-06-{1 + k // 24:02d}T{k % 24:02d}:00,{0.95 * max(0, x)}" for k, x in enumerate(c["meter_kw"])])
     assert r["series"]["start_utc"].startswith("2025-05-31T22:00:00")
-    assert client.post(f"{BASE}/solar/files", json={"id": "meter", "name": "Meter", "kind": "profile", "text": meter, "time_zone": "Africa/Lusaka"}).status_code == 201
-    ask = {"study_id": "hill", "run_id": run_id, "profile_id": "meter"}
+    assert client.post(f"{BASE}/solar/files", json={"id": "mill-meter", "name": "Meter", "kind": "profile", "text": meter, "time_zone": "Africa/Lusaka"}).status_code == 201
+    ask = {"study_id": "hill", "run_id": run_id, "profile_id": "mill-meter"}
     beside = client.post(f"{BASE}/solar/compare", json=ask).json()
     assert beside["same_dates"] and beside["difference_percent"] == pytest.approx(100 * (1 / 0.95 - 1), abs=0.01) and beside["hourly"]["hours_apart"] == 0
     assert client.post(f"{BASE}/solar/compare", json=ask | {"profile_id": "bought"}).status_code == 422
