@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from .layout import Polygon
 from .lifetime import Life, Tariff, Uncertainty
 from .optics import Optics
 from .resources import Record, Resource
@@ -51,6 +52,8 @@ class Design(Record):
     width_m: Positive
     depth_m: Positive
     setback_m: Nonnegative
+    boundary: Polygon | None = None
+    polygon_exclusions: list[Polygon] = Field(default_factory=list, max_length=30)
     exclusions: list[Rect] = Field(max_length=100)
     strings: list[String] = Field(min_length=1, max_length=100)
     module_w: Positive
@@ -87,6 +90,14 @@ class Design(Record):
             raise ValueError(
                 "Transient mode needs a positive time constant and initial cell temperature"
             )
+        for polygon in (
+            [self.boundary] if self.boundary else []
+        ) + self.polygon_exclusions:
+            if not all(
+                0 <= x <= self.width_m and 0 <= y <= self.depth_m
+                for x, y in polygon.points
+            ):
+                raise ValueError("Polygon outside site bounds")
         for rect in self.exclusions:
             if rect.x + rect.width > self.width_m or rect.y + rect.depth > self.depth_m:
                 raise ValueError("Exclusion extends beyond the site")
@@ -119,6 +130,14 @@ class Design(Record):
             require(
                 not any(s.overlaps(o) for o in self.exclusions + self.strings[:i]),
                 "Overlap",
+            )
+            require(
+                self.boundary is None or self.boundary.contains(s),
+                "Outside polygon boundary",
+            )
+            require(
+                not any(p.conflicts(s) for p in self.polygon_exclusions),
+                "Polygon exclusion overlap",
             )
             require(
                 s.modules * self.cold_voc_v <= self.max_v,

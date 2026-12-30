@@ -162,6 +162,8 @@ function render() {
           "variant",
           "strings",
           "exclusions",
+          "boundary",
+          "polygon_exclusions",
           "name",
           "meter",
           "width_m",
@@ -233,6 +235,16 @@ function draw() {
     "stroke-dasharray": ".25 .16",
     "stroke-width": 0.07,
   });
+  for (const poly of [d.boundary, ...(d.polygon_exclusions || [])].filter(
+    Boolean,
+  )) {
+    shape("polygon", {
+      points: poly.points.map(([x, y]) => x + "," + y).join(" "),
+      fill: poly === d.boundary ? "none" : "#98613f",
+      stroke: "#98613f",
+      "stroke-width": 0.12,
+    });
+  }
   footprints().forEach((s, i) => {
     shape("rect", {
       x: s.x,
