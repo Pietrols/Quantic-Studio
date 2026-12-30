@@ -423,7 +423,7 @@ class _Checker:
 
     def _type(self, node):
         if isinstance(node, Literal):
-            if node.type == "INT" and not -32768 <= node.value <= 32768:
+            if node.type == "INT" and node.value > 32767:
                 raise PlcError("INT_OVERFLOW", f"{node.value} is outside INT", node.line, node.column)
             return node.type
         if isinstance(node, Name):
@@ -440,6 +440,8 @@ class _Checker:
                                node.line, node.column)
             return outputs[node.field]
         if isinstance(node, Unary):
+            if node.op == "-" and isinstance(node.operand, Literal) and node.operand.value == 32768 and node.operand.type == "INT":
+                return "INT"  # 32768 is an INT only directly behind a minus sign, as in -32768
             operand = self.expr(node.operand)
             if node.op == "NOT" and operand == "BOOL":
                 return "BOOL"

@@ -1414,7 +1414,7 @@ Change record: none
 
 ### WP-5.02 Typed intermediate representation for PLC programs
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a174ca1 | 2026-12-30
 Lane: E (Claude)
 Depends on: WP-5.01
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `tests/integration/automation/**`, `docs/specs/automation-ir.md`
