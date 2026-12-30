@@ -160,7 +160,7 @@ def k_side(module):
 def _spread(by_look, inputs, base):
     """Gives every input almost the same number of strings, and only strings that look the same way."""
     total = sum(map(len, by_look))
-    if len(inputs) <= len([g for g in by_look if g]):
+    if len(inputs) < len([g for g in by_look if g]):
         inputs = inputs or [(0, 0)]
         for k, string in enumerate(s for g in by_look for s in g):
             i, n = inputs[k * len(inputs) // total]

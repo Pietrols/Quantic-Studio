@@ -183,7 +183,7 @@ def test_inverter_by_hand():
 
 
 
-@pytest.mark.parametrize("sizes, inputs", [((98, 1, 1), 10), ((1, 98, 1, 1), 5), ((7,), 3), ((50, 50), 7), ((3, 0, 200), 12)])
+@pytest.mark.parametrize("sizes, inputs", [((98, 1, 1), 10), ((1, 98, 1, 1), 5), ((7,), 3), ((50, 50), 7), ((3, 0, 200), 12), ((10, 2), 2)])
 def test_unequal_groups_share_the_inputs(sizes, inputs):
     """Every string gets an input that exists, no input mixes two groups, and the fullest input is as empty as it can be."""
     from types import SimpleNamespace
