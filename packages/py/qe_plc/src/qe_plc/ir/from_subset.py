@@ -8,7 +8,8 @@ from __future__ import annotations
 import hashlib
 
 from ..parser import BLOCKS, Assign, Binary, If, Literal, Member, Name, Unary, parse
-from .model import IR_VERSION, load_ir, number
+from .model import IR_VERSION, SUBSET_LIBRARY, load_ir, number
+from .types import round32
 
 PROFILE = {"profile_id": "quantic-st-0.1", "version": "0.1.0"}
 OPERATIONS = {"+": "add", "-": "sub", "*": "mul", "/": "div", "MOD": "mod", "**": "pow", "=": "eq", "<>": "ne",
@@ -26,23 +27,29 @@ def _as(kind, value, span=None):
     return {"op": "convert", "span": span or value["span"], "type": kind, "value": value}
 
 
-def _expression(node):
+def _variable(key, kind, span):
+    return {"op": "variable", "span": list(span), "type": kind, "variable": key}
+
+
+def _expression(node, declarations):
     span = _span(node)
     if isinstance(node, Literal):
         real = node.type == "REAL"
         return {"op": "const", "span": span, "type": "LREAL" if real else node.type,
                 "value": float(node.value) if real else node.value}
     if isinstance(node, Name):
-        return _wide({"op": "load", "span": span, "type": node.type, "variable": node.key})
+        return _wide({"op": "load", "span": span, "type": node.type, "place": _variable(node.key, node.type, span)})
     if isinstance(node, Member):
-        return {"op": "output", "span": span, "type": node.type, "instance": node.instance, "output": node.field}
+        block = _variable(node.instance, {"block": declarations[node.instance].type, "library": SUBSET_LIBRARY}, span)
+        return {"op": "load", "span": span, "type": node.type,
+                "place": {"op": "field", "span": list(span), "type": node.type, "base": block, "field": node.field}}
     if isinstance(node, Unary):
         if node.op == "-" and isinstance(node.operand, Literal) and node.operand.type == "INT":
             return {"op": "const", "span": span, "type": "INT", "value": -node.operand.value}
-        value = _expression(node.operand)
+        value = _expression(node.operand, declarations)
         return {"op": "not" if node.op == "NOT" else "neg", "span": span, "type": value["type"], "value": value}
     assert isinstance(node, Binary)
-    left, right = _expression(node.left), _expression(node.right)
+    left, right = _expression(node.left, declarations), _expression(node.right, declarations)
     if node.op == "**" or {left["type"], right["type"]} == {"INT", "LREAL"}:
         left, right = _as("LREAL", left), _as("LREAL", right)
     op = OPERATIONS[node.op]
@@ -58,19 +65,20 @@ def _statements(body, declarations):
     for item in body:
         span = _span(item)
         if isinstance(item, Assign):
-            value = _expression(item.expr)
-            if declarations[item.target].type == "REAL":
+            value, kind = _expression(item.expr, declarations), declarations[item.target].type
+            if kind == "REAL":
                 value = _as("REAL", _as("LREAL", value), span)  # a value that REAL cannot hold faults at the statement
-            found.append({"op": "assign", "span": span, "target": item.target, "value": value, "text": item.text})
+            found.append({"op": "assign", "span": span, "target": _variable(item.target, kind, span), "value": value, "text": item.text})
         elif isinstance(item, If):
             found.append({"op": "if", "span": span,
-                          "branches": [{"condition": _expression(c), "text": text, "body": _statements(b, declarations)}
+                          "branches": [{"condition": _expression(c, declarations), "text": text, "body": _statements(b, declarations)}
                                        for c, text, b in item.branches],
                           "otherwise": None if item.otherwise is None else _statements(item.otherwise, declarations)})
         else:
-            given = [{"name": name, "value": _expression(expr)} for name, expr, _, _ in item.params]
+            given = [{"name": name, "value": _expression(expr, declarations)} for name, expr, _, _ in item.params]
             names = {row["name"] for row in given}
-            found.append({"op": "call_block", "span": span, "instance": item.instance, "inputs": given,
+            found.append({"op": "call_block", "span": span, "text": declarations[item.instance].name, "inputs": given,
+                          "instance": _variable(item.instance, {"block": declarations[item.instance].type, "library": SUBSET_LIBRARY}, span),
                           "omitted": [{"name": n, "rule": "default_value"} for n in BLOCKS[declarations[item.instance].type][0]
                                       if n not in names]})
     return found
@@ -80,9 +88,11 @@ def build_subset(source: str) -> dict:
     """IR of a quantic-st-0.1 program. Raises PlcError with line and column, exactly like `parse`."""
     program = parse(source)
     variables = [{"key": d.key, "name": d.name, "section": SECTIONS[d.section], "span": _span(d),
-                  "type": {"block": d.type, "library": "quantic-0.1"} if d.type in BLOCKS else d.type,
-                  "initial": float(d.initial) if d.type == "REAL" else d.initial} for d in program.decls.values()]
+                  "type": {"block": d.type, "library": SUBSET_LIBRARY} if d.type in BLOCKS else d.type,
+                  "constant": False, "retain": False,
+                  "initial": round32(float(d.initial)) if d.type == "REAL" else d.initial} for d in program.decls.values()]
     document = {"ir_version": IR_VERSION, "profile": dict(PROFILE), "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
-                "unit": {"name": program.name, "kind": "program", "variables": variables,
-                         "body": _statements(program.body, program.decls)}}
+                "types": {}, "entry": program.name.upper(),
+                "units": {program.name.upper(): {"name": program.name, "kind": "program", "variables": variables,
+                                                 "body": _statements(program.body, program.decls)}}}
     return load_ir(number(document))

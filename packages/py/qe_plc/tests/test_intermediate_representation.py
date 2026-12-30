@@ -6,6 +6,7 @@ import random
 import pytest
 from qe_plc import InputEvent, PlcError, run_program
 from qe_plc.ir import IrError, Machine, build_subset, digest, load_ir, run_ir
+from qe_plc.st import build
 
 STARTER = """PROGRAM Main
 VAR_INPUT Start, Stop : BOOL; END_VAR
@@ -135,16 +136,16 @@ def test_every_node_points_at_its_source():
             node = list(node.values())
         for child in node if isinstance(node, list) else []:
             walk(child)
-    walk(document["unit"])
+    walk(document["units"])
     text = dict(reversed(seen))
-    assert text["call_block"].startswith("Delay(") and text["if"].startswith("IF Stop") and text["output"].startswith("Delay.Q")
+    assert text["call_block"].startswith("Delay(") and text["if"].startswith("IF Stop") and text["field"].startswith("Delay.Q")
     assert text["sub"].startswith("- 1") and text["pow"].startswith("** 0.5")
     steps = run_ir(document, period_ms=100, duration_ms=100)["scans"][0]["steps"]
     assert [s["node"].split("/")[1] for s in steps] == ["0", "0", "0", "1", "2", "3"]
 
 
 def test_a_given_input_is_told_apart_from_an_omitted_one():
-    call = build_subset(STARTER)["unit"]["body"][2]
+    call = build_subset(STARTER)["units"]["MAIN"]["body"][2]
     assert [i["name"] for i in call["inputs"]] == ["CU"]
     assert call["omitted"] == [{"name": "R", "rule": "default_value"}, {"name": "PV", "rule": "default_value"}]
 
@@ -168,7 +169,7 @@ def test_the_lowest_int_can_still_be_written():
 
 
 def test_an_unknown_operation_is_never_skipped():
-    for place, kind in ((lambda d: d["unit"]["body"][3], "statement"), (lambda d: d["unit"]["body"][3]["value"]["value"], "expression")):
+    for place, kind in ((lambda d: d["units"]["MAIN"]["body"][3], "statement"), (lambda d: d["units"]["MAIN"]["body"][3]["value"]["value"], "expression")):
         document = build_subset(STARTER)
         place(document)["op"] = "future_" + kind
         with pytest.raises(IrError) as error:
@@ -176,16 +177,23 @@ def test_an_unknown_operation_is_never_skipped():
         assert error.value.code == "IR_UNKNOWN_OPERATION" and error.value.line == 8
 
 
-@pytest.mark.parametrize("version", ["2.0.0", "1.9.0", None, 1])
+@pytest.mark.parametrize("version", ["3.0.0", "1.0.0", None, 1])
 def test_another_version_is_refused(version):
     with pytest.raises(IrError) as error:
         load_ir({**build_subset(STARTER), "ir_version": version})
     assert error.value.code == "IR_VERSION"
 
 
-def test_a_damaged_document_is_refused_or_still_runs_without_a_crash():
+RICH = """TYPE Mode : (Off, Auto); Limits : STRUCT Low : REAL := 1.5; Log : ARRAY[1..2] OF INT; END_STRUCT; END_TYPE
+PROGRAM Main VAR_INPUT I : INT; END_VAR VAR_OUTPUT M : Mode; L : Limits; T : TIME; S : STRING[8]; END_VAR
+IF I > 0 AND NOT (I = 5) THEN M := Auto; ELSE L.Log[I + 1] := -I * 2; END_IF;
+T := T#1s * I; S := 'ab'; L.Low := L.Low / 2.0 ** 2;
+END_PROGRAM"""
+
+
+@pytest.mark.parametrize("good", [build_subset(STARTER), build(RICH)], ids=["subset", "types"])
+def test_a_damaged_document_is_refused_or_still_runs_without_a_crash(good):
     """Each single field replaced by seven wrong values. Nothing but PlcError may leave the engine."""
-    good = build_subset(STARTER)
 
     def walk(node, path=()):
         for key in list(node) if isinstance(node, dict) else range(len(node)):
@@ -215,7 +223,7 @@ def test_a_very_deep_document_is_refused():
     for i in range(5000):
         node = {"op": "not", "span": [1, 1, 1, 1], "id": str(i), "type": "BOOL", "value": node}
     document = build_subset("PROGRAM P VAR X : BOOL; END_VAR X := TRUE; END_PROGRAM")
-    document["unit"]["body"][0]["value"] = node
+    document["units"]["P"]["body"][0]["value"] = node
     with pytest.raises(IrError):
         load_ir(document)
 

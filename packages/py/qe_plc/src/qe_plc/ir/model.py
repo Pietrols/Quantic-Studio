@@ -1,30 +1,29 @@
 """The intermediate representation (IR): one checked, language-neutral form of a PLC program.
 
-An IR document is plain JSON data (docs/specs/automation-ir.md). A front end writes it, `load_ir` checks
-it and `Machine` runs it. The check is complete: every operation, type and name is verified again, so a
-damaged or newer document is refused and an unknown operation is never skipped.
+An IR document is plain data (docs/specs/automation-ir.md). A front end writes it, `load_ir` checks it and
+`Machine` runs it. The check is complete: every operation, type and name is verified again, so a damaged or
+newer document is refused and an unknown operation is never skipped.
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import math
 
-from qe_core.automation.types import RANGES, REALS, integer
+from qe_core.automation.types import BITS, INTEGERS, MAX_ELEMENTS, MAX_TYPE_NESTING, REALS
 
 from ..errors import PlcError
 from ..parser import BLOCKS
+from . import types as T
 
-IR_VERSION = "1.0.0"
-MAX_DEPTH = 330  # nested nodes: 200 operators, 64 IF statements and their lists, with a margin
+IR_VERSION = "2.0.0"
+MAX_DEPTH = 330  # nested nodes: 200 operators, 64 statements and their lists, with a margin
 ARITHMETIC = {"add": "+", "sub": "-", "mul": "*", "div": "/", "mod": "MOD", "pow": "**"}
+TIMES = {"mul_time": "*", "div_time": "/"}
 COMPARE = {"eq": "=", "ne": "<>", "lt": "<", "gt": ">", "le": "<=", "ge": ">="}
 LOGIC = {"and": "AND", "or": "OR", "xor": "XOR"}
-SYMBOLS = {**ARITHMETIC, **COMPARE, **LOGIC, "neg": "-", "not": "NOT"}
-SECTIONS = ("input", "output", "internal")
-TYPES = ("BOOL", "INT", "REAL", "TIME", "LREAL")
-# (from, to) pairs that a "convert" node may use in this version.
-CONVERSIONS = {("INT", "LREAL"), ("REAL", "LREAL"), ("LREAL", "REAL")}
+SYMBOLS = {**ARITHMETIC, **TIMES, **COMPARE, **LOGIC, "neg": "-", "not": "NOT"}
+SECTIONS = ("input", "output", "internal", "temporary")
+SUBSET_LIBRARY = "quantic-0.1"
 
 
 class IrError(PlcError):
@@ -39,7 +38,7 @@ def digest(document) -> str:
 
 def number(document):
     """Give every node its ID: the path to it. Spaces and comments do not change a path."""
-    stack = [(document["unit"]["name"], document["unit"]["body"])]
+    stack = [(unit["name"], unit["body"]) for unit in document["units"].values()]
     while stack:
         path, node = stack.pop()
         if isinstance(node, list):
@@ -47,7 +46,7 @@ def number(document):
         elif isinstance(node, dict):
             if "op" in node:
                 node["id"] = path
-            stack.extend((f"{path}/{key}", child) for key, child in node.items() if isinstance(child, (dict, list)))
+            stack.extend((f"{path}/{key}", child) for key, child in node.items() if key != "type" and isinstance(child, (dict, list)))
     return document
 
 
@@ -58,10 +57,11 @@ def _fail(node, message):
     raise IrError("IR_INVALID", message + where, line, column)
 
 
-class _Check:
+class Check:
+    """Verifies a whole document. Each expression method returns the type of its node."""
+
     def __init__(self, document):
-        self.document = document
-        self.ids = set()
+        self.document, self.ids = document, set()
 
     def keys(self, node, *names):
         if not isinstance(node, dict):
@@ -84,62 +84,152 @@ class _Check:
             raise IrError("IR_INVALID", "The document must be an object", 0, 0)
         if doc.get("ir_version") != IR_VERSION:
             raise IrError("IR_VERSION", f"Version {str(doc.get('ir_version'))[:40]} is not supported; supported: {IR_VERSION}", 0, 0)
-        self.keys(doc, "ir_version", "profile", "source_sha256", "unit")
+        self.keys(doc, "ir_version", "profile", "source_sha256", "types", "units", "entry")
         self.keys(doc["profile"], "profile_id", "version")
-        unit = doc["unit"]
+        self.types = doc["types"]
+        for key in self.types:
+            self.declared(key, ())
+        for key, unit in self.types.items():
+            self.starts(key, unit)
+        units = doc["units"]
+        if doc["entry"] not in units or units[doc["entry"]]["kind"] != "program":
+            _fail(doc, "The entry must be a program")
+        for key, unit in units.items():
+            self.header(key, unit)
+        for unit in units.values():
+            self.unit = unit
+            self.variables = {v["key"]: v for v in unit["variables"]}
+            self.statements(unit["body"], 0)
+
+    # types
+    def name(self, row, key):
+        if not isinstance(row["name"], str) or key != row["name"].upper():
+            _fail(row, "A key is the name in capitals")
+
+    def declared(self, key, open_types):
+        """A declared type is complete and does not contain itself."""
+        if key in open_types or len(open_types) > MAX_TYPE_NESTING:
+            _fail(self.document, f"Type {str(key)[:64]} contains itself or is nested too deeply")
+        row = self.types[key]
+        self.name(row, key)
+        if row["kind"] == "enumeration":
+            self.keys(row, "kind", "name", "values", "initial")
+            if row["initial"] not in row["values"] or not all(isinstance(v, str) for v in row["values"]) or \
+                    len({v.upper() for v in row["values"]}) != len(row["values"]):
+                _fail(row, "The enumeration is not valid")
+        elif row["kind"] == "structure":
+            self.keys(row, "kind", "name", "fields")
+            if not row["fields"] or len({f["key"] for f in row["fields"]}) != len(row["fields"]):
+                _fail(row, "The structure is not valid")
+            for f in row["fields"]:
+                self.keys(f, "key", "name", "type", "initial")
+                self.name(f, f["key"])
+                self.type(f["type"], row, (*open_types, key))
+        else:
+            _fail(row, "The type is not known")
+
+    def starts(self, key, row):
+        for f in row.get("fields", ()):
+            if not T.fits(f["initial"], f["type"], self.types):
+                _fail(row, f"Field {f['name']} has a wrong initial value")
+        if "fields" in row and T.elements({"structure": key}, self.types) > MAX_ELEMENTS:
+            _fail(row, "The structure is too large")
+
+    def type(self, kind, row, open_types=()):
+        """A type reference that a value can have."""
+        if isinstance(kind, str):
+            if kind not in T.SCALARS:
+                _fail(row, f"Type {kind[:64]} is not known")
+        elif not isinstance(kind, dict):
+            _fail(row, "A type is a name or an object")
+        elif set(kind) == {"string"} and type(kind["string"]) is int and 1 <= kind["string"] <= 1024:
+            pass
+        elif set(kind) == {"array", "of"} and isinstance(kind["array"], list) and 1 <= len(kind["array"]) <= 3:
+            for bound in kind["array"]:
+                if not (len(bound) == 2 and all(type(n) is int for n in bound) and bound[0] <= bound[1]):
+                    _fail(row, "The array bounds are not valid")
+            if isinstance(kind["of"], dict) and "array" in kind["of"]:
+                _fail(row, "An array of arrays needs a declared type")
+            self.type(kind["of"], row, open_types)
+        elif set(kind) in ({"enumeration"}, {"structure"}) and self.types[next(iter(kind.values()))]["kind"] == next(iter(kind)):
+            if "structure" in kind:
+                self.declared(kind["structure"], open_types)
+        else:
+            _fail(row, "The type is not known")
+        return kind
+
+    # units
+    def header(self, key, unit):
         self.keys(unit, "name", "kind", "variables", "body")
-        if unit["kind"] != "program" or not isinstance(unit["name"], str) or not isinstance(unit["variables"], list):
-            _fail(unit, "The program unit is not valid")
-        self.variables = {}
+        self.name(unit, key)
+        if unit["kind"] != "program":
+            _fail(unit, "The kind of the program unit is not known")
+        seen = set()
         for row in unit["variables"]:
-            self.variable(row)
-        self.statements(unit["body"], 0)
+            self.variable(row, unit)
+            if row["key"] in seen:
+                _fail(row, "The variable name is used twice")
+            seen.add(row["key"])
 
-    def variable(self, row):
-        self.keys(row, "key", "name", "section", "type", "initial", "span")
-        if not isinstance(row["name"], str) or row["key"] != row["name"].upper() or row["key"] in self.variables:
-            _fail(row, "The variable name is not valid or is used twice")
-        kind = row["type"]
-        if isinstance(kind, dict):
-            self.keys(kind, "block", "library")
-            if kind["block"] not in BLOCKS or kind["library"] != "quantic-0.1" or row["initial"] is not None or row["section"] != "internal":
-                _fail(row, "The function block instance is not valid")
-        elif kind not in TYPES or not self.fits(row["initial"], kind) or row["section"] not in SECTIONS:
+    def variable(self, row, unit):
+        self.keys(row, "key", "name", "section", "type", "constant", "retain", "initial", "span")
+        self.name(row, row["key"])
+        if row["section"] not in SECTIONS or not isinstance(row["constant"], bool) or not isinstance(row["retain"], bool):
             _fail(row, "The variable is not valid")
-        self.variables[row["key"]] = row
+        if T.is_block(row["type"]):
+            self.instance(row["type"], row)
+            if row["initial"] is not None or row["section"] != "internal":
+                _fail(row, "The function block instance is not valid")
+            return
+        self.type(row["type"], row)
+        if T.elements(row["type"], self.types) > MAX_ELEMENTS or not T.fits(row["initial"], row["type"], self.types):
+            _fail(row, "The initial value does not fit the type")
 
-    @staticmethod
-    def fits(value, kind):
-        if kind == "BOOL":
-            return isinstance(value, bool)
-        if kind in RANGES:
-            return integer(value, kind) is not None and not isinstance(value, str)
-        return isinstance(value, float) and math.isfinite(value)
+    def instance(self, kind, row):
+        self.keys(kind, "block", "library")
+        if kind["library"] != SUBSET_LIBRARY or kind["block"] not in BLOCKS:
+            _fail(row, "The function block is not known")
 
+    def interface(self, kind):
+        """(inputs, outputs) of a block type, each name with its type."""
+        return BLOCKS[kind["block"]]
+
+    # statements
     def statements(self, body, depth):
         if not isinstance(body, list):
             _fail(self.document, "A body must be a list")
+        for node in body:
+            self.dispatch("do_", node, depth)
+
+    def dispatch(self, prefix, node, depth):
         if depth > MAX_DEPTH:
             raise IrError("IR_INVALID", "The document is nested too deeply", 0, 0)
-        for node in body:
-            op = node.get("op") if isinstance(node, dict) else None
-            handler = getattr(self, f"do_{op}", None) if isinstance(op, str) else None
-            if handler is None:
-                self.unknown(node, op)
-            handler(node, depth + 1)
-
-    def unknown(self, node, op):
-        span = node.get("span") if isinstance(node, dict) else None
-        line, column = span[:2] if isinstance(span, list) and len(span) == 4 else (0, 0)
-        raise IrError("IR_UNKNOWN_OPERATION", f"Operation {str(op)[:60]} is not known; the program is not run", line, column)
+        op = node.get("op") if isinstance(node, dict) else None
+        handler = getattr(self, prefix + op, None) if isinstance(op, str) else None
+        if handler is None:
+            span = node.get("span") if isinstance(node, dict) else None
+            line, column = span[:2] if isinstance(span, list) and len(span) == 4 else (0, 0)
+            raise IrError("IR_UNKNOWN_OPERATION", f"Operation {str(op)[:60]} is not known; the program is not run", line, column)
+        return handler(node, depth + 1)
 
     def do_assign(self, node, depth):
         self.node(node, "target", "value", "text")
-        target = self.variables.get(node["target"])
-        if target is None or isinstance(target["type"], dict) or target["section"] == "input":
-            _fail(node, "The target cannot be written")
-        if self.expression(node["value"], depth) != target["type"]:
+        target = self.target(node["target"], depth)
+        if self.expression(node["value"], depth) != target:
             _fail(node, "The value has another type than the target")
+
+    def target(self, place, depth):
+        """Type of a place that the program may write."""
+        kind = self.place(place, depth)
+        root = place
+        while root["op"] != "variable":
+            root = root["base"]
+            if T.is_block(root["type"]):
+                _fail(place, "The inside of a function block cannot be written")
+        row = self.variables[root["variable"]]
+        if row["section"] == "input" or row["constant"] or T.is_block(kind):
+            _fail(place, "The target cannot be written")
+        return kind
 
     def do_if(self, node, depth):
         self.node(node, "branches", "otherwise")
@@ -147,112 +237,153 @@ class _Check:
             _fail(node, "An IF needs a branch")
         for branch in node["branches"]:
             self.keys(branch, "condition", "text", "body")
-            if self.expression(branch["condition"], depth) != "BOOL":
-                _fail(node, "A condition must be BOOL")
+            self.condition(branch["condition"], depth)
             self.statements(branch["body"], depth)
         if node["otherwise"] is not None:
             self.statements(node["otherwise"], depth)
 
+    def condition(self, node, depth):
+        if self.expression(node, depth) != "BOOL":
+            _fail(node, "A condition must be BOOL")
+
     def do_call_block(self, node, depth):
-        self.node(node, "instance", "inputs", "omitted")
-        row = self.variables.get(node["instance"])
-        if row is None or not isinstance(row["type"], dict):
+        self.node(node, "instance", "inputs", "omitted", "text")
+        kind = self.place(node["instance"], depth)
+        if not T.is_block(kind):
             _fail(node, "The instance is not a function block")
-        known = BLOCKS[row["type"]["block"]][0]
+        self.inputs(node, self.interface(kind)[0], {"default_value"}, depth)
+
+    def inputs(self, node, known, rules, depth):
+        """Every input is either given, with its type, or listed as omitted, with the rule for it."""
         names = []
         for given in node["inputs"]:
             self.keys(given, "name", "value")
             names.append(given["name"])
             if given["name"] not in known or self.expression(given["value"], depth) != known[given["name"]]:
-                _fail(node, "A block input is not valid")
+                _fail(node, "An input is not valid")
         for missing in node["omitted"]:
             self.keys(missing, "name", "rule")
             names.append(missing["name"])
-            if missing["rule"] != "default_value":
+            if missing["rule"] not in rules:
                 _fail(node, "The rule for an omitted input is not known")
         if sorted(names) != sorted(known):
-            _fail(node, "Every block input is either given or listed as omitted")
+            _fail(node, "Every input is either given or listed as omitted")
 
-    # expressions: each returns its type
-    def expression(self, node, depth):
-        if depth > MAX_DEPTH:
-            raise IrError("IR_INVALID", "The document is nested too deeply", 0, 0)
+    # places
+    def place(self, node, depth):
         op = node.get("op") if isinstance(node, dict) else None
-        if op in ARITHMETIC or op in COMPARE or op in LOGIC:
+        if op not in ("variable", "index", "field"):
+            _fail(node, "Expected a variable, an element or a field")
+        kind = self.dispatch("at_", node, depth)
+        if node["type"] != kind:
+            _fail(node, "The place has another type than it says")
+        return kind
+
+    def at_variable(self, node, depth):
+        self.node(node, "type", "variable")
+        if node["variable"] not in self.variables:
+            _fail(node, "The variable does not exist")
+        return self.variables[node["variable"]]["type"]
+
+    def at_index(self, node, depth):
+        self.node(node, "type", "base", "indices")
+        kind = self.place(node["base"], depth)
+        if not (isinstance(kind, dict) and "array" in kind) or len(kind["array"]) != len(node["indices"]):
+            _fail(node, "The index does not fit the array")
+        for index in node["indices"]:
+            if self.expression(index, depth) not in tuple(INTEGERS):
+                _fail(node, "An index is a whole number")
+        return kind["of"]
+
+    def at_field(self, node, depth):
+        self.node(node, "type", "base", "field")
+        kind = self.place(node["base"], depth)
+        if T.is_block(kind):
+            outputs = self.interface(kind)[1]
+            if node["field"] in outputs:
+                return outputs[node["field"]]
+        elif isinstance(kind, dict) and "structure" in kind:
+            for f in self.types[kind["structure"]]["fields"]:
+                if f["key"] == node["field"]:
+                    return f["type"]
+        _fail(node, "The field does not exist")
+
+    # expressions
+    def expression(self, node, depth):
+        op = node.get("op") if isinstance(node, dict) else None
+        if isinstance(op, str) and op in SYMBOLS and op not in ("neg", "not"):
             return self.binary(node, op, depth + 1)
-        handler = getattr(self, f"ex_{op}", None) if isinstance(op, str) else None
-        if handler is None:
-            self.unknown(node, op)
-        found = handler(node, depth + 1)
+        found = self.dispatch("ex_", node, depth)
         if node["type"] != found:
-            _fail(node, f"The node says {node['type']} but its value is {found}")
+            _fail(node, "The node has another type than it says")
         return found
 
     def ex_const(self, node, depth):
         self.node(node, "type", "value")
-        if node["type"] not in TYPES or not self.fits(node["value"], node["type"]):
+        self.type(node["type"], node)
+        if not T.fits(node["value"], node["type"], self.types):
             _fail(node, "The constant does not fit its type")
         return node["type"]
 
     def ex_load(self, node, depth):
-        self.node(node, "type", "variable")
-        row = self.variables.get(node["variable"])
-        if row is None or isinstance(row["type"], dict):
-            _fail(node, "The variable cannot be read")
-        return row["type"]
-
-    def ex_output(self, node, depth):
-        self.node(node, "type", "instance", "output")
-        row = self.variables.get(node["instance"])
-        outputs = BLOCKS[row["type"]["block"]][1] if row and isinstance(row["type"], dict) else {}
-        if node["output"] not in outputs:
-            _fail(node, "The block has no such output")
-        return outputs[node["output"]]
+        self.node(node, "type", "place")
+        kind = self.place(node["place"], depth)
+        if T.is_block(kind):
+            _fail(node, "A function block is not a value")
+        return kind
 
     def ex_convert(self, node, depth):
         self.node(node, "type", "value")
-        source = self.expression(node["value"], depth)
-        if (source, node["type"]) not in CONVERSIONS:
-            _fail(node, f"{source} cannot become {node['type']}")
-        return node["type"]
+        source, target = self.expression(node["value"], depth), self.type(node["type"], node)
+        if not (T.widens(source, target) or T.converts(source, target) or T.is_string(source) and T.is_string(target)):
+            _fail(node, f"{T.text(source)} cannot become {T.text(target)}")
+        return target
 
     def ex_neg(self, node, depth):
         self.node(node, "type", "value")
         kind = self.expression(node["value"], depth)
-        if kind not in ("INT", "LREAL", "TIME"):
-            _fail(node, f"{kind} has no sign")
+        if not isinstance(kind, str) or kind == "BOOL" or kind in BITS or kind in INTEGERS and kind.startswith("U"):
+            _fail(node, "The value has no sign")
         return kind
 
     def ex_not(self, node, depth):
         self.node(node, "type", "value")
-        if self.expression(node["value"], depth) != "BOOL":
-            _fail(node, "NOT needs a BOOL")
-        return "BOOL"
+        kind = self.expression(node["value"], depth)
+        if kind != "BOOL" and not (isinstance(kind, str) and kind in BITS):
+            _fail(node, "NOT needs a BOOL or a bit string")
+        return kind
 
     def binary(self, node, op, depth):
+        if depth > MAX_DEPTH:
+            raise IrError("IR_INVALID", "The document is nested too deeply", 0, 0)
         self.node(node, "type", "left", "right")
         left, right = self.expression(node["left"], depth), self.expression(node["right"], depth)
-        if left != right:
-            _fail(node, f"{SYMBOLS[op]} has operands of the types {left} and {right}")
+        if op in TIMES:
+            if left != "TIME" or right not in tuple(INTEGERS) or node["type"] != "TIME":
+                _fail(node, "TIME is scaled by a whole number")
+            return "TIME"
+        name = left if isinstance(left, str) else ""
+        same = left == right or T.is_string(left) and T.is_string(right) and op in COMPARE
         if op in LOGIC:
-            good, kind = left == "BOOL", "BOOL"
+            good, kind = name == "BOOL" or name in BITS, left
         elif op in COMPARE:
-            good, kind = op in ("eq", "ne") or left != "BOOL", "BOOL"
+            good, kind = bool(name) or T.is_string(left) or T.is_enumeration(left) and op in ("eq", "ne"), "BOOL"
+            good = good and (name != "BOOL" or op in ("eq", "ne"))
         elif op == "mod":
-            good, kind = left == "INT", left
+            good, kind = name in INTEGERS, left
         elif op == "pow":
-            good, kind = left == "LREAL", left
+            good, kind = name in REALS, left
         else:
-            good, kind = left in ("INT", "LREAL") or left == "TIME" and op in ("add", "sub"), left
-        if left in REALS and left != "LREAL" or not good or node["type"] != kind:
-            _fail(node, f"{SYMBOLS[op]} cannot combine {left} values into {node['type']}")
+            good, kind = name in INTEGERS or name in REALS or name == "TIME" and op in ("add", "sub"), left
+        if not good or not same or node["type"] != kind:
+            _fail(node, f"{SYMBOLS[op]} cannot combine {T.text(left)} and {T.text(right)} into {T.text(node['type']) if node['type'] else '?'}")
         return kind
 
 
 def load_ir(document):
     """The document itself after a full check. Raises IrError; never changes the document."""
     try:
-        _Check(document).run()
-    except (KeyError, TypeError, ValueError, AttributeError, RecursionError) as exc:
+        Check(document).run()
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError, StopIteration, RecursionError) as exc:
         raise IrError("IR_INVALID", f"The document does not have the shape of an IR ({type(exc).__name__})", 0, 0) from exc
     return document
