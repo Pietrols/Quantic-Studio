@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../src/power/api";
 import { NumberBox } from "../../../src/power/solar/Form";
+import { solar } from "../../../src/power/solar/store";
+import { bench } from "../../../src/power/store";
 import { aligned, area, compass, fresh, heights, identifier, inputKey, inside, moduleAt, newSegment, number, onPlan, outline, put, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
 
 afterEach(cleanup);
@@ -72,6 +75,26 @@ describe("colours of the plan", () => {
     const text = ["Plan.tsx", "solar.css"].map((f) => readFileSync(resolve(import.meta.dirname, "../../../src/power/solar", f), "utf8")).join(""), colours = text.match(/#[0-9a-f]{6}/gi)!;
     expect(colours.length).toBeGreaterThan(12);
     for (const c of colours) { const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as [number, number, number]; expect(b, c).toBeLessThanOrEqual(Math.max(r, g)); }
+  });
+});
+describe("answers that come late", () => {
+  const doc = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/solar_mine/solar.json"), "utf8")) as SolarDoc;
+  const drawn = (name: string) => ({ drawing: { modules: [], strings: [], inverters: [], combiners: [], zones: [], name } as unknown as Drawing, diagnostics: [] });
+  it("a layout of inputs that were undone does not replace the layout on the screen", async () => {
+    vi.useFakeTimers();
+    const waiting: ((v: ReturnType<typeof drawn>) => void)[] = [], ask = vi.spyOn(api.solar, "preview").mockImplementation(() => new Promise((r) => { waiting.push(r); }));
+    const load = (solarDoc: SolarDoc) => { bench.state = { ...bench.state, project: "p", doc: { ...(bench.state.doc ?? {}), solar: solarDoc } as never }; solar.preview(0); vi.runAllTimers(); };
+    const settle = async (k: number, name: string) => { waiting[k]!(drawn(name)); await Promise.resolve(); await Promise.resolve(); };
+    const changed = put(doc, "designs.0.segments.0.tilt_deg", 30);
+    load(doc); await settle(0, "15 deg");
+    load(changed); load(doc);
+    expect(solar.state.busy).toBe(false);
+    await settle(1, "30 deg");
+    expect((solar.state.drawing as unknown as { name: string }).name).toBe("15 deg");
+    // The other way round the late answer is the right one, and it is taken.
+    load(changed); await settle(2, "30 deg");
+    expect((solar.state.drawing as unknown as { name: string }).name).toBe("30 deg"); expect(ask).toHaveBeenCalledTimes(3);
+    ask.mockRestore(); vi.useRealTimers();
   });
 });
 describe("whether a result is still current", () => {

@@ -20,6 +20,7 @@ class Solar {
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private asked = 0;
+  private opened = 0;
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   set(change: Partial<State>) { this.state = { ...this.state, ...change }; this.listeners.forEach((l) => l()); }
   get doc(): SolarDoc { return bench.state.doc?.solar ?? EMPTY_SOLAR; }
@@ -58,13 +59,15 @@ class Solar {
   preview(delay = 300) {
     clearTimeout(this.timer);
     const doc = this.doc, design = this.design, project = this.project;
-    if (!design || (this.state.drawingOf === doc && this.state.drawingFor === design.id)) return;
+    // Undo can bring back the inputs that are drawn already. An answer that is still on its way then belongs to other inputs.
+    this.asked += 1;
+    if (!design || (this.state.drawingOf === doc && this.state.drawingFor === design.id)) { if (this.state.busy) this.set({ busy: false }); return; }
     this.timer = setTimeout(async () => {
       const turn = (this.asked += 1);
       this.set({ busy: true });
       try {
         const { drawing, diagnostics } = await api.solar.preview(project, doc, design.id);
-        if (turn === this.asked) this.set({ drawing, notes: diagnostics, drawingOf: doc, drawingFor: design.id, busy: false });
+        if (turn === this.asked && doc === this.doc && project === this.project) this.set({ drawing, notes: diagnostics, drawingOf: doc, drawingFor: design.id, busy: false });
       } catch (e) { if (turn === this.asked) this.set({ busy: false }); this.complain(e); }
     }, delay);
   }
@@ -108,11 +111,11 @@ class Solar {
     } catch (e) { this.complain(e); }
   }
   async show(study: string, run: string, speak = false) {
-    const project = this.project;
+    const project = this.project, turn = (this.opened += 1);
     try {
       const found = await api.solar.result(project, study, run);
       if (project !== bench.state.project) return;
-      this.set({ shown: { study, run: found } });
+      if (turn === this.opened) this.set({ shown: { study, run: found } }); // the result that was asked for last stays on the screen
       if (!speak) return;
       for (const d of found.envelope.diagnostics) bench.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), d.element_ref?.element_id ?? null);
       const done = found.envelope.lifecycle === "completed";

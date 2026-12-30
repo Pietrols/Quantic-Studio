@@ -1,5 +1,5 @@
 /** Two ways to bring a real site into the plan: outlines from a CAD file, and heights of the ground. */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { NumberBox } from "./Form";
 import { area, fresh, heights, newSegment, newZone, number, onPlan, type Design, type Sketch } from "./model";
@@ -8,9 +8,11 @@ import { solar, useSolar } from "./store";
 const UNITS: [string, string][] = [["1", "metres"], ["0.001", "millimetres"], ["0.01", "centimetres"], ["0.3048", "feet"], ["0.0254", "inches"]];
 
 export function CadImport({ design }: { design: Design }) {
-  const { doc } = useSolar(), [text, setText] = useState(""), [name, setName] = useState(""), [sketch, setSketch] = useState<Sketch | null>(null), [unit, setUnit] = useState("1"), [use, setUse] = useState<Record<string, "" | "area" | "obstacle">>({}), [error, setError] = useState("");
+  const { doc } = useSolar(), [text, setText] = useState(""), [name, setName] = useState(""), [sketch, setSketch] = useState<Sketch | null>(null), [unit, setUnit] = useState("1"), [use, setUse] = useState<Record<string, "" | "area" | "obstacle">>({}), [error, setError] = useState(""), turn = useRef(0);
   const read = async (content: string, unit_m: number | null) => {
-    try { setSketch(await api.solar.sketch({ text: content, unit_m })); setError(""); } catch (e) { if (!(e instanceof ApiError)) throw e; setSketch(null); setError(e.diagnostics.map((d) => d.message).join(". ")); }
+    const mine = (turn.current += 1);
+    setSketch(null); // outlines in the old unit must not be added while the new ones are on their way
+    try { const found = await api.solar.sketch({ text: content, unit_m }); if (mine === turn.current) { setSketch(found); setError(""); } } catch (e) { if (!(e instanceof ApiError)) throw e; if (mine !== turn.current) return; setError(e.diagnostics.map((d) => d.message).join(". ")); }
   };
   const layers = sketch ? [...new Set(sketch.shapes.map((s) => s.layer))].sort() : [], of = (layer: string) => sketch!.shapes.filter((s) => s.layer === layer), usable = (s: Sketch["shapes"][number]) => s.closed && s.points.length > 2 && s.points.length <= 200 && area(s.points) > 0.05;
   const chosen = sketch ? sketch.shapes.filter((s) => use[s.layer] && usable(s)) : [], module = design.segments[0]?.module_id ?? doc.modules[0]?.id, needs = Object.values(use).includes("area") && !module;

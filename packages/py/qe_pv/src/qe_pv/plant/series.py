@@ -1,7 +1,7 @@
 """One study many times with one value changed: which tilt, which row distance, how many modules for each inverter?
 
 Every step is the whole calculation, from the layout to the meter, because each of these values changes the drawing. A value that
-cannot be built becomes a row with its reason, and the others go on.
+cannot be built, or breaks an electrical limit, becomes a row with its reason, and the others go on.
 """
 import copy
 from importlib.metadata import version
@@ -60,7 +60,11 @@ def run_series(design, weather_document, profiles, parameter, values, progress=l
         except (LayoutError, WiringError) as exc:
             row["problem"] = str(exc)
             continue
-        result, _ = summary(plant, answer, weather, complete)
+        result, found = summary(plant, answer, weather, complete)
+        broken = [text for _, severity, text, *_ in found if severity == "error"]
+        if broken:  # it can be drawn, but it would destroy equipment: no numbers, so nobody can choose it
+            row["problem"] = ". ".join(broken)
+            continue
         lost = {x["id"]: x["percent"] for x in result["losses"]}
         # Shade costs light and then current. Both together, as one part of the energy.
         shade = 100 * (1 - (1 - lost["near"] / 100) * (1 - lost["electrical_shade"] / 100))

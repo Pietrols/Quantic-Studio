@@ -32,6 +32,21 @@ def test_a_row_is_the_study_itself(weather):
     assert result["rows"][2]["yield_kwh_per_kw"] < row["yield_kwh_per_kw"]
 
 
+def test_a_value_that_breaks_a_limit_is_no_candidate(weather):
+    """Three strings on one input pass the short-circuit limit of 40 A. The values with fewer inverters must say so and give no energy."""
+    d = document(operation=None, inverter={"i_sc_max_a": 40, "i_dc_max_a": None}, zone={"inverter_count": None})
+    result, _ = run_series(resolve(d, "S"), weather, {}, "dc_ac_ratio", [0.9, 1.0, 1.3, 1.6, 2.0])
+    broken = [r for r in result["rows"] if r["problem"]]
+    assert broken and len(broken) < 5 and all("short circuit" in r["problem"] and r["energy_kwh"] is None and r["saving"] is None for r in broken)
+    assert {t["value"] for t in result["working"]} == {r["value"] for r in result["rows"] if not r["problem"]}
+    for r in result["rows"]:
+        d["designs"][0]["zones"][0]["dc_ac_ratio"] = r["value"]
+        assert bool(r["problem"]) == any(n["severity"] == "error" for n in run(resolve(d, "S"), weather)[1])
+    d["designs"][0]["zones"][0]["modules_per_string"] = 25  # too long in the cold for every value
+    nothing, notes = run_series(resolve(d, "S"), weather, {}, "dc_ac_ratio", [1.0, 1.3])
+    assert nothing is None and "can destroy the inverter" in notes[0]["message"]
+
+
 def test_closer_rows_hold_more_and_yield_less(weather):
     result, _ = run_series(resolve(document(operation=None), "S"), weather, {}, "pitch_m", [3, 5, 6, 9])
     low, *rows = result["rows"]
