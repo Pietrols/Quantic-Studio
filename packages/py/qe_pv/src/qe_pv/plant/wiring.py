@@ -87,10 +87,24 @@ def _way(a, b):
     return abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs((a[2] if len(a) > 2 else 0) - (b[2] if len(b) > 2 else 0))
 
 
-def connect(design, modules, volts):
+def bridges(modules, chain):
+    """Cable inside a string, in metres. Neighbours reach each other with their own leads. Every other step needs a cable: to another
+    row, over an obstacle, to another area. Two modules of one row are neighbours when no third one fits between them."""
+    metres = 0.0
+    for a, b in zip((modules[m] for m in chain[:-1]), (modules[m] for m in chain[1:]), strict=True):
+        up = abs(a.v - b.v)
+        beside = math.sqrt(max(0.0, math.dist(a.centre, b.centre) ** 2 - up ** 2))
+        room = min(a.width, a.height)
+        if (a.segment, a.row) != (b.segment, b.row) or beside - a.width >= room or up - a.height >= room:
+            metres += _way(a.centre, b.centre)
+    return metres
+
+
+def connect(design, modules, volts, light=None):
     """(strings, inverters, combiners, module numbers without a string).
 
     `volts[zone]` = (cold open-circuit, warm best, cold best) voltage of one module of that zone.
+    `light[segment]` = numbers that decide, beside the direction, how much light an area catches. Areas share strings only when these agree.
     """
     strings, inverters, combiners, idle = [], [], [], []
     kinds = {i["id"]: i for i in design["inverters"]}
@@ -113,7 +127,7 @@ def connect(design, modules, volts):
         for k, m in enumerate(modules):
             if m.segment in members:
                 s = design["segments"][m.segment]
-                groups.setdefault((s["racking"], s["azimuth_deg"], 0 if s["racking"] == "tracker" else s["tilt_deg"], k_side(m)), []).append(k)
+                groups.setdefault((s["racking"], s["azimuth_deg"], 0 if s["racking"] == "tracker" else s["tilt_deg"], k_side(m), light[m.segment] if light else ()), []).append(k)
         total = sum(map(len, groups.values()))
         size = zone.get("modules_per_string")
         if size is None:
@@ -190,7 +204,7 @@ def _lay(number, inverter, strings, combiners, modules, zone, meter):
     poles = zone.get("combiner_strings")
     if not poles:
         for k in inverter.strings:
-            strings[k].cable_m = sum(_way(p, inverter.place) for p in ends[k])
+            strings[k].cable_m = sum(_way(p, inverter.place) for p in ends[k]) + bridges(modules, strings[k].modules)
         return
     per_input = {}
     for k in inverter.strings:
@@ -202,4 +216,4 @@ def _lay(number, inverter, strings, combiners, modules, zone, meter):
             combiners.append(Combiner(inverter.zone, number, part, spot, 2 * _way(spot, inverter.place)))
             for k in part:
                 strings[k].combiner = len(combiners) - 1
-                strings[k].cable_m = sum(_way(p, spot) for p in ends[k])
+                strings[k].cable_m = sum(_way(p, spot) for p in ends[k]) + bridges(modules, strings[k].modules)

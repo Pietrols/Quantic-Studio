@@ -56,6 +56,9 @@ light".
 
 ## 5. The inverter
 
+A string lies in areas that catch the same light, because its weakest module sets the current. Its cable runs from both ends to the inverter,
+and also wherever two modules of the string do not touch: at the end of a row, over a hole, on the way to another area.
+
 Strings on one input share a voltage, so their currents add. The input searches the best point inside its tracking range. Then
 
     output = efficiency(load, voltage) x input,       never above the limit of power

@@ -3,12 +3,13 @@ import math
 
 import numpy as np
 import pytest
-from plant_cases import EAST_WEST, INVERTER, MODULE, plant
+from plant_cases import EAST_WEST, INVERTER, MODULE, TRACKER, plant
 from qe_pv.adapters.pvlib.models import best_point, fit_diode
 from qe_pv.plant.electrical import Curves, depths, energy_points, peak, side_by_side, spread_loss
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
-from qe_pv.plant.wiring import WiringError, connect, resistance
+from qe_pv.plant.simulate import Plant
+from qe_pv.plant.wiring import WiringError, bridges, connect, resistance
 from scipy.optimize import brentq, minimize_scalar
 
 K, Q = 1.380649e-23, 1.602176634e-19
@@ -171,6 +172,45 @@ def test_cable_lengths_by_hand():
     strings, inverters, boxes, _ = connect(d, modules, VOLTS)
     assert sorted(k for b in boxes for k in b.strings) == list(range(len(strings)))
     assert all(len(b.strings) <= 2 and len({strings[k].input for k in b.strings}) == 1 for b in boxes)
+
+
+def test_cable_between_modules_that_do_not_touch():
+    """A module takes 1.154 m of its row. Its own leads reach the next one, but not over a hole and not to the next row, 7 m away."""
+    one = {"frame": {"up": 1, "wide": 1}, "polygon": [[0, 0], [26, 0], [26, 5], [0, 5]]}
+    row, _ = build(plant(one))
+    assert len(row) == 20
+    names = [m.key for m in sorted(row, key=lambda m: m.u)]
+    for hole, metres in (([], 0), (names[5:6], 2 * 1.154), (names[5:8], 4 * 1.154)):
+        d = plant(one | {"removed": hole}, zone={"modules_per_string": 17, "inverter_at": [0, 0]})
+        modules, _ = build(d)
+        string = connect(d, modules, VOLTS)[0][0]
+        ends = sum(abs(c) for m in (string.modules[0], string.modules[-1]) for c in modules[m].centre)
+        assert bridges(modules, string.modules) == pytest.approx(metres, abs=1e-6) and string.cable_m == pytest.approx(ends + metres)
+    d = plant(one | {"polygon": [[0, 0], [14, 0], [14, 12], [0, 12]]}, zone={"modules_per_string": 20, "inverter_at": [0, 0], "combiner_strings": 1})
+    modules, _ = build(d)
+    strings, _, boxes, _ = connect(d, modules, VOLTS)
+    assert len({modules[m].row for m in strings[0].modules}) == 2
+    ends = sum(abs(c - o) for m in (strings[0].modules[0], strings[0].modules[-1]) for c, o in zip(modules[m].centre, (*boxes[0].place, 0), strict=True))
+    assert strings[0].cable_m == pytest.approx(ends + 7)  # the cable turns at the end of the row, so only the row distance is left
+    # Two modules on top of each other, or side by side with the usual gap, touch. Any order of a string counts the same steps.
+    pair, _ = build(plant({"polygon": [[0, 0], [26, 0], [26, 7], [0, 7]]}))
+    assert bridges(pair, connect(plant({"polygon": [[0, 0], [26, 0], [26, 7], [0, 7]]}, zone={"modules_per_string": 20}), pair, VOLTS)[0][0].modules) == 0
+
+
+@pytest.mark.parametrize(("other", "shared"), [({}, True), ({"tracker": {"largest_angle_deg": 20, "backtrack": True}}, False), ({"tracker": {"largest_angle_deg": 55, "backtrack": False}}, False), ({"row_spacing": {"mode": "pitch", "pitch_m": 5}}, False)])
+def test_trackers_that_turn_in_another_way_share_no_string(other, shared):
+    """Finding of the review of PR 103: a string is calculated with the light of one area, so areas with another light must not be in it."""
+    field = lambda x: [[x, 0], [x + 14, 0], [x + 14, 40], [x, 40]]  # noqa: E731
+    p = Plant(plant(TRACKER | {"id": "A", "polygon": field(0)}, TRACKER | {"id": "B", "polygon": field(30)} | other, zone={"modules_per_string": 17}))
+    mixed = [s for s in p.strings if len({p.modules[m].segment for m in s.modules}) > 1]
+    assert {p.modules[m].segment for s in p.strings for m in s.modules} == {0, 1} and bool(mixed) == shared
+
+
+def test_modules_with_light_from_behind_share_strings_only_at_the_same_height():
+    field = lambda x: [[x, 0], [x + 14, 0], [x + 14, 40], [x, 40]]  # noqa: E731
+    for rear, shared in ((0, True), (70, False)):
+        p = Plant(plant({"id": "A", "polygon": field(0)}, {"id": "B", "polygon": field(30), "base_height_m": 2}, module={"bifaciality_percent": rear}, zone={"modules_per_string": 17}))
+        assert any(len({p.modules[m].segment for m in s.modules}) > 1 for s in p.strings) == shared
 
 
 def test_inverter_by_hand():
