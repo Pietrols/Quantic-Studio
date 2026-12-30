@@ -4,7 +4,13 @@ import json
 import math
 
 import pytest
-from qe_core.automation import available_profiles, load_profile, validate_diagram, validate_profile, validate_project
+from qe_core.automation import (
+    available_profiles,
+    load_profile,
+    validate_diagram,
+    validate_profile,
+    validate_project,
+)
 from qe_core.automation.types import RANGES, elementary_fault
 
 

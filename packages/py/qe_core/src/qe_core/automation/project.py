@@ -13,7 +13,15 @@ from qe_core.units import _REGISTRY
 from qe_core.validation import contract_root, diagnostic
 
 from .profiles import available_profiles, load_profile
-from .types import BITS, ELEMENTARY, MAX_ELEMENTS, MAX_TYPE_NESTING, NUMERIC, STRING_LENGTH, elementary_fault
+from .types import (
+    BITS,
+    ELEMENTARY,
+    MAX_ELEMENTS,
+    MAX_TYPE_NESTING,
+    NUMERIC,
+    STRING_LENGTH,
+    elementary_fault,
+)
 
 VERSIONS = {"project": ("1.0.0",), "diagram": ("1.0.0",), "capability-profile": ("1.0.0",)}
 SECTIONS = {
