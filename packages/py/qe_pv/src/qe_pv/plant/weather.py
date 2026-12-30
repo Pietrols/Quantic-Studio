@@ -21,6 +21,17 @@ class WeatherError(ValueError):
     pass
 
 
+def thin(document):
+    """The same weather with intervals of at least a quarter of an hour, so that its file stays small."""
+    step = document["step_minutes"]
+    if step >= FINEST:
+        return document
+    join = 60 // step if FINEST % step else FINEST // step
+    n = len(document["ghi"]) // join * join
+    mean = lambda v: [round(float(x), 3) for x in np.asarray(v[:n], dtype=float).reshape(-1, join).mean(axis=1)]  # noqa: E731
+    return document | {"step_minutes": step * join, "notes": [*document["notes"], f"Means over {step} minutes were joined to {step * join} minutes"], **{k: mean(document[k]) if document[k] else None for k in ("ghi", "dhi", "air_c", "wind_ms")}}
+
+
 def arrays(document, site):
     """The weather as the engine takes it: starts, hours and values."""
     step = document["step_minutes"]

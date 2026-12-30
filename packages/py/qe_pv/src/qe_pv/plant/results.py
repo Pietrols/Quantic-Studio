@@ -199,7 +199,7 @@ def summary(plant, run, weather, complete):
     worst = max(strings, key=lambda s: s["drop_percent"])
     if worst["drop_percent"] > 1.5:
         notes.append(("STRING_CABLE", "warning", f"The cable of string {worst['number']} loses {worst['drop_percent']:.1f} percent of the voltage at full power. Take a thicker cable or move the inverter", "string", str(worst["number"])))
-    return {"totals": totals, "plant": {"modules": len(plant.wired), "modules_left": len(plant.idle), "strings": len(plant.strings), "inverters": len(plant.inverters), "dc_kw": rated, "ac_kw": ac, "dc_ac_ratio": rated / ac, "module_area_m2": area},
+    return {"totals": totals, "plant": {"modules": len(plant.wired), "modules_left": len(plant.idle), "strings": len(plant.strings), "inverters": len(plant.inverters), "dc_kw": rated, "ac_kw": ac, "dc_ac_ratio": rated / ac, "module_area_m2": float(area)},
             "months": months, "losses": losses, "areas": areas, "zones": table, "inverters": inverters, "strings": strings, "best_plane": {"tilt_deg": float(tilt), "azimuth_deg": float(azimuth), "light_kwh_m2": best}, "material": material(plant),
             "modules": {"light_left_percent": [round(100 * float(x), 2) for x in left], "orientation_percent": [round(100 * float(x), 2) for x in look], "string": [owner.get(m, -1) for m in range(len(plant.modules))]}}, notes
 

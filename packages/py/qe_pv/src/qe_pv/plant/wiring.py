@@ -119,8 +119,8 @@ def connect(design, modules, volts):
         if size is None:
             if fewest > most:
                 raise WiringError(f"No string fits: {module['name']} needs at least {fewest} modules for the tracking range and at most {most} for the voltage limit of {kind['name']}", zone["id"], "inverter_id")
-            # The longest string that leaves few modules over. One module over costs as much as a string that is one shorter.
-            size = min(range(fewest, most + 1), key=lambda n: (sum(len(g) % n for g in groups.values()) + (most - n) * 0.5, -n)) if total >= most else most
+            # Long strings need fewer cables and inputs. A string half as long is worth 5 percent of the modules left over, no more.
+            size = min(range(fewest, most + 1), key=lambda n: (sum(len(g) % n for g in groups.values()) / total + 0.1 * (most - n) / most, -n)) if total >= fewest else most
         first = len(strings)
         by_look = []
         for key in sorted(groups):

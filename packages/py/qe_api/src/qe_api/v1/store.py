@@ -3,6 +3,7 @@
 network.json   network v1 contract, required
 diagrams.json  diagram contract, optional
 studies.json   {"schema_version", "cases", "commands"}, optional; each entry follows its own contract
+solar.json     solar contract, optional; weather, demand profiles and pictures lie in solar/<id>.json
 results/       written by qe_core.results.ResultStore, never edited here
 """
 import hashlib
@@ -13,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from qe_core.power import LATEST, validate_network_v1
+from qe_core.solar import validate_solar
 from qe_core.studies import validate_study
 from qe_core.studies.contingency import validate_contingency_command
 from qe_core.studies.plant import SCHEMAS as PLANT_STUDIES
@@ -20,7 +22,7 @@ from qe_core.studies.plant import validate_plant_command
 from qe_core.studies.shortcircuit import validate_shortcircuit_command
 from qe_core.validation import diagnostic
 
-FILES = {"network": "network.json", "diagrams": "diagrams.json", "studies": "studies.json"}
+FILES = {"network": "network.json", "diagrams": "diagrams.json", "studies": "studies.json", "solar": "solar.json"}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\Z")
 COLLECTIONS = ("terminals", "switches", "lines", "transformers_2w", "transformers_3w", "loads", "synchronous_machines",
                "asynchronous_machines", "static_generators", "external_grids", "shunts", "series_reactors", "earthing_transformers", "scenarios")
@@ -48,7 +50,13 @@ def default_documents(network):
     case = {"schema_version": "1.0.0", "id": "base-case", "name": "Base case", "grid_ids": [g["id"] for g in network["grids"]],
             "scenario_id": None, "command_ids": ["load-flow"]}
     return {"diagrams": {"schema_version": "1.0.0", "diagrams": []},
-            "studies": {"schema_version": "1.0.0", "cases": [case], "commands": [default_command()]}}
+            "studies": {"schema_version": "1.0.0", "cases": [case], "commands": [default_command()]}, "solar": empty_solar()}
+
+
+def empty_solar():
+    """No place yet: the first solar plant asks for it."""
+    return {"schema_version": "1.0.0", "site": {"name": "Site", "latitude_deg": 0, "longitude_deg": 0, "altitude_m": 0, "time_zone": "UTC", "albedo": [0.2] * 12, "horizon": [], "design_temperatures": {"cold_cell_c": 0, "hot_cell_c": 70}, "underlay": None},
+            "modules": [], "inverters": [], "designs": [], "conditions": [], "operations": [], "studies": []}
 
 
 def empty_network(name, frequency_hz):
@@ -97,6 +105,8 @@ def validate_document(kind, data, network):
         return validate_network_v1(data)
     if kind == "studies":
         return validate_studies(data, network)
+    if kind == "solar":
+        return validate_solar(data)
     return validate_study(data, "diagram")
 
 
@@ -141,7 +151,7 @@ class ProjectStore:
         self._write(path / FILES["network"], text)
 
     def read(self, name):
-        """All three documents, each with the etag of the bytes on disk ('' when not saved yet)."""
+        """All documents, each with the etag of the bytes on disk ('' when not saved yet)."""
         path, documents = self.folder(name), {}
         for kind, file in FILES.items():
             target = path / file
@@ -162,7 +172,7 @@ class ProjectStore:
     def save(self, name, kind, etag, data):
         """Validated, atomic replacement. The caller holds the save lock."""
         if kind not in FILES:
-            raise fail(404, "UNKNOWN_DOCUMENT", "Documents are network, diagrams and studies", name, kind)
+            raise fail(404, "UNKNOWN_DOCUMENT", "Documents are network, diagrams, studies and solar", name, kind)
         documents = self.read(name)
         if documents[kind]["etag"] != etag:
             raise fail(409, "EDIT_CONFLICT", f"{FILES[kind]} changed on disk since it was opened", name, "etag")

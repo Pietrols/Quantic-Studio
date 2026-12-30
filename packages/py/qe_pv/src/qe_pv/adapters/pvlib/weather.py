@@ -164,8 +164,8 @@ def _nsrdb(name, text, identifier):
                      {"ghi": _column(data, "ghi"), "dhi": _column(data, "dhi"), "air_c": _column(data, "temp_air"), "wind_ms": _column(data, "wind_speed")}, [], "tmy" in text[:3000].lower())
 
 
-def _table(name, text, identifier, options):
-    """A CSV with a header. Times with Z or an offset, or local times of the given zone. The mark is the start unless told otherwise."""
+def _rows(text, names, needed, wish, options):
+    """(marks in UTC, {column: values}, shift) of a table with a header. Times with Z or an offset, or local times of the given zone."""
     sample = text.lstrip("\ufeff")
     try:
         dialect = csv.Sniffer().sniff(sample[:4000], delimiters=",;\t")
@@ -173,11 +173,11 @@ def _table(name, text, identifier, options):
         raise FileProblem("This is not a table with commas, semicolons or tabs") from exc
     rows = list(csv.reader(io.StringIO(sample), dialect))
     header = [h.strip().lower() for h in rows[0]]
-    where = {key: next((k for k, h in enumerate(header) if h in names), None) for key, names in NAMES.items()}
-    if where["time"] is None or where["ghi"] is None or where["air_c"] is None:
-        raise FileProblem("The first line must name the columns: time, ghi, air_c, and if you have them dhi and wind_ms")
+    where = {key: next((k for k, h in enumerate(header) if h in words), None) for key, words in names.items()}
+    if any(where[k] is None for k in needed):
+        raise FileProblem(f"The first line must name the columns: {wish}")
     zone = ZoneInfo(options.get("time_zone") or "UTC")
-    marks, values = [], {k: [] for k in ("ghi", "dhi", "air_c", "wind_ms") if where[k] is not None}
+    marks, values = [], {k: [] for k in names if k != "time" and where[k] is not None}
     comma = dialect.delimiter != ","
     for number, row in enumerate(rows[1:], 2):
         if not any(c.strip() for c in row):
@@ -193,8 +193,22 @@ def _table(name, text, identifier, options):
     if len(marks) < 2:
         raise FileProblem("The table holds fewer than two intervals")
     step = (marks[1] - marks[0]).total_seconds() / 60
-    back = {"start": 0, "middle": -step / 2, "end": -step}[options.get("mark") or "start"]
-    return _document(identifier, name, options.get("source") or f"Table {name}", options.get("nature") or "measured", (None, None, None), pd.DatetimeIndex(marks), back, {k: np.array(v) for k, v in values.items()}, [], False)
+    return marks, {k: np.array(v) for k, v in values.items()}, {"start": 0, "middle": -step / 2, "end": -step}[options.get("mark") or "start"]
+
+
+def _table(name, text, identifier, options):
+    marks, values, back = _rows(text, NAMES, ("time", "ghi", "air_c"), "time, ghi, air_c, and if you have them dhi and wind_ms", options)
+    return _document(identifier, name, options.get("source") or f"Table {name}", options.get("nature") or "measured", (None, None, None), pd.DatetimeIndex(marks), back, values, [], False)
+
+
+def read_profile(name, text, identifier, options):
+    """A demand profile from a table with the columns time and kw."""
+    marks, values, back = _rows(text, {"time": NAMES["time"], "kw": ("kw", "demand_kw", "load_kw", "load", "demand", "power", "power_kw")}, ("time", "kw"), "time and kw", options)
+    # The same checks of the time axis as for weather. The demand travels in the place of the light, which may not be negative either.
+    if np.any(values["kw"] < 0):
+        raise FileProblem("The demand must not be negative")
+    d = _document(identifier, name, options.get("source") or "Table of the user", "measured", (None, None, None), pd.DatetimeIndex(marks), back, {"ghi": values["kw"], "air_c": np.zeros(len(marks))}, [], False)
+    return {k: d[k] for k in ("schema_version", "id", "name", "source", "start_utc", "step_minutes")} | {"kind": "profile", "kw": d["ghi"]}
 
 
 def average_days(name, identifier, site, monthly_ghi_kwh_m2, monthly_air_c, daily_range_k):

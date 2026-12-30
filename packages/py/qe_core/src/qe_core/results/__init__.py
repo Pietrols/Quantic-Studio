@@ -55,8 +55,8 @@ class ResultStore:
         return path
 
     @staticmethod
-    def _write_once(path, value):
-        data = json.dumps(value, sort_keys=True, ensure_ascii=True, allow_nan=False, indent=2)
+    def _write_once(path, value, indent=2):
+        data = json.dumps(value, sort_keys=True, ensure_ascii=True, allow_nan=False, indent=indent)
         fd, temporary = tempfile.mkstemp(prefix=".pending-", dir=path.parent)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as output:
@@ -81,7 +81,8 @@ class ResultStore:
         target, trace_path = path / (run+".json"), path / (run+".trace.json")
         if target.exists() or target.is_symlink():
             raise FileExistsError(target)
-        self._write_once(trace_path, trace)
+        # A trace can hold a year of hours. With one number in each line it would be several times larger.
+        self._write_once(trace_path, trace, None if isinstance(trace, dict) else 2)
         try:
             self._write_once(target, {"envelope": envelope, "result": result})
         except Exception:
@@ -104,8 +105,14 @@ class ResultStore:
         for path in sorted(self._case(case).glob("*.json")):
             if path.name.endswith(".trace.json"):
                 continue
-            data = self.get(case, path.stem, current_hash)
-            entries.append({"envelope":data["envelope"],"freshness":data["freshness"]})
+            if path.is_symlink():
+                raise ValueError("Result storage must not follow symlinks")
+            # The trace can be large and nobody asks for it in a list.
+            data = json.loads(path.read_text(encoding="utf-8"))
+            entry = {"envelope": data["envelope"], "freshness": "current" if data["envelope"]["input_hash"] == current_hash else "stale"}
+            if data["result"] and "plant" in data["result"] and "totals" in data["result"]:
+                entry["totals"] = data["result"]["totals"] | {"dc_kw": data["result"]["plant"]["dc_kw"]}
+            entries.append(entry)
         return entries
 
 

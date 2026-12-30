@@ -1,0 +1,206 @@
+"""Solar projects over HTTP: real files, real worker processes, the shipped example (Phase 4)."""
+import copy
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from qe_api.app import create_app
+from qe_api.v1 import solar as solar_api
+
+EXAMPLE = Path("examples/solar_mine")
+BASE = "/api/v1/projects/mine"
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    root = tmp_path_factory.mktemp("projects")
+    shutil.copytree(EXAMPLE, root / "mine")
+    return TestClient(create_app(root), base_url="http://127.0.0.1")
+
+
+@pytest.fixture(scope="module")
+def solved(client):
+    started = client.post(f"{BASE}/solar/runs", json={"study_id": "ground"})
+    assert started.status_code == 202, started.json()
+    run_id = started.json()["run_id"]
+    lines = [json.loads(x[6:]) for x in client.get(f"{BASE}/runs/{run_id}/events").text.splitlines() if x.startswith("data: ")]
+    assert lines[-1]["type"] == "finished" and lines[-1]["envelope"]["lifecycle"] == "completed", lines[-1]
+    assert any(x["type"] == "progress" and 0 < x["done"] < 100 for x in lines)
+    return run_id
+
+
+def document(client):
+    return client.get(BASE).json()["documents"]["solar"]
+
+
+def test_result_is_stored_and_complete(client, solved):
+    listed = client.get(f"{BASE}/solar/studies/ground/runs").json()["runs"]
+    assert listed[0]["envelope"]["run_id"] == solved and listed[0]["freshness"] == "current" and listed[0]["totals"]["energy_kwh"] > 0
+    run = client.get(f"{BASE}/solar/studies/ground/runs/{solved}").json()
+    r = run["result"]
+    assert run["freshness"] == "current" and len(r["series"]["columns"]["meter_kw"]) == 8760 and len(r["drawing"]["modules"]) == len(r["modules"]["light_left_percent"])
+    assert r["operation"]["money"]["currency"] == "USD" and r["operation"]["energy"]["exported_kwh"] == 0
+    assert client.get(f"{BASE}/solar/studies/trackers/runs").json()["runs"] == []
+    assert client.get(f"{BASE}/solar/studies/none/runs").status_code == 404
+
+
+def test_exports(client, solved):
+    at = f"{BASE}/solar/studies/ground/runs/{solved}/export?format="
+    text = client.get(at + "markdown").text
+    for part in ("# Solar study: Rows on the ground", "## Where the energy goes", "## Strings against the limits", "### Bill", "## What this study leaves out", solved):
+        assert part in text
+    energy = client.get(f"{BASE}/solar/studies/ground/runs/{solved}").json()["result"]["totals"]["energy_kwh"]
+    assert f"| Energy at the meter | {energy:,.0f} | kWh |" in text
+    assert client.get(at + "pdf").content[:5] == b"%PDF-"
+    table = client.get(at + "csv").text.splitlines()
+    assert len(table) == 8761 and table[0].startswith("start_utc,light_level_ground_w_m2,light_modules_w_m2,air_deg_c,") and table[1].startswith("2024-12-31T22:00:00Z,")
+    k = table[0].split(",").index("meter_kw")
+    assert sum(float(x.split(",")[k]) for x in table[1:]) == pytest.approx(energy, rel=1e-4)
+    svg = client.get(at + "svg").text
+    assert svg.startswith("<svg") and "Transformer 800 kVA" in svg
+
+
+def test_layout_drawing_has_every_module_in_its_place(client, solved):
+    text = client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=dxf").text
+    lines = text.splitlines()
+    pairs = [(int(a), b) for a, b in zip(lines[::2], lines[1::2], strict=True)]
+    assert pairs[-1] == (0, "EOF")
+    shapes, here = [], None
+    for code, value in pairs:
+        if code == 0:
+            if value == "POLYLINE":
+                here = {"points": []}
+                shapes.append(here)
+            elif value == "VERTEX":
+                here["points"].append([0, 0])
+            elif value != "SEQEND":
+                here = None
+        elif here is not None:
+            if code == 8:
+                here["layer"] = value
+            elif here["points"] and code in (10, 20):
+                here["points"][-1][code // 10 - 1] = float(value)
+    r = client.get(f"{BASE}/solar/studies/ground/runs/{solved}").json()["result"]
+    modules = [s for s in shapes if s["layer"].startswith("MODULE")]
+    assert len(modules) == len(r["drawing"]["modules"])
+    for s in modules[:50]:
+        p = s["points"]
+        sides = [((p[i][0] - p[i - 1][0]) ** 2 + (p[i][1] - p[i - 1][1]) ** 2) ** 0.5 for i in range(4)]
+        assert sorted(sides) == pytest.approx([1.134, 1.134, 2.278 * 0.9659258, 2.278 * 0.9659258], abs=2e-3)  # 15 degrees of tilt, seen from above
+    assert {s["layer"] for s in shapes} >= {"AREA", "OBSTACLE", "STRING", "INVERTER", "METER"}
+    assert [s for s in shapes if s["layer"] == "AREA"][0]["points"] == document(client)["data"]["designs"][0]["segments"][0]["polygon"]
+
+
+def test_power_goes_into_the_network(client, solved):
+    """The demand of the mill and the sun of the same hour, then a load flow with both."""
+    answer = client.post(f"{BASE}/solar/to-network", json={"study_id": "ground", "run_id": solved, "terminal_id": "lv"}).json()
+    g = answer["generator"]
+    r = client.get(f"{BASE}/solar/studies/ground/runs/{solved}").json()["result"]
+    c, k = r["series"]["columns"], answer["interval"]
+    assert c["meter_kw"][k] == max(c["meter_kw"]) and g["p_mw"] == pytest.approx((c["meter_kw"][k] - c["not_made_kw"][k] - c["no_voltage_kw"][k]) / 1000, abs=1e-6)
+    network = answer["network"]
+    documents = client.get(BASE).json()["documents"]
+    assert documents["network"]["data"]["static_generators"] == []  # nothing was saved yet
+    assert client.put(f"{BASE}/documents/network", json={"etag": documents["network"]["etag"], "data": network}).status_code == 200
+    started = client.post(f"{BASE}/runs", json={"case_id": "base-case", "command_id": "load-flow"}).json()
+    client.get(f"{BASE}/runs/{started['run_id']}/events")
+    flow = client.get(f"{BASE}/cases/base-case/runs/{started['run_id']}").json()["result"]
+    assert flow["status"] == "converged"
+    supply = next(s for s in flow["sources"] if s["node_id"] == "mv")
+    assert 0 < supply["p_mw"] - (0.42 - g["p_mw"]) < 0.01  # the mill less the sun, and the losses of the transformer
+    # Twice the same plant replaces itself.
+    again = client.post(f"{BASE}/solar/to-network", json={"study_id": "ground", "run_id": solved, "terminal_id": "lv", "moment": "highest_import"}).json()
+    assert len(again["network"]["static_generators"]) == 1 and again["demand_kw"] > 0
+    assert client.post(f"{BASE}/solar/to-network", json={"study_id": "ground", "run_id": solved, "terminal_id": "none"}).status_code == 422
+
+
+def test_preview_and_problems(client):
+    data = document(client)["data"]
+    answer = client.post(f"{BASE}/solar/preview", json={"data": data, "design_id": "trackers"}).json()
+    assert answer["drawing"]["module_count"] > 300 and answer["drawing"]["zones"][0]["strings"] > 0
+    wrong = copy.deepcopy(data)
+    wrong["designs"][0]["segments"][0]["row_spacing"] = {"mode": "pitch", "pitch_m": 2}
+    answer = client.post(f"{BASE}/solar/preview", json={"data": wrong, "design_id": "ground"}).json()
+    assert answer["drawing"] is None and answer["diagnostics"][0]["element_ref"]["element_id"] == "field"
+
+
+def test_change_makes_results_old(client, solved):
+    documents = document(client)
+    data = copy.deepcopy(documents["data"])
+    data["studies"][0]["name"] = "Another name"
+    etag = client.put(f"{BASE}/documents/solar", json={"etag": documents["etag"], "data": data}).json()["etag"]
+    assert client.get(f"{BASE}/solar/studies/ground/runs").json()["runs"][0]["freshness"] == "current"
+    data["designs"][0]["segments"][0]["tilt_deg"] = 16
+    etag = client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": data}).json()["etag"]
+    assert client.get(f"{BASE}/solar/studies/ground/runs").json()["runs"][0]["freshness"] == "stale"
+    refused = client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=pdf")
+    assert refused.status_code == 409 and refused.json()["diagnostics"][0]["code"] == "STALE_RESULT"
+    assert "historical" in client.get(f"{BASE}/solar/studies/ground/runs/{solved}/export?format=markdown&allow_stale=true").text
+    assert client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": documents["data"]}).status_code == 200
+
+
+def test_files(client, monkeypatch):
+    rows = "\n".join(f"2025-{m:02d}-{d:02d}T{h:02d}:00,{40 + h}" for m, days in zip(range(1, 13), (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), strict=True) for d in range(1, days + 1) for h in range(24))
+    added = client.post(f"{BASE}/solar/files", json={"id": "meter", "name": "Meter of the mill", "kind": "profile", "text": "time,kw\n" + rows, "time_zone": "Africa/Lusaka"})
+    assert added.status_code == 201 and added.json()["days"] == 365 and added.json()["highest_kw"] == 63
+    assert client.post(f"{BASE}/solar/files", json={"id": "meter", "name": "x", "kind": "profile", "text": "time,kw\n" + rows}).status_code == 409
+    assert client.post(f"{BASE}/solar/files", json={"id": "../x", "name": "x", "kind": "profile", "text": "time,kw\n" + rows}).status_code == 422
+    bad = client.post(f"{BASE}/solar/files", json={"id": "bad", "name": "x", "kind": "weather", "text": "nothing"})
+    assert bad.status_code == 422 and bad.json()["diagnostics"][0]["code"] == "FILE_REFUSED"
+    dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQAY3Y2wAAAAAElFTkSuQmCC"
+    assert client.post(f"{BASE}/solar/files", json={"id": "photo", "name": "Plan", "kind": "picture", "text": f"1.5|data:image/png;base64,{dot}"}).json()["aspect"] == 1.5
+    assert client.post(f"{BASE}/solar/files", json={"id": "photo2", "name": "Plan", "kind": "picture", "text": "1|data:text/html;base64,AAAA"}).status_code == 422
+    assert client.post(f"{BASE}/solar/files/photo/remove").json() == {"removed": "photo"}
+    assert client.post(f"{BASE}/solar/files/average-days/remove").status_code == 409
+    codes = {d["code"] for d in client.get(f"{BASE}/solar/files/average-days/check").json()["diagnostics"]}
+    assert codes == {"WEATHER_AVERAGE", "WEATHER_WIND"}
+
+
+def test_pvgis_is_asked_for_the_place_only(client, monkeypatch):
+    asked = []
+
+    def answer(url):
+        asked.append(url)
+        hours = [{"time(UTC)": f"2010{m:02d}{d:02d}:{h:02d}00", "T2m": 20, "G(h)": 0.0, "Gd(h)": 0.0, "WS10m": 1} for m, days in zip(range(1, 13), (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), strict=True) for d in range(1, days + 1) for h in range(24)]
+        return json.dumps({"inputs": {"location": {"latitude": -12.5, "longitude": 28.2, "elevation": 1250}}, "outputs": {"tmy_hourly": hours}})
+
+    monkeypatch.setattr(solar_api, "fetch", answer)
+    added = client.post(f"{BASE}/solar/pvgis", json={"id": "pvgis", "name": "PVGIS", "latitude_deg": -12.5, "longitude_deg": 28.2})
+    assert added.status_code == 201 and added.json()["nature"] == "typical_year"
+    assert re.fullmatch(r"https://re\.jrc\.ec\.europa\.eu/api/v5_3/tmy\?lat=-12\.5&lon=28\.2&outputformat=json", asked[0])
+
+    def gone(url):
+        raise OSError("no route")
+
+    monkeypatch.setattr(solar_api, "fetch", gone)
+    failed = client.post(f"{BASE}/solar/pvgis", json={"id": "again", "name": "PVGIS", "latitude_deg": -12.5, "longitude_deg": 28.2})
+    assert failed.status_code == 502 and "Download the file" in failed.json()["diagnostics"][0]["message"]
+
+
+def test_equipment(client):
+    found = client.get("/api/v1/solar/equipment/modules?words=canadian+320").json()
+    assert found["total"] > 0
+    m = client.get(f"/api/v1/solar/equipment/modules/{found['rows'][0]['name']}").json()
+    assert m["value"]["p_mpp_w"] > 0 and m["notes"]
+    assert client.get("/api/v1/solar/equipment/inverters/none").status_code == 404
+    assert client.post("/api/v1/solar/equipment-file", json={"kind": "pan", "text": "nothing"}).status_code == 422
+
+
+def test_unknown_weather_is_refused_before_the_run(client):
+    documents = document(client)
+    data = copy.deepcopy(documents["data"])
+    data["studies"][1]["weather_id"] = "gone"
+    etag = client.put(f"{BASE}/documents/solar", json={"etag": documents["etag"], "data": data}).json()["etag"]
+    refused = client.post(f"{BASE}/solar/runs", json={"study_id": "trackers"})
+    assert refused.status_code == 422 and refused.json()["diagnostics"][0]["code"] == "UNKNOWN_FILE"
+    assert client.put(f"{BASE}/documents/solar", json={"etag": etag, "data": documents["data"]}).status_code == 200
+
+
+def test_new_projects_have_an_empty_solar_part(client):
+    client.post("/api/v1/projects", json={"name": "fresh", "frequency_hz": 50})
+    value = client.get("/api/v1/projects/fresh").json()["documents"]["solar"]
+    assert value["etag"] == "" and value["data"]["designs"] == []
+    assert client.put("/api/v1/projects/fresh/documents/solar", json={"etag": "", "data": value["data"]}).status_code == 200

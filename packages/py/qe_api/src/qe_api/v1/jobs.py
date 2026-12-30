@@ -14,16 +14,27 @@ MAX_ACTIVE, KEEP_FINISHED = 16, 200
 
 
 class Job:
+    """One run of the power engine. Other engines change what is sent, how the answer is judged and the first envelope."""
+    study_type, engine, package = "power.v1", ENGINE, "qe-power"
+
+    def names(self):
+        """(case, command, hash of everything that decides the result)"""
+        p = self.payload
+        return p["case"]["id"], p["command"]["id"], study_input_hash(p["network"], p["case"], p["command"])
+
+    def judge(self, envelope, answer):
+        return _judge(envelope, answer)
+
     def __init__(self, project, folder, payload, revision):
         self.id = f"run-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{uuid.uuid4().hex[:8]}"
         self.project, self.folder, self.payload = project, folder, payload
         self.cancelled, self.changed = threading.Event(), threading.Condition()
         self.events, self.done = [], False
+        case, command, digest = self.names()
         self.envelope = {
             "schema_version": "1.0.0", "run_id": self.id, "project_id": project, "model_revision": revision,
-            "study_case_id": payload["case"]["id"], "command_id": payload["command"]["id"],
-            "input_hash": study_input_hash(payload["network"], payload["case"], payload["command"]),
-            "engine": ENGINE, "engine_version": version("qe-power"), "lifecycle": "queued", "convergence": "not_evaluated",
+            "study_case_id": case, "command_id": command, "input_hash": digest,
+            "engine": self.engine, "engine_version": version(self.package), "lifecycle": "queued", "convergence": "not_evaluated",
             "limit_assessment": "not_evaluated", "diagnostics": [], "trace_ref": None, "valid_result": False}
 
     def emit(self, kind, **data):
@@ -116,12 +127,12 @@ class Jobs:
         envelope = dict(job.envelope)
         try:
             answer = self.runner.run(
-                {"study_type": "power.v1", **job.payload}, cancel=job.cancelled, wait=True,
+                {"study_type": job.study_type, **job.payload}, cancel=job.cancelled, wait=True,
                 on_start=lambda: job.emit("state", state="running"), on_progress=lambda row: job.emit("progress", **row))
             if answer.get("error"):
                 envelope.update(lifecycle="failed", diagnostics=answer["diagnostics"])
             else:
-                result, trace = _judge(envelope, answer)
+                result, trace = job.judge(envelope, answer)
         except WorkerError as exc:
             state = "cancelled" if exc.code == "STUDY_CANCELLED" else "failed"
             envelope.update(lifecycle=state, diagnostics=[{"code": exc.code, "severity": "warning" if state == "cancelled" else "error",
