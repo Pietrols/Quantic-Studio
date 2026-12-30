@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
+from .handoff import InjectionPreview
 from .iv import interpolate
 from .lifetime import evaluate
 from .optics import optics
@@ -355,16 +356,13 @@ def snapshot(result, index, terminal, network_revision):
     if not row["grid"]:
         raise ValueError("Grid unavailable. No islanding model")
     p = row["kw"]
-    return {
-        "status": "preview_only",
-        "run_id": result["run_id"],
-        "terminal": terminal,
-        "network_revision": network_revision,
-        "meter": result["inputs"]["design"]["meter"],
-        "start": row["start"],
-        "end": row["end"],
-        "basis": "mean net injection, positive export",
-        "p_mw": (p["grid_export"] - p["grid_import"]) / 1000,
-        "q_mvar": None,
-        "warning": "Reactive control and network validation required. No power study executed.",
-    }
+    return InjectionPreview(
+        run_id=result["run_id"],
+        terminal=terminal,
+        network_revision=network_revision,
+        meter=result["inputs"]["design"]["meter"],
+        interval_index=index,
+        start=row["start"],
+        end=row["end"],
+        p_mw=(p["grid_export"] - p["grid_import"]) / 1000,
+    ).payload()

@@ -811,7 +811,10 @@ $("handoff").onclick = async () => {
     });
   try {
     const data = await request("/runs/" + r.token + "/snapshot?" + params);
-    if (r === valid(active))
+    if (r === valid(active)
+      && params.get("terminal") === $("terminal").value
+      && params.get("revision") === $("revision").value
+      && params.get("index") === String(+$("index").value - 1))
       $("transfer").textContent = JSON.stringify(data, null, 2);
   } catch (e) {
     report(e);

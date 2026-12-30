@@ -214,3 +214,20 @@ def test_quality_flags_survive_reports_and_irregular_intervals():
     exported = list(csv.DictReader(io.StringIO(export(report, "csv").decode())))
     assert [r["quality"] for r in exported] == ["estimated", "measured"]
     assert "estimated: 0.75" in export(report, "md").decode()
+
+
+def test_typed_handoff_binds_interval_and_network_labels():
+    run = simulate(Study.model_validate(demo()))
+    handoff = snapshot(run, 1, "T", "rev")
+    assert handoff["status"] == "preview_only"
+    assert handoff["network_verified"] is False
+    assert handoff["grid_available"] is True
+    assert handoff["power_unit"] == "MW"
+    assert handoff["q_mvar"] is None
+    assert handoff["representation"] == "net_meter_injection"
+    assert handoff["duration_hours"] == 1
+    assert handoff["preview_id"] == snapshot(run, 1, "T", "rev")["preview_id"]
+    assert handoff["preview_id"] != snapshot(run, 1, "T", "new")["preview_id"]
+    assert handoff["preview_id"] != snapshot(run, 0, "T", "rev")["preview_id"]
+    with pytest.raises(ValueError, match="label"):
+        snapshot(run, 1, " T", "rev")
