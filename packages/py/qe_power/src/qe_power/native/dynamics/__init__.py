@@ -153,15 +153,20 @@ class _Swing:
         for phase, network, groups, begin, end in (("during the fault", self.during, whole, 0.0, clearing), ("after clearing", self.after, self.groups, clearing, clearing + duration)):
             wanted = np.linspace(begin, end, max(2, int(points * (end - begin) / (clearing + duration)) + 2)) if points else None
             part = solve_ivp(self._slope(network), (begin, end), state, **self.METHOD, t_eval=wanted, events=lost(groups))
-            finite = part.y.size > 0 and bool(np.all(np.isfinite(part.y)))
-            if part.status not in (0, 1) or not finite or (part.status == 0 and part.t[-1] < end - 1e-9 * max(1.0, end)):
-                reached = f"{part.t[-1]:.4f} s" if part.t.size else f"{begin:.4f} s"
-                raise StudyError(f"The simulation failed {phase}, at about {reached} of {end:.4f} s, so nothing is known about stability. " + ("The states are no longer finite numbers" if not finite else str(part.message)))
-            times.append(part.t)
-            states.append(part.y)
+            # SciPy can return empty Python lists, not arrays, if the first step fails with t_eval.
+            t, y = np.asarray(part.t), np.asarray(part.y)
+            usable = t.ndim == 1 and t.size > 0 and y.shape == (len(state), t.size)
+            finite = usable and bool(np.all(np.isfinite(t)) and np.all(np.isfinite(y)))
+            reached_end = finite and abs(t[-1] - end) <= 1e-9 * max(1.0, end)
+            if not part.success or part.status not in (0, 1) or not finite or (part.status == 0 and not reached_end):
+                reached = f"{t[-1]:.4f} s" if t.ndim == 1 and t.size and np.isfinite(t[-1]) else f"{begin:.4f} s"
+                reason = str(part.message) if part.status == -1 or not part.success else "No usable finite trajectory" if not finite else "The end of the simulation was not reached"
+                raise StudyError(f"The simulation failed {phase}, at about {reached} of {end:.4f} s, so nothing is known about stability. " + reason)
+            times.append(t)
+            states.append(y)
             if part.status == 1:
                 return False, times, states
-            state = part.y[:, -1]
+            state = y[:, -1]
         return True, times, states
 
 

@@ -246,3 +246,34 @@ def test_a_failed_simulation_gives_no_critical_time(monkeypatch, call):
     monkeypatch.setattr(dynamics, "solve_ivp", Broken(call, "gives up"))
     result, notes = run_plant_study(one_machine(), command())
     assert result is None and "critical clearing time cannot be found" in notes[0].message
+
+
+@pytest.mark.parametrize("call,phase", [(1, "during the fault"), (2, "after clearing")])
+def test_first_step_failure_with_empty_scipy_lists_is_a_diagnostic(monkeypatch, call, phase):
+    from qe_power.native import dynamics
+    from scipy.integrate import OdeSolver
+
+    class FailFirstStep(OdeSolver):
+        def _step_impl(self):
+            return False, "The first integration step failed"
+
+        def _dense_output_impl(self):
+            raise AssertionError("No step completed")
+
+    count = 0
+
+    def fail_once(slope, span, state, **options):
+        nonlocal count
+        count += 1
+        if count != call:
+            return solve_ivp(slope, span, state, **options)
+        # Exercise the actual SciPy return type when its first step fails.
+        part = solve_ivp(slope, span, state, method=FailFirstStep, t_eval=options["t_eval"])
+        assert not part.success and not len(part.t) and not len(part.y)
+        return part
+
+    monkeypatch.setattr(dynamics, "solve_ivp", fail_once)
+    result, notes = run_plant_study(one_machine(), command(find_critical_time=False))
+    assert result is None and len(notes) == 1
+    assert f"failed {phase}" in notes[0].message
+    assert "first integration step failed" in notes[0].message
