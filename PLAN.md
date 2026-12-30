@@ -924,7 +924,12 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/fault/**`, `packages/py/q
 
 Positive, negative and zero sequence networks from network v1 (vector groups and earthing decide zero-sequence connectivity); balanced and unbalanced faults (3-phase, line-to-ground, line-to-line, double line-to-ground) by Thevenin impedances from factored sequence matrices; prefault from flat 1 pu or a load-flow solution; contributions per branch. Worked examples: Glover chapter 7 and 9, Grainger chapters 10 to 12.
 
-Acceptance: to be detailed in WP-3.60.
+Acceptance:
+
+- Phase voltages, currents and contributions of all four fault types equal a network wired conductor by conductor, for every supported vector group and star-point earthing.
+- Three-phase, phase-to-phase and phase-to-earth currents equal pandapower on the authored networks.
+- Missing zero-sequence data stop only faults that can see the element, and the message names it.
+
 Learning note: `docs/learning/sequence-networks-and-faults.md`.
 Change record: none
 
@@ -937,7 +942,13 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/fault/iec60909/**`, `pack
 
 Initial symmetrical current, voltage factor c (D10 and D18 gaps recorded), correction factors for generators, power station units and network transformers, peak current methods, breaking current, thermal equivalent, near and far from generator. Worked examples: Kasikci and Das (2002), with the edition limits recorded in the catalogue.
 
-Acceptance: to be detailed in WP-3.60.
+Acceptance:
+
+- Initial, peak and thermal currents equal pandapower to 1e-9 in a looped network and with power station units, both cases.
+- One generator and one motor equal the hand calculation from their rating plates.
+- Currents that need data we do not own are left empty with a reason, never estimated.
+- Comparison with stored results of a commercial program is recorded in percent only.
+
 Learning note: `docs/learning/iec-60909-native.md`.
 Change record: [!] Changed design | due to the textbooks giving no lambda curves in numbers and no unbalanced breaking current near generators, while original was all currents near and far from generators, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine, with power station units, impedance tolerance and switch ratings since CC-17 | Claude | 2026-12-30
 
@@ -950,7 +961,12 @@ Owned paths: `packages/py/qe_power/src/qe_power/native/fault/ansi/**`, `packages
 
 First-cycle, interrupting and 30-cycle networks, multiplying factors, X/R methods, equipment duty checks. Sources: Das (2002) and the private study notes.
 
-Acceptance: to be detailed in WP-3.60.
+Acceptance:
+
+- First-cycle and interrupting duties equal the hand calculation with E/X and separate R networks.
+- Breaker ratings are compared by symmetrical and by close-and-latch duty.
+- Motor factors and decrement curves carry their source.
+
 Learning note: `docs/learning/ansi-fault-duties.md`.
 Change record: [!] Changed design | due to the factors for faults close to generators being printed only as curves, while original was first cycle, interrupting and 30 cycle networks with all multiplying factors, as it was better for using the factor of remote sources, which is never smaller, instead of numbers read from a graph | Claude | 2026-12-29
 
@@ -963,7 +979,12 @@ Owned paths: `apps/web/src/power/shortcircuit/**`, `apps/web/tests/power/shortci
 
 Short-circuit command dialog, fault location selection on the diagram, result boxes for fault currents and contributions, duty check grid.
 
-Acceptance: to be detailed in WP-3.60.
+Acceptance:
+
+- A browser journey enters missing star-point data, runs an earth fault, reads currents on the diagram and exports the report.
+- Every field of the command and every current of the result is reachable in the workbench.
+- Currents that are not calculated show why.
+
 Learning note: none.
 Change record: none
 
@@ -974,7 +995,12 @@ Lane: W-V (DeepSeek worker)
 Depends on: WP-3.21, WP-3.27
 Owned paths: `tests/benchmarks/textbook/fault/**`, `docs/benchmarks/fault-worked-examples.md`
 
-Acceptance: to be detailed in WP-3.60.
+Acceptance:
+
+- Fixtures live in the private library; tests print example names and errors only.
+- Every printed value within half its last digit, or listed in `docs/benchmarks/fault-worked-examples.md` with the reason.
+- A meshed network from a book on IEC 60909.
+
 Learning note: none.
 Change record: none
 
@@ -996,7 +1022,13 @@ Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/motor/**`, `packages/py/qe_power/tests/native/motor/**`
 
-Static and dynamic motor starting with torque-slip models and load torque, starter types, voltage dip at terminals over time. Acceptance to be detailed in WP-3.60.
+Static and dynamic motor starting with torque-slip models and load torque, starter types, voltage dip at terminals over time.
+
+Acceptance:
+
+- Run-up time and voltage dip equal a separate time simulation and a hand calculation at standstill.
+- Every starter type has a test.
+- A motor that cannot start is reported with the speed at which it hangs.
 
 Learning note: `docs/learning/dynamic-motor-starting.md`.
 Change record: [!] Changed design | due to the result format of CC-9 needing no separate motor contract, while original was an engine without contract or screen, as it was better for running it from the command line, the API and the workbench on the same day; soft starters and drives are not built | Claude | 2026-12-29
@@ -1008,7 +1040,12 @@ Lane: W-D (DeepSeek worker), runs alone on the affected schemas
 Depends on: WP-3.5
 Owned paths: `contracts/studies/harmonic-*.schema.json`, `contracts/studies/protection-*.schema.json`, `contracts/studies/arcflash-*.schema.json`, `packages/py/qe_core/src/qe_core/studies/plant.py`, `packages/py/qe_core/tests/studies/test_plant*.py`
 
-Acceptance to be detailed in WP-3.60.
+
+Acceptance:
+
+- Schema tests for every command and the shared result; names are checked against the network.
+- Stored commands of older versions stay valid.
+
 Learning note: none.
 Change record: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, approved by Peter on 2026-12-29 | Claude | 2026-12-29
 
@@ -1019,7 +1056,13 @@ Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.23
 Owned paths: `packages/py/qe_power/src/qe_power/native/harmonic/**`, `packages/py/qe_power/tests/native/harmonic/**`
 
-Frequency scan (driving-point impedance), harmonic load flow with current-source injections, THD and IHD, resonance identification. Sources: Arrillaga and Watson; Das (2002). Acceptance to be detailed in WP-3.60.
+Frequency scan (driving-point impedance), harmonic load flow with current-source injections, THD and IHD, resonance identification. Sources: Arrillaga and Watson; Das (2002).
+
+Acceptance:
+
+- Driving-point impedance and resonance equal closed forms for a bank on a stiff grid.
+- Harmonic voltages superpose; distortion equals the sum written out in the test.
+- A study without sources or scan is refused.
 
 Learning note: `docs/learning/harmonic-analysis.md`.
 Change record: [!] Changed design | due to the study solving balanced orders only, while original was silent about triplen orders, as it was better for refusing multiples of 3 by name than for solving them in the wrong network | Claude | 2026-12-29
@@ -1031,7 +1074,13 @@ Lane: W-E (DeepSeek worker)
 Depends on: WP-3.21, WP-3.23
 Owned paths: `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`
 
-IEC and IEEE inverse-time curves, coordination margins, clearing time from fault currents, incident energy by IEEE 1584 (edition gap recorded per D18). Sources: Blackburn and Domin; Alstom NPAG; Das (2021). Acceptance to be detailed in WP-3.60.
+IEC and IEEE inverse-time curves, coordination margins, clearing time from fault currents, incident energy by IEEE 1584 (edition gap recorded per D18). Sources: Blackburn and Domin; Alstom NPAG; Das (2021).
+
+Acceptance:
+
+- Curve times equal the published formulas; the grading search finds the smallest margin between random relay pairs.
+- Arc flash by the 2002 equations and Lee, with a warning in every result that the edition of 2018 replaces them.
+- Load without supply never passes a limit check.
 
 Learning note: `docs/learning/protection-and-arc-flash.md`.
 Change record: [!] Changed design | due to IEEE 1584 of 2018 not being owned, while original was incident energy by IEEE 1584, as it was better for using the 2002 equations with a warning in every result than for guessing the coefficients of 2018 | Claude | 2026-12-29
@@ -1049,15 +1098,21 @@ Change record: none
 
 ### WP-3.30 Three-phase unbalanced load flow
 
-Status: [!] Changed design | due to lines and transformers being alike in all phases in network v1, while original was a phase-domain current-injection Newton with the IEEE 4-node and 13-node feeders, as it was better for solving three decoupled sequence networks that reuse the fault engine; untransposed and single-phase branches stay open | Claude | 2026-12-29
+Status: [!] Changed design | due to network v1 having only terminals with three phases, while original was a phase-domain current-injection Newton with the IEEE 4-node and 13-node feeders, as it was better for three sequence networks that reuse the fault engine, with untransposed lines as added currents (CC-20); the 4-node feeder agrees, single-phase branches and the 13-node feeder stay open | Claude | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/unbalanced/**`, `packages/py/qe_power/tests/native/unbalanced/**`
 
-Phase-domain current-injection Newton (PowerFactory documents the current formulation as better for unbalanced networks), IEEE 4-node and 13-node feeders. Acceptance to be detailed in WP-3.60.
+Phase-domain current-injection Newton (PowerFactory documents the current formulation as better for unbalanced networks), IEEE 4-node and 13-node feeders.
+
+Acceptance:
+
+- Agreement with a network wired conductor by conductor for star and delta loads of every kind.
+- IEEE 4-node feeder with unbalanced load in four transformer connections, below the 0.05 % its publisher asks.
+- IEEE 13-node feeder: open, needs terminals with one or two phases in the network contract.
 
 Learning note: `docs/learning/unbalanced-load-flow.md`.
-Change record: [!] Changed design | due to lines and transformers being alike in all phases in network v1, while original was a phase-domain current-injection Newton with the IEEE 4-node and 13-node feeders, as it was better for solving three decoupled sequence networks that reuse the fault engine; untransposed and single-phase branches stay open | Claude | 2026-12-29
+Change record: [!] Changed design | due to network v1 having only terminals with three phases, while original was a phase-domain current-injection Newton with the IEEE 4-node and 13-node feeders, as it was better for three sequence networks that reuse the fault engine, with untransposed lines as added currents (CC-20); the 4-node feeder agrees, single-phase branches and the 13-node feeder stay open | Claude | 2026-12-30
 
 ### WP-3.31 Transient stability
 
@@ -1066,7 +1121,14 @@ Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/dynamics/**`, `packages/py/qe_power/tests/native/dynamics/**`
 
-Classical and detailed machine models, exciters and governors from public standard block definitions, events, integration with network solution at each step. Sources: Kundur; Sauer and Pai. Acceptance to be detailed in WP-3.60.
+Classical and detailed machine models, exciters and governors from public standard block definitions, events, integration with network solution at each step. Sources: Kundur; Sauer and Pai.
+
+Acceptance:
+
+- Classical: critical time equals the equal-area criterion and a separate simulation.
+- Rotor circuits: a separate formulation gives the same angle within 0.02 deg through a fault with the exciter at its ceiling.
+- Regulator, stabiliser and governors have the transfer functions of their block diagrams.
+- Private: printed eigenvalues and simulated outcomes of a textbook.
 
 Learning note: `docs/learning/transient-stability.md`.
 Change record: [!] Changed design | due to named vendor and IEEE models each needing fields of their own, while original was exciters and governors from public standard block definitions, as it was better for one general regulator, stabiliser, steam and hydro turbine that cover them with few data (CC-19); earth faults during the swing stay open | Claude | 2026-12-30
@@ -1078,7 +1140,13 @@ Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/opf/**`, `packages/py/qe_power/tests/native/opf/**`
 
-Acceptance to be detailed in WP-3.60.
+
+Acceptance:
+
+- Cost, voltages and prices equal pandapower on five public networks up to 118 nodes.
+- First and second derivatives equal finite differences.
+- A problem without solution is reported and gives no dispatch.
+
 Learning note: `docs/learning/optimal-power-flow.md`.
 Change record: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for agreement with pandapower on five public networks up to 118 nodes | Claude | 2026-12-29
 
@@ -1089,7 +1157,13 @@ Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/stability/**`, `packages/py/qe_power/tests/native/stability/**`
 
-Acceptance to be detailed in WP-3.60.
+
+Acceptance:
+
+- The nose of a two-node network equals its closed solution.
+- Points near the nose equal ordinary load flows.
+- Reactive limits are respected along the curve.
+
 Learning note: `docs/learning/voltage-stability.md`.
 Change record: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for checks against the closed two-node solution and load flows close to the nose | Claude | 2026-12-29
 
@@ -1100,7 +1174,13 @@ Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12
 Owned paths: `packages/py/qe_power/src/qe_power/native/planning/**`, `packages/py/qe_power/tests/native/planning/**`
 
-Acceptance to be detailed in WP-3.60.
+
+Acceptance:
+
+- The capacitor search equals complete enumeration where that is possible, and says which of the two it did.
+- Losses and money equal a separate load flow and the present value by hand.
+- Battery sections equal sums written out in the test; nothing is taken from a standard we do not own.
+
 Learning note: `docs/learning/planning-tools.md`.
 Change record: [!] Changed design | due to IEEE 485 not being owned, while original was battery sizing without a named source, as it was better for a public method with curve and factors entered by the user; capacitor placement calculates every combination up to 600 and climbs above that | Claude | 2026-12-30
 
@@ -1122,7 +1202,13 @@ Lane: W-D (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_power/src/qe_power/io/matpower/**`, `packages/py/qe_power/src/qe_power/io/psse/**`, `packages/py/qe_power/tests/io/**`
 
-Import to network v1 with a loss report (what could not be represented). Acceptance to be detailed in WP-3.60.
+Import to network v1 with a loss report (what could not be represented).
+
+Acceptance:
+
+- Admittances and solved voltages of public cases survive the import.
+- Every expected admittance of the PSS/E tests is written from the format description.
+- Whatever is left out is named in the report; a case that computes its data is refused.
 
 Learning note: `docs/learning/importing-networks.md`.
 Change record: [!] Changed design | due to shared code of both readers and an API for the workbench, while original was two readers with their own paths only, as it was better for one report of what is assumed, changed or left out, and an import in the app | Claude | 2026-12-29
@@ -1134,7 +1220,13 @@ Lane: W-D (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_core/src/qe_core/library/**`, `packages/py/qe_core/tests/library/**`, `libraries/**`
 
-Shipped global type library built only from sourced data (textbook tables, manufacturer datasheets, each entry with its source). Acceptance to be detailed in WP-3.60.
+Shipped global type library built only from sourced data (textbook tables, manufacturer datasheets, each entry with its source).
+
+Acceptance:
+
+- Every shipped type names its table and page or its program, and is valid as a type of the network contract.
+- Standard types give the load flow of their source.
+- Types measured at another frequency are converted, and say so.
 
 Learning note: none.
 Change record: [!] Changed design | due to pandapower types needing a converter in the pandapower adapter, while original was files in `libraries/**` only, as it was better for a shipped file that a test can compare with its source | Claude | 2026-12-30
@@ -1146,7 +1238,12 @@ Lane: W-D (DeepSeek worker)
 Depends on: WP-3.18
 Owned paths: `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/native/**`
 
-Markdown and PDF reports with input summary, results, violations and the calculation trace (D11). Acceptance to be detailed in WP-3.60.
+Markdown and PDF reports with input summary, results, violations and the calculation trace (D11).
+
+Acceptance:
+
+- Every engine has a report in Markdown and PDF with input hash, results, violations, working and assumptions.
+- A result without solution prints no numbers of a solution.
 
 Learning note: none.
 Change record: none
@@ -1158,7 +1255,13 @@ Lane: W-D (DeepSeek worker)
 Depends on: WP-3.41
 Owned paths: `packages/py/qe_power/src/qe_power/io/dgs/**`, `packages/py/qe_power/tests/io/dgs/**`
 
-Import of PowerFactory DGS exports for the core classes (terminals, lines, transformers, loads, machines, external grids, switches) into network v1, so PowerFactory users can bring models across. ETAP interchange is investigated in the research refresh. Acceptance to be detailed in WP-3.60.
+Import of PowerFactory DGS exports for the core classes (terminals, lines, transformers, loads, machines, external grids, switches) into network v1, so PowerFactory users can bring models across. ETAP interchange is investigated in the research refresh.
+
+Acceptance:
+
+- Tap side, clock number, phase shifter, no-load current and open cubicle switch have a test written from the field descriptions.
+- Solved public files balance within 1 MW and 1 Mvar of 1500 MVA.
+- ETAP: no published text format; interchange goes through PSS/E or MATPOWER files.
 
 Learning note: none.
 Change record: [!] Changed design | due to phase shifters, converters and direct current having no counterpart in network v1 and ETAP publishing no text format, while original was PowerFactory and ETAP interchange, as it was better for naming everything that is left out than for guessing it; the test is one file `tests/io/test_dgs.py` | Claude | 2026-12-30
@@ -1183,7 +1286,12 @@ Owned paths: `docs/release/**`
 
 Proposed by ChatGPT (campaign B9). Clean-machine install, offline use, backup and restore, project migration and rollback, licence and source gates, operating documentation. Detailed in WP-3.60.
 
-Acceptance: to be detailed in WP-3.60.
+Acceptance:
+
+- `tools/release/qualify.py` passes: clean install from the lock file, studies without a network, backup and restore, migration and rollback, licences.
+- The owner has chosen a licence for Quantic Studio.
+- Operating notes in `docs/release/`.
+
 Learning note: none.
 Change record: none
 
