@@ -369,7 +369,7 @@ Change record: none
 
 ### WP-3.4 Contract Change CC-10: network model v1.0
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 7473bf8 | 2026-12-30
 Lane: W-D (DeepSeek worker), runs alone on `contracts/power/`
 Depends on: WP-3.0
 Owned paths: `contracts/power/**`, `contracts/common/**`, `packages/py/qe_core/src/qe_core/power/**`, `packages/py/qe_core/tests/power/**`, `packages/ts/contracts/**`, `docs/contracts/network-v1.md`
@@ -400,7 +400,7 @@ Change record: none
 
 ### WP-3.5 Contract Change CC-11: diagram, study case and command contracts
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 5740a7a | 2026-12-30
 Lane: W-D (DeepSeek worker), runs alone on the new schemas
 Depends on: WP-3.4
 Owned paths: `contracts/project/diagram.schema.json`, `contracts/studies/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/studies/**`, `packages/ts/contracts/src/diagram/**`, `packages/ts/contracts/src/studies/**`, `packages/ts/contracts/scripts/**`, `packages/ts/contracts/src/index.ts`, `packages/ts/contracts/src/generated.ts`, `docs/contracts/diagram-and-study-case.md`
@@ -420,7 +420,7 @@ Change record: none
 
 ### WP-3.6 Migration from network v0.2 and adapter projection
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 5740a7a | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_core/src/qe_core/migrate/**`, `packages/py/qe_core/tests/migrate/**`, `packages/py/qe_power/src/qe_power/adapters/pandapower/project_v1.py`, `packages/py/qe_power/tests/adapters/test_project_v1.py`, `packages/py/qe_power/src/qe_power/textbook/project_v1.py`, `packages/py/qe_power/tests/textbook/test_project_v1.py`, `examples/**`, `docs/contracts/migration-v0.2-to-v1.md`
@@ -432,11 +432,11 @@ Owned paths: `packages/py/qe_core/src/qe_core/migrate/**`, `packages/py/qe_core/
 Acceptance: every example migrates with zero error diagnostics; adapter and textbook results on migrated examples equal the v0.2 results; a v0.2 network with an unmappable field produces a named warning.
 
 Learning note: none.
-Change record: none
+Change record: [!] Changed design | due to the first command line tools and the old workbench still reading version 0.2, while original was migrating every example and moving the old files to `examples/legacy-v0.2`, as it was better for keeping them running until WP-3.59; old files open through import and are tested in both forms | Claude | 2026-12-30
 
 ### WP-3.1 Native power core: study preparation and sparse admittance
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 337cbf1 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_power/src/qe_power/native/__init__.py`, `packages/py/qe_power/src/qe_power/native/core/**`, `packages/py/qe_power/tests/native/core/**`, `packages/py/qe_power/pyproject.toml`
@@ -486,7 +486,7 @@ Change record: none
 
 ### WP-3.2 Benchmark library and comparison harness
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 0721296 | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.6
 Owned paths: `tests/benchmarks/README.md`, `tests/benchmarks/harness/**`, `tests/benchmarks/cases/**`, `tests/benchmarks/test_harness.py`, `tests/benchmarks/private_fixtures.py`, `docs/benchmarks/**`
@@ -502,11 +502,11 @@ Performance evidence additionally records raw repetitions/distributions; model c
 Acceptance: `uv run pytest tests/benchmarks` passes; the harness fails on a deliberately perturbed reference; baseline lists every case and solver with numbers.
 
 Learning note: `docs/learning/benchmarking-power-solvers.md`, explaining reference solutions, tolerances and why several independent checks.
-Change record: none
+Change record: [!] Changed design | due to the MATPOWER case files not being covered by the licence of the program, while original was networks and reference solutions stored in the repository, as it was better for reading them from pandapower when the test runs | Claude | 2026-12-30
 
 ### WP-3.3 Engine family map and Phase 3 learning index
 
-Status: [ ] Not started
+Status: [x] Done | implemented by DeepSeek | commit 39692ba | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: none
 Owned paths: `docs/research/power/phase3-family-map.md`
@@ -520,7 +520,7 @@ Change record: none
 
 ### WP-3.7 Result store and invalidation
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit 0988d9e | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.5
 Owned paths: `packages/py/qe_core/src/qe_core/results/**`, `packages/py/qe_core/tests/results/**`
@@ -537,7 +537,7 @@ Change record: none
 
 ### WP-3.49 API v1 for projects, network v1, study cases and results
 
-Status: [!] Changed design | due to native engines existing for every load flow method except the current-injection form, while original was routing unbuilt methods to the pandapower adapter, as it was better for one engine per result and a reference that stays independent | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit e7b9351 | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.5, WP-3.6, WP-3.7
 Owned paths: `packages/py/qe_api/src/qe_api/v1/**`, `packages/py/qe_api/src/qe_api/app.py`, `packages/py/qe_api/src/qe_api/runner.py`, `packages/py/qe_api/src/qe_api/worker.py`, `packages/py/qe_api/tests/v1/**`, `tests/integration/test_api_v1.py`, `docs/api/v1.md`
@@ -559,7 +559,7 @@ Worked-example milestone: when M3.1 closes, the workers solve, on our engines an
 
 ### WP-3.10 Native Newton-Raphson load flow
 
-Status: [!] Changed design | due to Newton-Raphson failing behind star-delta transformers (clock number 5), while original was a flat start with every angle at 0, as it was better for converging from angles that follow the transformer phase shifts from the reference node, identical to the original without phase shifts | Claude | 2026-12-29
+Status: [x] Done | implemented by ChatGPT and Claude | commit bd0168f | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.1, WP-3.2
 Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/__init__.py`, `packages/py/qe_power/src/qe_power/native/loadflow/newton.py`, `packages/py/qe_power/src/qe_power/native/loadflow/mismatch.py`, `packages/py/qe_power/src/qe_power/native/loadflow/flows.py`, `packages/py/qe_power/src/qe_power/native/loadflow/options.py`, `packages/py/qe_power/tests/native/loadflow/test_newton*.py`, `packages/py/qe_power/tests/native/loadflow/test_flows*.py`, `tests/benchmarks/cases/loadflow/**`
@@ -604,7 +604,7 @@ Change record: Status: [!] Changed design | due to Newton-Raphson failing behind
 
 ### WP-3.11 Gauss-Seidel and fast-decoupled solvers
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit bd0168f | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/gauss_seidel.py`, `packages/py/qe_power/src/qe_power/native/loadflow/fast_decoupled.py`, `packages/py/qe_power/tests/native/loadflow/test_gauss_seidel*.py`, `packages/py/qe_power/tests/native/loadflow/test_fast_decoupled*.py`
@@ -620,7 +620,7 @@ Change record: none
 
 ### WP-3.12 Control outer loop: taps, switched shunts, remote voltage, load models
 
-Status: [!] Changed design | due to continuous taps having to work with every solver, while original was a tap unknown inside the Newton Jacobian, as it was better for giving the same answer after Newton-Raphson, fast-decoupled and Gauss-Seidel from the sensitivities of the solved state; switched shunts came with proposal CC-14 | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit d81ae04 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/controls/**`, `packages/py/qe_power/tests/native/loadflow/controls/**`, `packages/py/qe_power/src/qe_power/native/loadflow/loads.py`, `packages/py/qe_power/tests/native/loadflow/test_loads*.py`
@@ -640,7 +640,7 @@ Change record: Status: [!] Changed design | due to continuous taps having to wor
 
 ### WP-3.13 Topology processing and islands
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit bd0168f | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.1, WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/topology/**`, `packages/py/qe_power/tests/native/topology/**`
@@ -657,7 +657,7 @@ Change record: none
 
 ### WP-3.14 Contract Change CC-8: contingency study contracts
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 35fde14 | 2026-12-30
 Lane: W-D (DeepSeek worker), runs alone on the contingency schemas
 Depends on: WP-3.5
 Owned paths: `contracts/studies/contingency-*.schema.json`, `packages/py/qe_core/src/qe_core/studies/contingency.py`, `packages/py/qe_core/tests/studies/test_contingency*.py`, `packages/ts/contracts/src/studies/contingency/**`
@@ -671,7 +671,7 @@ Change record: none
 
 ### WP-3.15 Contingency analysis
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 3f0e423 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12, WP-3.13, WP-3.14, WP-3.17
 Owned paths: `packages/py/qe_power/src/qe_power/native/contingency/**`, `packages/py/qe_power/tests/native/contingency/**`
@@ -687,7 +687,7 @@ Change record: none
 
 ### WP-3.17 DC load flow
 
-Status: [ ] Not started
+Status: [x] Done | implemented by ChatGPT and Claude | commit f92496e | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.1
 Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/dc.py`, `packages/py/qe_power/tests/native/loadflow/test_dc*.py`
@@ -701,7 +701,7 @@ Change record: none
 
 ### WP-3.18 Load flow verification report and engine registration
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 92554f7 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.11, WP-3.12, WP-3.13, WP-3.17, WP-3.49
 Owned paths: `packages/py/qe_power/src/qe_power/native/loadflow/report.py`, `packages/py/qe_power/src/qe_power/native/loadflow/register.py`, `packages/py/qe_power/tests/native/loadflow/test_report*.py`, `packages/py/qe_api/src/qe_api/v1/engines/loadflow.py`, `packages/py/qe_api/tests/v1/engines/test_loadflow*.py`
@@ -753,7 +753,7 @@ Starts as soon as WP-3.5 is merged (it builds on the contracts) and runs in para
 
 ### WP-3.50 Application shell and layout
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 3350ccd | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.5
 Owned paths: `apps/web/src/power/shell/**`, `apps/web/src/power/theme/**`, `apps/web/tests/power/shell/**`, `apps/web/e2e/power/shell.spec.ts`, `apps/web/power.html`, `apps/web/src/power/main.tsx`, `apps/web/src/power/App.tsx`, `apps/web/vite.config.ts`
@@ -769,7 +769,7 @@ Change record: none
 
 ### WP-3.51 Single-line diagram editor
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 143d0eb | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.50, WP-3.49
 Owned paths: `apps/web/src/power/diagram/**`, `packages/ts/canvas/**`, `apps/web/tests/power/diagram/**`, `apps/web/e2e/power/diagram.spec.ts`
@@ -787,7 +787,7 @@ Change record: none
 
 ### WP-3.52 Element and type dialogs
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 143d0eb | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.50, WP-3.49
 Owned paths: `apps/web/src/power/dialogs/**`, `apps/web/tests/power/dialogs/**`, `apps/web/e2e/power/dialogs.spec.ts`
@@ -801,7 +801,7 @@ Change record: none
 
 ### WP-3.53 Data Manager and flexible data grid
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 3350ccd | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.50, WP-3.49
 Owned paths: `apps/web/src/power/datamanager/**`, `apps/web/tests/power/datamanager/**`, `apps/web/e2e/power/datamanager.spec.ts`
@@ -815,7 +815,7 @@ Change record: none
 
 ### WP-3.54 Equipment libraries in the UI
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 143d0eb | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.52
 Owned paths: `apps/web/src/power/library/**`, `apps/web/tests/power/library/**`
@@ -829,7 +829,7 @@ Change record: none
 
 ### WP-3.55 Study cases, scenarios and the load flow command dialog
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 3350ccd | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.50, WP-3.49
 Owned paths: `apps/web/src/power/studycase/**`, `apps/web/tests/power/studycase/**`, `apps/web/e2e/power/studycase.spec.ts`
@@ -843,7 +843,7 @@ Change record: none
 
 ### WP-3.56 Output window, progress and cancellation
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 3350ccd | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.50, WP-3.49
 Owned paths: `apps/web/src/power/output/**`, `apps/web/tests/power/output/**`
@@ -857,7 +857,7 @@ Change record: none
 
 ### WP-3.57 Results on the diagram, result grid and comparison
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 0db04bc | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.51, WP-3.53, WP-3.18
 Owned paths: `apps/web/src/power/results/**`, `apps/web/tests/power/results/**`, `apps/web/e2e/power/results.spec.ts`
@@ -871,7 +871,7 @@ Change record: none
 
 ### WP-3.58 Recorded demos
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5740a7a | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.57, WP-3.19
 Owned paths: `apps/web/e2e/demos/**`, `apps/web/playwright.demos.config.ts`, `docs/demos/README.md`
@@ -917,7 +917,7 @@ Change record: none
 
 ### WP-3.20 Native fault engine: sequence networks and fault types
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit f4fa0a9 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.1, WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/fault/**`, `packages/py/qe_power/tests/native/fault/**`, `tests/benchmarks/fault/**`
@@ -935,7 +935,7 @@ Change record: none
 
 ### WP-3.21 IEC 60909 on the native fault engine
 
-Status: [!] Changed design | due to the textbooks giving no lambda curves in numbers and no unbalanced breaking current near generators, while original was all currents near and far from generators, as it was better for never returning an estimated engineering value; built as one module `iec60909.py` with tests beside the fault engine, with power station units, impedance tolerance and switch ratings since CC-17 | Claude | 2026-12-30
+Status: [x] Done | implemented by Claude | commit e063c9c | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/fault/iec60909/**`, `packages/py/qe_power/tests/native/fault/iec60909/**`
@@ -954,7 +954,7 @@ Change record: [!] Changed design | due to the textbooks giving no lambda curves
 
 ### WP-3.27 ANSI/IEEE fault duties
 
-Status: [!] Changed design | due to the factors for faults close to generators being printed only as curves, while original was first cycle, interrupting and 30 cycle networks with all multiplying factors, as it was better for using the factor of remote sources, which is never smaller, instead of numbers read from a graph | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit ee808bf | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/fault/ansi/**`, `packages/py/qe_power/tests/native/fault/ansi/**`
@@ -972,7 +972,7 @@ Change record: [!] Changed design | due to the factors for faults close to gener
 
 ### WP-3.28 Short-circuit UI
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 42831a5 | 2026-12-30
 Lane: W-U (DeepSeek worker)
 Depends on: WP-3.57, WP-3.21
 Owned paths: `apps/web/src/power/shortcircuit/**`, `apps/web/tests/power/shortcircuit/**`
@@ -1017,7 +1017,7 @@ Change record: none
 
 ### WP-3.22 Dynamic motor starting
 
-Status: [!] Changed design | due to the result format of CC-9 needing no separate motor contract, while original was an engine without contract or screen, as it was better for running it from the command line, the API and the workbench on the same day; soft starters and drives are not built | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit 65aaec0 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/motor/**`, `packages/py/qe_power/tests/native/motor/**`
@@ -1035,7 +1035,7 @@ Change record: [!] Changed design | due to the result format of CC-9 needing no 
 
 ### WP-3.23 Contract Change CC-9: harmonic, protection and arc-flash contracts
 
-Status: [!] Changed design | due to all plant studies sharing facts, tables and charts, while original was one result contract per study, as it was better for one report and one results view that serve every study; built as proposal CC-9, approved by Peter on 2026-12-29 | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit 99127bf | 2026-12-30
 Lane: W-D (DeepSeek worker), runs alone on the affected schemas
 Depends on: WP-3.5
 Owned paths: `contracts/studies/harmonic-*.schema.json`, `contracts/studies/protection-*.schema.json`, `contracts/studies/arcflash-*.schema.json`, `packages/py/qe_core/src/qe_core/studies/plant.py`, `packages/py/qe_core/tests/studies/test_plant*.py`
@@ -1051,7 +1051,7 @@ Change record: [!] Changed design | due to all plant studies sharing facts, tabl
 
 ### WP-3.24 Harmonic analysis
 
-Status: [!] Changed design | due to the study solving balanced orders only, while original was silent about triplen orders, as it was better for refusing multiples of 3 by name than for solving them in the wrong network | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit 65aaec0 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.23
 Owned paths: `packages/py/qe_power/src/qe_power/native/harmonic/**`, `packages/py/qe_power/tests/native/harmonic/**`
@@ -1069,7 +1069,7 @@ Change record: [!] Changed design | due to the study solving balanced orders onl
 
 ### WP-3.25 Protection curves, coordination and arc flash
 
-Status: [!] Changed design | due to IEEE 1584 of 2018 not being owned, while original was incident energy by IEEE 1584, as it was better for using the 2002 equations with a warning in every result than for guessing the coefficients of 2018 | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit e063c9c | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.21, WP-3.23
 Owned paths: `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`
@@ -1098,7 +1098,7 @@ Change record: none
 
 ### WP-3.30 Three-phase unbalanced load flow
 
-Status: [!] Changed design | due to network v1 having only terminals with three phases, while original was a phase-domain current-injection Newton with the IEEE 4-node and 13-node feeders, as it was better for three sequence networks that reuse the fault engine, with untransposed lines as added currents (CC-20); the 4-node feeder agrees, single-phase branches and the 13-node feeder stay open | Claude | 2026-12-30
+Status: [x] Done | implemented by Claude | commit b69bff2 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/unbalanced/**`, `packages/py/qe_power/tests/native/unbalanced/**`
@@ -1116,7 +1116,7 @@ Change record: [!] Changed design | due to network v1 having only terminals with
 
 ### WP-3.31 Transient stability
 
-Status: [!] Changed design | due to named vendor and IEEE models each needing fields of their own, while original was exciters and governors from public standard block definitions, as it was better for one general regulator, stabiliser, steam and hydro turbine that cover them with few data (CC-19); earth faults during the swing stay open | Claude | 2026-12-30
+Status: [x] Done | implemented by Claude | commit 5af2e8c | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10, WP-3.20
 Owned paths: `packages/py/qe_power/src/qe_power/native/dynamics/**`, `packages/py/qe_power/tests/native/dynamics/**`
@@ -1135,7 +1135,7 @@ Change record: [!] Changed design | due to named vendor and IEEE models each nee
 
 ### WP-3.32 AC optimal power flow
 
-Status: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for agreement with pandapower on five public networks up to 118 nodes | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit 0efec45 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/opf/**`, `packages/py/qe_power/tests/native/opf/**`
@@ -1152,7 +1152,7 @@ Change record: [!] Changed design | due to the acceptance never having been deta
 
 ### WP-3.33 Voltage stability (continuation power flow)
 
-Status: [!] Changed design | due to the acceptance never having been detailed, while original was to be detailed in WP-3.60, as it was better for checks against the closed two-node solution and load flows close to the nose | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit fad2a60 | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.10
 Owned paths: `packages/py/qe_power/src/qe_power/native/stability/**`, `packages/py/qe_power/tests/native/stability/**`
@@ -1169,7 +1169,7 @@ Change record: [!] Changed design | due to the acceptance never having been deta
 
 ### WP-3.34 Planning tools: capacitor placement and battery sizing
 
-Status: [!] Changed design | due to IEEE 485 not being owned, while original was battery sizing without a named source, as it was better for a public method with curve and factors entered by the user; capacitor placement calculates every combination up to 600 and climbs above that | Claude | 2026-12-30
+Status: [x] Done | implemented by Claude | commit f28661d | 2026-12-30
 Lane: W-E (DeepSeek worker)
 Depends on: WP-3.12
 Owned paths: `packages/py/qe_power/src/qe_power/native/planning/**`, `packages/py/qe_power/tests/native/planning/**`
@@ -1197,7 +1197,7 @@ Change record: none
 
 ### WP-3.41 Network import: MATPOWER and PSS/E RAW
 
-Status: [!] Changed design | due to shared code of both readers and an API for the workbench, while original was two readers with their own paths only, as it was better for one report of what is assumed, changed or left out, and an import in the app | Claude | 2026-12-29
+Status: [x] Done | implemented by Claude | commit ca83fa6 | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_power/src/qe_power/io/matpower/**`, `packages/py/qe_power/src/qe_power/io/psse/**`, `packages/py/qe_power/tests/io/**`
@@ -1215,7 +1215,7 @@ Change record: [!] Changed design | due to shared code of both readers and an AP
 
 ### WP-3.42 Equipment libraries
 
-Status: [!] Changed design | due to pandapower types needing a converter in the pandapower adapter, while original was files in `libraries/**` only, as it was better for a shipped file that a test can compare with its source | Claude | 2026-12-30
+Status: [x] Done | implemented by Claude | commit 0c4eb0f | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.4
 Owned paths: `packages/py/qe_core/src/qe_core/library/**`, `packages/py/qe_core/tests/library/**`, `libraries/**`
@@ -1233,7 +1233,7 @@ Change record: [!] Changed design | due to pandapower types needing a converter 
 
 ### WP-3.43 Study reports for the native engines
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 92554f7 | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.18
 Owned paths: `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/native/**`
@@ -1250,7 +1250,7 @@ Change record: none
 
 ### WP-3.45 PowerFactory and ETAP interchange
 
-Status: [!] Changed design | due to phase shifters, converters and direct current having no counterpart in network v1 and ETAP publishing no text format, while original was PowerFactory and ETAP interchange, as it was better for naming everything that is left out than for guessing it; the test is one file `tests/io/test_dgs.py` | Claude | 2026-12-30
+Status: [x] Done | implemented by Claude | commit 43f562c | 2026-12-30
 Lane: W-D (DeepSeek worker)
 Depends on: WP-3.41
 Owned paths: `packages/py/qe_power/src/qe_power/io/dgs/**`, `packages/py/qe_power/tests/io/dgs/**`

@@ -4,7 +4,9 @@ Quantic Studio is an open engineering platform by Quantic Engineering Limited. E
 
 ## Status
 
-Phase 0: repository foundation and the first verified electrical studies are being established.
+Phase 3, power systems: built and under review. Load flow, contingency, short circuit to IEC 60909 and ANSI, motor starting, harmonics, protection,
+arc flash, stability, unbalanced and optimal power flow, with a workbench, reports and import from other programs.
+[Evidence and open points](docs/release/phase-3-evidence.md), [operating notes](docs/release/operating.md).
 
 ## Tests
 
