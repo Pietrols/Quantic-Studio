@@ -131,6 +131,8 @@ These need PR #89 on `main`, or a decision by Peter. No package is accepted by t
 | --- | --- |
 | Solar tests | 88 passed, of them 22 new; 17 of the new ones fail on the code before |
 | Browser journeys | 7 passed |
+| Whole repository on this branch, `uv run pytest` | 1,204 passed, 1 skipped |
+| Whole repository on Phase 3 at `2aa98c8` with `apps/solar` added | 1,723 passed, 25 skipped |
 | Hourly benchmark, 4.1.0 | run `7fc1a6ec5d1e`, 12,345.9758 kWh, 0.92 s |
 | 15-minute benchmark, 4.1.0 | run `599b47502877`, 12,345.9758 kWh, 2.07 s |
 
