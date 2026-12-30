@@ -11,6 +11,7 @@ from .layout import LayoutError
 from .results import summary
 from .simulate import Plant, simulate
 from .study import ENGINE
+from .trace import working
 from .weather import WeatherError, arrays, check
 from .wiring import WiringError
 
@@ -48,7 +49,7 @@ def run_series(design, weather_document, profiles, parameter, values, progress=l
         notes = check(weather, weather_document, design["site"])
     except WeatherError as exc:
         return None, _refuse(exc)
-    complete, rows = 8759 <= float(weather["hours"].sum()) <= 8785, []
+    complete, rows, trace = 8759 <= float(weather["hours"].sum()) <= 8785, [], []
     for k, value in enumerate(values):
         progress(k / len(values), f"{label} {value:g} {unit}")
         row = {"value": value, "problem": None, "energy_kwh": None, "yield_kwh_per_kw": None, "performance_ratio": None, "dc_kw": None, "ac_kw": None, "modules": None, "shade_percent": None, "limit_percent": None, "saving": None}
@@ -64,12 +65,14 @@ def run_series(design, weather_document, profiles, parameter, values, progress=l
         # Shade costs light and then current. Both together, as one part of the energy.
         shade = 100 * (1 - (1 - lost["near"] / 100) * (1 - lost["electrical_shade"] / 100))
         row |= {k: result["totals"][k] for k in ("energy_kwh", "yield_kwh_per_kw", "performance_ratio")} | {"dc_kw": result["plant"]["dc_kw"], "ac_kw": result["plant"]["ac_kw"], "modules": result["plant"]["modules"], "shade_percent": shade, "limit_percent": lost["clipping"]}
+        trace.append({"value": value, "steps": working(plant, answer, weather), "bill": None})
         operation = design["operation"]
         if operation and operation["tariff"]:
             # Without the years: the cost to build would have to change with the size, and nobody has given that.
-            row["saving"] = operate.evaluate(operation | {"money": None}, answer["year"], weather, profiles or {}, complete, year=design["conditions"]["year"])[0]["bill"]["saving"]
+            trace[-1]["bill"] = operate.evaluate(operation | {"money": None}, answer["year"], weather, profiles or {}, complete, year=design["conditions"]["year"])[0]["bill"]
+            row["saving"] = trace[-1]["bill"]["saving"]
     if all(r["problem"] for r in rows):
         return None, _notes([("DESIGN_IMPOSSIBLE", "error", f"None of the values can be built. {rows[0]['problem']}")])
     currency = design["operation"]["tariff"]["currency"] if design["operation"] and design["operation"]["tariff"] else None
     progress(1.0, "result")
-    return {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), "parameter": parameter, "label": label, "unit": unit, "currency": currency, "complete_year": complete, "rows": rows}, _notes(notes)
+    return {"schema_version": "1.0.0", "status": "completed", "engine": ENGINE, "engine_version": version("qe-pv"), "parameter": parameter, "label": label, "unit": unit, "currency": currency, "complete_year": complete, "rows": rows, "working": trace}, _notes(notes)

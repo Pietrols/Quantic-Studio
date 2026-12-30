@@ -14,6 +14,7 @@ from qe_pv.plant.operation import (
     evaluate,
     exceedance,
     outages_of,
+    sun_to_demand,
 )
 
 ALL, YEAR = list(range(7)), list(range(1, 13))
@@ -219,3 +220,27 @@ def test_power_balance_of_every_interval():
         assert come == pytest.approx(f["served"] + f["exported"] + f["charged"] + f["dumped"], abs=1e-9), turn
         assert f["served"] + f["unmet"] == pytest.approx(demand + np.maximum(0, -sun), abs=1e-9) and min(v.min() for v in f.values()) > -1e-9
         assert not np.any((f["charged"] > 1e-9) & (f["discharged"] > 1e-9)) and state.min() >= (10 if battery else 0) - 1e-9
+
+
+def test_demand_covered_by_the_sun():
+    """Only sun that reaches the demand counts: not what a generator burns, and from a battery only the part that came from the sun."""
+    closed = {"import_limit_kw": 0, "export_limit_kw": 0, "outages": []}
+    def covered(sun, demand, on, **change):
+        f, state = solve(sun, demand, on, **change)
+        return sun_to_demand(copy.deepcopy(BASE) | change, f, state, np.ones(len(sun)))
+    assert covered([0], [5], [1], generator=GENERATOR | {"with_grid": True}, grid=closed).tolist() == [0]
+    assert covered([30, 50], [40, 20], [1, 1]).tolist() == [30, 20]
+    # The battery starts with 50 kWh that are not from the sun and takes 40 x 0.9 = 36 kWh of sun. So 36 / 86 of what it gives is sun.
+    assert covered([60, 0, 0], [20, 20, 20], [1, 1, 1], battery=BATTERY) == pytest.approx([20, 20 * 36 / 86, 20 * 36 / 86])
+    # Filled from the grid at night it holds no sun at all.
+    night = BATTERY | {"use": "hours", "grid_charge_hours": [0], "discharge_hours": [1]}
+    assert covered([0, 0], [20, 20], [1, 1], battery=night).tolist() == [0, 0]
+
+
+def test_covered_share_in_the_answer():
+    n = 24
+    weather = days(1)
+    operation = copy.deepcopy(BASE) | {"grid": {"import_limit_kw": 0, "export_limit_kw": 0, "outages": []}, "generator": GENERATOR | {"with_grid": True}}
+    operation["demand"]["weekday_kw"] = [5.0] * 24
+    answer, _ = evaluate(operation, lambda year: (np.zeros(n), np.zeros(n)), weather, {}, False)
+    assert answer["shares"]["covered_percent"] == 0 and answer["energy"]["dumped_kwh"] == 15 * 24
