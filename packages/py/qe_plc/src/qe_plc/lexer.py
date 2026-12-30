@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from fractions import Fraction
 
 from .errors import PlcError
 
@@ -19,6 +20,10 @@ UNSUPPORTED = {"FOR", "WHILE", "REPEAT", "CASE", "FUNCTION", "FUNCTION_BLOCK", "
 
 # Declared TIME range in milliseconds (docs/specs/structured-text-subset.md section 4).
 TIME_MIN, TIME_MAX = -(2**31), 2**31 - 1
+# Largest finite IEEE 754 binary32 value: (2 - 2**-23) * 2**127. REAL is binary32 (section 4).
+REAL_MAX = (2 - 2**-23) * 2.0**127
+# Longest number accepted in a literal. Every value of every type fits in far fewer digits (choice).
+MAX_DIGITS = 38
 
 
 @dataclass(frozen=True)
@@ -37,15 +42,30 @@ _OPS = [":=", "<=", ">=", "<>", "**", "=", "<", ">", "+", "-", "*", "/", "(", ")
 
 
 def time_literal_ms(body: str, sign: str, line: int, column: int) -> int:
-    total = 0.0
+    total = Fraction(0)  # exact: in floating point 1.001 s is not a whole number of milliseconds
     for amount, unit in _TIME_PART.findall(body):
-        total += float(amount) * _UNIT_MS[unit.lower()]
-    if total != int(total):
+        if len(amount) > MAX_DIGITS:
+            raise PlcError("LITERAL_LENGTH", f"A number in a TIME literal has more than {MAX_DIGITS} characters",
+                           line, column)
+        total += Fraction(amount) * _UNIT_MS[unit.lower()]
+    if total.denominator != 1:
         raise PlcError("TIME_PRECISION", "TIME literals resolve to whole milliseconds", line, column)
     value = -int(total) if sign else int(total)
     if not TIME_MIN <= value <= TIME_MAX:
         raise PlcError("TIME_OVERFLOW", f"{value} ms is outside TIME ({TIME_MIN} to {TIME_MAX} ms)", line, column)
     return value
+
+
+def _number(text: str, kind: str, line: int, column: int):
+    if kind == "REAL":
+        value = float(text)
+        if value > REAL_MAX:
+            raise PlcError("REAL_RANGE", "The literal is outside REAL (largest value about 3.4028235e38)", line, column)
+        return value
+    digits = text.lstrip("0") or "0"
+    if len(digits) > MAX_DIGITS:
+        raise PlcError("LITERAL_LENGTH", f"A whole number has more than {MAX_DIGITS} digits", line, column)
+    return int(digits)
 
 
 def tokenize(source: str) -> list[Token]:
@@ -87,7 +107,7 @@ def tokenize(source: str) -> list[Token]:
         if match:
             text = match[0]
             kind = "REAL" if "." in text else "INT"
-            tokens.append(Token(kind, text, float(text) if kind == "REAL" else int(text), start_line, start_column))
+            tokens.append(Token(kind, text, _number(text, kind, start_line, start_column), start_line, start_column))
             advance(text)
             continue
         match = re.compile(r"[A-Za-z_][A-Za-z0-9_]*").match(source, i)

@@ -23,6 +23,11 @@ BLOCKS = {
     "CTUD": ({"CU": "BOOL", "CD": "BOOL", "R": "BOOL", "LD": "BOOL", "PV": "INT"},
              {"QU": "BOOL", "QD": "BOOL", "CV": "INT"}),
 }
+# Declared limits of the subset (choice). The parser, checker and scan engine walk a program recursively,
+# so a program beyond them gets a diagnostic at its position instead of exhausting the interpreter stack.
+MAX_IF_NESTING = 64
+MAX_EXPRESSION_NESTING = 40  # parentheses and unary operators inside one another
+MAX_EXPRESSION_DEPTH = 200  # operators that depend on one another, for example a + b + c + ...
 SECTIONS = {"VAR_INPUT": "input", "VAR_OUTPUT": "output", "VAR": "var"}
 
 
@@ -31,6 +36,7 @@ class Expr:
     line: int
     column: int
     type: str = ""
+    depth: int = 1  # operators on the longest path below this node, plus one
 
 
 @dataclass
@@ -115,6 +121,7 @@ class _Parser:
         self.lines = source.splitlines()
         self.tokens = tokenize(source)
         self.i = 0
+        self.ifs = self.nesting = 0
 
     # token helpers
     def peek(self, offset=0) -> Token:
@@ -137,6 +144,19 @@ class _Parser:
             return self.take()
         found = token.text or "end of program"
         raise PlcError("SYNTAX", f"Expected {text} but found {found}", token.line, token.column)
+
+    def operator(self, token: Token, left: Expr, right: Expr, op: str) -> Binary:
+        depth = 1 + max(left.depth, right.depth)
+        if depth > MAX_EXPRESSION_DEPTH:
+            raise PlcError("EXPRESSION_LIMIT", f"The expression chains more than {MAX_EXPRESSION_DEPTH - 1} operators; "
+                           "split it into several statements", token.line, token.column)
+        return Binary(token.line, token.column, depth=depth, op=op, left=left, right=right)
+
+    def nest(self, token: Token):
+        self.nesting += 1
+        if self.nesting > MAX_EXPRESSION_NESTING:
+            raise PlcError("NESTING_LIMIT", f"More than {MAX_EXPRESSION_NESTING} nested parentheses or unary operators",
+                           token.line, token.column)
 
     def name(self) -> Token:
         token = self.peek()
@@ -267,6 +287,9 @@ class _Parser:
 
     def if_statement(self):
         first = self.expect("IF")
+        self.ifs += 1
+        if self.ifs > MAX_IF_NESTING:
+            raise PlcError("NESTING_LIMIT", f"More than {MAX_IF_NESTING} nested IF statements", first.line, first.column)
         branches = []
         start = self.peek()
         condition = self.expression()
@@ -280,6 +303,7 @@ class _Parser:
         otherwise = self.statements({"END_IF"}) if self.accept("ELSE") else None
         self.expect("END_IF")
         self.expect(";")
+        self.ifs -= 1
         return If(branches, otherwise, first.line, first.column)
 
     # expressions, lowest precedence first (Bolton Table 6.3, p. 168)
@@ -296,27 +320,32 @@ class _Parser:
             op = self.take()
             right = self.binary(level + 1)
             name = "AND" if op.text == "&" else op.text
-            left = Binary(op.line, op.column, op=name, left=left, right=right)
+            left = self.operator(op, left, right, name)
         return left
 
     def unary(self):
         token = self.peek()
         if self.accept("-") or self.accept("NOT"):
-            return Unary(token.line, token.column, op=token.text, operand=self.unary())
+            self.nest(token)
+            operand = self.unary()
+            self.nesting -= 1
+            return Unary(token.line, token.column, depth=1 + operand.depth, op=token.text, operand=operand)
         return self.power()
 
     def power(self):
         left = self.primary()
         while self.peek().text == "**" and self.peek().kind == "OP":
             op = self.take()
-            left = Binary(op.line, op.column, op="**", left=left, right=self.primary())
+            left = self.operator(op, left, self.primary(), "**")
         return left
 
     def primary(self):
         token = self.take()
         if token.kind == "OP" and token.text == "(":
+            self.nest(token)
             expr = self.expression()
             self.expect(")")
+            self.nesting -= 1
             return expr
         if token.kind in ("INT", "REAL", "TIME"):
             return Literal(token.line, token.column, value=token.value, type=token.kind)

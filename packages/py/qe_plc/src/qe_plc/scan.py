@@ -123,15 +123,10 @@ class ScanEngine:
         if node.type == "TIME":
             return _time(left + right if op == "+" else left - right, node)
         try:
-            if op == "+":
-                return float(left) + float(right)
-            if op == "-":
-                return float(left) - float(right)
-            if op == "*":
-                return float(left) * float(right)
-            if op == "/":
-                return float(left) / float(right)
-            result = float(left) ** float(right)
+            left, right = float(left), float(right)
+            result = (left + right if op == "+" else left - right if op == "-" else left * right if op == "*"
+                      else left / right if op == "/" else left**right)
+            # An infinity must stop the run here: compared with a limit it would look like a valid number.
             if isinstance(result, complex) or not math.isfinite(result):
                 raise ValueError("no real result")
             return result
