@@ -1486,7 +1486,7 @@ Change record: none
 
 ### WP-5.04 Automation workspace in the workbench
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit aa6975b | 2026-12-31
 Lane: U (Claude), integration with Phase 4
 Depends on: WP-5.02, WP-5.03
 Owned paths: `apps/web/**`, `examples/automation/**`, `packages/py/qe_api/**`, `docs/api/v1.md`
