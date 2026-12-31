@@ -13,7 +13,6 @@ const net = JSON.parse(
   ),
 );
 const projects: Record<string, string> = { alpha: "model-a", beta: "model-b" };
-vi.mock("../src/GraphCanvas", () => ({ GraphCanvas: () => <div>canvas</div> }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
