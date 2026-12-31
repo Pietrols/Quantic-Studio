@@ -1,6 +1,7 @@
 """Signals and circuits together (WP-6.29) and ideal switches (WP-6.30)."""
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -238,3 +239,12 @@ def test_the_controller_inside_a_subsystem_and_the_same_bytes_twice():
     _, (v,), _ = run_mixed(m)
     assert v[-1] == pytest.approx(2, abs=1e-3)
     assert json.dumps(compile_model(m), sort_keys=True) == json.dumps(compile_model(json.loads(json.dumps(m))), sort_keys=True)
+
+
+def test_a_search_that_fails_while_an_event_is_located_shortens_the_step(tmp_path):
+    """A gain of 1e160: the step is found, a shorter one inside it is not. A shorter step from the start is then the way on."""
+    m = json.loads((Path(__file__).resolve().parents[4] / "examples/circuit/dc-drive.json").read_text(encoding="utf-8"))
+    m["solver"] |= {"stop_s": 0.1, "max_steps": 3000}
+    next(e for e in m["systems"][0]["elements"] if e["id"] == "controller")["parameters"]["gain"] = 1e160
+    r = transient(m, tmp_path)
+    assert validate_result(r) == [] and (r["status"] == "complete" or r["diagnostics"][0]["code"] in ("STEP_TOO_SMALL", "STEP_LIMIT"))
