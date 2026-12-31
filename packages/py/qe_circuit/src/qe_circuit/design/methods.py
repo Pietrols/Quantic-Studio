@@ -13,7 +13,7 @@ from scipy import linalg, optimize, signal
 from qe_circuit.base import show
 
 from .analysis import frequency_response, margins, step
-from .linear import LTI, fault, ss, tf
+from .linear import LTI, fault, fitting, square, ss, takes, tf
 
 ASTROM = "Astrom and Hagglund, PID Controllers, 2nd ed (1995)"
 SEBORG = "Seborg et al., Process Dynamics and Control, 4th ed (2017)"
@@ -37,6 +37,7 @@ class Proposal:
 # ---- what a rule needs to know about the process ----------------------------------------------------------------------------------
 
 
+@takes(process="system")
 def ultimate(process):
     """Gain at which the loop with a proportional controller just swings, and the period of that swing."""
     m = [g for g in margins(process)["gain_margins"] if g["margin"] > 0]
@@ -46,6 +47,7 @@ def ultimate(process):
     return first["margin"], 2 * math.pi / first["frequency"]
 
 
+@takes(process="system", t="reals", y="reals", size="number")
 def reaction_curve(process=None, *, t=None, y=None, size=1.0):
     """Features of a step response: gain, steepest slope, and the tangent there with its apparent dead time L and height a.
 
@@ -55,7 +57,9 @@ def reaction_curve(process=None, *, t=None, y=None, size=1.0):
     """
     if process is not None:
         t, y = step(process, points=8001)
-    t, y = np.asarray(t, dtype=float), np.asarray(y, dtype=float) / size
+    if t is None or y is None or t.shape != y.shape or t.ndim != 1 or len(t) < 3 or np.diff(t).min() <= 0 or not size:
+        fault("Measured values need times that rise, one value for each, at least three of them, and a size of the step that is not 0", "ARGUMENT")
+    y = y / size
     y = y - y[0]
     slope = np.gradient(y, t)
     sign = 1.0 if abs(slope.max()) >= abs(slope.min()) else -1.0
@@ -91,6 +95,7 @@ def _pid(method, source, k, ti, td, rows, notes=()):
     return p
 
 
+@takes(a="number", dead="number", kind="text")
 def ziegler_nichols_step(a, dead, kind="PID"):
     """Table 4.1, p. 136: P 1/a; PI 0.9/a, 3L; PID 1.2/a, 2L, L/2."""
     if a <= 0 or dead <= 0:
@@ -101,6 +106,7 @@ def ziegler_nichols_step(a, dead, kind="PID"):
                 ["Aims at a decay of one quarter per swing, which overshoots much: a start for fine tuning."])
 
 
+@takes(ku="number", tu="number", kind="text")
 def ziegler_nichols_frequency(ku, tu, kind="PID"):
     """Table 4.2, p. 137: P 0.5 Ku; PI 0.4 Ku, 0.8 Tu; PID 0.6 Ku, 0.5 Tu, 0.125 Tu."""
     c, i, d = {"P": (0.5, math.inf, 0.0), "PI": (0.4, 0.8, 0.0), "PID": (0.6, 0.5, 0.125)}[_kind(kind)]
@@ -109,6 +115,7 @@ def ziegler_nichols_frequency(ku, tu, kind="PID"):
                 ["Aims at a decay of one quarter per swing, which overshoots much: a start for fine tuning.", "Other books print slightly different factors for PI."])
 
 
+@takes(gain="number", tau="number", theta="number", closed_loop="number", kind="text")
 def lambda_tuning(gain, tau, theta, closed_loop=None, kind="PI"):
     """Internal model control for K exp(-theta s) / (tau s + 1), table 12.1, with tau_c = theta when no wish is given (table 12.3, p. 210)."""
     c = theta if closed_loop is None else closed_loop
@@ -124,6 +131,7 @@ def lambda_tuning(gain, tau, theta, closed_loop=None, kind="PI"):
                 [(row[0], f"Kp = {show(gain)}, tau = {show(tau)}, theta = {show(theta)}, tau_c = {show(c)}", f"K = {show(k)}, Ti = {show(ti)}, Td = {show(td)}")])
 
 
+@takes(gain="number", tau="number", theta="number", closed_loop="number")
 def simc(gain, tau, theta, closed_loop=None):
     """Like lambda tuning for PI, with Ti at most 4 (tau_c + theta), so that a slow process still rejects load disturbances."""
     c = theta if closed_loop is None else closed_loop
@@ -134,6 +142,7 @@ def simc(gain, tau, theta, closed_loop=None):
                 [("K = tau / (Kp (tau_c + theta)), Ti = min(tau, 4 (tau_c + theta))", f"Kp = {show(gain)}, tau = {show(tau)}, theta = {show(theta)}, tau_c = {show(c)}", f"K = {show(k)}, Ti = {show(ti)}")])
 
 
+@takes(gain="number", tau="number", theta="number", kind="text")
 def amigo(gain, tau, theta, kind="PI"):
     """Tables 12.5 and 12.6, p. 212, for K exp(-theta s) / (tau s + 1). Needs theta > 0.
 
@@ -160,6 +169,7 @@ def _kind(kind):
     return kind
 
 
+@takes(k="number", ti="time", td="number", n="number")
 def pid_system(k, ti=math.inf, td=0.0, n=10.0):
     """The controller as a linear system, with the derivative filtered at n / Td."""
     out = tf([k], [1.0])
@@ -173,6 +183,7 @@ def pid_system(k, ti=math.inf, td=0.0, n=10.0):
 # ---- lead and lag --------------------------------------------------------------------------------------------------------------------
 
 
+@takes(process="system", phase_margin="number", crossover="number")
 def lead(process, phase_margin, crossover):
     """Lead compensator K (1 + s T a) / (1 + s T) with its greatest phase at the wanted crossover.
 
@@ -193,6 +204,7 @@ def lead(process, phase_margin, crossover):
     return p
 
 
+@takes(process="system", phase_margin="number", error_constant="number", reserve="number")
 def lag(process, phase_margin, error_constant, reserve=6.0):
     """Lag compensator K (1 + s T) / (1 + s T b): the static gain rises to the wanted error constant, the crossover stays low.
 
@@ -230,17 +242,20 @@ def _span(g):
 # ---- state feedback -------------------------------------------------------------------------------------------------------------------
 
 
+@takes(a="reals", b="reals")
 def controllable_rank(a, b):
     """Rank by the staircase of reachable directions, which does not take powers of A."""
     from .linear import _reachable
-    return len(_reachable(np.atleast_2d(a), np.atleast_2d(b), np.zeros((1, len(np.atleast_2d(a)))), 1e-9)[0])
+    a = square(a)
+    return len(_reachable(a, fitting(b, len(a), "B"), np.zeros((1, len(a))), 1e-9)[0])
 
 
+@takes(a="reals", b="reals", poles="roots")
 def place(a, b, poles):
     """K of u = -K x that puts the poles of A - B K where asked."""
-    a, b = np.atleast_2d(np.asarray(a, dtype=float)), np.atleast_2d(np.asarray(b, dtype=float))
+    a = square(a)
     n = len(a)
-    b = b.reshape(n, -1)
+    b = fitting(b, n, "B")
     p = np.asarray(poles, dtype=complex).ravel()
     if len(p) != n:
         fault(f"{n} poles are needed")
@@ -265,10 +280,13 @@ def place(a, b, poles):
     return out
 
 
+@takes(a="reals", b="reals", q="reals", r="reals", dt="number")
 def lqr(a, b, q, r, dt=0.0):
     """K that makes the integral of x' Q x + u' R u least, from the Riccati equation."""
-    a, b, q, r = (np.atleast_2d(np.asarray(m, dtype=float)) for m in (a, b, q, r))
-    b = b.reshape(len(a), -1)
+    a, q, r = square(a), np.atleast_2d(q), np.atleast_2d(r)
+    b = fitting(b, len(a), "B")
+    if q.shape != a.shape or r.shape != (b.shape[1], b.shape[1]):
+        fault(f"Q must be {len(a)} x {len(a)} and R {b.shape[1]} x {b.shape[1]}; they are {q.shape[0]} x {q.shape[1]} and {r.shape[0]} x {r.shape[1]}")
     if not np.allclose(q, q.T) or np.linalg.eigvalsh(q).min() < -1e-10 * max(1, np.abs(q).max()):
         fault("Q must be symmetric without negative eigenvalues")
     if not np.allclose(r, r.T) or np.linalg.eigvalsh(r).min() <= 0:
@@ -284,25 +302,34 @@ def lqr(a, b, q, r, dt=0.0):
     return p
 
 
+@takes(a="reals", c="reals", poles="roots")
 def observer(a, c, poles):
     """L of xh' = A xh + B u + L (y - C xh): pole placement for the transposed system."""
-    p = place(np.atleast_2d(a).T, np.atleast_2d(np.asarray(c, dtype=float)).reshape(-1, len(np.atleast_2d(a))).T, poles)
+    a = square(a)
+    p = place(a.T, fitting(np.atleast_2d(c).T, len(a), "C"), poles)
     out = Proposal("Observer", {"L": p["K"].T, "poles": p["poles"]}, "det(s I - A + L C) = product of (s - p)")
     out.row("place(A', C', poles)'", p.working[0]["substituted"], f"L = {show(p['K'].T)}")
     return out
 
 
+@takes(a="reals", c="reals", q="reals", r="reals", dt="number")
 def kalman(a, c, q, r, dt=0.0):
     """Steady gain of the Kalman filter for process noise of density Q on the states and measurement noise R."""
-    p = lqr(np.atleast_2d(a).T, np.atleast_2d(np.asarray(c, dtype=float)).reshape(-1, len(np.atleast_2d(a))).T, q, r, dt)
+    a = square(a)
+    p = lqr(a.T, fitting(np.atleast_2d(c).T, len(a), "C"), q, r, dt)
     out = Proposal("Kalman filter", {"L": p["K"].T, "P": p["S"], "poles": p["poles"]}, "Dual of the linear quadratic regulator")
     out.row("lqr(A', C', Q, R)'", p.working[0]["substituted"], f"L = {show(p['K'].T)}" + (" (gain for the predicted state)" if dt else ""))
     return out
 
 
+@takes(process="system", k="reals", gain="reals")
 def output_feedback(process, k, gain):
     """The controller that estimates the states and feeds them back, as a system from y to u (without the minus sign of the loop)."""
-    k, gain = np.atleast_2d(k), np.atleast_2d(gain).reshape(process.order, -1)
+    if not process.order:
+        fault("The process has no states to estimate")
+    k, gain = fitting(np.atleast_2d(k).T, process.order, "K").T, fitting(gain, process.order, "L")
+    if (len(k), gain.shape[1]) != (process.inputs, process.outputs):
+        fault("K needs one row for each input of the process and L one column for each output")
     return LTI(process.a - process.b @ k - gain @ process.c + gain @ process.d @ k, gain, k, np.zeros((k.shape[0], gain.shape[1])), process.dt)
 
 
