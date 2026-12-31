@@ -327,8 +327,8 @@ def _records(model, flat, index, signals):
     for item in asked or []:
         path = "/".join(x for x in (item.get("system_path", model["root_system"]), item["element"]) if x)
         source = (path, item["port"])
-        if path in flat.elements and source not in index:
-            source = flat.source(source)
+        if source not in index:       # an input: what feeds it; an output of a subsystem: what feeds its inner port
+            source = flat.source(source if path in flat.elements else (f"{path}/{item['port']}", "in")) or source
         if source not in index:
             raise CircuitError("MISSING_LINK", f"No signal {item['port']!r} at {path!r} to record", path, item["port"], "record")
         rows.append((item.get("label") or "/".join(path.split("/")[1:]) + "." + item["port"], source))
