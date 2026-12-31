@@ -188,6 +188,8 @@ class System:
         for part in self.parts:
             for terminal in part.terminals:
                 at.setdefault((part.path, terminal), f"{part.path}.{terminal}")      # an open end is a node of its own
+            if part.type == "ground":
+                grounded.add(at[(part.path, "t")])                                   # also one that is joined to nothing
         self.at = at
         if not grounded and any(kind == "electrical" for p in self.parts for kind in p.terminals.values()):
             raise CircuitError("NO_GROUND", "The circuit has no ground. Voltages are differences, so one node must be named 0 V: add a ground.", ir["model_id"], "elements", "model")

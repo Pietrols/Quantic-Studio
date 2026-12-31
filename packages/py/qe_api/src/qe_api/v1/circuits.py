@@ -21,8 +21,9 @@ from qe_circuit.catalogue import catalogue
 from qe_circuit.project import (
     ENGINE,
     IDENTITY,
+    CircuitError,
     WaveformError,
-    check_circuit,
+    bill_of_materials,
     check_document,
     differences,
     element_ports,
@@ -31,11 +32,13 @@ from qe_circuit.project import (
     parse_goals,
     readings,
     record,
+    refusals,
     rows,
     run_circuit,
     validate_document,
     view,
 )
+from qe_circuit.rules import bill_csv
 from qe_circuit.waveforms import WaveformReader
 from qe_core.results import ResultStore
 from qe_report import PDFRenderError
@@ -66,7 +69,7 @@ class Start(Strict):
 
 class Elements(Strict):
     model: dict[str, Any]
-    elements: list[dict[str, Any]]
+    elements: list[dict[str, Any]] = []
 
 
 def execute(payload):
@@ -235,6 +238,15 @@ def register(api, store, jobs, lock):
         circuits, problems = check_document(body.data)
         return {"circuits": [c | {"diagnostics": [d.to_dict() for d in c["diagnostics"]]} for c in circuits], "diagnostics": [d.to_dict() for d in problems]}
 
+    @api.post("/circuits/bill")
+    def parts(body: Elements, format: Literal["json", "csv"] = "json"):
+        """Bill of materials of a model, saved or not. Equal parts are one row."""
+        try:
+            found = bill_of_materials(body.model)
+        except CircuitError as exc:
+            raise StoreError(422, exc.diagnostics if hasattr(exc, "diagnostics") else [exc.diagnostic()]) from exc
+        return Response(bill_csv(found), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{body.model["model_id"]}-parts.csv"'}) if format == "csv" else {"parts": found}
+
     @api.post("/projects/{project}/circuits/runs", status_code=202)
     def start(project: str, body: Start):
         """Runs a saved circuit. The etag says which version the user sees; an older one is refused before any engine starts."""
@@ -245,7 +257,7 @@ def register(api, store, jobs, lock):
         if problems:
             raise StoreError(422, problems)
         model = circuit(found, body.circuit_id)["model"]
-        problems = check_circuit(model)[1]
+        problems = refusals(model)
         if problems:
             raise StoreError(422, problems)
         return begin(CircuitJob(project, store.folder(project), {"model": model}, found["etag"], jobs.runner.timeout_s), body.circuit_id)
@@ -342,7 +354,7 @@ def register(api, store, jobs, lock):
         """Calculates a stored run again from the model stored with it and compares every number. The project is not touched."""
         run, folder = stored(project, identifier, run_id), waves(project, identifier, run_id)
         model = run["trace"]["input"]["model"]
-        problems = check_circuit(model)[1]
+        problems = refusals(model)
         if problems:
             raise StoreError(422, problems)
         job = ReplayJob(project, store.folder(project), {"model": model}, run["envelope"]["model_revision"], jobs.runner.timeout_s, stored={"run_id": run_id, "waves": folder, "status": run["result"]["status"]})

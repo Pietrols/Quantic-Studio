@@ -1,4 +1,4 @@
-"""qe circuit: check and run the circuits of a project folder, with the functions that the API uses."""
+"""qe circuit: check and run the circuits of a project folder and list their parts, with the functions that the API uses."""
 import json
 import shutil
 import sys
@@ -8,15 +8,17 @@ from pathlib import Path
 from qe_circuit.project import (
     ENGINE,
     WaveformError,
-    check_circuit,
+    bill_of_materials,
     check_document,
     find,
     input_hash,
     parse_goals,
     record,
+    refusals,
     run_circuit,
     validate_document,
 )
+from qe_circuit.rules import bill_csv
 from qe_report import PDFRenderError
 from qe_report.circuit import render_circuit_page, render_circuit_report
 
@@ -24,8 +26,8 @@ FILES = ("results.json", "model.json", "report.md", "report.pdf", "waveforms.jso
 
 
 def add_parser(commands):
-    parser = commands.add_parser("circuit", help="Check or run the circuits of a project folder")
-    parser.add_argument("action", choices=["check", "run"])
+    parser = commands.add_parser("circuit", help="Check or run the circuits of a project folder, or list their parts")
+    parser.add_argument("action", choices=["check", "run", "bill"])
     parser.add_argument("project", help="Folder with circuits.json")
     parser.add_argument("--circuit", help="Id of the circuit; needed to run when there are several")
     parser.add_argument("--out", default="out", help="Folder for results.json, model.json, the waveforms and the report")
@@ -48,8 +50,9 @@ def run(args, print_diagnostics):
         circuits, problems = check_document(document)
         found = [*problems, *(d for c in circuits for d in c["diagnostics"])]
         print_diagnostics(found)
-        print(f"check: {len(circuits)} circuits, {len(found)} problems")
-        return 2 if found else 0
+        bad = sum(d.severity == "error" for d in found)
+        print(f"check: {len(circuits)} circuits, {bad} errors, {len(found) - bad} warnings")
+        return 2 if bad else 0
     problems = validate_document(document)
     if problems:
         print_diagnostics(problems)
@@ -60,10 +63,13 @@ def run(args, print_diagnostics):
         print(f"ERROR UNKNOWN_CIRCUIT: --circuit is one of {', '.join(names) or 'none; the project has no circuit'}", file=sys.stderr)
         return 2
     model, out = row["model"], Path(args.out)
-    problems = check_circuit(model)[1]
+    problems = refusals(model)
     if problems:
         print_diagnostics(problems)
         return 2
+    if args.action == "bill":
+        print(bill_csv(bill_of_materials(model)), end="")
+        return 0
     out.mkdir(parents=True, exist_ok=True)
     pending = out / ".pending"
     shutil.rmtree(pending, ignore_errors=True)

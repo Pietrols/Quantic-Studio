@@ -19,6 +19,7 @@ from .catalogue import ports_of
 from .compile import ModelFault, compile_model, describe
 from .errors import CircuitError
 from .measure import crossing_time, effective, step_info, summary, value_at
+from .rules import bill, rules, structure
 from .study import transient
 from .waveforms import WaveformError, WaveformReader
 
@@ -73,12 +74,31 @@ def check_circuit(model):
             except (CircuitError, TypeError, ValueError, KeyError):
                 rows[element["id"]] = []                             # the check below names the reason
     try:
-        compile_model(model)
+        ir = compile_model(model)
     except ModelFault as exc:
         return ports, exc.diagnostics
     except CircuitError as exc:
         return ports, [exc.diagnostic()]
-    return ports, []
+    return ports, [*structure(model), *rules(ir)] if ir["parts"] else []
+
+
+def refusals(model):
+    """What stops a run. Warnings do not."""
+    return [d for d in check_circuit(model)[1] if d.severity == "error"]
+
+
+def bill_of_materials(model):
+    """Rows of rules.bill. Raises CircuitError when the model is not complete."""
+    ir, drawn = compile_model(model), {}
+    systems = {s["id"]: s for s in model["systems"]}
+
+    def visit(system, path):
+        for e in system["elements"]:
+            drawn[f"{path}/{e['id']}"] = e
+            if e["type"] == "subsystem":
+                visit(systems[e["system"]], f"{path}/{e['id']}")
+    visit(systems[model["root_system"]], model["root_system"])
+    return bill(ir, drawn)
 
 
 def element_ports(element, model):
@@ -260,4 +280,4 @@ def differences(a, b, most=20):
     return out
 
 
-__all__ = ["ENGINE", "NAME", "WaveformError", "blocks", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "parse_goals", "readings", "record", "rows", "run_circuit", "validate_document", "view"]
+__all__ = ["ENGINE", "NAME", "CircuitError", "WaveformError", "bill_of_materials", "blocks", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "parse_goals", "readings", "record", "refusals", "rows", "run_circuit", "validate_document", "view"]
