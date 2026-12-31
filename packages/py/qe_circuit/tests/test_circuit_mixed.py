@@ -248,3 +248,15 @@ def test_a_search_that_fails_while_an_event_is_located_shortens_the_step(tmp_pat
     next(e for e in m["systems"][0]["elements"] if e["id"] == "controller")["parameters"]["gain"] = 1e160
     r = transient(m, tmp_path)
     assert validate_result(r) == [] and (r["status"] == "complete" or r["diagnostics"][0]["code"] in ("STEP_TOO_SMALL", "STEP_LIMIT"))
+
+
+@pytest.mark.parametrize("method", ["trapezoidal", "gear2"])
+def test_recorded_currents_of_a_switched_circuit_add_up_to_zero(method):
+    """Coil, capacitor, load and a diode with a junction capacitance, also at the two points of every switching instant."""
+    m = mixed([("V", "voltage_source", {"dc": 20}), ("d", "pwm", {"frequency": 2e4}), ("half", "constant", {"value": 0.4}), ("S", "ideal_switch", {"on_resistance": 0.05}), ("D", "diode", {"junction_capacitance": 1e-9, "transit_time": 1e-8}),
+               ("L", "inductor", {"inductance": 1e-4}), ("C", "capacitor", {"capacitance": 1e-5}), ("R", "resistor", {"resistance": 5}), ("g", "ground", {})],
+              [("half", "d.duty"), ("d.gate", "S.gate")], ["V.p S.p", "S.n D.n L.p", "L.n C.p R.p", "V.n D.p C.n R.n g.t"], "S.i D.i L.i C.i R.i", stop_s=5e-4, method=method)
+    t, (s, d, coil, c, r), _ = run_mixed(m)
+    assert np.count_nonzero(np.diff(t) == 0) >= 15
+    size = max(abs(coil).max(), abs(s).max())
+    assert abs(coil - c - r).max() < 1e-6 * size and abs(s + d - coil).max() < 1e-6 * size

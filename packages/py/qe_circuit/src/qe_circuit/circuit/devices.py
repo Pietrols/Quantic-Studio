@@ -97,6 +97,8 @@ class Device(Part):
     def charging(self, now, pin):
         if not self.stores:
             return 0.0
+        if now.flow is not None:
+            return now.charging(self, pin)
         v = [now.v(k) for k in self.pins]
         c = self.load(v, None if self.settled is None else self.settled(v), 0.0)[3]
         n = len(self.pins)

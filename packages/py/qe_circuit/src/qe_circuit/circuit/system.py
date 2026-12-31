@@ -126,6 +126,10 @@ class System:
         self.at_rows = np.array([k for idx in self.places for k in idx], dtype=int)
         self.at_slopes = np.array([r * width + c for idx in self.places for r in idx for c in idx], dtype=int)
         self.storing = any(d.stores for d in self.devices)
+        self.pins = []                                       # charge at every pin of the devices, from the last call of load
+        counts = np.cumsum([0, *(len(idx) for idx in self.places)]).tolist()
+        self.first_pin = {d.path: k for d, k in zip(self.devices, counts, strict=False)}
+        self._inverse = None
         self.linear = not self.devices
         self.steep = any(d.steep for d in self.devices)
         self.nothing = np.zeros((n + 1, n + 1))
@@ -215,7 +219,7 @@ class System:
             v = [float(z[k]) for k in idx]
             i, _, _, c, _, _ = part.load(v, part.settled(v) if part.settled else None, 0.0)
             for j, row in enumerate(idx):
-                flow = i[j] + (sum(c[j * len(idx) + k] * dz[column] for k, column in enumerate(idx)) if c is not None else 0.0)
+                flow = i[j] + (now.charging(part, j) if now.flow is not None else sum(c[j * len(idx) + k] * dz[column] for k, column in enumerate(idx)) if c is not None else 0.0)
                 if row < top:
                     total += z[row] * flow
         return float(total)
@@ -317,6 +321,8 @@ class System:
                 q += cha if cha is not None else (0.0,) * len(idx)
                 cx += c if c is not None else (0.0,) * len(g)
 
+        self.pins = q
+
         def rows(x):
             return np.bincount(self.at_rows, x, n)
 
@@ -324,6 +330,29 @@ class System:
             return np.bincount(self.at_slopes, x, n * n).reshape(n, n)
         nothing = self.nothing
         return rows(i), rows(q) if self.storing else nothing[0], slopes(gx), slopes(cx) if self.storing else nothing, now, limited
+
+    def charging(self, z, used, dz):
+        """The current that charges each pin of the devices when the unknowns change by `dz` per second."""
+        out, values = [], z.tolist()
+        for part, idx, u in zip(self.devices, self.places, used, strict=True):
+            c = part.load([values[k] for k in idx], u, 0.0)[3]
+            n = len(idx)
+            out += [sum(c[j * n + k] * dz[column] for k, column in enumerate(idx) if column < len(dz)) if c is not None else 0.0 for j in range(n)]
+        return np.array(out)
+
+    def slope(self, z, used, rate):
+        """What changes how fast when the charge of every row grows by `rate`: the change of the unknowns, then the charging current of each pin of the devices.
+
+        Only voltages across a capacitance and currents through a coil have such a change. The others get the smallest one, which nothing reads.
+        """
+        n = self.size
+        if self._inverse is None or self.storing:
+            c = (self.C + (self.load(z, used)[3] if self.storing else 0.0))[:n, :n]
+            scale = np.abs(np.diag(c))
+            scale = np.where(scale > 0, 1 / np.sqrt(np.where(scale > 0, scale, 1.0)), 0.0)      # picofarads beside farads
+            self._inverse = scale[:, None] * np.linalg.pinv(scale[:, None] * c * scale, rcond=1e-12) * scale
+        dz = self._inverse @ rate[:n]
+        return np.concatenate([dz, self.charging(z, used, dz)]) if self.storing else dz
 
     # ---- what the drawing alone says -------------------------------------------------------------------------------------------------
 
@@ -408,12 +437,13 @@ def _path(chain, a, b):
 
 
 class Now:
-    """Readings of one instant for one part."""
+    """Readings of one instant for one part. `rate` is a slope as System.slope gives it; without the part for the pins, their currents come from the change of the voltages."""
     computed = None
 
     def __init__(self, system, z, rate=None, t=0.0, after=True):
         self.system, self.z, self.t, self.after = system, np.append(z, 0.0) if len(z) == system.size else z, t, after
-        self.dz = np.append(rate, 0.0) if rate is not None else np.zeros(system.size + 1)
+        self.dz = np.append(rate[: system.size], 0.0) if rate is not None else np.zeros(system.size + 1)
+        self.flow = rate[system.size :] if rate is not None and len(rate) > system.size else None
         self.kt = K * (system.temperature + ZERO_C)
 
     def of(self, part):
@@ -423,6 +453,9 @@ class Now:
 
     def v(self, a, b=None):
         return float(self.z[self.index[a]] - (self.z[self.index[b]] if b else 0.0))
+
+    def charging(self, part, pin):
+        return float(self.flow[self.system.first_pin[part.path] + pin])
 
     def rate(self, a, b):
         return float(self.dz[self.index[a]] - self.dz[self.index[b]])

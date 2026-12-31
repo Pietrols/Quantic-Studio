@@ -245,7 +245,7 @@ class Mixed(Transient):
             if a != b and t > self.start:
                 self.changes.append(Change(t, s.switching[k].path, a, b, float(v0[k]), float(i0[k]), float(v1[k]), float(i1[k])))
         if jumped:
-            self.emit(t, z[:-1], np.zeros(s.size), True)
+            self.emit(t, z[:-1], self._slope_at(t, z, used, True), True)
         self._mark(t, z)
         return z, used, charge, jumped
 

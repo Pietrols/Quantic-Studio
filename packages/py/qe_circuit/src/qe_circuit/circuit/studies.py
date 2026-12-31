@@ -36,7 +36,7 @@ class SmallNow(Now):
 
     def __init__(self, system, z, w, matrix):
         self.system, self.z, self.w, self.matrix = system, np.append(z, 0.0), w, matrix
-        self.dz = 1j * w * self.z
+        self.dz, self.flow = 1j * w * self.z, None
 
     def v(self, a, b=None):
         return complex(self.z[self.index[a]] - (self.z[self.index[b]] if b else 0.0))

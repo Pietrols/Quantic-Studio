@@ -9,7 +9,9 @@ from circuit_models import brief, circuit, damaged
 from qe_circuit.circuit import studies
 from qe_circuit.circuit.netlist import read, write
 from qe_circuit.circuit.stock import BUILT_IN, Library
+from qe_circuit.circuit.transient import Transient
 from qe_circuit.errors import CircuitError
+from qe_circuit.waveforms import WaveformReader
 from qe_core.simulation import validate_result
 
 AMP = """Common emitter stage
@@ -333,3 +335,41 @@ def test_the_terminal_starts_a_netlist_as_its_tran_line_says(tmp_path):
     assert last("uic") == pytest.approx(5 / math.e, rel=1e-3) and last("rest", "--rest-start") == pytest.approx(0, abs=1e-6)
     file.write_text(file.read_text().replace(" UIC", ""), encoding="utf-8")
     assert last("plain") == pytest.approx(0, abs=1e-6) and last("given", "--given-start") == pytest.approx(5 / math.e, rel=1e-3)
+
+
+@pytest.mark.parametrize("method", ["trapezoidal", "gear2"])
+@pytest.mark.parametrize("start", ["rest", "given"])
+@pytest.mark.parametrize("step", [{}, {"step_s": 5e-6}])
+def test_recorded_currents_add_up_to_zero_at_every_node_and_instant(tmp_path, method, start, step):
+    """The charging currents of a capacitor, a diode and a transistor come from the formula that solved the step. Else they would miss the others by several percent, and just after a jump by all."""
+    parts = [("V", "voltage_source", {"shape": "pulse", "low": 0, "high": 3, "delay": 1e-4, "rise": 0, "fall": 0, "width": 2e-4, "period": 4e-4}), ("R", "resistor", {"resistance": 1e3}), ("C", "capacitor", {"capacitance": 2e-8, "initial": 0.5}),
+             ("D", "diode", {"junction_capacitance": 5e-9, "transit_time": 1e-6}), ("Q", "bjt", {"be_capacitance": 1e-9, "bc_capacitance": 1e-9, "forward_transit": 1e-7}), ("L", "inductor", {"inductance": 1e-3}), ("RL", "resistor", {"resistance": 500}), ("RB", "resistor", {"resistance": 1e4}), ("g", "ground", {})]
+    m = circuit(parts, ["V.p R.p RL.p RB.p", "R.n C.p D.p", "RB.n Q.b", "RL.n L.p", "L.n Q.c", "V.n C.n D.n Q.e g.t"], "R.i C.i D.i Q.i L.i RL.i V.i", stop_s=1e-3, method=method, **step)
+    r = studies.transient(m, tmp_path, start=start)
+    assert r["status"] == "complete", r["diagnostics"]
+    t, ir, ic, id_, iq, il, irl, _ = WaveformReader(tmp_path / "waveforms").read().T
+    size = max(abs(x).max() for x in (ir, ic, id_, iq))
+    assert abs(ic).max() > 0.2 * abs(ir).max() and len(t) > 100
+    for name, wrong in {"capacitor and diode": ir - ic - id_, "collector": irl - iq, "coil": il - irl}.items():
+        assert abs(wrong).max() < 1e-6 * size, (name, t[abs(wrong).argmax()], abs(wrong).max() / size)
+
+
+def test_one_step_by_hand():
+    """1 V, 1 ohm and 1 F at 0.5 V, one trapezoidal step of 0.5 s: v1 = 0.7 V, so 0.3 A flow through both parts, and not (0.7 - 0.5) / 0.5 = 0.4 A."""
+    m = circuit([("V", "voltage_source", {"dc": 1}), ("R", "resistor", {"resistance": 1}), ("C", "capacitor", {"capacitance": 1, "initial": 0.5}), ("g", "ground", {})], ["V.p R.p", "R.n C.p", "V.n C.n g.t"], "C.v C.i R.i", stop_s=1, step_s=0.5)
+    b, rows = studies.Bench(m, 27.0), []
+    Transient(b.system, b.ir["solver"], lambda t, z, r, a=False: rows.append([t, *b.read(z, r, t, a)]), given_start=True, smooth_start=False).run()
+    assert rows[0] == pytest.approx([0, 0.5, 0.5, 0.5]) and rows[1] == pytest.approx([0.5, 0.7, 0.3, 0.3])
+
+
+def test_a_netlist_as_a_model_says_what_the_model_cannot_hold(tmp_path, capsys):
+    """A temperature belongs to a study and not to a model."""
+    from qe_circuit.__main__ import main
+    (tmp_path / "hot.cir").write_text("hot\nV1 1 0 1\nR1 1 0 1k TC1=1m\n.temp 127\n.op\n.end\n", encoding="utf-8")
+    assert main(["netlist", str(tmp_path / "hot.cir"), str(tmp_path / "hot.json")]) == 0
+    text = capsys.readouterr().err
+    assert "127" in text and "--temperature" in text
+    (tmp_path / "rc.cir").write_text("rc\nC1 a 0 1u IC=5\nR1 a 0 1k\n.tran 10u 1m UIC\n.end\n", encoding="utf-8")
+    assert main(["netlist", str(tmp_path / "rc.cir"), str(tmp_path / "rc.json")]) == 0 and "--given-start" in capsys.readouterr().err
+    (tmp_path / "cold.cir").write_text("plain\nV1 1 0 1\nR1 1 0 1k\n.op\n.end\n", encoding="utf-8")
+    assert main(["netlist", str(tmp_path / "cold.cir"), str(tmp_path / "cold.json")]) == 0 and capsys.readouterr().err == ""
