@@ -12,6 +12,9 @@ A relay belongs to order 1 when it trips in this run, to order 2 when it trips a
 """
 from .anywhere import TINY, FaultPlace, amperes
 from .curves import operating_time
+from .differential import inside
+from .differential import trips as zone_trips
+from .direction import earth_current, phase_current
 from .distance import loops, started
 
 LONGEST = 1000.0  # seconds; a relay that needs longer does not protect anything
@@ -21,6 +24,8 @@ JOINING = {"lines": ("from", "to"), "series_reactors": ("from", "to"), "switches
 
 
 def _stages(device):
+    if device.get("zone"):
+        return ["differential"]
     zones = device["distance"]["zones"] if device.get("distance") else []
     return ["phase"] * (device["curve"] is not None) + ["earth"] * bool(device.get("earth")) + [f"zone_{n}" for n in range(1, len(zones) + 1)]
 
@@ -32,24 +37,38 @@ def measure(place, device, opened=frozenset()):
     return {} if current is None or voltage is None else loops(current, *voltage, device["distance"])
 
 
+def seen(place, device, opened=frozenset()):
+    """(phase current, 3 I0) in A that the overcurrent elements act on. A directional element acts on nothing from the other side."""
+    end = device["element_id"], device["side"]
+    current, voltage = place.at(opened)[1][end], place.voltage_at(*end, opened)
+    phase, earth = amperes(current)
+    if device.get("direction"):
+        phase = 0.0 if voltage is None else 1000 * phase_current(current, *voltage, device["direction"])
+    if device.get("earth") and device["earth"].get("direction"):
+        earth = 0.0 if voltage is None else 1000 * earth_current(current, voltage[0], device["earth"]["direction"])
+    return phase, earth
+
+
 def times(place, device, opened):
     """{element: seconds it needs from here, or None when it does not see the fault}."""
+    if device.get("zone"):
+        return {"differential": device["zone"]["time_s"] if zone_trips(place, device["zone"], opened) else None}
     end, found = (device["element_id"], device["side"]), {}
-    phase, earth = amperes(place.at(opened)[1][end]) if end in place.at(opened)[1] else (0.0, 0.0)
+    phase, earth = seen(place, device, opened) if end in place.at(opened)[1] else (0.0, 0.0)
     if device["curve"] is not None:
         found["phase"] = operating_time(device, phase)
     if device.get("earth"):
         found["earth"] = operating_time(device["earth"], earth)
     if device.get("distance"):
-        seen = started(device["distance"], measure(place, device, opened))
-        found |= {f"zone_{n + 1}": zone["time_s"] if n in seen else None for n, zone in enumerate(device["distance"]["zones"])}
+        active = started(device["distance"], measure(place, device, opened))
+        found |= {f"zone_{n + 1}": zone["time_s"] if n in active else None for n, zone in enumerate(device["distance"]["zones"])}
     return found
 
 
 def run(place, devices, failed=frozenset()):
-    """({device id: (stage, relay time, opening time)}, clearing time or None). failed: relays that do nothing."""
+    """({device id: (stage, relay time, opening time)}, clearing time or None, [(seconds, breakers open meanwhile)]). failed: relays that do nothing."""
     share = {(d["id"], stage): 0.0 for d in devices for stage in _stages(d)}
-    trips, opening, opened, now, cleared = {}, {}, frozenset(), 0.0, None
+    trips, opening, opened, now, cleared, steps = {}, {}, frozenset(), 0.0, None, []
     while True:
         total = place.at(opened)[0]
         flows = total > TINY
@@ -67,9 +86,11 @@ def run(place, devices, failed=frozenset()):
         ahead = [((1 - share[key]) * seconds, key) for key, seconds in needed.items()]
         wait = min([w for w, _ in ahead] + [t - now for t in opening.values()], default=None)
         if wait is None or now + wait > LONGEST:
-            return trips, cleared
+            return trips, cleared, steps
         wait = max(wait, 0.0)
         now += wait
+        if flows:
+            steps.append((wait, opened))
         for remaining, (name, stage) in sorted(ahead):
             if remaining <= wait * (1 + 1e-12) and name not in trips:
                 device = next(d for d in devices if d["id"] == name)
@@ -92,7 +113,8 @@ def nearest(place, devices):
     """
     model, at = place.model, {}
     for d in devices:  # several relays may trip the same breaker
-        at.setdefault((place.row(d["element_id"], d["side"])[1]["id"], d["side"]), set()).add(d["id"])
+        _, row, side = place.row(d["element_id"], d["side"])
+        at.setdefault((row["id"], side), set()).add(d["id"])
     joined, feeding = {}, {}
     for kind, sides in JOINING.items():
         for row in model[kind]:
@@ -140,17 +162,31 @@ def nearest(place, devices):
     return first, sorted(bare)
 
 
-def operate(model, command, fault, grid_ids):
-    """Everything the study says about one fault."""
-    place, devices = FaultPlace(model, command, fault, grid_ids), command["devices"]
+def heat(place, limit, cleared, steps):
+    """I2t in kA2 s of the largest phase current that the element carried until the fault was cleared, or None when it never was."""
+    if cleared is None:
+        return None
+    sides = ("from", "to") if limit["side"] in ("from", "to") else (limit["side"],)
+    return sum(seconds * max((amperes(place.at(opened)[1][end])[0] / 1000 for end in ((limit["element_id"], side) for side in sides) if end in place.at(opened)[1]), default=0.0) ** 2
+               for seconds, opened in steps)
+
+
+def operate(model, command, fault, grid_ids, devices):
+    """Everything the study says about one fault. devices: the relays, and one device for every breaker of a differential zone."""
+    place, limits = FaultPlace(model, command, fault, grid_ids), command.get("withstands", [])
+    group = {d["id"]: {e["id"] for e in devices if e.get("zone") is d["zone"]} if d.get("zone") else {d["id"]} for d in devices}  # what fails together
     total, through, _ = place.at()
-    found = {"fault": fault, "ka": total, "notes": place.notes, "through": through, "place": place, "orders": [], "cleared": None, "margins": [], "alone": [], "bare": [], "live": False}
+    found = {"fault": fault, "ka": total, "notes": place.notes, "through": through, "place": place, "orders": [], "cleared": None, "margins": [], "alone": [], "bare": [], "live": False, "heat": []}
     if total <= TINY:
         return found | {"verdict": "no_current", "nearest": set()}
-    must, bare = nearest(place, devices)
+    # A differential zone is asked for faults inside it only, and then every end of it belongs to the answer.
+    must, bare = nearest(place, [d for d in devices if not d.get("zone") or inside(d["zone"], fault)])
+    must |= {d["id"] for d in devices if d.get("zone") and inside(d["zone"], fault)}
     failed = frozenset()
     for order in range(ORDERS):
-        trips, cleared = run(place, devices, failed)
+        trips, cleared, steps = run(place, devices, failed)
+        if order < 2:
+            found["heat"].append([heat(place, limit, cleared, steps) for limit in limits])
         fresh = {name: trip for name, trip in trips.items() if name not in failed}
         if order == 0:
             found["cleared"] = cleared
@@ -161,8 +197,9 @@ def operate(model, command, fault, grid_ids):
         found["orders"].append(fresh)
         failed |= set(fresh)
     first = found["orders"][0] if found["orders"] else {}
-    for name, (_, seconds, _) in first.items():
-        trips, cleared = run(place, devices, frozenset({name}))
+    for name in {min(group[n]) if group[n] <= set(first) else n: None for n in first}:
+        seconds = first[name][1]
+        trips, cleared, _ = run(place, devices, frozenset(group[name]))
         behind = {n: t for n, t in trips.items() if n not in first}
         if cleared is None and found["cleared"] is not None:
             found["alone"].append(name)

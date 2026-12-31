@@ -158,6 +158,45 @@
                       }
                     ],
                     "description": "Instantaneous element for 3 I0, or null"
+                  },
+                  "direction": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "looks": {
+                            "enum": [
+                              "forward",
+                              "reverse"
+                            ],
+                            "description": "Forward looks into the element, reverse looks away from it"
+                          },
+                          "angle_degree": {
+                            "type": "number",
+                            "minimum": -90,
+                            "maximum": 90,
+                            "description": "Characteristic angle: the relay is most sensitive when the current lags the voltage by this much"
+                          },
+                          "polarised_by": {
+                            "enum": [
+                              "residual_voltage",
+                              "negative_sequence"
+                            ],
+                            "description": "Voltage that the residual or negative-sequence current is compared with"
+                          }
+                        },
+                        "required": [
+                          "looks",
+                          "angle_degree",
+                          "polarised_by"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Direction in which the element acts, or null for both"
                   }
                 },
                 "required": [
@@ -242,6 +281,37 @@
               }
             ],
             "description": "Distance element with mho zones, or null"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "looks": {
+                    "enum": [
+                      "forward",
+                      "reverse"
+                    ],
+                    "description": "Forward looks into the element, reverse looks away from it"
+                  },
+                  "angle_degree": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90,
+                    "description": "Characteristic angle: the relay is most sensitive when the current lags the voltage by this much"
+                  }
+                },
+                "required": [
+                  "looks",
+                  "angle_degree"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Direction in which the element acts, or null for both"
           }
         },
         "required": [
@@ -256,7 +326,7 @@
           "breaker_s"
         ]
       },
-      "minItems": 1
+      "minItems": 0
     },
     "pairs": {
       "type": "array",
@@ -307,7 +377,7 @@
           "element_id": {
             "type": "string",
             "minLength": 1,
-            "description": "Terminal or line where the fault is"
+            "description": "Terminal, line or transformer where the fault is"
           },
           "position_percent": {
             "anyOf": [
@@ -334,6 +404,21 @@
             "type": "number",
             "minimum": 0,
             "description": "Resistance of the fault"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hv",
+                  "lv",
+                  "tv"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Transformer only: the terminals of this winding, between the relay and the winding"
           }
         },
         "required": [
@@ -346,6 +431,111 @@
         ]
       },
       "description": "Faults for which the order of tripping is worked out"
+    },
+    "differentials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "element_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Line, transformer or terminal that the zone protects, measured at all its ends"
+          },
+          "pickup_a": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Smallest difference current that trips, primary A on the from or HV side"
+          },
+          "slope_1_percent": {
+            "type": "number",
+            "minimum": 0,
+            "description": "First slope: difference current in percent of the bias current"
+          },
+          "corner_a": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Bias current where the second slope starts, primary A on the from or HV side"
+          },
+          "slope_2_percent": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Second slope"
+          },
+          "time_s": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Time of the relay, without the breaker"
+          },
+          "breaker_s": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Opening time of the breakers at all ends"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "element_id",
+          "pickup_a",
+          "slope_1_percent",
+          "corner_a",
+          "slope_2_percent",
+          "time_s",
+          "breaker_s"
+        ]
+      },
+      "description": "Differential zones. A trip opens every end"
+    },
+    "withstands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "element_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Line or transformer that must survive the fault"
+          },
+          "side": {
+            "enum": [
+              "from",
+              "to",
+              "hv",
+              "lv",
+              "tv"
+            ],
+            "description": "Side on which the current is given"
+          },
+          "ka": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Short-time current that the element can carry"
+          },
+          "seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "for this long"
+          }
+        },
+        "required": [
+          "element_id",
+          "side",
+          "ka",
+          "seconds"
+        ]
+      },
+      "description": "Thermal limits: I2t of a fault until it is cleared must stay below ka2 x seconds"
     }
   },
   "required": [

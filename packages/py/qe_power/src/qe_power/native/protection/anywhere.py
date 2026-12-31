@@ -42,6 +42,20 @@ def with_relay_switches(model, devices):
     return model
 
 
+def _tap(model, fault):
+    """A fault between the busbar and a winding: a piece without impedance carries the relay and ends at the fault."""
+    kind, row = next((kind, row) for kind in ("transformers_2w", "transformers_3w") for row in model[kind] if row["id"] == fault["element_id"])
+    if row.get("out_of_service"):
+        raise StudyError(f"{fault['name']}: {row['id']} is out of service")
+    side = fault["side"]
+    busbar = next(t for t in model["terminals"] if t["id"] == row[side]["terminal"])
+    model["terminals"].append(busbar | {"id": PLACE, "name": fault["name"]})
+    model["series_reactors"].append({"id": row["id"] + NEAR, "name": row["name"], "from": row[side], "to": {"terminal": PLACE}, "r_ohm": 0.0,
+                                     "x_ohm": CLOSED_SWITCH * busbar["nominal_kv"] ** 2 / model["base_mva"]})
+    row[side] = row[side] | {"terminal": PLACE}
+    return {(row["id"], side): (row["id"] + NEAR, "from")}
+
+
 def _split(model, fault):
     """The faulted line as two lines. Returns {(line, side): (new id, side)}."""
     line = next(row for row in model["lines"] if row["id"] == fault["element_id"])
@@ -77,9 +91,12 @@ class FaultPlace:
         self.model = copy.deepcopy(model)
         for motor in self.model["asynchronous_machines"]:
             motor["out_of_service"] = True
-        self.moved, self.terminal = {}, fault["element_id"]
+        self.original, self.moved, self.terminal = model, {}, fault["element_id"]
         if fault["position_percent"] is not None:
             self.moved, self.terminal = _split(self.model, fault), PLACE
+        elif fault.get("side"):
+            self.moved, self.terminal = _tap(self.model, fault), PLACE
+        self.back = {new: old for old, new in self.moved.items()}
         self.solved, self.voltages, self.notes = {}, {}, []
 
     def row(self, element, side):
@@ -91,11 +108,15 @@ class FaultPlace:
                     return kind, row, side
         raise StudyError(f"{element} is not part of this study")
 
+    def outer(self, element, side):
+        """The name in the undivided network of an end in the divided one."""
+        return self.back.get((element, side), (element, side))
+
     def _opened(self, opened):
         model = copy.deepcopy(self.model)
         ends, new = {t["id"]: t for t in model["terminals"]}, []
         for element, side in opened:
-            name, _ = self.moved.get((element, side), (element, side))
+            name, side = self.moved.get((element, side), (element, side))
             row = next(row for kind in CONNECTIONS for row in model[kind] if row["id"] == name)
             if side == "bus":
                 row["out_of_service"] = True
@@ -115,7 +136,8 @@ class FaultPlace:
     def voltage_at(self, element, side, opened=frozenset()):
         """((V0, V1, V2) during the fault, V1 before it) in kV to earth at the busbar of a relay. None when the place is dead."""
         self.at(opened)
-        return self.voltages.get(opened, {}).get(self.row(element, side)[1][side]["terminal"])
+        _, row, end = self.row(element, side)
+        return self.voltages.get(opened, {}).get(row[end]["terminal"])
 
     def _solve(self, model, opened):
         shot, notes = prepared(model, self.grid_ids)
@@ -162,10 +184,12 @@ class FaultPlace:
         return total, self._through(net, changes, node, before, ka), True
 
     def _through(self, net, changes, node, before, ka):
-        found, back = {}, {(name, side): old for old, (name, side) in self.moved.items()}
+        found = {}
 
         def put(element, side, sequence, value, at):
-            place = back.get((element, side), (element, side))
+            if (element, side) in self.moved:
+                return  # behind the fault; the relay sits in front of it
+            place = self.outer(element, side)
             found.setdefault(place, np.zeros(3, dtype=complex))[sequence] += value * ka[at]
 
         for branch, one, two in zip(net.snapshot.branches, net.stamps1, net.stamps2, strict=True):

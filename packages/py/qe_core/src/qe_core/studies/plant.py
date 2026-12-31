@@ -51,10 +51,12 @@ def validate_plant_command(command, network=None):
         elif (command["scan_to"] - command["scan_from"]) / command["scan_step"] > 5000:
             issue("SCAN_RANGE", "The scan has more than 5000 points", "scan_step")
     elif study in ("protection", "arc_flash"):
-        if study == "protection" and not command["devices"]:
-            issue("NOTHING_TO_STUDY", "Give at least one device", "devices")
+        if study == "protection" and not command["devices"] and not command.get("differentials"):
+            issue("NOTHING_TO_STUDY", "Give at least one relay or differential zone", "devices")
         _devices(command, network, issue, study == "protection")
         _faults(command.get("faults", []), network, issue)
+        if study == "protection":
+            _zones(command, network, issue)
         known = {device["id"] for device in command["devices"]}
         for k, pair in enumerate(command.get("pairs", [])):
             terminal(pair["fault_terminal_id"], f"pairs.{k}.fault_terminal_id")
@@ -161,16 +163,42 @@ def _network_study(command, network, issue, terminal):
 
 def _faults(faults, network, issue):
     names, terminals, lines = [fault["id"] for fault in faults], {row["id"] for row in network["terminals"]}, {row["id"] for row in network["lines"]}
+    windings = {row["id"]: SIDES[kind] for kind in ("transformers_2w", "transformers_3w") for row in network[kind]}
     if len(set(names)) < len(names):
         issue("DUPLICATE_ID", "Two faults have the same id", "faults")
     for k, fault in enumerate(faults):
-        place, position = fault["element_id"], fault["position_percent"]
+        place, position, side = fault["element_id"], fault["position_percent"], fault.get("side")
+        if place in windings:
+            if side not in windings[place] or position is not None:
+                issue("FAULT_POSITION", f"{fault['id']}: a fault at transformer {place} needs a side ({' or '.join(windings[place])}) and no position", f"faults.{k}.side")
+            continue
+        if side is not None:
+            issue("FAULT_POSITION", f"{fault['id']}: only a transformer has a side", f"faults.{k}.side")
         if place in terminals and position is not None:
             issue("FAULT_POSITION", f"{fault['id']}: {place} is a terminal, so a position along it has no meaning", f"faults.{k}.position_percent")
         elif place in lines and position is None:
             issue("FAULT_POSITION", f"{fault['id']}: give the position on line {place} in percent of its length", f"faults.{k}.position_percent")
         elif place not in terminals and place not in lines:
-            issue("UNKNOWN_ELEMENT", f"{fault['id']}: {place} is no terminal and no line", f"faults.{k}.element_id")
+            issue("UNKNOWN_ELEMENT", f"{fault['id']}: {place} is no terminal, line or transformer", f"faults.{k}.element_id")
+
+
+def _zones(command, network, issue):
+    """Differential zones and thermal limits."""
+    zones, kinds = command.get("differentials", []), {row["id"]: kind for kind in ("lines", "transformers_2w", "transformers_3w", "terminals") for row in network[kind]}
+    names = [device["id"] for device in command["devices"]] + [zone["id"] for zone in zones]
+    if len(set(names)) < len(names):
+        issue("DUPLICATE_ID", "Two relays or differential zones have the same id", "differentials")
+    for k, zone in enumerate(zones):
+        if zone["element_id"] not in kinds:
+            issue("UNKNOWN_ELEMENT", f"{zone['id']}: {zone['element_id']} is no line, transformer or terminal", f"differentials.{k}.element_id")
+        if zone["slope_2_percent"] < zone["slope_1_percent"]:
+            issue("SLOPES", f"{zone['id']}: the second slope must not be flatter than the first", f"differentials.{k}.slope_2_percent")
+    for k, limit in enumerate(command.get("withstands", [])):
+        kind = kinds.get(limit["element_id"])
+        if kind in (None, "terminals"):
+            issue("UNKNOWN_ELEMENT", f"{limit['element_id']} is no line or transformer", f"withstands.{k}.element_id")
+        elif limit["side"] not in SIDES[kind]:
+            issue("UNKNOWN_SIDE", f"{limit['element_id']} has no side {limit['side']}; use {' or '.join(SIDES[kind])}", f"withstands.{k}.side")
 
 
 def _devices(command, network, issue, at_switches=False):
@@ -193,6 +221,8 @@ def _devices(command, network, issue, at_switches=False):
         if not all(given) and (device["instantaneous_a"] is not None or not (device.get("earth") or device.get("distance"))):
             issue("OVERCURRENT", f"{device['id']}: without an overcurrent curve a relay needs an earth or a distance element and has no instantaneous setting", f"devices.{k}.curve")
             continue
+        if device.get("direction") and not all(given):
+            issue("DIRECTION", f"{device['id']}: a direction needs an overcurrent curve", f"devices.{k}.direction")
         for stage, field in ((device if all(given) else None, ""), (device.get("earth"), "earth.")):
             if stage and stage["instantaneous_a"] is not None and stage["instantaneous_a"] < stage["pickup_a"]:
                 issue("INSTANTANEOUS", f"{device['id']}: the instantaneous element is below the setting current", f"devices.{k}.{field}instantaneous_a")

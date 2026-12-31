@@ -15,6 +15,7 @@ from qe_power.native.study import axis, chart, column, table
 
 from .anywhere import amperes, with_relay_switches
 from .curves import operating_time
+from .differential import ends_of, quantities, threshold
 from .distance import circle, shown
 from .operation import measure, operate
 from .through import ThroughFault
@@ -90,9 +91,16 @@ DISTANCE = ["Distance elements: mho circles through the relay; all six loops mea
             "Distance elements: load, errors of transformers and line data, power swings and the coupling of parallel lines are left out. The 15 to 20 % margin of zone 1 has to cover them"]
 
 
+DIRECTION = ["Directional elements: phase currents against the voltage between the other two phases; below 1 % the voltage before the fault is used. The smallest voltage that a real relay needs is left out",
+             "Directional elements: the grading of pairs compares curves only and does not know about direction. Use faults for that"]
+DIFFERENTIAL = ["Differential zones: current transformer errors, inrush and compensation of the charging current are left out. A tap changer away from its middle position gives a real difference current"]
+HEAT = ["Thermal limits: all heat stays in the conductor, which is true for short times and on the safe side for long ones"]
+
+
 def protection_study(model, command, grid_ids, progress):
-    model = with_relay_switches(model, command["devices"])
-    faults, devices = ThroughFault(model, command, grid_ids), {d["id"]: d for d in command["devices"]}
+    everyone = [*command["devices"], *(end for zone in command.get("differentials", []) for end in ends_of(model, zone))]
+    model = with_relay_switches(model, everyone)
+    faults, devices = ThroughFault(model, command, grid_ids), {d["id"]: d for d in everyone}
     times, grading, violations, solved = [], [], [], {}
     places = list(dict.fromkeys(pair["fault_terminal_id"] for pair in command["pairs"]))
     for k, place in enumerate(places, 1):
@@ -121,7 +129,7 @@ def protection_study(model, command, grid_ids, progress):
         grading.append((first["element_id"], [first["name"], second["name"], pair["fault_terminal_id"], t1, t2, None if None in (t1, t2) else t2 - t1, *least, needed, verdict]))
     operations, notes = [], list(faults.notes)
     for k, fault in enumerate(command.get("faults", []), len(places) + 1):
-        operations.append(operate(model, command, fault, grid_ids))
+        operations.append(operate(model, command, fault, grid_ids, everyone))
         notes += [n for n in operations[-1]["notes"] if n not in notes]
         progress(k, len(places) + len(command["faults"]), fault["name"])
     order = _operation_tables(command, devices, operations, violations) if operations else []
@@ -137,11 +145,15 @@ def protection_study(model, command, grid_ids, progress):
         ] if command["pairs"] or not operations else [])],
         "charts": [*([_curves(faults, model, command, solved)] if any(d["curve"] is not None for d in command["devices"]) else []), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else []), *_planes(model, command, operations)],
         "working": ["IEC curves: t = TMS k / ((I / Is)^p - 1)", "North American curves: t = TD / 7 (A / ((I / Is)^p - 1) + B)",
-                    *(["Phase loop: Z = (Va - Vb) / (Ia - Ib)", "Earth loop: Z = Va / (Ia + k0 3 I0), k0 = (Z0 - Z1) / (3 Z1)", "Mho zone: |Z - R/2| <= |R|/2"] if any(d.get("distance") for d in command["devices"]) else [])], "assumptions": [*ASSUMPTIONS, *(OPERATION if operations else []), *(DISTANCE if any(d.get("distance") for d in command["devices"]) else [])],
+                    *(["Phase loop: Z = (Va - Vb) / (Ia - Ib)", "Earth loop: Z = Va / (Ia + k0 3 I0), k0 = (Z0 - Z1) / (3 Z1)", "Mho zone: |Z - R/2| <= |R|/2"] if any(d.get("distance") for d in command["devices"]) else [])], "assumptions": [*ASSUMPTIONS, *(OPERATION if operations else []), *(DISTANCE if any(d.get("distance") for d in command["devices"]) else []),
+                        *(DIRECTION if any(d.get("direction") or (d.get("earth") or {}).get("direction") for d in command["devices"]) else []),
+                        *(DIFFERENTIAL if command.get("differentials") else []), *(HEAT if command.get("withstands") else [])],
     }, notes
 
 
 def _place(fault):
+    if fault.get("side"):
+        return f"{fault['element_id']}, {fault['side'].upper()} terminals"
     return fault["element_id"] if fault["position_percent"] is None else f"{fault['element_id']}, {fault['position_percent']:g} %"
 
 
@@ -154,25 +166,55 @@ def _operation_tables(command, devices, operations, violations):
         for number, trips in enumerate(o["orders"], 1):
             for name, (stage, relay, opened) in sorted(trips.items(), key=lambda item: item[1][1]):
                 d = devices[name]
-                phase, earth = amperes(o["through"][d["element_id"], d["side"]])
-                rows.append((d["element_id"], [fault["name"], str(number), d["name"], stage.replace("_", " "), earth if stage == "earth" else phase, relay, opened, "yes" if name in o["nearest"] else "no"]))
+                phase, earth = amperes(o["through"].get((d["element_id"], d["side"]), np.zeros(3)))
+                rows.append((d["element_id"], [fault["name"], str(number), _name(d), stage.replace("_", " "), earth if stage == "earth" else phase, relay, opened, "yes" if name in o["nearest"] else "no"]))
+        for limit, normal in zip(command.get("withstands", []), o["heat"][0] if o["heat"] else (), strict=False):
+            can = limit["ka"] ** 2 * limit["seconds"]
+            if normal is not None and normal > can:
+                violations.append({"element_id": limit["element_id"], "kind": f"{fault['name']}: heat in {limit['element_id']} until the fault is cleared", "value": normal, "limit": can, "unit": "kA2 s"})
         if o["verdict"] == "not_cleared":
             violations.append({"element_id": fault["element_id"], "kind": f"{fault['name']}: not cleared", "value": None, "limit": needed, "unit": "s"})
         for name in o["orders"][0] if o["orders"] else ():
             if name not in o["nearest"]:
-                violations.append({"element_id": devices[name]["element_id"], "kind": f"{fault['name']}: {devices[name]['name']} opens although it is not the nearest", "value": None, "limit": needed, "unit": "s"})
+                violations.append({"element_id": devices[name]["element_id"], "kind": f"{fault['name']}: {_name(devices[name])} opens although it is not the nearest", "value": None, "limit": needed, "unit": "s"})
         for first, behind, margin in o["margins"]:
             if below(margin, needed):
                 violations.append({"element_id": devices[behind]["element_id"], "kind": f"{fault['name']}: margin of {devices[behind]['name']} behind {devices[first]['name']}", "value": margin, "limit": needed, "unit": "s"})
-    seen = [(d["element_id"], [o["fault"]["name"], d["name"], *_seen(d, o)]) for o in operations if o["verdict"] != "no_current" for d in command["devices"] if d.get("distance")]
+    measured = [(d["element_id"], [o["fault"]["name"], d["name"], *_seen(d, o)]) for o in operations if o["verdict"] != "no_current" for d in command["devices"] if d.get("distance")]
     return [
         table("Verdict for each fault", [column("Fault"), column("Place"), column("Type"), column("Fault current", "kA"), column("Cleared after", "s"), column("Smallest margin", "s"), column("Needed", "s"), column("Verdict")], verdicts,
               "The margin is the time between a relay and the next one behind it, if the first one fails."),
         table("Order of tripping", [column("Fault"), column("Order"), column("Relay"), column("Element"), column("Current at the start", "A", 0), column("Relay time", "s"), column("Breaker open", "s"), column("Nearest")], rows,
               "Order 1 opens for this fault. Order 2 opens when the relays of order 1 fail, order 3 when those of order 2 fail as well."),
-        *([table("What the distance relays measure", [column("Fault"), column("Relay"), column("Loop"), column("R", "ohm"), column("X", "ohm"), column("Z", "ohm"), column("Direction"), column("Zone"), column("Zone time", "s")], seen,
-                 "At the start of the fault, with every breaker closed. The loop is the one with the smallest impedance inside the first zone that sees the fault, or the smallest of all.")] if seen else []),
+        *([table("What the distance relays measure", [column("Fault"), column("Relay"), column("Loop"), column("R", "ohm"), column("X", "ohm"), column("Z", "ohm"), column("Direction"), column("Zone"), column("Zone time", "s")], measured,
+                 "At the start of the fault, with every breaker closed. The loop is the one with the smallest impedance inside the first zone that sees the fault, or the smallest of all.")] if measured else []),
+        *_zone_table(command, operations), *_heat_table(command, operations),
     ]
+
+
+def _name(device):
+    return f"{device['name']}, {device['element_id']} {device['side'].upper()}" if device.get("zone") else device["name"]
+
+
+def _zone_table(command, operations):
+    rows = []
+    for o in operations:
+        for zone in command.get("differentials", []) if o["verdict"] != "no_current" else ():
+            difference, bias = quantities(o["place"], zone)
+            k = max(range(3), key=lambda n: difference[n] / threshold(zone, bias[n]))
+            rows.append((zone["element_id"], [o["fault"]["name"], zone["name"], "abc"[k], float(difference[k]), float(bias[k]), threshold(zone, bias[k]), "yes" if difference[k] > threshold(zone, bias[k]) else "no"]))
+    return [table("What the differential zones measure", [column("Fault"), column("Zone"), column("Phase"), column("Difference", "A", 0), column("Bias", "A", 0), column("Needed to trip", "A", 0), column("Trips")], rows,
+                  "At the start of the fault, in the phase that is closest to a trip. Currents of a transformer are taken to the HV side, without the zero sequence.")] if rows else []
+
+
+def _heat_table(command, operations):
+    rows = []
+    for o in operations:
+        for k, limit in enumerate(command.get("withstands", []) if o["heat"] else ()):
+            can, (normal, backup) = limit["ka"] ** 2 * limit["seconds"], ([h[k] for h in o["heat"]] + [None])[:2]
+            rows.append((limit["element_id"], [o["fault"]["name"], limit["element_id"], normal, backup, can, None if normal is None else 100 * normal / can, "not cleared" if normal is None else "yes" if normal <= can else "no"]))
+    return [table("Heat until the fault is cleared", [column("Fault"), column("Element"), column("I2t", "kA2 s"), column("If the first relays fail", "kA2 s"), column("Can take", "kA2 s"), column("Used", "%", 0), column("Survives")], rows,
+                  "The largest phase current, step by step while breakers open. A dash means that the fault is not cleared.")] if rows else []
 
 
 def _seen(device, operation):
@@ -207,8 +249,8 @@ def _planes(model, command, operations):
 
 def _operation(o, devices):
     fault = o["fault"]
-    return {"fault_id": fault["id"], **{k: fault[k] for k in ("name", "element_id", "position_percent", "fault_type")}, "verdict": o["verdict"], "fault_ka": o["ka"], "cleared_s": o["cleared"],
-            "trips": [{"device_id": name, "element_id": devices[name]["element_id"], "side": devices[name]["side"], "order": number, "stage": stage, "relay_s": float(relay), "open_s": float(opened), "nearest": name in o["nearest"]}
+    return {"fault_id": fault["id"], **({"side": fault["side"]} if fault.get("side") else {}), **{k: fault[k] for k in ("name", "element_id", "position_percent", "fault_type")}, "verdict": o["verdict"], "fault_ka": o["ka"], "cleared_s": o["cleared"],
+            "trips": [{"device_id": devices[name]["zone"]["id"] if devices[name].get("zone") else name, "element_id": devices[name]["element_id"], "side": devices[name]["side"], "order": number, "stage": stage, "relay_s": float(relay), "open_s": float(opened), "nearest": name in o["nearest"]}
                       for number, trips in enumerate(o["orders"], 1) for name, (stage, relay, opened) in sorted(trips.items(), key=lambda item: item[1][1])]}
 
 
@@ -219,7 +261,7 @@ def _messages(operations, devices):
         if o["bare"]:
             found.append(f"{name}: no relay stands between the fault and {', '.join(o['bare'])}")
         acted = {(devices[d]["element_id"], devices[d]["side"]) for d in (o["orders"][0] if o["orders"] else ())}
-        silent = sorted(devices[d]["name"] for d in o["nearest"] if (devices[d]["element_id"], devices[d]["side"]) not in acted)
+        silent = sorted(_name(devices[d]) for d in o["nearest"] if (devices[d]["element_id"], devices[d]["side"]) not in acted)
         # A source without any relay already explains why the fault goes on; which other relay should act then has no answer.
         if silent and not o["bare"] and o["verdict"] == "not_cleared":
             found.append(f"{name}: {', '.join(silent)} should open and does not")
@@ -232,7 +274,8 @@ def _messages(operations, devices):
 def _curves(faults, model, command, solved, earth=False):
     """Every curve on one voltage, up to the largest current any device sees."""
     chosen = [d | d["earth"] for d in command["devices"] if d.get("earth")] if earth else [d for d in command["devices"] if d["curve"] is not None]
-    levels = {d["id"]: faults.level(d, model) for d in chosen}
+    limits = [] if earth else [{"id": f"limit {n}", "limit": w, **w} for n, w in enumerate(command.get("withstands", []))]
+    levels = {d["id"]: faults.level(d, model) for d in [*chosen, *limits]}
     reference = min(levels.values())
     series = []
     for d in chosen:
@@ -243,4 +286,7 @@ def _curves(faults, model, command, solved, earth=False):
         points = [(i, operating_time(d, i)) for i in currents]
         shown = [(i * levels[d["id"]] / reference, max(t, 0.01)) for i, t in points if t is not None and t <= 1000]
         series.append((d["name"], [i for i, _ in shown], [t for _, t in shown]))
+    for w in limits:  # what the element can take: I2t is constant
+        spans = np.geomspace(0.01, 100, 60)[::-1]
+        series.append((f"Limit of {w['element_id']}", [float(1000 * w["ka"] * np.sqrt(w["seconds"] / t) * levels[w["id"]] / reference) for t in spans], [float(t) for t in spans]))
     return chart("Time-current curves of the earth elements" if earth else "Time-current curves", axis(f"Current at {reference:g} kV", "A", True), axis("Relay time", "s", True), series)
