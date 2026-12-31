@@ -1,7 +1,8 @@
 """Raw data text to records: free format, fields between commas or blanks, defaults for empty fields, sections ended by 0."""
+import math
 import re
 
-from qe_power.io.build import ImportProblem
+from qe_power.io.build import ImportProblem, whole_number
 
 ORDER = ("BUS", "LOAD", "FIXED SHUNT", "GENERATOR", "BRANCH", "TRANSFORMER", "AREA", "TWO-TERMINAL DC", "VOLTAGE SOURCE CONVERTER", "IMPEDANCE CORRECTION", "MULTI-TERMINAL DC",
          "MULTI-SECTION LINE", "ZONE", "INTER-AREA TRANSFER", "OWNER", "FACTS", "SWITCHED SHUNT", "GNE", "INDUCTION MACHINE")
@@ -20,17 +21,18 @@ class Record:
         if not value:
             return default
         try:
-            return float(re.sub("[dD]", "E", value))
+            number = float(re.sub("[dD]", "E", value))
         except ValueError as exc:
             raise ImportProblem(f"line {self.line}: field {k + 1} should be a number, not {value[:30]}") from exc
+        if not math.isfinite(number):
+            raise ImportProblem(f"line {self.line}: field {k + 1} should be a finite number, not {value[:30]}")
+        return number
 
     def whole(self, k, default=None):
         value = self.number(k, default)
         if value is None:
             raise ImportProblem(f"line {self.line}: field {k + 1} is empty")
-        if value != int(value):
-            raise ImportProblem(f"line {self.line}: field {k + 1} should be a whole number, not {value}")
-        return int(value)
+        return whole_number(value, f"line {self.line}: field {k + 1}")
 
 
 TOKEN = re.compile(r"\s*(?:'([^']*)'|([^\s,'/]+))?\s*(,|/|(?=[^\s,/])|$)")

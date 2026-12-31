@@ -205,3 +205,13 @@ def test_private_worked_examples():
         for name, expected in case["expected"].items():
             value = fault["ik_ka"] if name == "ik_ka" else fault["iec"][name]
             assert math.isclose(value, expected, rel_tol=case["relative_tolerance"]), f"{path.stem} {name}"
+
+
+def test_a_rating_equal_to_the_duty_is_sufficient_whatever_the_rounding():
+    network = bus_network(external_grids=[GRID])
+    network["terminals"].append(network["terminals"][0] | {"id": "C", "name": "C"})
+    network["switches"] = [{"id": "S", "name": "S", "from": {"terminal": "B"}, "to": {"terminal": "C"}, "kind": "circuit_breaker", "closed": True, "rated_making_ka": 1.0}]
+    duty = solve(network)[0]["equipment_checks"][0]["duty_ka"]
+    for rating, sufficient in ((duty, True), (math.nextafter(duty, 0), True), (0.9999 * duty, False)):
+        network["switches"][0]["rated_making_ka"] = rating
+        assert solve(network)[0]["equipment_checks"][0]["sufficient"] is sufficient

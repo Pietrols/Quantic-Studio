@@ -254,3 +254,25 @@ def test_contract_rules_between_the_lists(change, word):
 
 def test_a_command_without_the_new_lists_is_still_complete():
     assert validate_plant_command(command(), one_machine()) == []
+
+
+def test_a_fast_transducer_at_the_limit_of_the_exciter_is_simulated_to_the_end(monkeypatch):
+    """LSODA alone never gets past 20 ms here, because it keeps steps of 1e-9 s. The answer is checked with an explicit method of high order."""
+    from qe_power.native import dynamics
+
+    fast = {"rotor_circuits": [ROUND], "regulators": [REGULATOR | {"measuring_s": 0.001}], "governors": [STEAM], "opened_element_ids": ["B"], "clearing_s": 0.05, "find_critical_time": False}
+    ours, facts = solve(one_machine(60), **fast)
+    monkeypatch.setattr(dynamics._Motion, "METHOD", {"method": "DOP853", "rtol": 1e-9, "atol": 1e-10})
+    exact, _ = solve(one_machine(60), **fast)
+    assert facts["Outcome"] == "stable"
+    for title in ("Rotor angle", "Field voltage"):
+        (t, a), (s, b) = curve(ours, title), curve(exact, title)
+        np.testing.assert_allclose(np.interp(s, t, a), b, atol=2e-3 * np.max(np.abs(b)))
+
+
+def test_a_study_that_would_take_for_ever_says_how_far_it_came(monkeypatch):
+    from qe_power.native import dynamics
+
+    monkeypatch.setattr(dynamics, "EFFORT", 300)
+    result, notes = run_plant_study(one_machine(), command(rotor_circuits=[ROUND], regulators=[REGULATOR]))
+    assert result is None and "stopped" in notes[0].message and "nothing is known about stability" in notes[0].message

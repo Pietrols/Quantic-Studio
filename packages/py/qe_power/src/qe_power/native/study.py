@@ -1,12 +1,12 @@
 """Common frame of the plant studies: validate, prepare the network, and build the shared result (CC-9)."""
 from importlib import import_module
 
-from numpy.linalg import LinAlgError
 from qe_core.power import apply_scenario
 from qe_core.studies.plant import validate_plant_command
 
 from qe_power.native.core import compile_model
 from qe_power.native.core.equipment import with_tolerance
+from qe_power.native.guard import guarded
 from qe_power.native.loadflow.register import provenance
 
 # Loaded by name when a study runs, because every engine imports this module.
@@ -61,14 +61,17 @@ def prepared(model, grid_ids):
     return outcome.value, list(outcome.diagnostics)
 
 
+@guarded
 def run_plant_study(network, command, scenario_id=None, grid_ids=None, progress=None):
     """(result, diagnostics). The result is None when the study cannot be done."""
     from qe_core.validation import diagnostic
 
-    problems = validate_plant_command(command, network if isinstance(network, dict) and "terminals" in network else None)
+    problems = validate_plant_command(command)
     if problems:
         return None, problems
     model, problems = apply_scenario(network, scenario_id)
+    # The names in the command are looked up in a network that is known to be sound.
+    problems = problems or validate_plant_command(command, model)
     if problems:
         return None, problems
     # Studies of the largest fault current take the smallest impedance, all others the largest.
@@ -79,10 +82,6 @@ def run_plant_study(network, command, scenario_id=None, grid_ids=None, progress=
         found, notes = study(model, command, grid_ids, progress or (lambda *_: None))
     except StudyError as exc:
         return None, exc.diagnostics or [diagnostic("STUDY_REFUSED", str(exc), command["study"], command["id"], "command")]
-    except (LinAlgError, RuntimeError) as exc:
-        if "singular" not in str(exc).lower():
-            raise
-        return None, [diagnostic("SINGULAR_NETWORK", f"The equations of this network have no unique solution ({exc}). Check for impedances that are zero or cancel each other", command["study"], command["id"], "command")]
     empty = {"status": "completed", "summary": [], "tables": [], "charts": [], "limits_checked": False, "violations": [], "working": [], "assumptions": [], "messages": []}
     return {"schema_version": "1.0.0", "study": command["study"], "network_id": model["network_id"], "command_id": command["id"], "scenario_id": scenario_id,
             **empty, **found, "provenance": provenance(network, command, scenario_id, grid_ids)}, notes

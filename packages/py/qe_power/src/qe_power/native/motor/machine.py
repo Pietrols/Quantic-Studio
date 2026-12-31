@@ -88,6 +88,9 @@ def motor_from(data, command, frequency_hz):
     values = [excess(x) for x in tried]
     for a, b, high, low in zip(tried, tried[1:], values, values[1:], strict=False):
         if high >= 0 > low:
-            return build(brentq(excess, a, b, xtol=1e-12))
+            # Where the rated point itself becomes unreachable the torque jumps, and the search ends beside the jump.
+            motor = build(brentq(excess, a, b, xtol=1e-12))
+            if motor is not None and abs(float(np.max(motor.airgap_power(SLIPS, 1))) - wanted) <= 1e-3 * wanted:
+                return motor
     raise StudyError(f"{data['id']}: no motor has both this starting torque and a breakdown torque of {command['breakdown_torque_percent']:g} %. "
                      f"Reachable: about {100 * (min(values) + wanted) / rated:.0f} to {100 * (max(values) + wanted) / rated:.0f} %")
