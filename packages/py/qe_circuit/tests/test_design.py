@@ -281,8 +281,8 @@ def test_the_linear_model_predicts_a_small_step_of_the_full_one():
     small["systems"][0]["elements"][3]["parameters"]["initial"] = math.asin(0.5)
     rows, _ = simulate(small)
     t, y = step(linearise(pendulum(base), "u", "x").system, 3, 3001)
-    for time, x, _ in rows:
-        assert x - math.asin(0.5) == pytest.approx(0.01 * np.interp(time, t, y), abs=2e-6)
+    for at, x, _ in rows:
+        assert x - math.asin(0.5) == pytest.approx(0.01 * np.interp(at, t, y), abs=2e-6)
 
 
 def test_a_loop_cut_open_gives_the_loop_itself():
