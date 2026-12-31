@@ -2410,7 +2410,7 @@ Change record: none
 
 ### WP-6.09 Servo loop from the empty sheet to the record
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 96b879a | 2027-01-01
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.05, WP-6.07, WP-6.08
 Owned paths: `packages/py/qe_report/src/qe_report/circuit.py`, `packages/py/qe_report/tests/test_circuit_report.py`, `packages/py/qe_cli/**`, `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `tests/integration/circuit/**`, `examples/control_servo/**`, `apps/web/src/power/circuits/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/servo.spec.ts`, `apps/web/playwright.config.ts`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `uv.lock`
