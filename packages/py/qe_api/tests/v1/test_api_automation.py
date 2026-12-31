@@ -245,5 +245,12 @@ def test_an_old_study_comes_with_its_events_and_gives_the_old_result(client):
     scans = client.get(f"{BASE}/automation/studies/starter-scan/runs/{run_id}/scans").json()["scans"]
     old, _ = run_scan_study(LEGACY, request, events, input_files=[], timestamp="2026-12-31T00:00:00Z")
     assert [(s["inputs"], s["outputs"], s["blocks"], s["processes"]["process:motor-1"]) for s in scans] == [(s["inputs"], s["outputs"], s["blocks"], s["process"]) for s in old["scans"]]
+    # Old IDs may hold signs that the new ones do not.
+    for old_name, new in (("_startup", "startup"), ("\u00fcbung 1", "bung-1"), ("___", "study"), ("x" * 150, "x" * 100)):
+        request["execution"]["study_id"] = old_name
+        answer = client.post(f"{BASE}/automation/import", json={"data": LEGACY, "request": request, "events": events})
+        assert answer.status_code == 200, answer.json()
+        assert (answer.json()["studies"][0]["id"], answer.json()["studies"][0]["name"]) == (new, old_name)
+        assert not client.post(f"{BASE}/automation/check", json={"data": {"schema_version": "1.0.0", **{k: answer.json()[k] for k in ("model", "studies")}}}).json()["diagnostics"]
     events["samples"][0]["values"]["start"]["value"] = 5
     assert client.post(f"{BASE}/automation/import", json={"data": LEGACY, "request": request, "events": events}).status_code == 422

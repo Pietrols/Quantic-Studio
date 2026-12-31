@@ -100,6 +100,11 @@ class ReplayJob(AutomationJob):
         return {"same": not found, "differences": found, "run_id": self.stored["run_id"], "same_input": self.digest == self.stored["input_hash"]}, []
 
 
+def study_name(text):
+    """An ID of this contract from one of the old contract: it starts with a letter or digit and holds no other signs."""
+    return re.sub(r"[^A-Za-z0-9_.-]", "-", re.sub(r"\A[^A-Za-z0-9]+", "", text))[:100] or "study"
+
+
 def old_study(model, request, events):
     """The study of a first PLC project (CC-6 request and its input series) as a study of the migrated model, or the reasons why not."""
     problems = validate_plc_request(request, model=model) or validate_plc_events(events, request=request)
@@ -115,7 +120,7 @@ def old_study(model, request, events):
                 rows.append({"time_ms": round(sample["time"] * 1000), "value": cell["value"], **(
                     {"target_id": f"tag:{target['variable']}"} if target["kind"] == "variable" else {"target_id": f"process:{model['process']['process_id']}", "port": target["port"]})})
     run = request["execution"]
-    return {"id": re.sub(r"[^A-Za-z0-9_.-]", "-", run["study_id"])[:100], "name": run["study_id"], "kind": "scan", "instance_id": f"instance:{model['program']['program_id']}",
+    return {"id": study_name(run["study_id"]), "name": run["study_id"][:200], "kind": "scan", "instance_id": f"instance:{model['program']['program_id']}",
             "duration_ms": round(run["stop_time_s"] * 1000), "detail_from_ms": 0, "events": rows}, []
 
 

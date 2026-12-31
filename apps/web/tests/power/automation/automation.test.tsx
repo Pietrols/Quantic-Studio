@@ -26,6 +26,8 @@ describe("types and values as text", () => {
     const m = example().model, value = (text: string, type: string) => message(parseValue(text, parseType(text === "" ? "BOOL" : type) as never, m));
     expect(value("true", "BOOL")).toBe(true); expect(value("0", "BOOL")).toBe(false); expect(value("2", "BOOL")).toBe("TRUE or FALSE");
     expect(value("16#FF", "WORD")).toBe(255); expect(value("1.5", "INT")).toBe("A whole number");
+    for (const text of ["16#_", "16#", "16#F_", "16#G1", "--5"]) expect(value(text, "INT")).toBe("A whole number");
+    expect(value("16#FF_FF", "WORD")).toBe(65535); for (const text of ["0x10", "1e", "Infinity", "."]) expect(value(text, "REAL")).toBe("A number"); expect(value("-.5e1", "REAL")).toBe(-5);
     // A whole number that JavaScript would round stays text.
     expect(value("9007199254740993", "LINT")).toBe("9007199254740993"); expect(value("-5", "LINT")).toBe(-5);
     expect(value("1,5", "REAL")).toBe(1.5); expect(value("auto", "Mode")).toBe("Auto"); expect(value("Fast", "Mode")).toContain("One of Off, Manual, Auto");
@@ -33,7 +35,7 @@ describe("types and values as text", () => {
   });
   it("reads times in whole milliseconds", () => {
     expect(["250", "T#1s500ms", "t#1.5s", "TIME#2m", "1h_30m"].map(duration)).toEqual([250, 1500, 1500, 120000, 5400000]);
-    for (const text of ["", "T#", "5 apples", "T#0.5ms", "-5"]) expect(duration(text)).toBeInstanceOf(Error);
+    for (const text of ["", "T#", "T#_", "9".repeat(400), "5 apples", "T#0.5ms", "-5"]) expect(duration(text)).toBeInstanceOf(Error);
   });
 });
 

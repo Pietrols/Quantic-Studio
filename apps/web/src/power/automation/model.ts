@@ -60,7 +60,7 @@ const WHOLE = new Set(["SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", 
 const UNITS_MS: Record<string, number> = { d: 86400000, h: 3600000, m: 60000, s: 1000, ms: 1 };
 export function duration(text: string): number | Error {
   const t = text.trim().toLowerCase().replaceAll("_", "").replace(/^(t|time)#/, "");
-  if (/^\d+$/.test(t)) return Number(t);
+  if (/^\d+$/.test(t)) return Number.isSafeInteger(Number(t)) ? Number(t) : new Error("This time is too long");
   const parts = [...t.matchAll(/(\d+(?:\.\d+)?)(ms|d|h|m|s)/g)], total = parts.reduce((sum, p) => sum + Number(p[1]) * UNITS_MS[p[2]!]!, 0);
   if (!parts.length || parts.map((p) => p[0]).join("") !== t) return new Error("Milliseconds, or a time such as T#1s500ms");
   return Number.isInteger(Number(total.toFixed(6))) ? Number(total.toFixed(6)) : new Error("A time has whole milliseconds");
@@ -80,11 +80,11 @@ export function parseValue(text: string, type: TypeRef, model: Model): unknown |
   if (base === "BOOL") return /^(true|1)$/i.test(t) ? true : /^(false|0)$/i.test(t) ? false : new Error("TRUE or FALSE");
   if (base === "TIME") return duration(t);
   if (WHOLE.has(base)) {
-    const hex = /^16#([0-9a-f_]+)$/i.exec(t), whole = hex ? BigInt(`0x${hex[1]!.replaceAll("_", "")}`) : /^-?\d+$/.test(t) ? BigInt(t) : null;
+    const hex = /^16#([0-9a-f]+(?:_[0-9a-f]+)*)$/i.exec(t), whole = hex ? BigInt(`0x${hex[1]!.replaceAll("_", "")}`) : /^-?\d+$/.test(t) ? BigInt(t) : null;
     if (whole === null) return new Error("A whole number");
     return whole <= BigInt(Number.MAX_SAFE_INTEGER) && whole >= -BigInt(Number.MAX_SAFE_INTEGER) ? Number(whole) : String(whole);
   }
-  if (base === "REAL" || base === "LREAL") { const v = Number(t.replace(",", ".")); return t && Number.isFinite(v) ? v : new Error("A number"); }
+  if (base === "REAL" || base === "LREAL") { const n = t.replace(",", "."), v = Number(n); return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(n) && Number.isFinite(v) ? v : new Error("A number"); }
   return new Error(`${base} takes no value`);
 }
 

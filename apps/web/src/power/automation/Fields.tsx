@@ -11,7 +11,8 @@ export function Parsed<T>({ label, value, show, parse, onChange, live, optional,
   useEffect(() => { if (JSON.stringify(value) !== sent.current) { sent.current = JSON.stringify(value); setText(show(value)); setBad(""); } }, [value]);
   const take = (next: string) => {
     if (next === show(value)) { setBad(""); return; }
-    const found = next.trim() || !optional ? parse(next) : undefined;
+    let found: T | undefined | Error;
+    try { found = next.trim() || !optional ? parse(next) : undefined; } catch { found = new Error("This cannot be read"); }
     if (found instanceof Error) { setBad(found.message); return; }
     setBad("");
     sent.current = JSON.stringify(found);
