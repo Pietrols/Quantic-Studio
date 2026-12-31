@@ -223,7 +223,7 @@ provenance and calculation trace -> qe_report -> report (Markdown, PDF)
 | 3 back-test | Same networks on licensed ETAP/PowerFactory via official scripting, compared with Quantic | after M3.2 |
 | 4 Solar PV | PVsyst and HelioScope style design and yield, on research WP-2.23 to 2.26 | planned at end of Phase 3 |
 | 5 Automation | PLC (TIA Portal, CODESYS style), on qe_plc and WP-2.28 | planned later |
-| 6 Circuits and control | MATLAB/Simulink and Proteus style, on WP-2.27 | planned later |
+| 6 Circuits and control | MATLAB/Simulink and Proteus style, on WP-2.27; independent engine part in section 17 | five batches, then screens |
 | 7 CAD | On the SolidCraft and CADCraft forks | later |
 
 Each later phase follows the same method: Peter supplies material, agents study it, then build.
@@ -717,7 +717,7 @@ Change record: none
 
 ### WP-3.19 Load flow worked examples and fixture pack
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5b099d4 | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.2, WP-3.11
 Owned paths: `tests/benchmarks/textbook/**`, `docs/benchmarks/loadflow-worked-examples.md`
@@ -990,7 +990,7 @@ Change record: none
 
 ### WP-3.29 Short-circuit worked examples
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5b099d4 | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.21, WP-3.27
 Owned paths: `tests/benchmarks/textbook/fault/**`, `docs/benchmarks/fault-worked-examples.md`
@@ -1295,6 +1295,27 @@ Acceptance:
 Learning note: none.
 Change record: none
 
+### WP-3.62 Phase 3 rework after the sweep of 31 December
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: WP-4.91
+Owned paths: `packages/py/qe_power/**`, `packages/py/qe_core/src/qe_core/power/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/src/qe_core/migrate/**`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/tests/**`, `packages/py/qe_api/src/qe_api/v1/**`, `packages/py/qe_api/tests/v1/**`, `apps/web/src/power/**`, `apps/web/tests/power/**`, `docs/learning/transient-stability.md`, `docs/learning/study-api.md`, `docs/release/**`
+
+The reviews of Phase 4 found classes of defects that nobody had looked for in Phase 3: numbers without an end, malformed input, lost connections, late answers, verdicts that depend on rounding. Look for the same classes in every engine, importer, project document and screen of Phase 3, and repair what is found. No contract, tolerance or engineering constant changes.
+
+Work beside the other phases: WP-5.03 and WP-5.04 also own `packages/py/qe_api/**` and `apps/web/**`. This WP touches there only `v1/store.py`, the API tests and `apps/web/src/power/**`, and nothing of the automation or circuits packages (WP-6.91 to WP-6.95). Whoever merges second brings its branch up to date with `main` and runs the checks again.
+
+Acceptance:
+
+- Damaged studies, import files and project documents, thousands of each, end with a result or a named diagnostic, never with an exception. A small fixed sample stays in the tests.
+- The same network with other row order or another base power gives the same result.
+- Each repaired defect has a test that fails on the code before.
+- The private book examples and the whole CI set pass.
+
+Learning note: `docs/learning/transient-stability.md`, `docs/learning/study-api.md`
+Change record: none
+
 ### WP-3.40 Workbench redesign
 
 Status: [!] Changed design | due to Peter's request for a PowerFactory-style workbench built by worker agents, while original was one redesign WP in batch D, as it was better for building the UI as nine testable WPs in parallel with the engines (M3.U, WP-3.50 to WP-3.59) | Claude | 2026-11-04
@@ -1355,6 +1376,20 @@ Depends on: none
 Owned paths: `docs/plan/PHASE-5-AUTOMATION.md`, `docs/plan/PHASE-5-CONCENTRATOR.md`
 
 Authorized by Peter on 2026-12-30: deliver the reworked Phase 5 proposal from a branch of this WP, replacing PR #92, so that the ownership check passes. This WP covers the two planning documents only. It authorizes no implementation, contract change or queue entry: the Phase 5 WPs become buildable only when Peter approves them into this file.
+
+Acceptance: every CI check passes on the PR head, including the ownership check; every dependency in the plan comes earlier in its build order; Peter merges.
+
+Learning note: none.
+Change record: none
+
+### WP-6.90 Phase 6 plan: circuits and control
+
+Status: [x] Done | implemented by Claude | commit 53b989d | 2026-12-31
+Lane: PO (Claude)
+Depends on: none
+Owned paths: `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`
+
+Authorized by Peter on 2026-12-31: deliver the Phase 6 proposal from a branch of this WP, as WP-5.90 did for Phase 5, with the part that can be built independently while Phases 3 and 4 are confirmed. This WP covers the planning document only. It authorizes no implementation, contract change or queue entry: the Phase 6 WPs become buildable only when Peter approves them into this file.
 
 Acceptance: every CI check passes on the PR head, including the ownership check; every dependency in the plan comes earlier in its build order; Peter merges.
 
@@ -1434,8 +1469,8 @@ Change record: none
 
 Status: [ ] Not started
 Lane: D (Claude), integration with Phase 4
-Depends on: WP-5.01, WP-5.02, the merge of the Phase 4 workbench (PR #94)
-Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/src/qe_cli/plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `docs/api/v1.md`
+Depends on: WP-5.01, WP-5.02, WP-5.07, the merge of the Phase 4 workbench (PR #102 and #103, which replaced #94)
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/__init__.py`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`
 
 Automation runs through the merged `/api/v1` jobs and result store, with explicit dispatch by domain, an immutable snapshot, bounded trace pages, cancellation and replay.
 
@@ -1444,6 +1479,7 @@ Acceptance:
 - An unknown command and a stale revision are refused before any engine runs; a cancelled run never looks successful.
 - Every power and solar v1 test passes unchanged.
 - The same run through CLI and API gives the same result and input hash.
+- Review by ChatGPT (`@codex review`): no open P0 or P1 finding on the head commit.
 
 Learning note: none.
 Change record: none
@@ -1453,7 +1489,7 @@ Change record: none
 Status: [ ] Not started
 Lane: U (Claude), integration with Phase 4
 Depends on: WP-5.02, WP-5.03
-Owned paths: `apps/web/**`, `examples/automation/**`
+Owned paths: `apps/web/**`, `examples/automation/**`, `packages/py/qe_api/**`, `docs/api/v1.md`
 
 The automation workspace inside the merged workbench shell: controller, tag and task editors, typed validation, save, open and undo. Every dialog also has a JSON tab.
 
@@ -1461,6 +1497,7 @@ Acceptance:
 
 - A browser journey builds a minimal program from fields, runs the legacy example, follows an error to its source and keeps unsaved changes while moving around.
 - Every power and solar journey passes unchanged; the old PLC page keeps working until WP-5.10.
+- Review by ChatGPT (`@codex review`): no open P0 or P1 finding on the head commit.
 
 Learning note: none.
 Change record: none
@@ -1558,3 +1595,481 @@ Acceptance: each capability is tested against a reference that shares no code wi
 
 Learning note: `docs/learning/solar-water-and-measurement.md`
 Change record: [!] Changed design | due to CC-22 being the number of the automation model of WP-5.01, while original was CC-22 for these additions, as it was better for one number to mean one change: they are CC-23 | Claude | 2026-12-30
+
+---
+
+## 17. Phase 6: circuits and control, independent engine part
+
+Authorized by Peter on 2026-12-31 ("Get started, keep going until you're done with your 33 packages", with automatic review by ChatGPT): build the packages that need no other phase, while Phases 3 and 4 are confirmed and Phase 5 is integrated. Requirements and reasons are in `docs/plan/PHASE-6-CIRCUITS-CONTROL.md` (WP-6.90). The approval includes Contract Change CC-24.
+
+**Delivery.** The 33 packages are built in five batches. Each batch is one branch and one pull request of a delivery package, WP-6.91 to WP-6.95, with commits per package. One pull request per batch, and not per package, because the automatic review has a usage limit and Peter reads the result per batch. A package is Done when its delivery package is merged.
+
+**Gate for each batch.** Every CI check is green on the head commit; `@codex review` has no open P0 or P1 finding on the head commit; the branch was merged with current main and the full test suite passed there.
+
+**Isolation rule.** No package here changes `apps/web/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_report/**`, `packages/py/qe_power/**`, `packages/py/qe_pv/**`, `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/results/**`, `packages/ts/canvas/**`, an existing contract or a workflow.
+
+### WP-6.91 Delivery of batch 1: signal engine
+
+Status: [ ] Not started
+Lane: E (Claude), automatic review by ChatGPT
+Depends on: none
+Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only), `contracts/simulation/**`, `packages/py/qe_core/src/qe_core/simulation/**`, `packages/py/qe_core/tests/simulation/**`, `packages/ts/contracts/**`, `docs/contracts/simulation-v1.md`, `docs/contracts/proposals/cc-24-simulation-v1.md`, `pyproject.toml`, `uv.lock`
+
+Delivers WP-6.00, WP-6.01, WP-6.02, WP-6.03, WP-6.05, WP-6.06, WP-6.10, WP-6.11, WP-6.12, WP-6.13.
+
+Acceptance: the acceptance of every package it delivers, and the gate above.
+
+Learning note: `docs/learning/circuit/batch-1-signal-engine.md`
+Change record: none
+
+### WP-6.00 Research register and speed benchmark
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-2.27 (Done, see archive)
+Owned paths: those of WP-6.91
+
+Research refresh and capability register: each SG and CG gap and each finding of the MATLAB and Proteus studies marked supported, limited, missing or deferred, with a target WP. Freeze the speed prototypes as a repeatable benchmark.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.01 Contract Change CC-24: simulation model v1
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.00
+Owned paths: those of WP-6.91
+
+Simulation model v1: blocks, components, typed ports (signal, electrical, digital, rotational), parameters with units, hierarchy, sample times, solver settings and separate drawing. Contract number CC-24 is the next free one on 31 December 2026. Also creates the empty package `qe_circuit`, so the shared files are touched once. Reject joined ports of different kinds, duplicate IDs and unit mismatches. Moving a symbol leaves the model hash unchanged.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.02 Model compiler
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.01
+Owned paths: those of WP-6.91
+
+Model compiler: check, resolve types and rates, open up hierarchy, sort by direct dependence, find algebraic loops, lay out states. Output is versioned JSON with source locations, as in WP-5.02. Same model gives byte-identical output; a loop is reported with the names of its blocks.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.03 Waveform store
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.01
+Owned paths: those of WP-6.91
+
+Waveform store: chunked binary data with a JSON header, both values kept at a jump, and a reduced view for plotting that never hides a spike. Test a 2-million-point run, partial runs and corrupted chunks.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.05 Fixed-step solvers, first blocks and terminal runner
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.02
+Owned paths: those of WP-6.91
+
+Fixed-step solvers (Euler, Heun, fourth-order Runge-Kutta) with the trial and commit rule, and 12 blocks: constant, step, ramp, sine, sum, gain, product, integrator, transfer function, state space, saturation, scope. A terminal runner, `python -m qe_circuit run model.json`, writes the data, a plot and a page of working, so each engine package can be tried before the screens exist. Error falls at the expected order when the step is halved.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.06 Parameters and expressions
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.02
+Owned paths: those of WP-6.91
+
+Parameters and expressions: a workspace of named values (`K = 12.5`) usable in any block field, with units, vectors and matrices. Own bounded parser, no code execution. Test unknown names, circular definitions and wrong dimensions.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.10 Variable-step and stiff solvers
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.05
+Owned paths: those of WP-6.91
+
+Variable-step solvers: explicit Runge-Kutta pair and an implicit method for stiff models, with tolerances per state. Compare with exact solutions and SciPy. Rejected steps leave no discrete change and no log entry.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.11 Discrete and multirate systems
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.05
+Owned paths: those of WP-6.91
+
+Discrete and multirate systems: sample times as exact fractions, hold, unit delay, discrete integrator, filter and transfer function. Two rates that meet at one instant give the documented order.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.12 Algebraic loops
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.02, WP-6.10
+Owned paths: those of WP-6.91
+
+Algebraic loops solved with Newton iteration and reported residual. Cases: one solution, no solution, many solutions. No silent delay is inserted.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.13 Events and discontinuities
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.91
+Depends on: WP-6.10, WP-6.11
+Owned paths: those of WP-6.91
+
+Events: zero-crossing location, state reset, relay, switch, dead zone, hysteresis and friction. Bouncing ball and relay oscillator match exact event times; endless switching stops with an explanation.
+
+Learning note: a section in the note of WP-6.91.
+Change record: none
+
+### WP-6.92 Delivery of batch 2: control mathematics
+
+Status: [ ] Not started
+Lane: E (Claude), automatic review by ChatGPT
+Depends on: WP-6.91
+Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
+
+Delivers WP-6.14, WP-6.16, WP-6.17, WP-6.18, WP-6.19, WP-6.20.
+
+Acceptance: the acceptance of every package it delivers, and the gate above.
+
+Learning note: `docs/learning/circuit/batch-2-control-mathematics.md`
+Change record: none
+
+### WP-6.14 Subsystems and block library
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.92
+Depends on: WP-6.06, WP-6.11, WP-6.13
+Owned paths: those of WP-6.92
+
+Subsystems, user blocks with parameters, enabled and triggered subsystems, and library growth: lookup tables, transport delay, PID with anti-windup, logic, noise source with a fixed seed, function block using the expression language.
+
+Learning note: a section in the note of WP-6.92.
+Change record: none
+
+### WP-6.16 Linear system objects
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.92
+Depends on: WP-6.06
+Owned paths: those of WP-6.92
+
+Linear system objects: transfer function, zero-pole-gain and state space, continuous and discrete, series, parallel, feedback and conversions. Compare with python-control; warn on badly conditioned conversions.
+
+Learning note: a section in the note of WP-6.92.
+Change record: none
+
+### WP-6.17 Analysis numbers
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.92
+Depends on: WP-6.16
+Owned paths: those of WP-6.92
+
+Analysis numbers: step, impulse, poles and zeros, root locus, Bode, Nyquist and Nichols data, gain margin, phase margin and bandwidth. Test several crossovers and unstable open loops, where a single margin misleads.
+
+Learning note: a section in the note of WP-6.92.
+Change record: none
+
+### WP-6.18 Operating point and linearisation
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.92
+Depends on: WP-6.12, WP-6.14, WP-6.16
+Owned paths: those of WP-6.92
+
+Operating point and linearisation of a drawn model between two chosen points. The linear model predicts a small step of the full model; blocks that cannot be linearised are named.
+
+Learning note: a section in the note of WP-6.92.
+Change record: none
+
+### WP-6.19 Control design methods
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.92
+Depends on: WP-6.17, WP-6.18
+Owned paths: those of WP-6.92
+
+Design methods: PID rules (Ziegler-Nichols, lambda, AMIGO), lead and lag, pole placement, LQR, observer and Kalman filter. Private check: Ogata, Example 12-2, page 840. Results are proposals to review, never written into the model without an explicit action.
+
+Learning note: a section in the note of WP-6.92.
+Change record: none
+
+### WP-6.20 Bounded matrix language
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.92
+Depends on: WP-6.06, WP-6.19
+Owned paths: those of WP-6.92
+
+Bounded matrix language, familiar to MATLAB users: matrices, `tf`, `ss`, `feedback`, `step`, `bode`, `margin`, `place`, `lqr`, scripts, loops and functions. Interpreted by us with limits on time and memory; no files, network or Python access. Unsupported commands are named. Runs from the terminal first.
+
+Learning note: a section in the note of WP-6.92.
+Change record: none
+
+### WP-6.93 Delivery of batch 3: circuit engine
+
+Status: [ ] Not started
+Lane: E (Claude), automatic review by ChatGPT
+Depends on: WP-6.91
+Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
+
+Delivers WP-6.22, WP-6.23, WP-6.24, WP-6.27, WP-6.28.
+
+Acceptance: the acceptance of every package it delivers, and the gate above.
+
+Learning note: `docs/learning/circuit/batch-3-circuit-engine.md`
+Change record: none
+
+### WP-6.22 Linear circuit solver
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.93
+Depends on: WP-6.02
+Owned paths: those of WP-6.93
+
+Linear circuit solver by modified nodal analysis: R, L, C, coupled inductors, independent and controlled sources, ideal op-amp. Operating point, DC sweep and AC. Floating nodes, voltage-source loops and missing ground are named in plain words.
+
+Learning note: a section in the note of WP-6.93.
+Change record: none
+
+### WP-6.23 Circuit transients
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.93
+Depends on: WP-6.10, WP-6.22
+Owned paths: those of WP-6.93
+
+Transient analysis: trapezoidal and Gear methods, step control, source corners never stepped over, initial conditions. Check RC and RLC against exact answers, and show trapezoidal ringing and its cure (Najm, section 5.5, page 257).
+
+Learning note: a section in the note of WP-6.93.
+Change record: none
+
+### WP-6.24 Nonlinear devices
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.93
+Depends on: WP-6.23
+Owned paths: those of WP-6.93
+
+Nonlinear devices: diode, Zener, BJT, MOSFET, op-amp with limits, temperature. Newton iteration with damping, gmin and source stepping. Compare with ngspice on the same netlist. Private checks: Sedra and Smith, 5th edition, Examples 4.3 and 5.4.
+
+Learning note: a section in the note of WP-6.93.
+Change record: none
+
+### WP-6.27 SPICE netlists and part library
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.93
+Depends on: WP-6.24
+Owned paths: those of WP-6.93
+
+SPICE netlist import and export for a listed subset, and a model library with source and rights for each part. Vendor models are loaded by the user, not shipped. Unsupported cards are listed.
+
+Learning note: a section in the note of WP-6.93.
+Change record: none
+
+### WP-6.28 Sweeps, tolerance, noise and distortion
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.93
+Depends on: WP-6.24
+Owned paths: those of WP-6.93
+
+Parameter sweep, tolerance (Monte Carlo) study, noise, Fourier and distortion analysis.
+
+Learning note: a section in the note of WP-6.93.
+Change record: none
+
+### WP-6.94 Delivery of batch 4: converters and machines
+
+Status: [ ] Not started
+Lane: E (Claude), automatic review by ChatGPT
+Depends on: WP-6.92, WP-6.93
+Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
+
+Delivers WP-6.29, WP-6.30, WP-6.31, WP-6.32, WP-6.33.
+
+Acceptance: the acceptance of every package it delivers, and the gate above.
+
+Learning note: `docs/learning/circuit/batch-4-converters-and-machines.md`
+Change record: none
+
+### WP-6.29 Signals and circuit solved together
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.94
+Depends on: WP-6.14, WP-6.24
+Owned paths: those of WP-6.94
+
+Signals and circuit solved together: sensors, controlled sources and gate signals inside one trial step. Compare a closed loop with the same loop written as pure equations.
+
+Learning note: a section in the note of WP-6.94.
+Change record: none
+
+### WP-6.30 Ideal switch solver
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.94
+Depends on: WP-6.13, WP-6.29
+Owned paths: those of WP-6.94
+
+Fast ideal-switch solver: exact switching instants, consistent diode states after each change, one solved matrix per switch position. Report impossible states such as a shorted source.
+
+Learning note: a section in the note of WP-6.94.
+Change record: none
+
+### WP-6.31 Converter library
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.94
+Depends on: WP-6.30
+Owned paths: those of WP-6.94
+
+Converter library: diode and thyristor rectifiers, buck, boost, buck-boost, H-bridge, three-phase inverter, sine and space-vector PWM; each as switched and averaged model. Private checks: Mohan, Example 7-1 (page 176) and section 7-3.
+
+Learning note: a section in the note of WP-6.94.
+Change record: none
+
+### WP-6.32 Losses and temperature
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.94
+Depends on: WP-6.31
+Owned paths: those of WP-6.94
+
+Losses and temperature: conduction and switching energy from user tables, thermal network, heatsink sizing. Energy in equals energy out plus loss plus storage.
+
+Learning note: a section in the note of WP-6.94.
+Change record: none
+
+### WP-6.33 Rotational ports and machines
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.94
+Depends on: WP-6.13, WP-6.29
+Owned paths: those of WP-6.94
+
+Rotational ports and machines: DC, induction and permanent-magnet synchronous motors, shaft, gearbox, fan and pump loads. Check the free-acceleration shape in Krause, section 3.7.
+
+Learning note: a section in the note of WP-6.94.
+Change record: none
+
+### WP-6.95 Delivery of batch 5: digital circuits and microcontroller
+
+Status: [ ] Not started
+Lane: E (Claude), automatic review by ChatGPT
+Depends on: WP-6.91, WP-6.93
+Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
+
+Delivers WP-6.35, WP-6.36, WP-6.37, WP-6.39, WP-6.40, WP-6.41, WP-6.42.
+
+Acceptance: the acceptance of every package it delivers, and the gate above.
+
+Learning note: `docs/learning/circuit/batch-5-digital-circuits-and-microcontroller.md`
+Change record: none
+
+### WP-6.35 Event-driven logic simulator
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.95
+Depends on: WP-6.02
+Owned paths: those of WP-6.95
+
+Event-driven logic simulator: low, high, unknown and floating, with drive strengths, delays, glitches and bus conflicts. Same input gives the same event order. Endless zero-delay loops are stopped and named.
+
+Learning note: a section in the note of WP-6.95.
+Change record: none
+
+### WP-6.36 Logic library
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.95
+Depends on: WP-6.35
+Owned paths: those of WP-6.95
+
+Logic library: gates, flip-flops, counters, registers, decoders, memories and displays. Setup and hold violations are reported.
+
+Learning note: a section in the note of WP-6.95.
+Change record: none
+
+### WP-6.37 Mixed coupling
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.95
+Depends on: WP-6.24, WP-6.35
+Owned paths: those of WP-6.95
+
+Mixed coupling: logic outputs drive the circuit through family voltage, resistance and edge time; circuit voltages become logic through thresholds with hysteresis. The analogue solver steps exactly onto each crossing.
+
+Learning note: a section in the note of WP-6.95.
+Change record: none
+
+### WP-6.39 ATmega328P core
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.95
+Depends on: WP-6.35
+Owned paths: those of WP-6.95
+
+ATmega328P core (Arduino Uno): full instruction set, memories, interrupts and exact cycle counts, loading HEX and ELF. Run every instruction with random operands against avr8js; any difference is settled with the manufacturer's manual. Record speed.
+
+Learning note: a section in the note of WP-6.95.
+Change record: none
+
+### WP-6.40 Microcontroller peripherals
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.95
+Depends on: WP-6.37, WP-6.39
+Owned paths: those of WP-6.95
+
+Peripherals: ports, timers with PWM, ADC, serial, SPI, I2C, external interrupts, EEPROM, watchdog. Pin voltage and ADC input go through the mixed coupling.
+
+Learning note: a section in the note of WP-6.95.
+Change record: none
+
+### WP-6.41 Virtual parts
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.95
+Depends on: WP-6.36, WP-6.40
+Owned paths: those of WP-6.95
+
+Virtual parts as models: LED, button with bounce, keypad, LCD, seven-segment, servo, stepper, H-bridge with DC motor, ultrasonic and temperature sensors, serial terminal.
+
+Learning note: a section in the note of WP-6.95.
+Change record: none
+
+### WP-6.42 Debugger engine
+
+Status: [ ] Not started
+Lane: E (Claude), in WP-6.95
+Depends on: WP-6.39
+Owned paths: those of WP-6.95
+
+Debugger engine: run, pause, step, breakpoints, registers, memory, variables and C source lines from ELF. Paused firmware stops circuit time too.
+
+Learning note: a section in the note of WP-6.95.
+Change record: none
