@@ -1,6 +1,6 @@
-# Automation studies: document, run and result (WP-5.03)
+# Automation studies: document, run and result (WP-5.03, WP-5.08)
 
-A study runs one program instance of a CC-22 model over simulated time. It lives beside the network of a v1 project and uses the
+A study runs one program instance of a CC-22 model, or all programs of one cyclic task together, over simulated time. It lives beside the network of a v1 project and uses the
 same runs, events, cancel address and result store as the power and solar studies.
 
 ## The document `automation.json`
@@ -26,23 +26,25 @@ gone, can be saved, because people save half-finished work. The check and the ru
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `scan` today. Any other word is refused with `UNKNOWN_COMMAND` before an engine starts |
-| `instance_id` | the program instance; it must be in a cyclic task |
-| `duration_ms` | simulated time. A part of a period needs a whole scan. At most 100,000 scans |
+| `kind` | `scan` runs one program alone, `controller` runs a whole task ([its rules](controller-runtime.md)). Any other word is refused with `UNKNOWN_COMMAND` before an engine starts |
+| `instance_id` | only for `scan`: the program instance; it must be in a cyclic task |
+| `task_id` | only for `controller`: the cyclic task |
+| `duration_ms` | simulated time. A part of a period needs a whole scan. At most 100,000 scans, counted for each program of a task |
 | `detail_from_ms` | from this time each scan is kept with its working, up to about 16 MB |
 | `events` | a new value from the first scan that starts at or after `time_ms` |
 
-The target of an event is a tag, an open input of the program (an input without a tag), or a motor starter with the port
-`overload_event` or `overload_reset`.
+The target of an event is a tag, an open input (an input without a tag), or a motor starter with the port `overload_event` or
+`overload_reset`. For `scan` an open input is named by the ID of the variable. A task can hold the same program twice, so for `controller`
+it is named by the ID of the running program, with the ID of the variable as `port`.
 
-## Rules of a run
+## Rules of a run of one program
 
 1. An input that is connected to a tag starts with the initial value of the tag, or zero. An open input starts with its own initial value.
 2. Inputs are read at the start of a scan, at $t_k = k\,T$. Outputs count from its end, $t_{k+1}$.
 3. Every motor starter whose coil this program drives moves after the outputs, so its feedback arrives one scan later. A program can
    have several starters, for example forward and reverse. Their signals carry the ID of the process.
 4. Refused with `NEEDS_RUNTIME`, because one program alone would give a wrong answer: an event task, a tag that the program both writes
-   and reads, a motor starter whose coil this program does not drive, and a coil or feedback tag with a second writer. They come with the runtime (WP-5.08).
+   and reads, a motor starter whose coil this program does not drive, and a coil or feedback tag with a second writer. Apart from event tasks, the kind `controller` runs all of these when the programs share one task.
 5. A tag that another program writes gives the warning `OTHER_WRITER`. The run does not contain that program.
 
 ## What comes back
@@ -58,13 +60,14 @@ For a program "converged" means that every scan asked for was completed. `limit_
 with a limit.
 
 The result names each signal with its first and last value and its number of changes. The trace holds the inputs of the run, the
-changes and the detailed scans. Changes are kept up to about 8 MB; `kept_to_ms` says where the list of a signal ends, and the counts
+changes and the detailed scans. A result of the kind `controller` also names the programs in their order, the work of each one, and
+after a fault the program that stopped and those that had finished. Changes are kept up to about 8 MB; `kept_to_ms` says where the list of a signal ends, and the counts
 stay complete. A structure or array with more than 64 values is shown by its size. A whole number beyond $2^{53}-1$ is a decimal
 string, because a browser would round it.
 
 ## Identity of a calculation
 
-The input hash covers the built program with its line numbers, the events in engine values, period, duration, detail start, process
+The input hash covers the built programs with their line numbers, the order and links of the programs of a task, the events in engine values, period, duration, detail start, process
 and engine. Renaming a tag, moving a symbol or renaming the study does not make a result stale. Changing a value, a time or the
 program does. The API and `qe automation run` build the run with the same function (`qe_plc.run.prepare`), so both give the same hash.
 

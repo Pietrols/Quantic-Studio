@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from collections import deque
 
-from qe_core.automation.types import BITS, INTEGERS, RANGES, REALS
+from qe_core.automation.types import BITS, INTEGERS, RANGES, REALS, SAFE_INTEGER
 
 from .. import values as T
 from ..blocks import BLOCK_TYPES
@@ -39,6 +39,35 @@ INTEGER = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b, "mul": lambda a
            "mod": lambda a, b: a - truncate(a, b) * b, "mul_time": lambda a, b: a * b, "div_time": truncate}
 REAL = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b, "mul": lambda a, b: a * b,
         "div": lambda a, b: a / b, "pow": lambda a, b: a**b}
+
+
+class DamagedState(ValueError):
+    """A stored state that does not belong to this program or is not complete. The message names the place."""
+
+
+def _block_state(item):
+    """Everything a timer, counter, edge or bistable remembers between two calls."""
+    state = {"block": dict(vars(item.block))}
+    return state | {"given": dict(item.given)} if isinstance(item, LibraryBlock) else state
+
+
+def _load_block(item, state, place):
+    fresh = _block_state(item)
+    if not isinstance(state, dict) or set(state) != set(fresh):
+        raise DamagedState(f"{place} is not the state of a function block")
+    for part, rows in fresh.items():
+        if not isinstance(state[part], dict) or set(state[part]) != set(rows):
+            raise DamagedState(f"{place} is not the state of this function block")
+        for name, value in rows.items():
+            found = state[part][name]
+            low, high = RANGES["INT" if name in ("CV", "PV") else "TIME"]
+            if type(found) is not type(value) or type(found) is int and not low <= found <= high:
+                raise DamagedState(f"{place}.{name} has a wrong value")
+    for name, value in state["block"].items():
+        setattr(item.block, name, value)
+    if isinstance(item, LibraryBlock):
+        item.given = dict(state["given"])
+    item.values = item.block.state()
 
 
 class SubsetBlock:
@@ -136,6 +165,52 @@ class Machine:
             return
         self.recorded += 1
         self.steps.append(step)
+
+    def state(self) -> dict:
+        """Everything this program remembers between two scans, as JSON values."""
+        return {"scans": self.scan_count, "recorded": self.recorded, "values": self._saved(self.frame)}
+
+    def _saved(self, frame):
+        def save(value):
+            if isinstance(value, Frame):
+                return self._saved(value)
+            if isinstance(value, (SubsetBlock, LibraryBlock)):
+                return _block_state(value)
+            return T.copy(value)
+        return {key: [save(v) for v in value] if isinstance(value, list) else save(value) for key, value in frame.values.items()}
+
+    def load(self, state, place="program"):
+        """Take over a state that `state` gave. Each value is checked against its type. After DamagedState this machine is not usable."""
+        if not isinstance(state, dict) or set(state) != {"scans", "recorded", "values"} or not all(
+                type(state[k]) is int and 0 <= state[k] <= SAFE_INTEGER for k in ("scans", "recorded")):
+            raise DamagedState(f"{place} is not the state of a program")
+        self._load(self.frame, state["values"], place)
+        self.scan_count, self.recorded, self.time_ms = state["scans"], state["recorded"], state["scans"] * self.period_ms
+
+    def _load(self, frame, values, place):
+        if not isinstance(values, dict) or set(values) != set(frame.values):
+            raise DamagedState(f"{place} does not hold the variables of this program")
+        for key, now in frame.values.items():
+            row, found = frame.code.rows[key], values[key]
+            here = f"{place}.{row['name']}"
+            blocks = T.is_block(row["type"]["of"] if isinstance(row["type"], dict) and "array" in row["type"] else row["type"])
+            if not blocks:
+                if not T.held(found, row["type"], self.types):
+                    raise DamagedState(f"{here} has a value outside {T.text(row['type'])}")
+                if row["constant"] and found != now:
+                    raise DamagedState(f"{here} is a constant with another value")
+                frame.values[key] = T.copy(found)
+                continue
+            pairs = [(here, now, found)]
+            if isinstance(now, list):
+                if not isinstance(found, list) or len(found) != len(now):
+                    raise DamagedState(f"{here} has another number of elements")
+                pairs = [(f"{here}[{i}]", a, b) for i, a, b in zip(T.labels(row["type"]), now, found)]
+            for where, item, part in pairs:
+                if isinstance(item, Frame):
+                    self._load(item, part, where)
+                else:
+                    _load_block(item, part, where)
 
     def accept(self, port, value):
         """An input value in the form of its type, or None when it is not one."""

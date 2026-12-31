@@ -197,6 +197,42 @@
           "language": "st",
           "text": "Level := Scale(Raw := LevelRaw);\n\n// Two limits, so that the pump does not start and stop all the time\nCASE Mode_ OF\n  Off: Pump := FALSE;\n  Manual: Pump := Hand;\n  Auto:\n    IF Level < Set.Low THEN Pump := TRUE;\n    ELSIF Level > Set.High THEN Pump := FALSE;\n    END_IF;\nEND_CASE;\n\n// The alarm waits, because a level sensor jumps\nDelay(IN := Level < 10.0, PT := T#500ms);\nLowAlarm := Delay.Q;\n\nEdge(CLK := Pump);\nIF Edge.Q THEN Starts := Starts + 1; END_IF;\n"
         }
+      },
+      {
+        "id": "horn",
+        "name": "AlarmHorn",
+        "kind": "program",
+        "description": "Sounds from a new alarm until somebody acknowledges it",
+        "variables": [
+          {
+            "id": "horn-low",
+            "name": "Low",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "horn-ack",
+            "name": "Ack",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "horn-out",
+            "name": "Horn",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "horn-new",
+            "name": "NewAlarm",
+            "section": "internal",
+            "type": "R_TRIG"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// The tank program writes LevelLow, this one reads it in the same scan\nNewAlarm(CLK := Low);\nIF NewAlarm.Q THEN Horn := TRUE; END_IF;\nIF Ack THEN Horn := FALSE; END_IF;\n"
+        }
       }
     ],
     "controllers": [
@@ -400,6 +436,16 @@
                 "id": "tag-tank-low",
                 "name": "LevelLow",
                 "type": "BOOL"
+              },
+              {
+                "id": "tag-horn-ack",
+                "name": "HornAck",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-horn",
+                "name": "HornOn",
+                "type": "BOOL"
               }
             ],
             "tasks": [
@@ -441,6 +487,26 @@
                   {
                     "variable_id": "tank-low",
                     "tag_id": "tag-tank-low"
+                  }
+                ]
+              },
+              {
+                "id": "horn-run",
+                "name": "AlarmHorn_1",
+                "unit_id": "horn",
+                "task_id": "tank-task",
+                "connections": [
+                  {
+                    "variable_id": "horn-low",
+                    "tag_id": "tag-tank-low"
+                  },
+                  {
+                    "variable_id": "horn-ack",
+                    "tag_id": "tag-horn-ack"
+                  },
+                  {
+                    "variable_id": "horn-out",
+                    "tag_id": "tag-horn"
                   }
                 ]
               }
@@ -638,6 +704,116 @@
           "time_ms": 6800,
           "target_id": "tag-tank-raw",
           "value": 8700
+        }
+      ]
+    },
+    {
+      "id": "tank-horn",
+      "name": "Tank and horn together",
+      "kind": "controller",
+      "task_id": "tank-task",
+      "duration_ms": 7200,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 0,
+          "target_id": "tag-tank-raw",
+          "value": 10000
+        },
+        {
+          "time_ms": 400,
+          "target_id": "tag-tank-raw",
+          "value": 8000
+        },
+        {
+          "time_ms": 800,
+          "target_id": "tag-tank-raw",
+          "value": 5900
+        },
+        {
+          "time_ms": 1200,
+          "target_id": "tag-tank-raw",
+          "value": 4000
+        },
+        {
+          "time_ms": 1600,
+          "target_id": "tag-tank-raw",
+          "value": 1900
+        },
+        {
+          "time_ms": 2000,
+          "target_id": "tag-tank-raw",
+          "value": 1500
+        },
+        {
+          "time_ms": 2400,
+          "target_id": "tag-tank-raw",
+          "value": 1600
+        },
+        {
+          "time_ms": 2800,
+          "target_id": "tag-tank-raw",
+          "value": 3600
+        },
+        {
+          "time_ms": 3200,
+          "target_id": "tag-tank-raw",
+          "value": 6500
+        },
+        {
+          "time_ms": 3600,
+          "target_id": "tag-tank-raw",
+          "value": 10100
+        },
+        {
+          "time_ms": 4000,
+          "target_id": "tag-tank-raw",
+          "value": 13700
+        },
+        {
+          "time_ms": 4400,
+          "target_id": "tag-tank-raw",
+          "value": 15900
+        },
+        {
+          "time_ms": 4800,
+          "target_id": "tag-tank-raw",
+          "value": 16300
+        },
+        {
+          "time_ms": 5200,
+          "target_id": "tag-tank-raw",
+          "value": 14500
+        },
+        {
+          "time_ms": 5600,
+          "target_id": "tag-tank-raw",
+          "value": 10800
+        },
+        {
+          "time_ms": 6000,
+          "target_id": "tag-tank-raw",
+          "value": 6500
+        },
+        {
+          "time_ms": 6400,
+          "target_id": "tag-tank-raw",
+          "value": 5800
+        },
+        {
+          "time_ms": 6800,
+          "target_id": "tag-tank-raw",
+          "value": 8700
+        },
+        {
+          "time_ms": 2700,
+          "target_id": "tag-horn-ack",
+          "value": true
+        },
+        {
+          "time_ms": 2900,
+          "target_id": "tag-horn-ack",
+          "value": false
         }
       ]
     }
