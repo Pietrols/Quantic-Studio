@@ -1690,6 +1690,34 @@ Acceptance:
 Learning note: `docs/learning/plc-tasks-and-priorities.md`, explaining tasks, priority, interruption, response time, load and why shared values need care.
 Change record: none
 
+### WP-5.12 Execution limits: deadlines, budget, watchdog and event queue
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.11
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/research/automation/capability-register.md`
+
+A study of all tasks can also watch them: does each run end in time, does it need more time than allowed, does a watchdog stop the controller, are events lost. No contract changes: the watchdog time is in CC-22, everything else belongs to the study. A study without limits keeps its meaning and its results. All times are simulated from assumed execution times. This is no guarantee about a real controller and no safety function.
+
+1. Deadline of a run, counted from its release: the period of a cyclic task unless the study gives another one; for an event task only when the study gives one. Missed ones are counted and the first is named.
+2. Budget: the most time on the CPU that one run may need, interruptions not included. Exceeding it is reported and changes nothing in the schedule.
+3. Watchdog of the model: a run that has not ended when its watchdog time is over, counted from its start with interruptions, stops the controller at that moment. Nothing of the run counts.
+4. Event queue: an event task can keep a stated number of releases that come while it still runs. A release that finds the queue full is lost and counted.
+5. Messages come in the order of time. The envelope says whether a limit was violated. Report, API, command line and screens show limits, margins and the first violation.
+
+Acceptance:
+
+- Hand schedules: a missed deadline and the return to normal after it; a budget exceeded by a loop; a watchdog that expires in the run, during an interruption, at the same moment as the end of the run (no fault) and before a fault of the program; a queue that fills, overflows and empties; simultaneous releases into a queue.
+- Random task sets with queues and watchdogs agree with an independent simulation in steps of time.
+- Without limits, results are the same as those of WP-5.11, value by value.
+- Messages of one run have one order, whatever the order of the tasks in the limits of the study.
+- A run can be cancelled and leaves no result; the next run is not disturbed.
+- A browser journey sets a watchdog, sees the controller stop and its place in the schedule, and sees events lost and then kept with a longer queue.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-deadlines-and-watchdog.md`, explaining deadline, margin, budget and watchdog, why the watchdog is no safety function, and what a queue can and cannot repair.
+Change record: none
+
 ---
 
 ## 16. Phase 4: solar plants
@@ -2215,7 +2243,7 @@ Authorized by Peter on 2026-12-31: build WP-6.04, WP-6.07, WP-6.08 and WP-6.09, 
 Status: [ ] Not started
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.02, WP-6.03, WP-5.03
-Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `pyproject.toml`, `uv.lock`
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `tools/ci/check_repository.py` (the API may use the circuit engine, as it may use the other engines), `pyproject.toml`, `uv.lock`
 
 A project holds circuits: `circuits.json` with models and drawings of CC-24. A run of one circuit goes through the `/api/v1` jobs and the result store, with progress, cancel, input hash and paged waveforms.
 
