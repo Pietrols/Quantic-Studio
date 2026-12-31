@@ -1344,6 +1344,37 @@ Change record: none
 
 ---
 
+### WP-3.64 Relays and faults on the drawing
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.25, WP-3.62
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-30-relay-operation.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. First of three steps of the protection work; WP-3.65 (distance) and WP-3.66 (differential, directional, damage curves) follow. Put overcurrent relays on the elements of the drawing, put a fault at a busbar or anywhere along a line, and see which relay trips first, second and third.
+
+Contract Change CC-30, additions only: an old command keeps its meaning and an old result stays valid. The numbers CC-25 to CC-29 are left for Phases 5 and 6.
+
+1. A protection command may hold faults: a busbar, or a line with a position in percent; three-phase, phase to phase, phase to earth or two phases to earth; with fault resistance. A relay may hold an earth element that measures 3I0. A relay may sit at a switch, such as a bus coupler.
+2. Engine: currents of all three sequences through every relay for a fault anywhere. Relays add up their operating share while the currents change, breakers open after their own time, and the network is solved again after each opening until the fault is cut off or no relay acts.
+3. Verdict for each fault: cleared by the nearest relays only; opened by a relay farther away; not cleared. Then the same with the first relay failing, so that the second and third in line and their margins are known.
+4. Drawing: relays as symbols at their end of the element, faults as marks, the order and times of tripping beside the relays, opened breakers visible without colour alone. Add relays and faults from the drawing.
+5. The study dialog, tables, reports and the command line show the same.
+
+Limits, stated in every result: load current and current transformer errors are left out, motors no longer feed the fault, relays reset at once.
+
+Acceptance:
+
+- Currents of a fault at 0 and 100 percent of a line approach those of its busbars; sequence currents in every element add up to the fault current at every place, for all fault types.
+- Trip times of a radial feeder equal the curve formula worked by hand; a two-stage case with changing current equals an independent integration in small steps.
+- The verdict is right in cases with known answers: graded radial, incomer too fast, two parallel feeders, ring fed from two sides, missing relay.
+- Browser journey: add relays and a fault from the drawing, see the wrong order, correct the setting, see the right order.
+- Existing protection commands give the same grading as before.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
@@ -1520,7 +1551,7 @@ Change record: none
 
 ## 15. Milestone M5.1: PLC programming, engine part
 
-Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applied until the integration step, which is Done. The rest of M5.1 is added one package at a time: WP-5.08 on 2026-12-31 with Peter's yes; editors and motor starter follow.
+Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applied until the integration step, which is Done. The rest of M5.1 is added one package at a time: WP-5.08 and WP-5.09 on 2026-12-31 with Peter's yes; the ladder editor and the motor starter follow.
 
 ### WP-5.05 Structured Text types and expressions
 
@@ -1601,6 +1632,62 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/plc-controller-runtime.md`, explaining the scan cycle, the process image, the order of programs and why a value can arrive one cycle late.
+Change record: none
+
+### WP-5.09 Structured Text editor and debugger
+
+Status: [x] Done | implemented by Claude | commit b19a843 | 2026-12-31
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.04, WP-5.08
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/plc-debugger.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+The program text gets the help of an editor, and a study can be walked through statement by statement. A debug session is a view of the same deterministic run as the study: it stores nothing in the project and gives no result.
+
+1. Editor: words of the language, comments, texts and numbers are marked without relying on colour alone; a problem is underlined at its place; completion offers the variables, fields, block inputs and outputs, functions, enumeration values and words that are valid for the program.
+2. Position: a session stands between two scans or before one statement. Every answer is calculated from the checkpoint of the scan and the number of the statement, so waiting changes nothing and the same commands give the same answers.
+3. Commands: step into, over and out, to the next scan, continue to a breakpoint or the end, and back to an earlier position. The work of one answer is limited; a long way is walked in parts and can be paused.
+4. Breakpoints belong to lines of a program unit and move with the text. A line without a statement leads to the next one and says so.
+5. Values: the variables where the program stands, the calls that led there, a watch window with names chosen by the user, the values of this scan beside their lines, and a timeline of the watched values.
+6. Overrides: a tag, an open input or the overload relay of a motor starter can be held at a value. It acts from the next scan, is shown in a banner as long as it acts, and is never written into the project, the study or a stored run.
+
+Acceptance:
+
+- Walked to its end, by statements, by scans or by continue, a session gives the tag values of the stored run of the same study, for one program and for a task.
+- Hand cases: into, over and out of functions and nested blocks; order of programs; loops; several statements on one line; a fault with its line.
+- An override changes nothing before the next scan and no other value by itself; after its release the run goes on from the values outside.
+- Damaged positions, unknown names, wrong types and endless loops give a diagnostic, never an exception or an endless answer.
+- A browser journey completes a name, sets a breakpoint, stops there, steps through two programs, watches a value, overrides an input, releases it and corrects a line, after which the session says that it is old.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-debugging.md`, explaining breakpoints, stepping, why time stands still between two statements, and what forcing does to a real plant.
+Change record: none
+
+### WP-5.11 Several tasks on one controller
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.08, WP-5.09
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+A third kind of study, `resource`, runs all tasks of one controller CPU: cyclic and event tasks with their priorities, over shared tags. No contract changes: tasks, priorities and triggers are in CC-22 already. The execution time of a task is an assumption that the user enters in the study; no time of a real controller is claimed. Budget, watchdog and an event queue are WP-5.12.
+
+1. Schedule: one CPU, the more urgent task first and able to interrupt, the longest waiting one first among equals, project order as the last tie-break. Each rule names its source or is marked as our choice.
+2. Execution time: a fixed part per run and a part per statement, whole nanoseconds inside, zero allowed for a purely logical schedule.
+3. Data: a task works on its own copy of the tags from its start and gives its outputs when it ends. Where a real controller could change a value in the middle of an interrupted task, the result says so.
+4. Event tasks start at the rising edge of their trigger tag, from outside or from another task. A chain of events that never lets time go on stops the run with a diagnostic.
+5. Result: every release with its start, interruptions and end, response times, skipped releases, load of the CPU, and signals at the times when tasks give them. Report, API, command line and screens show it.
+
+Acceptance:
+
+- A CPU with one cyclic task and no execution time gives the values of the kind `controller`, scan by scan, timers and motor starter included.
+- Schedules of two and three tasks, with interruption, equal priority, simultaneous release, a skipped release and an event inside a run, agree with tables worked by hand, and random task sets agree with an independent simulation in steps of time.
+- The worst response time of a set of cyclic tasks agrees with the published response-time equation.
+- Hand cases for shared values: written before, during and after a run of another task; two writers in two tasks; feedback of a motor starter read by another task.
+- A fault, an event loop, too many runs and an unsupported model give a diagnostic; a stored run calculates again to the same values.
+- A browser journey runs two tasks, reads their schedule, changes a priority and sees the other order.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-tasks-and-priorities.md`, explaining tasks, priority, interruption, response time, load and why shared values need care.
 Change record: none
 
 ---
@@ -1785,7 +1872,7 @@ Change record: none
 
 ### WP-6.92 Delivery of batch 2: control mathematics
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -1799,7 +1886,7 @@ Change record: none
 
 ### WP-6.14 Subsystems and block library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06, WP-6.11, WP-6.13
 Owned paths: those of WP-6.92
@@ -1811,7 +1898,7 @@ Change record: none
 
 ### WP-6.16 Linear system objects
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06
 Owned paths: those of WP-6.92
@@ -1823,7 +1910,7 @@ Change record: none
 
 ### WP-6.17 Analysis numbers
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.16
 Owned paths: those of WP-6.92
@@ -1835,7 +1922,7 @@ Change record: none
 
 ### WP-6.18 Operating point and linearisation
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.12, WP-6.14, WP-6.16
 Owned paths: those of WP-6.92
@@ -1847,7 +1934,7 @@ Change record: none
 
 ### WP-6.19 Control design methods
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.17, WP-6.18
 Owned paths: those of WP-6.92
@@ -1859,7 +1946,7 @@ Change record: none
 
 ### WP-6.20 Bounded matrix language
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06, WP-6.19
 Owned paths: those of WP-6.92

@@ -13,6 +13,7 @@ import numpy as np
 from .errors import CircuitError
 
 REQUIRED = object()
+TRIGGERED = "trigger"      # sample time of a block that samples when its triggered subsystem runs
 REGISTRY = {}
 
 
@@ -100,6 +101,9 @@ class Block(Element):
         """Stored state after a sample instant."""
         return d
 
+    track = None           # track(t, x, d, u) -> stored state after an accepted instant, for blocks that remember their input
+    longest_step = None    # no step may be longer than this
+
     crossings = None       # crossings(t, x, d, u) -> values whose change of sign must be located
     sync = None            # sync(t, x, d, u) -> None, or (x, d) when a mode or state has to change at this instant
     next_break = None      # next_break(t, d) -> time of the next planned jump
@@ -155,6 +159,8 @@ def _convert(spec, value, workspace, path, name):
             bad("expected text")
         if spec.kind == "choice" and value not in spec.choices:
             bad(f"{value!r} is not one of {', '.join(spec.choices)}")
+        return value
+    if spec.kind == "time" and value == TRIGGERED and name == "sample_time":
         return value
     if spec.kind == "time" and isinstance(value, str) and "/" in value:
         # 1/3 stays exact: a sample time is a fraction, not a rounded number.

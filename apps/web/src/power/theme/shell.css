@@ -54,13 +54,18 @@ kbd { font: inherit; color: var(--muted); }
 .tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 5px 6px 0; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 .tabs button { background: var(--tab); border-bottom: 0; border-radius: 3px 3px 0 0; }
 .tabs button[aria-selected=true] { background: var(--canvas); font-weight: 600; margin-bottom: -1px; padding-bottom: 4px; }
+.tabrow { display: flex; flex: none; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+.tabrow .tabs { flex: 1 1 0; flex-wrap: nowrap; border-bottom: 0; min-width: 0; }
+.tabrow .tabs button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabrow .context { display: flex; gap: 4px; align-items: center; padding: 0 4px; flex: none; }
+.tabrow .context button { padding: 1px 8px; }
 .canvas { position: relative; flex: 1; min-height: 0; }
 .canvas svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
 .canvas.drawing svg { cursor: crosshair; }
 .canvas-tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 3px; }
 .hint, .legend { position: absolute; left: 8px; margin: 0; padding: 4px 9px; background: var(--canvas); border: 1px solid var(--line); }
 .hint { top: 8px; border-color: var(--accent); }
-.legend { bottom: 8px; }
+.legend { bottom: 4px; display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .canvas > .empty { position: absolute; inset: 0; margin: auto; height: 60px; text-align: center; pointer-events: none; }
 .symbol { cursor: pointer; fill: none; stroke: var(--ink); stroke-width: 1.6; }
 .symbol:focus { outline: none; }
@@ -69,6 +74,8 @@ kbd { font: inherit; color: var(--muted); }
 .symbol .bar { stroke-width: 5; }
 .symbol .closed { fill: var(--ink); }
 .symbol text, .result text { stroke: none; fill: var(--text); font: 11px var(--font); }
+.symbol .grip { fill: transparent; stroke: none; }
+.symbol .name, .symbol .state { stroke: var(--canvas); stroke-width: 3; stroke-dasharray: none; paint-order: stroke; }
 .symbol .glyph { font-size: 14px; }
 .symbol .state { fill: var(--muted); font-style: italic; }
 .symbol.selected { stroke: var(--accent); }

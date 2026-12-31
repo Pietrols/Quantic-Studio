@@ -178,6 +178,43 @@ def netlist(args):
     return 0
 
 
+def script(args):
+    """Runs a program of the command window: text to the terminal, plots as SVG files."""
+    from .errors import CircuitError
+    from .lang.session import Session
+    from .report import svg
+    try:
+        program = Path(args.program).read_text(encoding="utf-8")
+        models = {}
+        for item in args.model or []:
+            name, given, path = item.partition("=")
+            path = Path(path if given else item)
+            models[name if given else path.stem] = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"A file cannot be read: {exc}", file=sys.stderr)
+        return 2
+    session, code = Session(models, max_seconds=args.seconds), 0
+    try:
+        session.run(program)
+    except CircuitError as exc:
+        code = f"error: {exc.message} [{exc.code}]"
+    count = 0
+    for out in session.outputs:
+        if out.kind == "text":
+            print(out.text)
+        else:
+            count += 1
+            folder = Path(args.out)
+            folder.mkdir(parents=True, exist_ok=True)
+            plot = dict(out.plot)
+            path = folder / f"plot-{count}.svg"
+            path.write_text(svg(plot.pop("title"), plot.pop("curves"), **plot), encoding="utf-8")
+            print(f"[{out.text}: {path}]")
+    if code:
+        print(code, file=sys.stderr)
+    return 1 if code else 0
+
+
 def blocks(args):
     from . import library  # noqa: F401
     from .base import REGISTRY, REQUIRED
@@ -218,6 +255,12 @@ def main(argv=None):
     p.add_argument("source")
     p.add_argument("target")
     p.set_defaults(call=netlist)
+    p = commands.add_parser("script", help="run a program of the command window")
+    p.add_argument("program")
+    p.add_argument("--model", action="append", metavar="[NAME=]FILE", help="a drawn model that the program may use")
+    p.add_argument("--out", default="plots", help="folder for the plots")
+    p.add_argument("--seconds", type=float, default=30.0, help="time limit")
+    p.set_defaults(call=script)
     p = commands.add_parser("blocks", help="list the element catalogue, or the fields of one element")
     p.add_argument("name", nargs="?")
     p.set_defaults(call=blocks)

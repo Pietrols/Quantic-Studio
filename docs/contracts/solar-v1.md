@@ -19,6 +19,14 @@ Proposal CC-21. Status: **built on `build/phase4-solar-workbench` on 2026-12-30.
 - Rules that a schema cannot express are in `qe_core/solar.py`.
 - The contracts of Phase 2 (`pv/site`, `pv/yield-request`, `pv/yield-result`) stay as they are.
 
+## Rules that a schema cannot say
+
+- A period of an outage or a price whose `to_h` is less than its `from_h` runs over midnight and belongs to the day it starts on, in `days` and in `months`:
+  day 0 from 22 to 2 is Monday 22:00 to Tuesday 02:00. It holds from `from_h` up to, not including, `to_h`.
+- `modules_per_string: null` lets the engine choose a length whose cold open voltage is below the limit and whose working voltage, hot and cold, stays in the
+  tracking range. When no length does, it takes the shortest one that works when hot, and the notice `ABOVE_TRACKING` names it.
+- `weak_light_efficiency_percent` is met by the diode curve within half a point, or the notice `WEAK_LIGHT_FIT` gives both numbers.
+
 ## Additions of proposal CC-23 (same version, all optional)
 
 First written as CC-22. That number belongs to the automation model of WP-5.01, so these additions are CC-23.

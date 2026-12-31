@@ -1,5 +1,9 @@
 /** Inputs of the PLC screens. Each has a label; a wrong text keeps its message beside the box and is not taken over. */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { valueText } from "./model";
+
+/** A value in a table: the parts of a structure or block with their names. */
+export const cell = (v: unknown): string => (typeof v === "object" && v !== null ? Object.entries(v).map(([k, x]) => `${k} = ${valueText(x)}`).join(", ") : valueText(v));
 
 type ParsedProps<T> = {
   label: string; value: T | undefined; show: (v: T | undefined) => string; parse: (text: string) => T | Error; onChange: (v: T | undefined) => void;

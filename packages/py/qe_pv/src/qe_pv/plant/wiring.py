@@ -1,6 +1,6 @@
 """Turns modules into strings, strings into inverter inputs, and measures the cables on the drawing.
 
-    how many modules in series?     cold open-circuit voltage below the limit, warm working voltage inside the tracking range
+    how many modules in series?     cold open-circuit voltage below the limit, warm and cold working voltage inside the tracking range
     which modules?                  along the rows, or up and down between them; never across areas that look elsewhere
     which input?                    strings in order, spread evenly over all inputs; one input holds only strings that look the same way
     how long are the cables?        measured on the plan along two right angles, plus the height, out and back
@@ -122,7 +122,7 @@ def connect(design, modules, volts, light=None):
         if len(names) > 1:
             raise WiringError("One zone holds one kind of module. Make a second zone for the other kind", zone["id"], "segment_ids")
         module = types[next(iter(names))]
-        fewest, most, _ = series_limits(module, kind, *volts[z])
+        fewest, most, reasons = series_limits(module, kind, *volts[z])
         groups = {}
         for k, m in enumerate(modules):
             if m.segment in members:
@@ -133,6 +133,8 @@ def connect(design, modules, volts, light=None):
         if size is None:
             if fewest > most:
                 raise WiringError(f"No string fits: {module['name']} needs at least {fewest} modules for the tracking range and at most {most} for the voltage limit of {kind['name']}", zone["id"], "inverter_id")
+            # In the cold the inverter must still reach the best point. When no length stays inside the whole range, the shortest one leaves it least.
+            most = max(fewest, min(reasons.values()))
             # Long strings need fewer cables and inputs. A string half as long is worth 5 percent of the modules left over, no more.
             size = min(range(fewest, most + 1), key=lambda n: (sum(len(g) % n for g in groups.values()) / total + 0.1 * (most - n) / most, -n)) if total >= fewest else most
         first = len(strings)

@@ -75,6 +75,26 @@ find damage, but who changes a number can also write a new hash. The proof is th
 
 Send the archive with a study that others must rely on.
 
+## 8. Three rules that are easy to get wrong
+
+**Whose hour is one o'clock at night?** An outage "Monday 22 to 2" ends on Tuesday at 2. The hours after midnight belong to the evening before:
+
+    hour < to_h < from_h   =>   ask for the day and the month of yesterday
+
+Ask for today instead, and the plant loses its grid early on Monday, before the evening began. A price at the wrong hour changes the bill: with imports
+of 1, 1, 1, 1, 10 and 10 kWh in the hours 0, 1, 22, 23, 24 and 25 the night price of 1.0 and the day price of 0.1 make 22.2, not 6.0.
+
+**How long is a string?** Three limits count, each at its own temperature:
+
+    n x U_open(cold)  <= largest voltage          else the inverter breaks
+    n x U_work(cold)  <= end of the tracking range    else it cannot reach the best point in the cold
+    n x U_work(hot)   >= start of the tracking range  else it cannot reach the best point in the heat
+
+The first one is about safety, the other two about energy. An automatic design must respect all three.
+
+**Can one diode do what the data sheet says?** The equation has few free numbers. When the asked efficiency in weak light lies outside of what it can reach,
+the best fit is still a miss. A fit without its remaining error is only half an answer, so the study shows both numbers.
+
 ## Try it
 
 1. In `solar_mine`, give the operation a pump that empties a sump at 40 m3/h. Compare "Overflow" with and without the plant.
