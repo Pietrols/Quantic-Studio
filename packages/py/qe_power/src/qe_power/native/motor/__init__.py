@@ -13,6 +13,7 @@ from dataclasses import replace
 import numpy as np
 
 from qe_power.native.core.equipment import resolve
+from qe_power.native.guard import below
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
 from qe_power.native.loadflow.report import without_supply
@@ -147,7 +148,7 @@ def motor_starting_study(model, command, grid_ids, progress):
 
 def _present(lost, command, motor, net, names, idle, place, lowest, history, first, status, messages, clock, speed, rated_torque, load):
     limit, before = command["min_voltage_pu"], np.abs(idle[place])
-    violations = lost + [{"element_id": t, "kind": "voltage while starting", "value": float(v), "limit": limit, "unit": "pu"} for t, v in zip(names, lowest, strict=True) if limit is not None and v < limit]
+    violations = lost + [{"element_id": t, "kind": "voltage while starting", "value": float(v), "limit": limit, "unit": "pu"} for t, v in zip(names, lowest, strict=True) if limit is not None and below(v, limit)]
     if status != "started":
         violations.append({"element_id": motor.id, "kind": status, "value": 100 * speed, "limit": 100 * (1 - motor.rated_slip), "unit": "% speed"})
     own = names.index(net.terminal)

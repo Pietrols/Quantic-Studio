@@ -93,6 +93,17 @@ damping, operators worry.
 knows what comes after. So the study then has no result at all, and says at which moment and in which phase it stopped. The search
 for the critical time does the same, because one failed trial would move the answer.
 
+An integrator can also get stuck without failing. After a regulator hits its limit the slope of the field voltage jumps. LSODA then
+takes tiny steps to pass the jump, and with a voltage transducer of 1 or 2 ms it can keep them: steps of a billionth of a second, for
+ever. The study therefore looks at the pace every 2000 slopes. With `n` slopes spent on a time `dt` of a phase of length `T`, the whole
+phase needs about
+
+$$N = n \frac{T}{dt}$$
+
+slopes. When `N` is above what one study may cost, the phase starts again with Radau, an implicit method that carries no memory of
+earlier steps. Checked against DOP853 at a tolerance a thousand times finer, the angles agree to six digits. If the whole study still
+costs too much, it stops and says how far it came.
+
 ## What it does not do
 
 | Missing | Why |
