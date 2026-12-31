@@ -172,7 +172,7 @@ def test_a_value_that_changes_during_an_interruption_is_named_and_does_not_reach
     m = cpu({"Slow": (100, 9, ["Sum"]), "Fast": (10, 1, ["Fast"])}, [slow, fast], {"X": "INT", "Total": "INT"}, {"Fast/X": "X", "Sum/X": "X", "Sum/Out": "Total"})
     result, signals, found, _ = go(m, ask(100, {"Slow": 25, "Fast": 1}))
     assert table(result)[-1][0] == "Fast" and signals["Total"] == [[0, 0], [28, 2]]  # it started at 1 ms with X = 1, and ran 1-10, 11-20, 21-28
-    assert [d.code for d in found] == ["CHANGED_WHILE_INTERRUPTED"] and "Fast changed X while task Slow was interrupted, 2 times, first at 11 ms" in found[0].message
+    assert [d.code for d in found] == ["CHANGED_WHILE_INTERRUPTED"] and "Fast changed X while task Slow was interrupted, in 1 of its runs, first at 11 ms" in found[0].message
 
 
 def test_two_tasks_that_write_one_tag():

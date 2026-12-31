@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync } from "node:fs";
+import { copyFileSync, cpSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -54,7 +54,7 @@ test("a program from fields to a result, without any JSON", async ({ page }) => 
   await ok(page);
   await page.getByRole("button", { name: "Run Study 1" }).click();
   const result = page.getByRole("region", { name: "Result of Study 1" });
-  await expect(result.getByText("every scan completed")).toBeVisible();
+  await expect(result.getByText("the whole time simulated").first()).toBeVisible();
   await result.getByRole("button", { name: "Table of changes" }).click();
   // The scan that starts at 200 ms reads Start, so Run counts from 300 ms; Stop is read at 600 ms and Run falls at 700 ms.
   const rows = result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "Run" });
@@ -282,4 +282,66 @@ test("write with completion, stop at a breakpoint, step through two programs, wa
   await page.getByRole("button", { name: "Start again" }).click(); await expect(where).toHaveText("Before the first scan. Nothing has run yet");
   await page.getByRole("button", { name: "End session" }).click(); await expect(session).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("four tasks share a CPU: read the schedule, make the slow task the most urgent, and see pulses go missing", async ({ page }) => {
+  const seen = watch(page), copy = resolve(import.meta.dirname, "../../.e2e-projects/plc_tasks");
+  rmSync(copy, { recursive: true, force: true }); cpSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_tasks"), copy, { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
+  await open(page, "plc_tasks", "4 Studies and results");
+  const run = page.getByRole("button", { name: "Run All tasks with assumed execution times" }), result = page.getByRole("region", { name: "Result of All tasks with assumed execution times" });
+  await expect(page.getByRole("button", { name: "Debug All tasks with assumed execution times" })).toBeDisabled();
+  await run.click();
+  const tasks = result.getByRole("table", { name: "Tasks of the run" });
+  await expect(tasks.getByRole("row", { name: /^Slow / })).toContainText("47.68 ms, released at 700 ms");
+  await expect(result.getByText("54.5 %")).toBeVisible(); await expect(result.getByText(/PulseCount while task Slow was interrupted, in 7 of its runs/)).toBeVisible();
+  await shot(page, "9-tasks");
+  // The slow run of 700 ms was interrupted by the event task; its page names its times and its statements.
+  await page.getByLabel("Run", { exact: true }).fill("90"); await page.getByLabel("Run", { exact: true }).press("Enter");
+  await result.getByRole("button", { name: "Zoom in" }).click(); await result.getByRole("button", { name: "Zoom in" }).click(); await result.getByRole("button", { name: "Zoom in" }).click(); await shot(page, "9-tasks-zoom");
+  await result.getByRole("button", { name: "Table of changes" }).click();
+  const schedule = result.getByRole("table", { name: "Schedule" }), cord = schedule.getByRole("row").filter({ hasText: "Cord" });
+  await expect(cord).toHaveCount(1); await expect(cord).toContainText("733 to 733.2");
+  const slow = schedule.getByRole("row").filter({ hasText: "703 to 710, 711 to 720, 721 to 730, 731 to 733, 733.2 to 740, 741 to 747.68" });
+  await expect(slow).toHaveCount(1);
+  const number = (await slow.getByRole("cell").first().textContent())!;
+  await page.getByLabel("Run", { exact: true }).fill(number); await page.getByLabel("Run", { exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: `Run ${number}: Slow, released at 700 ms, from 703 to 747.68 ms` })).toBeVisible();
+  await expect(page.getByRole("region", { name: `MassFlow_1 in run ${number}` })).toContainText("Count15");
+  const last = () => result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "PulseCount" }).last();
+  await expect(last()).toHaveText("711PulseCountoutput16");
+  // The slow task becomes the most urgent one.
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click();
+  await page.getByRole("button", { name: "Edit Slow" }).click(); await page.getByLabel("Priority").fill("1"); await ok(page);
+  await page.getByRole("tab", { name: "4 Studies and results" }).click();
+  await expect(result.getByText("Inputs changed since this run")).toBeVisible();
+  await run.click();
+  await expect(tasks.getByRole("row", { name: /^Fast / })).toContainText("41.68 ms"); await expect(result.getByText(/Task Fast still ran when it was released again, 40 times/)).toBeVisible();
+  await result.getByRole("button", { name: "Table of changes" }).click(); await expect(last()).toHaveText("671PulseCountoutput9");
+  await result.getByRole("button", { name: "Chart", exact: true }).click(); await shot(page, "9-tasks-slow-first");
+  // Without its execution time the slow task disturbs nobody.
+  await page.getByRole("button", { name: "Edit All tasks with assumed execution times" }).click();
+  await expect(page.getByLabel("What runs")).toHaveValue("r|scale-cpu"); await shot(page, "9-tasks-study");
+  await page.getByLabel("Microseconds of each run of Slow").fill("0"); await page.getByLabel("Nanoseconds of each statement of Slow").fill("0"); await ok(page);
+  await run.click(); await expect(result.getByText("14.02 %")).toBeVisible();
+  await result.getByRole("button", { name: "Table of changes" }).click(); await expect(last()).toHaveText("711PulseCountoutput16");
+  await result.getByRole("button", { name: "Calculate again and compare" }).click(); await expect(result.getByText("every value is the same")).toBeVisible();
+  expect(seen).toEqual([]);
+});
+
+test("a second task and an event task are made in the forms", async ({ page }) => {
+  copyFileSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_basics/automation.json"), resolve(import.meta.dirname, "../../.e2e-projects/plc_edit/automation.json"));
+  await open(page, "plc_edit", "1 Controllers and tags");
+  const tank = page.getByRole("region", { name: "Tank PLC" });
+  await tank.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Alarm"); await page.getByLabel("Runs", { exact: true }).selectOption("event"); await page.getByLabel("Tag", { exact: true }).selectOption({ label: "LevelLow" }); await page.getByLabel("Priority").fill("0"); await ok(page);
+  await expect(tank.getByRole("table", { name: "Tasks of Tank PLC" })).toContainText("when LevelLow becomes true");
+  await tank.getByRole("button", { name: "Edit AlarmHorn_1" }).click(); await page.getByLabel("Task", { exact: true }).selectOption({ label: "Alarm, on an event" }); await ok(page);
+  await page.getByRole("tab", { name: "4 Studies and results" }).click();
+  await page.getByRole("button", { name: "Edit Tank and horn together" }).click(); await page.getByLabel("What runs").selectOption({ label: "All tasks of Tank PLC, by their priority" }); await ok(page);
+  await page.getByRole("button", { name: "Run Tank and horn together" }).click();
+  const result = page.getByRole("region", { name: "Result of Tank and horn together" });
+  // The tank program raises the alarm in its run of 2100 ms. The horn task starts at that moment.
+  await expect(result.getByRole("table", { name: "Tasks of the run" }).getByRole("row", { name: /^Alarm / })).toContainText("when LevelLow becomes true");
+  await result.getByRole("button", { name: "Table of changes" }).click();
+  await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "HornOn" })).toHaveText(["2100HornOnoutputTRUE"]);
 });

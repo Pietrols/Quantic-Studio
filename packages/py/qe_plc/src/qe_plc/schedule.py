@@ -42,6 +42,7 @@ class Job:
         self.key = (task.priority, release, task.number)
         self.left = self.cost = self.executed = 0
         self.segments, self.writes, self.programs, self.reads, self.fault, self.report = [], [], [], {}, None, None
+        self.told: set = set()  # shared values whose change during this run was already remarked
 
 
 class Task:
@@ -136,7 +137,8 @@ class Cpu:
         task.runs += 1
         for tag, value in job.writes:
             for other in self.waiting:  # tasks that were interrupted and still calculate with the old value
-                if other.start is not None and tag in other.reads and other.reads[tag] != value:
+                if other.start is not None and tag in other.reads and other.reads[tag] != value and (tag, task.id) not in other.told:  # once for each run
+                    other.told.add((tag, task.id))
                     self.watch.changed_under(other, tag, job)
             self.watch.overwrites(tag, value)
             self.put(tag, value)

@@ -26,16 +26,17 @@ gone, can be saved, because people save half-finished work. The check and the ru
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `scan` runs one program alone, `controller` runs a whole task ([its rules](controller-runtime.md)). Any other word is refused with `UNKNOWN_COMMAND` before an engine starts |
+| `kind` | `scan` runs one program alone, `controller` runs a whole task ([its rules](controller-runtime.md)), `resource` runs all tasks of a CPU ([its rules](controller-tasks.md)). Any other word is refused with `UNKNOWN_COMMAND` before an engine starts |
 | `instance_id` | only for `scan`: the program instance; it must be in a cyclic task |
 | `task_id` | only for `controller`: the cyclic task |
+| `resource_id`, `costs` | only for `resource`: the CPU and the assumed execution times of its tasks |
 | `duration_ms` | simulated time. A part of a period needs a whole scan. At most 100,000 scans, counted for each program of a task |
 | `detail_from_ms` | from this time each scan is kept with its working, up to about 16 MB |
 | `events` | a new value from the first scan that starts at or after `time_ms` |
 
 The target of an event is a tag, an open input (an input without a tag), or a motor starter with the port `overload_event` or
 `overload_reset`. For `scan` an open input is named by the ID of the variable. A task can hold the same program twice, so for `controller`
-it is named by the ID of the running program, with the ID of the variable as `port`.
+and `resource` it is named by the ID of the running program, with the ID of the variable as `port`.
 
 ## Rules of a run of one program
 
@@ -44,19 +45,19 @@ it is named by the ID of the running program, with the ID of the variable as `po
 3. Every motor starter whose coil this program drives moves after the outputs, so its feedback arrives one scan later. A program can
    have several starters, for example forward and reverse. Their signals carry the ID of the process.
 4. Refused with `NEEDS_RUNTIME`, because one program alone would give a wrong answer: an event task, a tag that the program both writes
-   and reads, a motor starter whose coil this program does not drive, and a coil or feedback tag with a second writer. Apart from event tasks, the kind `controller` runs all of these when the programs share one task.
+   and reads, a motor starter whose coil this program does not drive, and a coil or feedback tag with a second writer. Apart from event tasks, the kind `controller` runs all of these when the programs share one task. The kind `resource` runs them all.
 5. A tag that another program writes gives the warning `OTHER_WRITER`. The run does not contain that program.
 
 ## What comes back
 
 | Situation | `lifecycle` | `convergence` | `valid_result` | Result |
 | --- | --- | --- | --- | --- |
-| every scan completed | `completed` | `converged` | true | whole |
+| every scan completed, or the whole time of a CPU simulated | `completed` | `converged` | true | whole |
 | the program stopped with a fault, such as a division by zero | `completed` | `not_converged` | false | the scans before it, and the working of the scan that stopped |
 | cancelled | `cancelled` | `not_evaluated` | false | none |
 | time limit or a worker that broke | `failed` | `not_evaluated` | false | none |
 
-For a program "converged" means that every scan asked for was completed. `limit_assessment` stays `not_evaluated`: nothing is compared
+For a program "converged" means that every scan asked for was completed, and for a CPU that its schedule reached the end of the study. Skipped releases do not change that; they are warnings. `limit_assessment` stays `not_evaluated`: nothing is compared
 with a limit.
 
 The result names each signal with its first and last value and its number of changes. The trace holds the inputs of the run, the

@@ -1,0 +1,27 @@
+id: plc-multitasking-pages-2026-12-31
+title: "Public product help pages on several tasks, priorities and event tasks of a controller, the response-time equation and the rate-monotonic order"
+publisher: ABB; WAGO; Schneider Electric; Rockwell Automation; The Computer Journal; Journal of the ACM
+urls:
+  - https://help.plc.abb.com/AB270_en/b0a4ce18a0c25e08c362376caef6d6c1_2_en_us.html
+  - https://help.plc.abb.com/_cds_f_task_configuration.html
+  - https://help.plc.abb.com/AB270/_cds_obj_task_configuration.html
+  - https://en.help.plc.abb.com/_cds_multi_core.html
+  - https://help.plc.abb.com/_cds_buscycle_task.html
+  - https://techdocs.wago.com/Software/eCOCKPIT/en-US/313003915.html
+  - https://product-help.schneider-electric.com/Machine%20Expert/V1.1/en/SCUprg/SCUprg/M258_-_Tasks/M258_-_Tasks-6.htm
+  - https://www.rockwellautomation.com/en-au/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/tasks--programs--and-routines/tasks/guidelines-to-identify-and-manage-tasks.html
+accessed: 2026-12-31
+type: free-vendor-documentation
+citation: >-
+  M1 (ABB, processing of tasks) the task with the highest priority runs first, among equals the one that waited longest, and all tasks share one process map.
+  M2 (ABB, task configuration, multi-core and bus cycle pages) inputs are read when a task starts and outputs given when it ends, and shared data of several tasks can be inconsistent.
+  M3 (ABB, task object) an event task starts at the rising edge of its variable.
+  M4 (WAGO) an event from an input needs another task that refreshes the inputs.
+  M5 (Schneider) priorities 0 to 31, 0 the most urgent, a more urgent task interrupts.
+  M6 (Rockwell) a trigger that comes while its task still runs is disregarded and counted as an overlap; tasks of equal priority share the CPU in slices of 1 ms.
+  M7 M. Joseph and P. Pandya, "Finding Response Times in a Real-Time System", The Computer Journal 29(5), 1986, pp. 390-395, the worst response time of a task under fixed priorities.
+  M8 C. L. Liu and J. W. Layland, "Scheduling Algorithms for Multiprogramming in a Hard-Real-Time Environment", Journal of the ACM 20(1), 1973, pp. 46-61: the shortest period first is the best fixed order.
+gaps: Read as search extracts, not as whole pages. ABB, WAGO and Schneider build on the same product family, so they are not independent witnesses. The products differ on equal priorities and on the moment when an event counts. The choices are marked in docs/specs/controller-tasks.md.
+purpose: WP-5.11 several tasks on one controller
+terms: Behaviour cited, no vendor text, figures or code copied.
+evidence: docs/specs/controller-tasks.md; packages/py/qe_plc/tests/test_resource.py

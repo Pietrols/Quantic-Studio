@@ -131,7 +131,7 @@ class _Watch:
         self.labels, self.roles = {t: label for t, label, _ in prepared["signals"]}, {t: role for t, _, role in prepared["signals"]}
         self.signals, self.at = R._Signals(), 0
         self.names = self.about["task_names"]
-        self.rows, self.listed_to, self.open = [], None, []
+        self.rows, self.listed_to = [], {}
         self.kept, self.budget, self.last, self.numbers = [], R.DETAIL_BYTES, None, 0
         self.work = [{"most": 0, "scan": 0} for _ in self.run["programs"]]
         self.stats = {t["id"]: {"worst": -1, "worst_at": None, "delay": 0, "longest": 0, "interrupted": 0} for t in self.run["tasks"]}
@@ -214,8 +214,8 @@ class _Watch:
         """A line of the schedule: [task, release, start, end, executed statements, [[from, to], ..]]. Without an end the study stopped before it."""
         if len(self.rows) < MOST_RUNS_LISTED:
             self.rows.append([job.task.number, ms(job.release), None if job.start is None else ms(job.start), None if job.end is None else ms(job.end), job.executed, [[ms(a), ms(b)] for a, b in job.segments]])
-        elif self.listed_to is None:
-            self.listed_to = ms(job.release)
+        else:  # the first run of this task that is missing in the list; the runs of one task end in their order
+            self.listed_to.setdefault(job.task.id, ms(job.release))
 
     # remarks ------------------------------------------------------------------------------------
     def notes(self, tasks):
@@ -229,7 +229,7 @@ class _Watch:
                 note("RELEASE_SKIPPED", "costs", f"Task {self.names[task.id]} still ran when it was released again, {task.skipped} time{'s' if task.skipped > 1 else ''}, first at {ms(task.first_skipped)} ms. "
                      "Such a release has no run of its own. Real controllers report this as an overlap or a missed cycle")
         for (task, tag, by), (count, first) in list(self.changed.items())[:MOST_WARNINGS]:
-            note("CHANGED_WHILE_INTERRUPTED", "resource_id", f"Task {self.names[by]} changed {self.labels[tag]} while task {self.names[task]} was interrupted, {count} time{'s' if count > 1 else ''}, first at {first} ms. "
+            note("CHANGED_WHILE_INTERRUPTED", "resource_id", f"Task {self.names[by]} changed {self.labels[tag]} while task {self.names[task]} was interrupted, in {count} of its runs, first at {first} ms. "
                  f"Here {self.names[task]} goes on with the value from its start. On a controller without such a copy the value can change in the middle of its calculation")
         for tag, when, lost, at, value in self.unseen[:MOST_WARNINGS]:
             note("EVENT_TOO_SHORT", "events", f"{self.labels[tag]} becomes {_said(lost)} at {when} ms and {_said(value)} at {at} ms, but no task that reads it started between. No program sees the first value")
@@ -269,12 +269,12 @@ def simulate_resource(prepared, progress=None):
         tasks.append({"task_id": task.id, "name": about["task_names"][task.id], "kind": "cyclic" if task.period else "event", "period_ms": row["period_ms"], "trigger": about["triggers"].get(task.id),
                       "priority": task.priority, "run_us": row["run_us"], "statement_ns": row["statement_ns"], "programs": [p["id"] for p, _, _ in task.programs],
                       "releases": task.releases, "runs": task.runs, "skipped": task.skipped, "interrupted": s["interrupted"], "worst_response_ms": ms(s["worst"]) if task.runs else None,
-                      "worst_at_ms": None if s["worst_at"] is None else ms(s["worst_at"]), "longest_delay_ms": ms(s["delay"]), "longest_run_ms": ms(s["longest"]), "busy_ms": ms(task.busy)})
+                      "worst_at_ms": None if s["worst_at"] is None else ms(s["worst_at"]), "longest_delay_ms": ms(s["delay"]), "longest_run_ms": ms(s["longest"]), "listed_to_ms": watch.listed_to.get(task.id), "busy_ms": ms(task.busy)})
     kept, busy = watch.kept, sum(t.busy for t in cpu.tasks)
     result = {
         "result_version": "1.0.0", **{k: v for k, v in about.items() if k not in ("task_names", "triggers")}, "engine": R.ENGINE, "ir_version": next(iter(run["documents"].values()))["ir_version"],
         "duration_ms": run["duration_ms"], "status": "stopped" if halt else "complete", "scans": watch.numbers, "reached_ms": reached,
-        "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": watch.listed_to}, "unfinished": sum(job.end is None for job in left),
+        "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": min(watch.listed_to.values(), default=None)}, "unfinished": sum(job.end is None for job in left),
         "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], watch.work)],
         "last_scan": watch.last, "stopped": stopped, "notes": notes, "processes": [{"id": p["id"], "coil": watch.labels[p["coil"]], "task": p["task"]} for p in run["processes"]],
