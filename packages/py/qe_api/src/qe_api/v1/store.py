@@ -4,6 +4,7 @@ network.json   network v1 contract, required
 diagrams.json  diagram contract, optional
 studies.json   {"schema_version", "cases", "commands"}, optional; each entry follows its own contract
 solar.json     solar contract, optional; weather, demand profiles and pictures lie in solar/<id>.json
+automation.json automation document, optional: CC-22 model and its studies (qe_core.automation.study)
 results/       written by qe_core.results.ResultStore, never edited here
 """
 import hashlib
@@ -13,6 +14,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from qe_core.automation import empty_document, validate_automation
 from qe_core.power import LATEST, validate_network_v1
 from qe_core.solar import validate_solar
 from qe_core.studies import validate_study
@@ -22,7 +24,7 @@ from qe_core.studies.plant import validate_plant_command
 from qe_core.studies.shortcircuit import validate_shortcircuit_command
 from qe_core.validation import diagnostic
 
-FILES = {"network": "network.json", "diagrams": "diagrams.json", "studies": "studies.json", "solar": "solar.json"}
+FILES = {"network": "network.json", "diagrams": "diagrams.json", "studies": "studies.json", "solar": "solar.json", "automation": "automation.json"}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\Z")
 COLLECTIONS = ("terminals", "switches", "lines", "transformers_2w", "transformers_3w", "loads", "synchronous_machines",
                "asynchronous_machines", "static_generators", "external_grids", "shunts", "series_reactors", "earthing_transformers", "scenarios")
@@ -50,7 +52,7 @@ def default_documents(network):
     case = {"schema_version": "1.0.0", "id": "base-case", "name": "Base case", "grid_ids": [g["id"] for g in network["grids"]],
             "scenario_id": None, "command_ids": ["load-flow"]}
     return {"diagrams": {"schema_version": "1.0.0", "diagrams": []},
-            "studies": {"schema_version": "1.0.0", "cases": [case], "commands": [default_command()]}, "solar": empty_solar()}
+            "studies": {"schema_version": "1.0.0", "cases": [case], "commands": [default_command()]}, "solar": empty_solar(), "automation": empty_document()}
 
 
 def empty_solar():
@@ -107,6 +109,8 @@ def validate_document(kind, data, network):
         return validate_studies(data, network)
     if kind == "solar":
         return validate_solar(data)
+    if kind == "automation":
+        return validate_automation(data)
     return validate_study(data, "diagram")
 
 
@@ -172,12 +176,13 @@ class ProjectStore:
     def save(self, name, kind, etag, data):
         """Validated, atomic replacement. The caller holds the save lock."""
         if kind not in FILES:
-            raise fail(404, "UNKNOWN_DOCUMENT", "Documents are network, diagrams, studies and solar", name, kind)
+            raise fail(404, "UNKNOWN_DOCUMENT", "Documents are network, diagrams, studies, solar and automation", name, kind)
         documents = self.read(name)
         if documents[kind]["etag"] != etag:
             raise fail(409, "EDIT_CONFLICT", f"{FILES[kind]} changed on disk since it was opened", name, "etag")
         network = data if kind == "network" else documents["network"]["data"]
-        problems = validate_document(kind, data, network)
+        # A model with warnings can be saved; the check and the run show them.
+        problems = [d for d in validate_document(kind, data, network) if kind != "automation" or d.severity == "error"]
         if problems:
             raise StoreError(422, problems)
         content = self._encode(data)
