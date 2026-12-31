@@ -50,12 +50,14 @@ class DiscreteIntegrator(Sampled):
         from fractions import Fraction
         self.kt = self.p["gain"] * float(Fraction(self.p["sample_time"]))
         self.direct = frozenset() if self.p["method"] == "forward" else None
-        self.d0 = self.p["initial"]
         self.equation = self.RULES[self.p["method"]]
         if not self.p["lower"] < self.p["upper"]:
             self.fail("upper", "the upper limit must be greater than the lower limit")
         if not self.p["lower"] <= self.p["initial"] <= self.p["upper"]:
             self.fail("initial", "the initial value lies outside the limits")
+
+    def setup(self, widths):
+        self.d0 = self.p["initial"] if widths[0] == 1 else np.full(widths[0], self.p["initial"])
 
     def _clip(self, v):
         return min(max(v, self.p["lower"]), self.p["upper"]) if not isinstance(v, np.ndarray) else np.clip(v, self.p["lower"], self.p["upper"])

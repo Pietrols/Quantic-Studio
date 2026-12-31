@@ -34,6 +34,12 @@ def test_a_failed_run_keeps_what_it_computed_and_says_why(tmp_path):
     assert reader.header["status"] == "failed" and reader.read()[-1, 1] > 1e3 and r["reached_s"] == pytest.approx(1, abs=1e-6)
 
 
+def test_a_value_that_overflows_names_the_block_that_made_it(tmp_path):
+    m = model([("c", "constant", {"value": 1e200}), ("g", "gain", {"gain": 1e200}), ("h", "gain", {"gain": 2}), ("s", "scope", {})], [("c", "g"), ("g", "h"), ("h", "s")])
+    r = transient(m, tmp_path)
+    assert r["status"] == "failed" and r["diagnostics"][0]["code"] == "NOT_FINITE" and r["diagnostics"][0]["element_ref"]["element_id"] == "main/g" and validate_result(r) == []
+
+
 def test_a_model_with_faults_reports_all_of_them(tmp_path):
     m = model([("a", "gian", {}), ("b", "gian", {})])
     r = transient(m, tmp_path / "none")

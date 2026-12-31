@@ -119,6 +119,13 @@ def test_discrete_integrators_sum_as_their_rule_says(method, weights):
     assert last(m)[0] == pytest.approx(first + 0.5 * sum(weights[0] * a + weights[1] * b for a, b in zip(u, u[1:], strict=False)))
 
 
+def test_a_discrete_integrator_takes_a_wide_signal():
+    m = model([("u", "constant", {"value": [1.0, 2.0]}), ("i", "discrete_integrator", {"sample_time": 0.5, "initial": 1}), ("g", "gain", {"gain": [[1, 1]], "product": "matrix"})],
+              [("u", "i"), ("i", "g")], record="i g", stop_s=1)
+    i, g = last(m)
+    assert i.tolist() == [2, 3] and g == 5
+
+
 # ---- algebraic loops --------------------------------------------------------------------------------------------------------
 
 
@@ -145,6 +152,14 @@ def test_a_singular_but_consistent_loop_is_reported_as_having_many_solutions():
     with pytest.raises(CircuitError) as caught:
         simulate(m)
     assert caught.value.code == "ALGEBRAIC_LOOP_MANY"
+
+
+def test_a_flat_slope_is_not_taken_for_many_solutions():
+    """y = y - y^3 has slope 0 at its only solution, 0; y = y - (y - 1)^3 has it at 1."""
+    for shift, start in ((0.0, 0.0), (1.0, 1.0)):
+        m = model([("s", "sum", {"signs": "+-"}), ("q", "sum", {"signs": "+-"}), ("c", "constant", {"value": shift}), ("p", "product", {"operations": "***"}), ("one", "gain", {})],
+                  [("one", "s.in1 q.in1"), ("c", "q.in2"), ("q", "p.in1 p.in2 p.in3"), ("p", "s.in2"), ("s", "one")], record="one")
+        assert last(m)[0] == pytest.approx(start, abs=1e-3)      # a threefold root is found to the cube root of the tolerance
 
 
 def test_nonlinear_loop_and_loop_around_a_state():
@@ -244,6 +259,12 @@ def test_a_jump_is_recorded_from_both_sides():
 def test_pulse_edges_do_not_drift():
     m = model([("u", "pulse", {"period": 0.1, "duty": 0.3}), ("i", "integrator", {})], [("u", "i")], record="i", stop_s=100)
     assert last(m)[0] == pytest.approx(30.0, abs=1e-9)
+
+
+def test_a_pulse_train_can_start_late_or_have_begun_long_ago():
+    for start, delay, high, edge in ((60.1, 0, 1, 60.5), (60.6, 0, 0, 61.0), (0, -1000.3, 1, 0.2), (1e6 + 0.25, 0, 1, 1e6 + 0.5)):
+        rows, _ = simulate(model([("u", "pulse", {"delay": delay})], record="u", start_s=start, stop_s=start + 1.2))
+        assert rows[0][1] == high and next(t for t, v in rows if v != high) == pytest.approx(edge, abs=1e-9)
 
 
 # ---- limits and refusals ------------------------------------------------------------------------------------------------------
