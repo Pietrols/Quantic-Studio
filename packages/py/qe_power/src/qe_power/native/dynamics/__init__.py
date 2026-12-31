@@ -218,6 +218,14 @@ class _Motion(_Swing):
         nodes = [before.index[machines[j]["node"]] for j in self.full]
         self.rest = self.rotors.start(voltage[nodes], np.array([machines[j]["s"] for j in self.full]))
         self.mask = self.rotors.used()
+        self.own = np.array([machines[j]["y"] for j in self.moving])
+        # What one slope needs of each network. A study takes a hundred thousand slopes, so this is cut out once.
+        self.parts = {id(n): self._parts(n) for n in (during, after, before)}
+
+    def _parts(self, network):
+        """Voltages at the detailed machines per unit of their own currents and of the other sources, and at the moving simple machines."""
+        at = [network.at[j] for j in self.full]
+        return network.v[np.ix_(at, self.full)], network.v[np.ix_(at, self.plain)], network.v[[network.at[j] for j in self.moving]]
 
     def begin(self):
         return np.r_[self.start[self.moving], np.zeros(len(self.moving)), self.rest[self.mask]]
@@ -243,17 +251,15 @@ class _Motion(_Swing):
         n, rotor = len(self.moving), self.unpack(state)
         source = np.zeros(len(self.machines), dtype=complex)
         source[self.plain] = (self.size * np.exp(1j * super()._angles(state)))[self.plain]
-        at = [network.at[j] for j in self.full]
-        slope, current, seen = self.rotors.slopes(rotor, network.v[np.ix_(at, self.full)], network.v[np.ix_(at, self.plain)] @ source[self.plain])
+        detailed, simple, mine = self.parts[id(network)]
+        slope, current, seen = self.rotors.slopes(rotor, detailed, simple @ source[self.plain])
         source[self.full] = current
         if n:
-            mine = [network.at[j] for j in self.moving]
-            own = np.array([self.machines[j]["y"] for j in self.moving])
-            power = (source[self.moving] * np.conj(own * (source[self.moving] - network.v[mine] @ source))).real
-            swing = np.r_[self.w0 * state[n:2 * n], (self.pm[self.moving] - power - self.d * state[n:2 * n]) / (2 * self.h)]
+            power = (source[self.moving] * np.conj(self.own * (source[self.moving] - mine @ source))).real
+            swing = np.concatenate((self.w0 * state[n:2 * n], (self.pm[self.moving] - power - self.d * state[n:2 * n]) / (2 * self.h)))
         else:
             swing = np.zeros(0)
-        return np.r_[swing, slope[self.mask]], source, seen
+        return np.concatenate((swing, slope[self.mask])), source, seen
 
     def _slope(self, network):
         return lambda _, state: self.evaluate(network, state)[0]

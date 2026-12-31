@@ -265,7 +265,22 @@ describe("a run and the answers of the service", () => {
     slow.done({ body: { network, diff: [], not_stored: [] } });
     await asked;
     expect(bench.state.dialog).toBeNull();
-    expect(bench.state.messages.at(-1)!.text).toContain("edited while");
+    expect(bench.state.messages.at(-1)!.text).toContain("changed while");
+  });
+
+  it("never offers the solved positions of one study case for the scenario of another", async () => {
+    const slow = later<Answer>();
+    const two = { ...network, scenarios: [...network.scenarios, { id: "other", name: "Other", overrides: [] }] } as Network;
+    const cases = [...studies.cases, { ...studies.cases.find((c: any) => c.id === "maintenance"), id: "second", scenario_id: "other" }];
+    bench.commit({ network: two, studies: { ...studies, cases } });
+    bench.set({ caseId: "maintenance", shown: { ...stored("r1"), key: null } as any });
+    service((_, path) => path.endsWith("update-model") ? slow.promise : { body: path.endsWith("/runs") ? { runs: [] } : { diagnostics: [] } });
+    const asked = bench.previewUpdate();
+    bench.activateCase("second");
+    slow.done({ body: { network: two, diff: [{ element_id: "T2", field: "tap_position", before: 0, after: -3 }], not_stored: [] } });
+    await asked;
+    expect(bench.state.dialog).toBeNull();
+    expect(bench.state.messages.at(-1)!.text).toContain("changed while");
   });
 
   it("writes solved positions into the network on the screen, so unsaved edits of other scenarios stay", async () => {

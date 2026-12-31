@@ -420,14 +420,17 @@ export class Workbench {
     return !!shown && !!doc && (shown.key === null || inputKey(doc, shown.envelope.study_case_id, shown.envelope.command_id) !== shown.key);
   }
   async previewUpdate() {
-    const { shown, project, doc } = this.state, session = this.session;
-    if (!shown || !project || !this.scenarioId) return;
+    const { shown, project, doc, caseId } = this.state, session = this.session, scenario = this.scenarioId;
+    if (!shown || !project || !scenario) return;
     try {
       const { diff, not_stored } = await api.updateModel(project, shown.envelope.study_case_id, shown.envelope.run_id);
       if (session !== this.session) return;
-      if (this.state.doc !== doc) { this.say("warning", "The project was edited while the solved positions were read. Choose Update model again"); return; }
+      if (this.state.doc !== doc || this.state.caseId !== caseId || this.state.shown !== shown) {
+        this.say("warning", "The project, study case or result on the screen changed while the solved positions were read. Choose Update model again");
+        return;
+      }
       // The network in the answer is the saved one. Writing the values into the network on the screen keeps edits that are not saved yet.
-      const network = diff.reduce((n, d) => setOverride(n, this.scenarioId!, d.element_id, d.field, d.after), doc!.network);
+      const network = diff.reduce((n, d) => setOverride(n, scenario, d.element_id, d.field, d.after), doc!.network);
       this.set({ dialog: { kind: "update", network, diff, not_stored } });
     } catch (error) { if (session === this.session) this.report(error); }
   }
