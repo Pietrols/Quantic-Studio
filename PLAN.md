@@ -1328,6 +1328,20 @@ Superseded by milestone M3.U.
 Learning note: none.
 Change record: Status: [!] Changed design | due to Peter's request for a PowerFactory-style workbench built by worker agents, while original was one redesign WP in batch D, as it was better for building the UI as nine testable WPs in parallel with the engines (M3.U, WP-3.50 to WP-3.59) | Claude | 2026-11-04
 
+### WP-3.63 Tests in parallel on GitHub
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: none
+Owned paths: `.github/workflows/ci.yml`, `pyproject.toml`, `uv.lock`, `docs/learning/continuous-integration.md`
+
+Approved by Peter on 31 December 2026. The suite takes 14 to 20 minutes in one process and GitHub stops the job at 20, so correct branches fail. Add `pytest-xdist` (MIT) to the development tools and let the workflow run the test files on all cores of the runner. Runs start on push only, as before. The time limit stays.
+
+Acceptance: the same number of tests passes as in one process; the job on GitHub takes less than 12 minutes; `uv run pytest` without options still runs in one process.
+
+Learning note: `docs/learning/continuous-integration.md`
+Change record: none
+
 ---
 
 ## 12. Carried over from plan v1
