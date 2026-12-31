@@ -6,7 +6,7 @@ import { api, ApiError } from "../../../src/power/api";
 import { Automation } from "../../../src/power/automation/Automation";
 import { makeTags } from "../../../src/power/automation/Controllers";
 import { readAt, steps, type Signal } from "../../../src/power/automation/Result";
-import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, merge, parseType, parseValue, places, removeTag, removeVariable, targetsOf, typeText, valueAt, type AutomationDoc, type Model } from "../../../src/power/automation/model";
+import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, merge, moveInstance, parseType, parseValue, places, removeTag, removeVariable, runAs, runText, targetsOf, typeText, valueAt, type AutomationDoc, type Model } from "../../../src/power/automation/model";
 import { placeOf, plc } from "../../../src/power/automation/store";
 import { bench } from "../../../src/power/store";
 
@@ -52,8 +52,8 @@ describe("the model", () => {
     expect(now.resource.tags.find((t) => t.name === "Mode_")).toMatchObject({ type: "Mode", initial: "Auto" });
   });
   it("keeps the events of a study with their inputs when connections change", () => {
-    const doc = example(), { instance, unit } = instanceOf(doc.model, "tank-run")!, study = { ...doc.studies[1]!, events: [{ time_ms: 0, target_id: "tag-tank-raw", value: 5 }, { time_ms: 0, target_id: "tag-tank-raw", port: "overload_event", value: true }] };
-    const link = (change: (c: typeof instance.connections) => typeof instance.connections) => followLinks([study], unit, instance, { ...instance, connections: change(instance.connections) })[0]!.events.map((e) => e.target_id);
+    const doc = example(), { instance } = instanceOf(doc.model, "tank-run")!, study = { ...doc.studies[1]!, events: [{ time_ms: 0, target_id: "tag-tank-raw", value: 5 }, { time_ms: 0, target_id: "tag-tank-raw", port: "overload_event", value: true }] };
+    const link = (change: (c: typeof instance.connections) => typeof instance.connections) => followLinks([study], doc.model, instance, { ...instance, connections: change(instance.connections) })[0]!.events.map((e) => e.target_id);
     expect(link((c) => c.filter((x) => x.variable_id !== "tank-raw"))).toEqual(["tank-raw", "tag-tank-raw"]);
     expect(link((c) => c.map((x) => (x.variable_id === "tank-raw" ? { ...x, tag_id: "other" } : x)))).toEqual(["other", "tag-tank-raw"]);
     expect(link((c) => c)).toEqual(["tag-tank-raw", "tag-tank-raw"]);
@@ -63,8 +63,38 @@ describe("the model", () => {
   it("lists what a study can change", () => {
     const m = example().model;
     // The starter writes feedback and overload itself, so a study cannot.
-    expect(targetsOf(m, "instance:MotorStarter").map((t) => t.label)).toEqual(["Start", "Stop", "Permissive", "process:motor-1: overload trips", "process:motor-1: overload reset pressed"]);
-    expect(targetsOf(m, "gone")).toEqual([]);
+    expect(targetsOf(m, { kind: "scan", instance_id: "instance:MotorStarter" }).map((t) => t.label)).toEqual(["Start", "Stop", "Permissive", "process:motor-1: overload trips", "process:motor-1: overload reset pressed"]);
+    expect(targetsOf(m, { kind: "scan", instance_id: "gone" })).toEqual([]);
+  });
+  it("lists what a study of a task can change", () => {
+    const m = example().model, whole = { kind: "controller", task_id: "tank-task" } as const, labels = (x: Model) => targetsOf(x, whole).map((t) => t.label);
+    // The tank program writes LevelLow before the horn reads it, so an event on it would change nothing.
+    expect(labels(m)).toEqual(["LevelCounts", "OperatingMode", "HandSwitch", "HornAck"]);
+    const turned = { ...m, controllers: m.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => (r.id === "tank-cpu" ? moveInstance(r, "horn-run", -1) : r)) })) };
+    expect(labels(turned)).toEqual(["LevelLow", "HornAck", "LevelCounts", "OperatingMode", "HandSwitch"]);
+    const open = { ...m, controllers: m.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => ({ ...r, program_instances: r.program_instances.map((i) => (i.id === "horn-run" ? { ...i, connections: [] } : i)) })) })) };
+    expect(targetsOf(open, whole).at(-1)).toEqual({ key: "horn-run|horn-ack", id: "horn-run", port: "horn-ack", label: "AlarmHorn_1.Ack (no tag)", type: "BOOL" });
+    expect(targetsOf(m, { kind: "controller", task_id: "gone" })).toEqual([]); expect(runText(m, example().studies[2]!)).toBe("Main, 2 programs");
+  });
+  it("moves a program only among those of its task", () => {
+    const r = places(example().model)[1]!.resource, other = { ...r, program_instances: [r.program_instances[0]!, { ...r.program_instances[1]!, id: "x", task_id: "other" }, r.program_instances[1]!] };
+    expect(moveInstance(other, "horn-run", -1).program_instances.map((i) => i.id)).toEqual(["horn-run", "x", "tank-run"]);
+    expect(moveInstance(other, "x", -1)).toBe(other); expect(moveInstance(r, "tank-run", -1)).toBe(r); expect(moveInstance(r, "gone", 1)).toBe(r);
+  });
+  it("turns a study of one program into one of its task and back", () => {
+    const m = example().model, study = { ...example().studies[1]!, events: [{ time_ms: 5, target_id: "tank-hand", value: true }, { time_ms: 6, target_id: "tag-tank-raw", value: 1 }] };
+    const whole = runAs(study, m, "t|tank-task");
+    expect(whole).toMatchObject({ kind: "controller", task_id: "tank-task", events: [{ time_ms: 5, target_id: "tank-run", port: "tank-hand", value: true }, { time_ms: 6, target_id: "tag-tank-raw", value: 1 }] }); expect("instance_id" in whole).toBe(false);
+    expect(runAs(whole, m, "i|tank-run")).toEqual(study);
+  });
+  it("keeps the events of a task study with their inputs", () => {
+    const doc = example(), { instance } = instanceOf(doc.model, "horn-run")!, study = { ...doc.studies[2]!, events: [{ time_ms: 0, target_id: "tag-horn-ack", value: true }, { time_ms: 0, target_id: "m", port: "overload_event", value: true }] };
+    const cut = { ...instance, connections: instance.connections.filter((c) => c.variable_id !== "horn-ack") }, [now] = followLinks([study], doc.model, instance, cut);
+    expect(now!.events).toEqual([{ time_ms: 0, target_id: "horn-run", port: "horn-ack", value: true }, study.events[1]]);
+    expect(followLinks([now!], doc.model, cut, instance)[0]).toEqual(study);
+    // The tank program reads the same tag, so the event stays with it.
+    const both = { ...doc.model, controllers: doc.model.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => ({ ...r, program_instances: r.program_instances.map((i) => (i.id === "tank-run" ? { ...i, connections: [...i.connections.filter((x) => x.variable_id !== "tank-hand"), { variable_id: "tank-hand", tag_id: "tag-horn-ack" }] } : i)) })) })) };
+    expect(followLinks([study], both, instance, cut)[0]!.events[0]).toEqual(study.events[0]);
   });
   it("deletes a tag or a variable with everything that points to it", () => {
     const doc = example();
@@ -83,11 +113,11 @@ describe("the model", () => {
   });
   it("adds an imported model only when nothing has the same ID or name", () => {
     const doc = example();
-    expect((merge(EMPTY_AUTOMATION, doc.model, doc.studies) as AutomationDoc).studies).toHaveLength(2);
+    expect((merge(EMPTY_AUTOMATION, doc.model, doc.studies) as AutomationDoc).studies).toHaveLength(3);
     expect(message(merge(doc, doc.model, []))).toContain("already has an element");
     const other = { ...EMPTY_AUTOMATION.model, program_units: [{ ...doc.model.program_units[0]!, id: "other", variables: [] }] };
     expect(message(merge(doc, other, []))).toContain("already has a program or type with the name MotorStarter");
-    expect((merge(doc, EMPTY_AUTOMATION.model, [doc.studies[0]!]) as AutomationDoc).studies.map((s) => s.id)).toEqual(["starter-scan", "tank-level", "starter-scan-2"]);
+    expect((merge(doc, EMPTY_AUTOMATION.model, [doc.studies[0]!]) as AutomationDoc).studies.map((s) => s.id)).toEqual(["starter-scan", "tank-level", "tank-horn", "starter-scan-2"]);
   });
   it("finds the place of a message", () => {
     const doc = example();
