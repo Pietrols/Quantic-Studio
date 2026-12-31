@@ -85,17 +85,19 @@ function Changes({ rows }: { rows: Signal[] }) {
   return <div className="scroll shelf"><table aria-label="Changes"><thead><tr><th>Time, ms</th><th>Signal</th><th>Role</th><th>New value</th></tr></thead><tbody>{list.slice(0, 1000).map(({ t, s, v }, k) => <tr key={k}><td className="number">{t}</td><td>{s.name}</td><td>{s.role}</td><td>{valueText(v)}</td></tr>)}</tbody></table>{list.length > 1000 && <p className="note">The first 1,000 of {list.length.toLocaleString("en-GB")}. The CSV file has all of them.</p>}</div>;
 }
 function Scan({ r, study, run, scan, current }: { r: Record<string, any>; study: string; run: string; scan: number; current: boolean }) {
-  const [found, setFound] = useState<Record<string, any> | null>(null), [looked, setLooked] = useState(-1);
+  const [found, setFound] = useState<Record<string, any> | null>(null), [looked, setLooked] = useState(-1), [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
     let mine = true;
+    setFailed(null);
     const project = bench.state.project!, kept = r.detail.from_scan !== null && scan >= r.detail.from_scan && scan < r.detail.from_scan + r.detail.scans;
     if (!kept) { setFound(r.last_scan?.scan === scan ? r.last_scan : null); setLooked(scan); return; }
     const timer = setTimeout(async () => {
-      try { const { scans } = await api.automation.scans(project, study, run, scan, 1); if (mine) { setFound(scans[0]?.scan === scan ? scans[0] : null); setLooked(scan); } } catch (e) { if (mine) plc.complain(e); }
+      try { const { scans } = await api.automation.scans(project, study, run, scan, 1); if (mine) { setFound(scans[0]?.scan === scan ? scans[0] : null); setLooked(scan); } } catch (e) { if (mine) { setFailed((e as Error).message); plc.complain(e); } }
     }, 60);
     return () => { mine = false; clearTimeout(timer); };
   }, [scan, run]);
-  if (looked !== scan && !found) return null;
+  // Never the statements of another scan under the number that is chosen now.
+  if (looked !== scan) return failed !== null ? <p className="error" role="alert">Scan {scan} could not be read. {failed}</p> : <p className="note scan-view" role="status">Reading scan {scan}</p>;
   if (!found) return <p className="message">The statements of this scan were not kept. {r.detail.scans ? `Kept are scans ${r.detail.from_scan} to ${r.detail.from_scan + r.detail.scans - 1}` : "No scan was kept"}, and the last one. Change "Details from" in the study to see others.</p>;
   // The store sorts names; people look for them in the order of the program.
   const place = new Map((r.signals as Signal[]).map((s, k) => [s.name, k])), rank = (name: string) => place.get(name) ?? Infinity;

@@ -45,5 +45,6 @@
 .scanbar .field input { width: 80px; }
 .scanbar .field .unit { display: none; }
 .scanbar input[type=range] { flex: 1; accent-color: var(--ink); }
+p.scan-view { min-height: 260px; }
 .scan-view .columns { display: flex; flex-wrap: wrap; gap: 6px 40px; }
 .scan-view .pair { display: contents; }

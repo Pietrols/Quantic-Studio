@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Diagnostic } from "../api";
 import { Modal, Tabs } from "../dialogs/Modal";
 import { bench, describe } from "../store";
-import { SHAPE, type AutomationDoc } from "./model";
+import { SHAPE, allIds, type AutomationDoc } from "./model";
 import { plc, usePlc } from "./store";
 
 const same = (d: Diagnostic) => [d.code, d.element_ref?.element_id, d.element_ref?.field, d.message].join("|");
@@ -19,8 +19,8 @@ export function useOpen() {
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   return open;
 }
-type Props<T> = { title: string; initial: T; isNew: boolean; draft: (row: T) => AutomationDoc; children?: (row: T, set: (next: T) => void, errorOf: (...fields: string[]) => string | undefined) => ReactNode; done?: (row: T) => void; wide?: boolean };
-export function RowDialog<T extends { id: string }>({ title, initial, isNew, draft, children, done, wide }: Props<T>) {
+type Props<T> = { title: string; initial: T; isNew: boolean; draft: (row: T) => AutomationDoc; children?: (row: T, set: (next: T) => void, errorOf: (...fields: string[]) => string | undefined) => ReactNode; done?: (row: T) => void; wide?: boolean; taken?: (id: string) => boolean };
+export function RowDialog<T extends { id: string }>({ title, initial, isNew, draft, children, done, wide, taken = (id) => allIds(plc.doc.model).has(id) }: Props<T>) {
   usePlc();
   const [row, setRow] = useState(initial), [page, setPage] = useState<"form" | "json">(children ? "form" : "json"), [json, setJson] = useState(() => JSON.stringify(initial, null, 2)), [wrong, setWrong] = useState("");
   const [problems, setProblems] = useState<Diagnostic[]>([]), [busy, setBusy] = useState(false), body = useRef<HTMLDivElement>(null), edits = useRef(0);
@@ -30,6 +30,8 @@ export function RowDialog<T extends { id: string }>({ title, initial, isNew, dra
       const value = JSON.parse(json) as T;
       if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Enter one JSON object");
       if (!isNew && value.id !== initial.id) throw new Error(`The id must stay ${initial.id}; other elements and results refer to it`);
+      // The document takes a row with a known ID as a new version of that row, so the service could not see the mistake.
+      if (isNew && taken(value.id)) throw new Error(`The id ${value.id} is already in use`);
       setWrong("");
       return value;
     } catch (e) { setWrong((e as Error).message); return null; }

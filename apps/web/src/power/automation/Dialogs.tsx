@@ -128,7 +128,7 @@ export const newStudy = (doc: AutomationDoc): Study => { // Stored runs stay whe
   const taken = new Set([...doc.studies.map((s) => s.id), ...Object.keys(plc.state.runs)]); let n = 1; while (taken.has(`study-${n}`)) n += 1; return { id: `study-${n}`, name: `Study ${n}`, kind: "scan", instance_id: places(doc.model).flatMap((p) => p.resource.program_instances)[0]?.id ?? "", duration_ms: 1000, detail_from_ms: 0, events: [] }; };
 function StudyDialog({ row }: { row: Study | undefined }) {
   const { doc } = usePlc(), m = doc.model, all = places(m).flatMap((p) => p.resource.program_instances.map((i) => [i.id, `${i.name} (${p.controller.name})`] as [string, string]));
-  return <RowDialog title={heading(row, "Study")} isNew={!row} initial={row ?? newStudy(doc)} draft={(s) => ({ ...doc, studies: putIn(doc.studies, s) })}>{(s, set, error) => {
+  return <RowDialog title={heading(row, "Study")} isNew={!row} taken={(id) => doc.studies.some((s) => s.id === id)} initial={row ?? newStudy(doc)} draft={(s) => ({ ...doc, studies: putIn(doc.studies, s) })}>{(s, set, error) => {
     const targets = targetsOf(m, s.instance_id), period = instanceOf(m, s.instance_id)?.task?.period_ms, put = (k: number, e: StudyEvent) => set({ ...s, events: s.events.map((x, j) => (j === k ? e : x)) });
     const zero = (type: TypeRef) => (typeText(type).toUpperCase() === "BOOL" ? true : /^STRING/i.test(typeText(type)) ? "" : 0), at = Math.max(0, ...s.events.map((e) => e.time_ms));
     const add = () => { const t = targets[0]!; set({ ...s, events: [...s.events, { time_ms: at, target_id: t.id, ...(t.port ? { port: t.port } : {}), value: zero(t.type) }] }); };

@@ -171,6 +171,35 @@ describe("the screens", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Form" }));
     await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Again"));
   });
+  it("refuses the ID of another element for a new one", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "controller" } }));
+    const validate = vi.spyOn(api, "validate").mockResolvedValue({ diagnostics: [] });
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
+    const box = screen.getByLabelText("The same element as stored") as HTMLTextAreaElement, row = JSON.parse(box.value);
+    fireEvent.change(box, { target: { value: JSON.stringify({ ...row, id: "tank-plc" }) } }); fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.getByRole("alert").textContent).toContain("tank-plc is already in use"); expect(validate).not.toHaveBeenCalled(); expect(plc.doc).toEqual(example());
+    act(() => plc.set({ dialog: { kind: "study" } }));
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
+    const study = screen.getByLabelText("The same element as stored") as HTMLTextAreaElement;
+    fireEvent.change(study, { target: { value: JSON.stringify({ ...JSON.parse(study.value), id: "tank-level" }) } }); fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.getByRole("alert").textContent).toContain("tank-level is already in use"); expect(plc.doc).toEqual(example());
+  });
+  it("never shows the statements of one scan under the number of another", async () => {
+    start();
+    const scan = (k: number) => ({ scan: k, time_ms: k * 100, inputs: {}, outputs: { Out: k * 11 }, processes: {}, steps: [] }), answers: [number, (v: never) => void, (e: Error) => void][] = [];
+    vi.spyOn(api.automation, "scans").mockImplementation((_p, _s, _r, first) => new Promise((yes, no) => { answers.push([first, yes as never, no]); }));
+    const envelope = { run_id: "r1", lifecycle: "completed", valid_result: true, diagnostics: [], limit_assessment: "not_evaluated" }, signals = [{ name: "Out", role: "output", type: "INT", first: 0, last: 33, count: 0, kept_to_ms: null, changes: [[0, 0]] }];
+    const result = { scans: 4, scans_asked: 4, reached_ms: 400, period_ms: 100, units: {}, signals, detail: { from_scan: 0, scans: 4 }, last_scan: scan(3), stopped: null, program_unit_id: "tank" };
+    act(() => plc.set({ tab: "studies", shown: { study: "tank-level", run: { envelope, result, freshness: "current" } as never } }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0]![1]({ scans: [scan(0)] } as never));
+    expect(screen.getByRole("region", { name: "Scan 0" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next scan" }));
+    expect(screen.queryByRole("region", { name: "Scan 0" })).toBeNull(); expect(screen.getByText("Reading scan 1")).toBeTruthy();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]![2](new ApiError(0, [])));
+    expect(screen.getByText(/Scan 1 could not be read/)).toBeTruthy(); expect(screen.queryByRole("region", { name: /Scan/ })).toBeNull();
+  });
   it("offers the program whose button was pressed", () => {
     const doc = example(), tank = doc.model.program_units[2]!;
     doc.model.program_units.push({ ...tank, id: "second", name: "Second", variables: [] }, { ...tank, id: "third", name: "Third", variables: [] });
