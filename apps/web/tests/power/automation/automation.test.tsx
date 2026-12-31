@@ -1,0 +1,280 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { api, ApiError } from "../../../src/power/api";
+import { Automation } from "../../../src/power/automation/Automation";
+import { makeTags } from "../../../src/power/automation/Controllers";
+import { readAt, steps, type Signal } from "../../../src/power/automation/Result";
+import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, merge, parseType, parseValue, places, removeTag, removeVariable, targetsOf, typeText, valueAt, type AutomationDoc, type Model } from "../../../src/power/automation/model";
+import { placeOf, plc } from "../../../src/power/automation/store";
+import { bench } from "../../../src/power/store";
+
+const example = (): AutomationDoc => JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/automation/plc_basics/automation.json"), "utf-8"));
+const message = (v: unknown) => (v instanceof Error ? v.message : v);
+const problem = (element_type: string, element_id: string, field: string, message = "wrong") => ({ code: "X", severity: "error", message, element_ref: { element_type, element_id, field } });
+beforeAll(() => { HTMLDialogElement.prototype.showModal = function () { this.open = true; }; HTMLDialogElement.prototype.close = function () { this.open = false; }; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("types and values as text", () => {
+  it("writes and reads types", () => {
+    for (const text of ["BOOL", "Limits", "STRING[20]", "ARRAY[1..10, -2..2] OF REAL", "ARRAY[0..3] OF STRING[8]"]) expect(typeText(parseType(text) as never)).toBe(text);
+    expect(parseType("array [1 .. 3] of int")).toEqual({ array: [{ low: 1, high: 3 }], of: "int" });
+    for (const text of ["", "1INT", "ARRAY[1] OF INT", "ARRAY[1..2] OF ARRAY[1..2] OF INT", "STRING[x]"]) expect(parseType(text)).toBeInstanceOf(Error);
+  });
+  it("reads values by their type and refuses other kinds", () => {
+    const m = example().model, value = (text: string, type: string) => message(parseValue(text, parseType(text === "" ? "BOOL" : type) as never, m));
+    expect(value("true", "BOOL")).toBe(true); expect(value("0", "BOOL")).toBe(false); expect(value("2", "BOOL")).toBe("TRUE or FALSE");
+    expect(value("16#FF", "WORD")).toBe(255); expect(value("1.5", "INT")).toBe("A whole number");
+    for (const text of ["16#_", "16#", "16#F_", "16#G1", "--5"]) expect(value(text, "INT")).toBe("A whole number");
+    expect(value("16#FF_FF", "WORD")).toBe(65535); for (const text of ["0x10", "1e", "Infinity", "."]) expect(value(text, "REAL")).toBe("A number"); expect(value("-.5e1", "REAL")).toBe(-5);
+    // A whole number that JavaScript would round stays text.
+    expect(value("9007199254740993", "LINT")).toBe("9007199254740993"); expect(value("-5", "LINT")).toBe(-5);
+    expect(value("1,5", "REAL")).toBe(1.5); expect(value("auto", "Mode")).toBe("Auto"); expect(value("Fast", "Mode")).toContain("One of Off, Manual, Auto");
+    expect(value('{"Low": 5}', "Limits")).toEqual({ Low: 5 }); expect(value("[1, 2]", "ARRAY[1..2] OF INT")).toEqual([1, 2]); expect(value("TRUE", "TON")).toBe("TON takes no value");
+  });
+  it("reads times in whole milliseconds", () => {
+    expect(["250", "T#1s500ms", "t#1.5s", "TIME#2m", "1h_30m"].map(duration)).toEqual([250, 1500, 1500, 120000, 5400000]);
+    for (const text of ["", "T#", "T#_", "9".repeat(400), "5 apples", "T#0.5ms", "-5"]) expect(duration(text)).toBeInstanceOf(Error);
+  });
+});
+
+describe("the model", () => {
+  it("makes a tag for every input and output without one", () => {
+    const m = example().model, place = places(m)[1]!, model: Model = { ...m, controllers: m.controllers.map((c) => (c.id === "tank-plc" ? { ...c, resources: [{ ...place.resource, tags: [{ id: "x", name: "PUMP", type: "BOOL" }], program_instances: [{ ...place.resource.program_instances[0]!, connections: [] }] }] } : c)) };
+    const bare = { ...example(), model, studies: [{ ...example().studies[1]!, events: [{ time_ms: 0, target_id: "tank-raw", value: 5 }, { time_ms: 0, target_id: "x", value: true }] }, { ...example().studies[0]!, events: [{ time_ms: 0, target_id: "tank-raw", value: 5 }] }] };
+    const { doc, made } = makeTags(bare, places(model)[1]!, places(model)[1]!.resource.program_instances[0]!), now = instanceOf(doc.model, "tank-run")!;
+    // An event of the open input goes on with the new tag, in the studies of this program only.
+    expect(doc.studies.map((s) => s.events.map((e) => e.target_id))).toEqual([[now.instance.connections[0]!.tag_id, "x"], ["tank-raw"]]);
+    expect(made).toBe(7); expect(now.instance.connections).toHaveLength(7);
+    // The name PUMP is taken, whatever its capitals.
+    expect(now.resource.tags.map((t) => t.name)).toEqual(["PUMP", "LevelRaw", "Mode_", "Hand", "Pump_1", "Level", "LowAlarm", "Starts"]);
+    expect(now.resource.tags.find((t) => t.name === "Mode_")).toMatchObject({ type: "Mode", initial: "Auto" });
+  });
+  it("keeps the events of a study with their inputs when connections change", () => {
+    const doc = example(), { instance, unit } = instanceOf(doc.model, "tank-run")!, study = { ...doc.studies[1]!, events: [{ time_ms: 0, target_id: "tag-tank-raw", value: 5 }, { time_ms: 0, target_id: "tag-tank-raw", port: "overload_event", value: true }] };
+    const link = (change: (c: typeof instance.connections) => typeof instance.connections) => followLinks([study], unit, instance, { ...instance, connections: change(instance.connections) })[0]!.events.map((e) => e.target_id);
+    expect(link((c) => c.filter((x) => x.variable_id !== "tank-raw"))).toEqual(["tank-raw", "tag-tank-raw"]);
+    expect(link((c) => c.map((x) => (x.variable_id === "tank-raw" ? { ...x, tag_id: "other" } : x)))).toEqual(["other", "tag-tank-raw"]);
+    expect(link((c) => c)).toEqual(["tag-tank-raw", "tag-tank-raw"]);
+    // Another input still reads the tag, so the event stays with it.
+    expect(link((c) => c.map((x) => (x.variable_id === "tank-raw" ? { ...x, tag_id: "other" } : x.variable_id === "tank-hand" ? { ...x, tag_id: "tag-tank-raw" } : x)))).toEqual(["tag-tank-raw", "tag-tank-raw"]);
+  });
+  it("lists what a study can change", () => {
+    const m = example().model;
+    // The starter writes feedback and overload itself, so a study cannot.
+    expect(targetsOf(m, "instance:MotorStarter").map((t) => t.label)).toEqual(["Start", "Stop", "Permissive", "process:motor-1: overload trips", "process:motor-1: overload reset pressed"]);
+    expect(targetsOf(m, "gone")).toEqual([]);
+  });
+  it("deletes a tag or a variable with everything that points to it", () => {
+    const doc = example();
+    expect(message(removeTag(doc, "tag:Coil"))).toContain("motor starter");
+    const next = removeTag(doc, "tag-tank-raw") as AutomationDoc;
+    expect(JSON.stringify(next)).not.toContain("tag-tank-raw");
+    expect(JSON.stringify(removeVariable(doc, "tank", "tank-hand"))).not.toContain('"tank-hand"');
+    expect(doc).toEqual(example());
+  });
+  it("knows which changes make a result old", () => {
+    const doc = example(), key = inputKey(doc, "tank-level"), change = (f: (d: AutomationDoc) => void) => { const d = example(); f(d); return inputKey(d, "tank-level"); };
+    expect(change((d) => { d.studies[1]!.name = "x"; d.model.name = "x"; d.model.controllers[1]!.name = "x"; places(d.model)[1]!.resource.tags[0]!.name = "x"; })).toBe(key);
+    expect(change((d) => { d.model.program_units[2]!.body.text += " "; })).not.toBe(key);
+    expect(change((d) => { d.studies[1]!.events[0]!.value = 1; })).not.toBe(key);
+    expect(inputKey(doc, "gone")).toBeNull();
+  });
+  it("adds an imported model only when nothing has the same ID or name", () => {
+    const doc = example();
+    expect((merge(EMPTY_AUTOMATION, doc.model, doc.studies) as AutomationDoc).studies).toHaveLength(2);
+    expect(message(merge(doc, doc.model, []))).toContain("already has an element");
+    const other = { ...EMPTY_AUTOMATION.model, program_units: [{ ...doc.model.program_units[0]!, id: "other", variables: [] }] };
+    expect(message(merge(doc, other, []))).toContain("already has a program or type with the name MotorStarter");
+    expect((merge(doc, EMPTY_AUTOMATION.model, [doc.studies[0]!]) as AutomationDoc).studies.map((s) => s.id)).toEqual(["starter-scan", "tank-level", "starter-scan-2"]);
+  });
+  it("finds the place of a message", () => {
+    const doc = example();
+    expect(placeOf(doc, problem("program_units", "tank", "body:3:7"))).toEqual({ tab: "programs", unit: "tank", line: 3, column: 7 });
+    expect(placeOf(doc, problem("variables", "tank-raw", "type"))?.dialog).toEqual({ kind: "variable", id: "tank-raw", parent: "tank" });
+    expect(placeOf(doc, problem("tags", "tag-tank-raw", "name"))?.dialog).toEqual({ kind: "tag", id: "tag-tank-raw", parent: "tank-cpu" });
+    expect(placeOf(doc, problem("tags", "gone", "name"))).toBeNull();
+  });
+});
+
+describe("the chart", () => {
+  it("reads values at a time and draws steps", () => {
+    const changes: [number, unknown][] = [[0, false], [100, true], [300, false]], y = (v: unknown) => (v ? 0 : 10);
+    expect([0, 99, 100, 299, 300, 900].map((t) => valueAt(changes, t))).toEqual([false, false, true, true, false, false]);
+    expect(steps(changes, 0, 400, 400, y)).toBe("M0 10H100V0H300V10H400");
+    expect(steps(changes, 200, 400, 200, y)).toBe("M0 0H100V10H200");
+  });
+  it("does not go on with a value whose later changes were not kept", () => {
+    const s: Signal = { name: "Out", role: "output", type: "BOOL", first: false, last: false, count: 900, kept_to_ms: 300, changes: [[0, false], [100, true]] }, y = (v: unknown) => (v ? 0 : 10);
+    expect([0, 299, 300, 999, 1000].map((t) => readAt(s, t, 1000))).toEqual(["FALSE", "TRUE", "not kept", "not kept", "FALSE"]);
+    expect(steps(s.changes, 0, 1000, 1000, y, 300)).toBe("M0 10H100V0H300"); expect(steps(s.changes, 400, 1000, 600, y, 300)).toBe(""); expect(steps(s.changes, 0, 200, 200, y, 300)).toBe("M0 10H100V0H200");
+  });
+  it("draws many changes on one point as one line that still shows both ends", () => {
+    const many = Array.from({ length: 100001 }, (_, k): [number, unknown] => [k, k % 2 === 1]), path = steps(many, 0, 100000, 100, (v) => (v ? 0 : 10));
+    expect(path.length).toBeLessThan(6000); expect(path).toContain("V0V10");
+  });
+});
+
+describe("the screens", () => {
+  const start = (doc = example()) => {
+    vi.spyOn(api.automation, "profiles").mockResolvedValue({ profiles: [] });
+    vi.spyOn(api.automation, "check").mockResolvedValue({ diagnostics: [] });
+    vi.spyOn(api.automation, "runs").mockResolvedValue({ runs: [] });
+    const all = { network: { grids: [], scenarios: [], terminals: [] }, diagrams: { schema_version: "1.0.0", diagrams: [] }, studies: { schema_version: "1.0.0", cases: [], commands: [] }, solar: {}, automation: doc } as never;
+    plc.set({ of: null, dialog: null, shown: null, problems: [], checked: null, running: null });
+    bench.set({ project: `p${Math.random()}`, doc: all, saved: all, past: [], future: [], messages: [] });
+    render(<Automation />);
+  };
+  it("takes a whole text as one step of undo, and a pause starts the next", async () => {
+    start(); act(() => plc.set({ tab: "programs", unitId: "tank" }));
+    const area = screen.getByLabelText("Statements of TankPump") as HTMLTextAreaElement, before = area.value;
+    for (const text of ["a", "ab", "abc"]) fireEvent.change(area, { target: { value: text } });
+    expect(bench.state.past).toHaveLength(1);
+    fireEvent.blur(area); fireEvent.change(area, { target: { value: "abcd" } });
+    expect(bench.state.past).toHaveLength(2);
+    act(() => bench.undo()); expect(area.value).toBe("abc");
+    fireEvent.change(area, { target: { value: "x" } });
+    act(() => bench.undo()); expect(area.value).toBe("abc");
+    act(() => bench.undo()); expect(area.value).toBe(before);
+  });
+  it("keeps a wrong type beside the box and out of the model", () => {
+    start(); act(() => plc.set({ tab: "programs", unitId: "tank" }));
+    const box = screen.getByLabelText("Type of Hand"); fireEvent.change(box, { target: { value: "ARRAY[1] OF" } }); fireEvent.blur(box);
+    expect(screen.getByRole("alert").textContent).toContain("Write a type"); expect(bench.state.past).toHaveLength(0);
+    fireEvent.change(box, { target: { value: "int" } }); fireEvent.blur(box);
+    expect(plc.unit!.variables.find((v) => v.id === "tank-hand")!.type).toBe("int");
+  });
+  it("shows new errors of a dialog and lets older errors elsewhere pass", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "task", id: "tank-task", parent: "tank-cpu" } }));
+    const old = problem("tags", "tag-tank-raw", "name", "older"), validate = vi.spyOn(api, "validate").mockImplementation(async (_p, _k, d) => ({ diagnostics: [old, ...(JSON.stringify(d).includes('"period_ms":7,') ? [problem("tasks", "tank-task", "period_ms", "too fast")] : [])] }) as never);
+    const period = screen.getByLabelText("Period");
+    fireEvent.change(period, { target: { value: "x" } }); fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(validate).not.toHaveBeenCalled();
+    fireEvent.change(period, { target: { value: "7" } }); fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.getAllByText(/too fast/).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/older/)).toBeNull(); expect(bench.state.past).toHaveLength(0);
+    fireEvent.change(period, { target: { value: "50" } }); fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(places(plc.doc.model)[1]!.resource.tasks[0]!.period_ms).toBe(50);
+  });
+  it("changes nothing when a dialog was cancelled while the service was asked", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "task", id: "tank-task", parent: "tank-cpu" } }));
+    let answer: (v: { diagnostics: [] }) => void = () => {};
+    vi.spyOn(api, "validate").mockImplementation(() => new Promise((r) => { answer = r; }));
+    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "50" } }); fireEvent.click(screen.getByRole("button", { name: "OK" })); fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => { answer({ diagnostics: [] }); answer({ diagnostics: [] }); await new Promise((r) => setTimeout(r)); });
+    expect(bench.state.past).toHaveLength(0);
+  });
+  it("changes nothing when an import was cancelled, and refuses one into a project that changed", async () => {
+    const file = () => ({ name: "automation.json", text: async () => JSON.stringify(example()) }); // jsdom has no File.text
+    const begin = async () => { act(() => plc.open({ kind: "import" })); fireEvent.change(screen.getByLabelText("Files"), { target: { files: [file()] } }); fireEvent.click(screen.getAllByRole("button", { name: "Import" }).at(-1)!); await waitFor(() => expect(answers).toHaveLength(1)); };
+    const answers: ((v: { diagnostics: [] }) => void)[] = [], finish = () => act(async () => { answers.pop()!({ diagnostics: [] }); await new Promise((r) => setTimeout(r)); });
+    start(JSON.parse(JSON.stringify(EMPTY_AUTOMATION)));
+    vi.spyOn(api, "validate").mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    await begin(); fireEvent.click(screen.getByRole("button", { name: "Cancel" })); await finish();
+    expect(bench.state.past).toHaveLength(0);
+    await begin(); act(() => plc.editModel({ name: "Newer" })); await finish();
+    expect(screen.getByRole("alert").textContent).toContain("The project changed"); expect(plc.doc.model).toMatchObject({ name: "Newer", program_units: [] });
+  });
+  it("keeps a damaged element in the JSON tab instead of breaking the form", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "controller", id: "tank-plc" } }));
+    vi.spyOn(api, "validate").mockImplementation(async (_p, _k, d) => ({ diagnostics: (d as unknown as AutomationDoc).model.controllers.flatMap((c) => (c.profile ? [] : [{ ...problem("controllers", c.id, "profile", "'profile' is a required property"), code: "SCHEMA_INVALID" }])) }) as never);
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
+    const box = screen.getByLabelText("The same element as stored") as HTMLTextAreaElement, { profile, ...rest } = JSON.parse(box.value);
+    fireEvent.change(box, { target: { value: JSON.stringify(rest) } });
+    fireEvent.click(screen.getByRole("tab", { name: "Form" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("'profile' is a required property"));
+    expect(screen.queryByLabelText("Language")).toBeNull();
+    fireEvent.change(box, { target: { value: JSON.stringify({ ...rest, profile, name: "Again" }) } });
+    fireEvent.click(screen.getByRole("tab", { name: "Form" }));
+    await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Again"));
+  });
+  it("refuses the ID of another element for a new one", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "controller" } }));
+    const validate = vi.spyOn(api, "validate").mockResolvedValue({ diagnostics: [] });
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
+    const box = screen.getByLabelText("The same element as stored") as HTMLTextAreaElement, row = JSON.parse(box.value);
+    fireEvent.change(box, { target: { value: JSON.stringify({ ...row, id: "tank-plc" }) } }); fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.getByRole("alert").textContent).toContain("tank-plc is already in use"); expect(validate).not.toHaveBeenCalled(); expect(plc.doc).toEqual(example());
+    act(() => plc.set({ dialog: { kind: "study" } }));
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
+    const study = screen.getByLabelText("The same element as stored") as HTMLTextAreaElement;
+    fireEvent.change(study, { target: { value: JSON.stringify({ ...JSON.parse(study.value), id: "tank-level" }) } }); fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.getByRole("alert").textContent).toContain("tank-level is already in use"); expect(plc.doc).toEqual(example());
+  });
+  it("never shows the statements of one scan under the number of another", async () => {
+    start();
+    const scan = (k: number) => ({ scan: k, time_ms: k * 100, inputs: {}, outputs: { Out: k * 11 }, processes: {}, steps: [] }), answers: [number, (v: never) => void, (e: Error) => void][] = [];
+    vi.spyOn(api.automation, "scans").mockImplementation((_p, _s, _r, first) => new Promise((yes, no) => { answers.push([first, yes as never, no]); }));
+    const envelope = { run_id: "r1", lifecycle: "completed", valid_result: true, diagnostics: [], limit_assessment: "not_evaluated" }, signals = [{ name: "Out", role: "output", type: "INT", first: 0, last: 33, count: 0, kept_to_ms: null, changes: [[0, 0]] }];
+    const result = { scans: 4, scans_asked: 4, reached_ms: 400, period_ms: 100, units: {}, signals, detail: { from_scan: 0, scans: 4 }, last_scan: scan(3), stopped: null, program_unit_id: "tank" };
+    act(() => plc.set({ tab: "studies", shown: { study: "tank-level", run: { envelope, result, freshness: "current" } as never } }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0]![1]({ scans: [scan(0)] } as never));
+    expect(screen.getByRole("region", { name: "Scan 0" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next scan" }));
+    expect(screen.queryByRole("region", { name: "Scan 0" })).toBeNull(); expect(screen.getByText("Reading scan 1")).toBeTruthy();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]![2](new ApiError(0, [])));
+    expect(screen.getByText(/Scan 1 could not be read/)).toBeTruthy(); expect(screen.queryByRole("region", { name: /Scan/ })).toBeNull();
+  });
+  it("offers the program whose button was pressed", () => {
+    const doc = example(), tank = doc.model.program_units[2]!;
+    doc.model.program_units.push({ ...tank, id: "second", name: "Second", variables: [] }, { ...tank, id: "third", name: "Third", variables: [] });
+    start(doc); act(() => plc.set({ tab: "programs", unitId: "third" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run it in a controller" }));
+    expect((screen.getByLabelText("Program") as HTMLSelectElement).value).toBe("third"); expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Third_1");
+  });
+  it("does not open a project whose PLC file is damaged, and leaves the open one alone", async () => {
+    start(); const before = bench.state.project;
+    vi.spyOn(api, "open").mockResolvedValue({ documents: { automation: { etag: "x", data: { schema_version: "1.0.0", model: {}, studies: [] } } } } as never);
+    vi.spyOn(api, "validate").mockResolvedValue({ diagnostics: [{ ...problem("project", "input", "controllers", "'controllers' is a required property"), code: "SCHEMA_INVALID" }] });
+    await act(async () => bench.load("damaged"));
+    expect(bench.state.project).toBe(before);
+    expect(bench.state.messages.map((m) => m.text).join()).toMatch(/damaged was not opened: automation\.json.*'controllers' is a required property/);
+  });
+  it("does not save an older draft when the dialog changed during the check", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "task", id: "tank-task", parent: "tank-cpu" } }));
+    const answers: ((v: { diagnostics: [] }) => void)[] = [];
+    vi.spyOn(api, "validate").mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    const period = screen.getByLabelText("Period"), finish = () => act(async () => { answers.splice(0).forEach((a) => a({ diagnostics: [] })); await new Promise((r) => setTimeout(r)); });
+    fireEvent.change(period, { target: { value: "50" } }); fireEvent.click(screen.getByRole("button", { name: "OK" })); fireEvent.change(period, { target: { value: "25" } });
+    await finish();
+    expect(screen.getByRole("alert").textContent).toContain("Press OK again"); expect(bench.state.past).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "OK" })); await finish();
+    expect(places(plc.doc.model)[1]!.resource.tasks[0]!.period_ms).toBe(25);
+  });
+  it("keeps the newest list of runs when an older answer comes late", async () => {
+    start(); await act(async () => {});
+    const answers: ((v: { runs: never[] }) => void)[] = [];
+    vi.spyOn(api.automation, "runs").mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    const row = { envelope: { run_id: "new", lifecycle: "completed", valid_result: true, diagnostics: [] }, freshness: "current" } as never;
+    await act(async () => { const all = [plc.refreshRuns("tank-level"), plc.refreshRuns("tank-level")]; answers[1]!({ runs: [row] }); answers[0]!({ runs: [] }); await Promise.all(all); });
+    expect(plc.state.runs["tank-level"]).toHaveLength(1);
+  });
+  it("starts a run with the version on the screen and shows a refusal with its place", async () => {
+    start();
+    const run = vi.spyOn(api.automation, "run").mockRejectedValue(new ApiError(422, [problem("program_units", "tank", "body:2:1", "no such name")]));
+    bench.set({ etags: { ...bench.state.etags, automation: "abc" } });
+    await act(async () => plc.run("tank-level"));
+    expect(run).toHaveBeenCalledWith(bench.state.project, "tank-level", "abc");
+    act(() => bench.state.messages.find((m) => m.text.includes("no such name"))!.go!());
+    expect(plc.state).toMatchObject({ tab: "programs", unitId: "tank", mark: { line: 2, column: 1 } }); expect(bench.state.view).toBe("automation");
+  });
+  it("starts one run for two quick clicks", async () => {
+    start();
+    const run = vi.spyOn(api.automation, "run").mockRejectedValue(new ApiError(422, []));
+    await act(async () => { await Promise.all([plc.run("tank-level"), plc.run("tank-level")]); });
+    expect(run).toHaveBeenCalledTimes(1);
+    await act(async () => plc.run("tank-level")); expect(run).toHaveBeenCalledTimes(2);
+  });
+  it("marks a result as old as soon as an input changes, saved or not", () => {
+    start();
+    const envelope = { run_id: "r1", lifecycle: "completed", valid_result: true, diagnostics: [], limit_assessment: "not_evaluated" } as never;
+    act(() => plc.set({ runs: { "tank-level": [{ envelope, freshness: "current" }] }, keys: { r1: inputKey(plc.doc, "tank-level") } }));
+    expect(screen.queryByText(/inputs changed/)).toBeNull();
+    act(() => plc.edit({ studies: plc.doc.studies.map((s) => ({ ...s, duration_ms: 5000 })) }));
+    expect(screen.getByText(/inputs changed/)).toBeTruthy();
+  });
+});

@@ -287,6 +287,13 @@ class Engine:
         return np.array(out, dtype=float)
 
 
+def enough_steps(span, longest, limit, field, what="steps of at most"):
+    """Refuses a run before its first step when even the longest steps are too many."""
+    if not span / longest <= limit * (1 + 1e-9):
+        raise CircuitError("RUN_TOO_LONG", f"The run cannot reach its end: {span:.6g} s with {what} {longest:.6g} s are {span / longest:.3g} steps, and at most {limit} are allowed. "
+                           "Choose an earlier end or a longer step.", "solver", field, "solver")
+
+
 class Run:
     """A run from start to stop. `emit(t, signals)` receives every recorded instant, `progress(share)` may return False to stop."""
 
@@ -306,6 +313,13 @@ class Run:
         self.h_min = float(solver.get("min_step_s", 1e-14 * max(abs(self.start), abs(self.stop))))
         self.max_steps = int(solver.get("max_steps", 10_000_000))
         self.refine = int(solver.get("refine", 1))
+        enough_steps(self.span, self.h_max, self.max_steps, "max_step_s" if self.adaptive else "step_s")
+        for period, _ in engine.rates:
+            enough_steps(self.span, float(period), self.max_steps, "stop_s", "one sample every")
+        for b in engine.blocks:
+            if hasattr(b, "rhythm") and b.rhythm():
+                period, first = b.rhythm()
+                enough_steps(self.stop - max(self.start, first), period, self.max_steps, "stop_s", f"{b.path} with a period of")
         if not engine.size:
             self.h = self.h_max if self.adaptive else self.h
         self.steps = self.rejected = self.events = 0

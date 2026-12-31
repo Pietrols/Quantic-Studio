@@ -1,4 +1,6 @@
 """Short notation for models in tests: elements as (id, type, fields), lines as 'a.port' -> 'b.port c.port'."""
+import json
+
 from qe_circuit.compile import compile_model
 from qe_circuit.engine import Engine, Run
 
@@ -36,3 +38,42 @@ def simulate(m, progress=None):
     run = Run(engine, ir["solver"], lambda t, y: rows.append((t, *(y[i] for i in slots))), progress)
     run.status, run.state = run.run()
     return rows, run
+
+
+DAMAGE = (None, True, -1.0, 0, 1e308, float("nan"), float("inf"), 10**400, "", "x", "é\n", [], [[]], {}, {"value": None}, [1, "a"])
+
+
+def places(value, path=()):
+    """Every place in a document, the document itself first."""
+    yield path
+    for key, child in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+        yield from places(child, (*path, key))
+
+
+def damaged(document):
+    """(path, damage, document) with one value replaced or left out, for every place and every kind of damage."""
+    for path in places(document):
+        for bad in (*DAMAGE, "leave out"):
+            if not path:
+                if bad != "leave out":
+                    yield path, bad, bad
+                continue
+            copy = json.loads(json.dumps(document))
+            at = copy
+            for key in path[:-1]:
+                at = at[key]
+            if bad == "leave out":
+                del at[path[-1]]
+            else:
+                at[path[-1]] = bad
+            yield path, bad, copy
+
+
+def brief(limit=200):
+    """A progress function that ends a run after a moment, for sweeps."""
+    count = [0]
+
+    def progress(_):
+        count[0] += 1
+        return count[0] < limit
+    return progress

@@ -337,8 +337,9 @@ def test_a_run_can_be_stopped():
     m = model([("u", "sine", {})], record="u", stop_s=100, max_step_s=0.01)
     _, run = simulate(m, progress=lambda s: calls.append(s) or len(calls) < 3)
     assert run.status == "partial" and 0 < run.state.t < 100
-    _, run = simulate(model([("u", "sine", {})], record="u", max_steps=5))
-    assert run.status == "partial"
+    # Fifty of the longest steps would do, but the edges of the pulse need more than sixty.
+    _, run = simulate(model([("u", "pulse", {"period": 0.02})], record="u", max_steps=60))
+    assert run.status == "partial" and 0 < run.state.t < 1
 
 
 @pytest.mark.parametrize("elements, lines, code, element", [

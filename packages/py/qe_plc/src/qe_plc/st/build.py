@@ -176,17 +176,7 @@ class Names:
 
     def stored(self, value, kind):
         """A value of the CC-22 contract, already checked there, as a complete value of the engine."""
-        if isinstance(kind, dict) and "array" in kind:
-            return [self.stored(v, kind["of"]) for v in value]
-        if isinstance(kind, dict) and "structure" in kind:
-            found = T.start(kind, self.entries)
-            fields = {f["key"]: f["type"] for f in self.entries[kind["structure"]]["fields"]}
-            return found | {k.upper(): self.stored(v, fields[k.upper()]) for k, v in value.items()}
-        if isinstance(kind, dict) and "enumeration" in kind:
-            return next(v for v in self.entries[kind["enumeration"]]["values"] if v.upper() == value.upper())
-        if kind in REALS:
-            return T.round32(float(value)) if kind == "REAL" else float(value)
-        return int(value) if kind in RANGES else value
+        return T.given(value, kind, self.entries)
 
     def constant(self, node, kind):
         """The value of a constant written in a declaration, complete and in the range of its type."""

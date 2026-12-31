@@ -178,6 +178,8 @@ def _convert(spec, value, workspace, path, name):
         bad("must be real")
     if isinstance(result, str):
         bad("expected a number")
+    if isinstance(result, np.ndarray) and not result.size:
+        bad("is empty; at least one number is needed")
     if spec.kind == "any":
         return result.tolist() if isinstance(result, np.ndarray) else result
     if spec.kind in ("vector", "matrix"):
