@@ -33,6 +33,11 @@ def table(part, name):
     return rows
 
 
+def is_power(part):
+    """Whether a part with modes is a switch of the power circuit and not a pin of the logic, which gives power like a source."""
+    return "on_energy" in part.p
+
+
 def read(rows, current):
     """Energy at a current: straight between the rows, along the last piece beyond them. Returns (energy, whether beyond)."""
     x, y, current = rows[:, 0], rows[:, 1], abs(current)
@@ -208,9 +213,9 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
     begin, end = number(begin, "begin", -math.inf), number(end, "end", -math.inf)
     if not solver.get("start_s", 0.0) <= begin < end <= solver["stop_s"]:
         raise CircuitError("WINDOW", f"The window must lie inside the run, {solver.get('start_s', 0.0):g} to {solver['stop_s']:g} s, and end after its beginning", "study", "begin", "study")
-    if not s.switching:
+    if not any(is_power(p) for p in s.switching):
         raise CircuitError("NO_SWITCHES", "There is no ideal switch, diode, thyristor or transistor with modes in this circuit", b.ir["model_id"], "elements", "model")
-    names = {short(p.path): k for k, p in enumerate(s.switching)}
+    names = {short(p.path): k for k, p in enumerate(s.switching) if is_power(p)}
     unknown = [n for n in cooling or {} if n not in names]
     if unknown:
         raise CircuitError("MISSING_LINK", f"There is no switch {unknown[0]!r}; there are: {', '.join(names)}", "study", "cooling", "study")
@@ -227,11 +232,11 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
 
     fixed, ohmic = meter.fixed / span, meter.ohmic / span
     switching = np.array([sum(total[p.path].values()) for p in s.switching]) / span
-    growth = ohmic * np.array([p.p["resistance_rise"] for p in s.switching])
+    growth = ohmic * np.array([p.p.get("resistance_rise", 0.0) for p in s.switching])
     rows, working = [], []
     kinds = {"given": 0.0, "taken": 0.0, "stored": 0.0, "conduction": 0.0, "open": 0.0}
     for part, energy in zip(s.parts, meter.energy, strict=True):
-        if part.modes:
+        if part.modes and is_power(part):
             kinds["conduction"] += energy / span
         elif part.type in STORES:
             kinds["stored"] += energy / span
@@ -262,7 +267,7 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
             raise CircuitError("THERMAL_RUNAWAY", f"On a sink of {used:g} K/W the loss rises faster with temperature than the heat leaves. The largest sink resistance that keeps all limits is {largest:.4g} K/W", "study", "sink", "study")
         hot = loss + grow * (t - REFERENCE)
         for j, (n, r, k) in enumerate(zip(cooling, parts, chosen, strict=True)):
-            course = powers(meter, single, s.switching[k].path, k, s.switching[k].p["resistance_rise"] * (t[j] - REFERENCE))
+            course = powers(meter, single, s.switching[k].path, k, s.switching[k].p.get("resistance_rise", 0.0) * (t[j] - REFERENCE))
             above = repeated(r, span / BINS, course)
             warm[k] = {"junction_c": float(t[j]), "peak_junction_c": float(t[j] + above.max() - r[:, 0] @ np.full(len(r), course.mean())), "limit_c": float(limits[j]), "loss_when_warm_w": float(hot[j])}
             if t[j] > limits[j] * (1 + 1e-9):
@@ -270,6 +275,8 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
             working.append({"title": "junction at rest", "element": s.switching[k].path, "equation": "T = Ta + P (Rjc + Rcs) + Rsa sum(P)", "substituted":
                             f"{show(ambient)} + {show(float(hot[j]))} * {show(float(own[j]))} + {show(used)} * {show(float(hot.sum()))}", "result": f"{show(float(t[j]))} degrees Celsius"})
     for k, part in enumerate(s.switching):
+        if not is_power(part):
+            continue
         e = {n: v / span for n, v in total[part.path].items()}
         rows.append({"element": short(part.path), "forward_w": float(fixed[k]), "resistance_w": float(ohmic[k]), **{f"{n}_w": float(v) for n, v in e.items()},
                      "total_w": float(fixed[k] + ohmic[k] + switching[k]), "rms_a": math.sqrt(meter.square[k] / span), **warm.get(k, {})})

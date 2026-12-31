@@ -101,6 +101,7 @@ class Simulator:
         self.now, self.count, self.order, self.queue = 0, 0, 0, []
         self.on_change = on_change                       # on_change(time, node) after every turn in which a node changed
         self.reports, self.missed, self.swallowed = [], 0, 0
+        self.moves = 0                                   # changes of any node, to see whether there is something new
         self.nodes = {name: Node(name) for name in nodes}
         at = {tuple(end): self.nodes[name] for name, ends in nodes.items() for end in ends}
         for number, part in enumerate(self.parts):
@@ -115,11 +116,27 @@ class Simulator:
             for port in part.reads:
                 if port in part.at:
                     part.at[port].readers.append((part, port))
-        self.awake = self.started = False
+        self.settled = self.awake = self.started = False
 
     def start(self):
         """The levels at t = 0. First everything without memory settles, then the parts with memory look at their inputs for the first time.
         So a reset that is low from the start is never taken for unknown, and a clock that is high from the start is no edge."""
+        self.settle()
+        self.awaken()
+
+    def restart(self):
+        """Forgets everything, as if nothing had happened yet."""
+        self.now, self.queue, self.reports, self.missed, self.swallowed, self.count = 0, [], [], 0, 0, 0
+        self.settled = self.awake = self.started = False
+        for node in self.nodes.values():
+            node.value = node.driven = "U"
+            node.clash = None
+            for output in node.drivers.values():
+                output.value = "U"
+                output.plan.clear()
+
+    def settle(self):
+        self.settled = True
         for part in self.parts:
             part.begin(self)
         self._resolve(self.nodes.values(), {})
@@ -127,6 +144,8 @@ class Simulator:
             if not part.memory:
                 part.evaluate(self, frozenset())
         self.run(self.now)
+
+    def awaken(self):
         self.awake = True
         for part in self.parts:
             if part.memory:
@@ -240,6 +259,7 @@ class Simulator:
 
     def _tell(self, nodes, changed):
         for node in nodes:
+            self.moves += 1
             for part, port in node.readers:
                 changed.setdefault(part, []).append(port)
             if self.on_change:

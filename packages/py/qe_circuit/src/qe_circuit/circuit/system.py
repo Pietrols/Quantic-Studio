@@ -92,6 +92,7 @@ class System:
         self.temperature, self.gmin = float(temperature), gmin
         self.vt = K * (temperature + ZERO_C) / Q
         self.parts = [make(item) for item in ir["parts"]]
+        self._logic(ir)
         for part in self.parts:
             if not isinstance(part, Part):
                 raise CircuitError("WRONG_DOMAIN", f"{part.type} is not part of a circuit", part.path, "type")
@@ -130,10 +131,33 @@ class System:
         self.dynamic = bool(self.C.any()) or any(d.stores for d in self.devices)
         self.source_parts = {id(p): p for _, _, p in self.sources}.values()
 
+    def _logic(self, ir):
+        """Takes the digital parts out and keeps the pins. The equations know nothing of them but voltages and resistances."""
+        from qe_circuit.digital import study
+        self.logic, self.takers, self.givers = None, [], []
+        if not any("digital" in p.terminals.values() for p in self.parts):
+            return
+        self.logic = study.build(ir, self.parts)
+        self.parts = [p for p in self.parts if not study.is_logic(p)]
+        ends = {tuple(e): n["id"] for n in ir["nodes"] if n["kind"] == "digital" for e in n["terminals"]}
+        for part in self.parts:
+            for t in [t for t, kind in part.terminals.items() if kind == "digital"]:
+                part.node = self.logic.nodes.get(ends.get((part.path, t)))
+                part.terminals = {k: v for k, v in part.terminals.items() if k != t}
+            if hasattr(part, "limits") and part.node is not None:
+                if part.node.owner is not None:
+                    raise CircuitError("TWO_PINS", f"{short(part.path)} and {short(part.node.owner.path)} both read a voltage for {short(part.node.name)}; a digital node has one pin", part.path, "terminals")
+                part.node.owner = part
+                self.takers.append(part)
+            if hasattr(part, "drive"):
+                self.givers.append(part)
+
     def _nodes(self, ir):
         at, grounded = {}, set()
         by_path = {p.path: p for p in self.parts}
         for node in ir["nodes"]:
+            if node["kind"] == "digital" and self.logic is not None:
+                continue
             if node["kind"] not in ("electrical", "rotational"):
                 raise CircuitError("WRONG_DOMAIN", f"Node {node['id']} is {node['kind']}; this engine solves electrical and rotational nodes", node["id"], "kind", "nodes")
             for path, terminal in node["terminals"]:

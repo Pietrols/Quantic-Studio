@@ -14,6 +14,7 @@ import numpy as np
 
 from qe_circuit.base import show
 from qe_circuit.compile import compile_model, make_part
+from qe_circuit.digital.values import NUMBER
 from qe_circuit.errors import CircuitError
 from qe_circuit.study import failed, record_result
 from qe_circuit.waveforms import WaveformWriter
@@ -53,6 +54,19 @@ class SmallNow(Now):
 class Probe:
     def __init__(self, system, path, port, label):
         self.port, self.label, self.unit = port, label, UNITS.get(port, "V")
+        self.level = None
+        if system.logic:
+            of_logic = next((p for p in system.logic.parts if p.path == path), None)
+            pin = next((p for p in system.parts if p.path == path and hasattr(p, "node") and port == "d"), None)
+            if port == "node" and path in system.logic.nodes:
+                self.level = system.logic.nodes[path]
+            elif of_logic is not None and port in of_logic.terminals:
+                self.level = of_logic.at.get(port) or False
+            elif pin is not None:
+                self.level = pin.node or False
+            if self.level is not None:
+                self.unit, self.source, self.part, self.node = "1", f"{path}.{port}", None, None
+                return
         self.node, self.part = None, None
         if port == "node":
             self.node, self.source = system.node[path], f"{path}.v"
@@ -67,6 +81,8 @@ class Probe:
             raise CircuitError("MISSING_LINK", f"{short(path)} has no reading {port!r}; it has v, i, power and its terminals {', '.join(self.part.terminals)}", path, port, "record")
 
     def __call__(self, now):
+        if self.level is not None:
+            return NUMBER.get(self.level.value, 0.5) if self.level else 0.5
         if self.node is not None:
             return now.z[self.node]
         now.of(self.part)
@@ -117,10 +133,12 @@ class Bench:
             raise CircuitError("MIXED_MODEL", "This study takes circuits without signal blocks; a run over time takes both", self.ir["blocks"][0]["path"], "type")
         apply_fields(self.ir, changes)
         self.system = System(self.ir, temperature)
+        if self.system.logic and not mixed:
+            raise CircuitError("MIXED_MODEL", "This study takes circuits without logic; a run over time takes both", self.ir["model_id"], "elements", "model")
         if self.system.switching and not mixed:
             raise CircuitError("SWITCHED_MODEL", "This study looks at one point of rest, and a circuit with ideal switches has none that stays. Use a run over time, or the averaged model of the converter.",
                                self.system.switching[0].path, "type")
-        self.mixed = bool(self.system.switching or self.system.signals)
+        self.mixed = bool(self.system.switching or self.system.signals or self.system.logic)
         self.probes = self._probes()
         self.fidelity = sorted({p.fidelity for p in self.system.parts if p.fidelity})
 
@@ -455,7 +473,7 @@ def transient(model, folder, *, temperature=27.0, start="auto", progress=None, n
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     writer = WaveformWriter(folder / name, [{"label": p.label, "source": p.source, "unit": p.unit} for p in b.probes])
-    last, status, notes, working, run = {}, "failed", [], [], None
+    last, status, notes, working, run, values = {}, "failed", [], [], None, None
 
     def emit(t, z, rate, after=False):
         row = b.read(z, rate, t, after)
@@ -471,6 +489,12 @@ def transient(model, folder, *, temperature=27.0, start="auto", progress=None, n
         if "because" in (getattr(run, "how", None) or ""):
             notes.append({"code": "GIVEN_START", "message": "The switches never come to rest, so the run began from the initial values of the parts, 0 where none is given", "severity": "info", "element_ref": None})
         working = b.explain(last["z"], last["rate"], last["t"], f"t = {show(last['t'], 9)} s", False)
+        if b.system.logic:
+            from qe_circuit.digital import study as digital
+            logic, found = digital.summary(b.system.logic)
+            values = {"logic": logic}
+            notes += found
+            working += digital.explain(b.system.logic)
         notes += b.remarks(last["z"], last["rate"], last["t"], False)
     except CircuitError as exc:
         notes.append(exc.diagnostic())
@@ -481,7 +505,7 @@ def transient(model, folder, *, temperature=27.0, start="auto", progress=None, n
                                      "absolute_tolerance": run.atol, "way": getattr(run, "how", None), "step_s": run.fixed}
     if b.mixed and run is not None:
         solver |= {"events": run.events, "switchings": len(run.changes)}
-    return record_result(model, "transient", status, notes, ir=b.ir, working=working, solver=solver, reached=last.get("t"), waveforms=name, fidelity=b.fidelity)
+    return record_result(model, "transient", status, notes, ir=b.ir, working=working, values=values, solver=solver, reached=last.get("t"), waveforms=name, fidelity=b.fidelity)
 
 
 def run_rows(b, solver=None, start="rest", progress=None):
