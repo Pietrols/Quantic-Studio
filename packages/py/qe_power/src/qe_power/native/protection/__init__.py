@@ -145,7 +145,9 @@ def protection_study(model, command, grid_ids, progress):
         ] if command["pairs"] or not operations else [])],
         "charts": [*([_curves(faults, model, command, solved)] if any(d["curve"] is not None for d in command["devices"]) else []), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else []), *_planes(model, command, operations)],
         "working": ["IEC curves: t = TMS k / ((I / Is)^p - 1)", "North American curves: t = TD / 7 (A / ((I / Is)^p - 1) + B)",
-                    *(["Phase loop: Z = (Va - Vb) / (Ia - Ib)", "Earth loop: Z = Va / (Ia + k0 3 I0), k0 = (Z0 - Z1) / (3 Z1)", "Mho zone: |Z - R/2| <= |R|/2"] if any(d.get("distance") for d in command["devices"]) else [])], "assumptions": [*ASSUMPTIONS, *(OPERATION if operations else []), *(DISTANCE if any(d.get("distance") for d in command["devices"]) else []),
+                    *(["Phase loop: Z = (Va - Vb) / (Ia - Ib)", "Earth loop: Z = Va / (Ia + k0 3 I0), k0 = (Z0 - Z1) / (3 Z1)", "Mho zone: |Z - R/2| <= |R|/2"] if any(d.get("distance") for d in command["devices"]) else []),
+                    *(["Differential zone: difference = |sum of I|, bias = half the sum of |I|, for every phase"] if command.get("differentials") else []),
+                    *(["Heat: sum of I^2 x time over the steps until the fault is cleared, against ka^2 x seconds"] if command.get("withstands") else [])], "assumptions": [*ASSUMPTIONS, *(OPERATION if operations else []), *(DISTANCE if any(d.get("distance") for d in command["devices"]) else []),
                         *(DIRECTION if any(d.get("direction") or (d.get("earth") or {}).get("direction") for d in command["devices"]) else []),
                         *(DIFFERENTIAL if command.get("differentials") else []), *(HEAT if command.get("withstands") else [])],
     }, notes

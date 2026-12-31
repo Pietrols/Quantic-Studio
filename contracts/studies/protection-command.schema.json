@@ -100,7 +100,7 @@
                 "type": "null"
               }
             ],
-            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time; null without the element"
+            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null without the element"
           },
           "instantaneous_a": {
             "anyOf": [

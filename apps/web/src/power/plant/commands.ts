@@ -33,7 +33,7 @@ const LABELS: Record<string, string> = {
   load_breakaway_percent: "Load torque at standstill (%)", load_torque_percent: "Load torque at rated speed (%)", load_exponent: "Load exponent", min_voltage_pu: "Lowest voltage allowed (pu)",
   sources: "Distorting loads", load_id: "Load", spectrum: "Spectrum: order, percent, angle", grid_level: "Grid fault level", load_model: "Damping by other loads", scan_terminal_ids: "Frequency scan at", scan_from: "Scan from order", scan_to: "Scan to order",
   scan_step: "Scan step", thd_limit_percent: "Largest distortion allowed (%)", case: "Fault level", voltage_pu: "Voltage before the fault (pu)", devices: "Overcurrent devices", pairs: "Pairs to grade", margin_s: "Needed margin (s)", faults: "Faults", position_percent: "Position on the line (%)", fault_type: "Fault type", earth: "Earth element",
-  id: "ID", name: "Name", element_id: "Measures the current of", side: "Side", curve: "Curve", pickup_a: "Setting (A)", time_setting: "Time setting", instantaneous_a: "Instantaneous (A)", breaker_s: "Breaker (s)", line_angle_degree: "Line angle (degree)", k0_magnitude: "k0", k0_degree: "Angle of k0 (degree)", zones: "Zones", direction: "Direction", reach_ohm: "Reach (ohm, primary)", time_s: "Time (s)",
+  id: "ID", name: "Name", element_id: "Measures the current of", side: "Side", curve: "Curve", pickup_a: "Setting (A)", time_setting: "Time setting", instantaneous_a: "Instantaneous (A)", breaker_s: "Breaker (s)", line_angle_degree: "Line angle (degree)", k0_magnitude: "k0", k0_degree: "Angle of k0 (degree)", zones: "Zones", direction: "Direction", looks: "Looks", angle_degree: "Characteristic angle (degree)", polarised_by: "Compared with", slope_1_percent: "First slope (%)", corner_a: "Second slope from bias (A)", slope_2_percent: "Second slope (%)", differentials: "Differential zones", withstands: "Thermal limits", ka: "Carries (kA)", seconds: "for (s)", reach_ohm: "Reach (ohm, primary)", time_s: "Time (s)",
   primary_id: "Primary", backup_id: "Backup", fault_terminal_id: "Fault at", method: "Method", locations: "Places", terminal_id: "Terminal", equipment: "Equipment", earthing: "Earthing", gap_mm: "Gap (mm)", working_distance_mm: "Working distance (mm)",
   device_id: "Cleared by", clearing_s: "or fixed time (s)", breaker_cycles: "Breaker time above 1 kV (cycles)", motor_classes: "Motor groups", size: "Size class", breakers: "Breakers to check", interrupting_ka: "Interrupting rating (kA)", close_latch_peak_ka: "Close and latch peak (kA)", low_voltage_kind: "Low-voltage type",
   terminal_ids: "Terminals", load_ids: "Loads that grow", generation: "Growth is covered by", consider_q_limits: "Respect reactive limits", margin_percent: "Load growth that must be possible (%)",
@@ -57,13 +57,13 @@ const CHOICES: Record<string, string> = {
   iec_standard_inverse: "IEC standard inverse", iec_very_inverse: "IEC very inverse", iec_extremely_inverse: "IEC extremely inverse", iec_long_time: "IEC long time", ieee_moderately_inverse: "IEEE moderately inverse",
   ieee_very_inverse: "IEEE very inverse", ieee_extremely_inverse: "IEEE extremely inverse", definite_time: "Definite time",
   slack: "The reference source", proportional: "All generators, by schedule", star: "Star", delta: "Delta", cost: "Lowest cost", losses: "Smallest losses", large: "Large", medium: "Medium", small: "Small",
-  steam: "Steam", hydro: "Hydro", three_phase: "Three-phase", phase_to_phase: "Phase to phase", phase_to_earth: "Phase to earth", two_phase_to_earth: "Two phases to earth", forward: "Forward", reverse: "Reverse",
+  steam: "Steam", hydro: "Hydro", three_phase: "Three-phase", phase_to_phase: "Phase to phase", phase_to_earth: "Phase to earth", two_phase_to_earth: "Two phases to earth", forward: "Forward", reverse: "Reverse", residual_voltage: "Residual voltage", negative_sequence: "Negative-sequence voltage",
   power: "Power circuit breaker", molded_above_20ka: "Molded case, above 20 kA", molded_10_to_20ka: "Molded case, 10 to 20 kA", molded_below_10ka: "Molded case, below 10 kA",
 };
 /** Names that mean something else in one study. */
-const SPECIAL: Record<string, string> = { "fault.element_id": "Place", "transient_stability.clearing_s": "Fault cleared after (s)", "optimal_power_flow.sources": "Sources to dispatch", "optimal_power_flow.element_id": "Source", "voltage_stability.terminal_ids": "Terminals in the chart", "ansi_duty.terminal_ids": "Faults at", "battery_sizing.curve": "Discharge curve of the cell", "battery_sizing.name": "Load" };
+const SPECIAL: Record<string, string> = { "fault.element_id": "Place", "zone.element_id": "Protects", "zone.pickup_a": "Smallest difference (A)", "limit.element_id": "Element", "transient_stability.clearing_s": "Fault cleared after (s)", "optimal_power_flow.sources": "Sources to dispatch", "optimal_power_flow.element_id": "Source", "voltage_stability.terminal_ids": "Terminals in the chart", "ansi_duty.terminal_ids": "Faults at", "battery_sizing.curve": "Discharge curve of the cell", "battery_sizing.name": "Load" };
 /** Which words fit a row: a fault has a place where a relay has something to measure. */
-export const topic = (command: Row, row?: Record<string, unknown>) => (row && "fault_type" in row ? "fault" : command.study);
+export const topic = (command: Row, row?: Record<string, unknown>) => (!row ? command.study : "fault_type" in row ? "fault" : "corner_a" in row ? "zone" : "seconds" in row && "ka" in row ? "limit" : command.study);
 export const label = (key: string, study?: unknown) => SPECIAL[`${study}.${key}`] ?? LABELS[key] ?? key.replaceAll("_", " ");
 export const choice = (value: string) => CHOICES[value] ?? value;
 
@@ -95,9 +95,9 @@ export function newCommand(study: PlantStudy, id: string, network: Network): Row
 }
 export const newRow = (spec: Spec, taken: string[]): Record<string, unknown> => {
   let n = 1;
-  const word = "fault_type" in spec.properties ? "fault" : "device";
+  const word = "fault_type" in spec.properties ? "fault" : "corner_a" in spec.properties ? "zone" : "device";
   while (taken.includes(`${word}-${n}`)) n += 1;
-  return Object.fromEntries(Object.entries(spec.properties as Record<string, Spec>).map(([k, s]) => [k, k === "id" ? `${word}-${n}` : k === "name" && spec.properties.id ? `${word === "fault" ? "Fault" : "Device"} ${n}` : s.type === "boolean" ? false : optional(s) ? null : undefined]));
+  return Object.fromEntries(Object.entries(spec.properties as Record<string, Spec>).map(([k, s]) => [k, k === "id" ? `${word}-${n}` : k === "name" && spec.properties.id ? `${{ fault: "Fault", zone: "Zone", device: "Device" }[word]} ${n}` : s.type === "boolean" ? false : optional(s) ? null : undefined]));
 };
 
 const SIDES: Record<string, string[]> = { lines: ["from", "to"], series_reactors: ["from", "to"], transformers_2w: ["hv", "lv"], transformers_3w: ["hv", "lv", "tv"], external_grids: ["bus"], synchronous_machines: ["bus"], asynchronous_machines: ["bus"], static_generators: ["bus"] };
@@ -110,7 +110,8 @@ export function targets(key: string, network: Network, command: Row, row?: Recor
   if (key === "machine_id") return list("synchronous_machines");
   if (key === "opened_element_ids") return ["lines", "transformers_2w", "transformers_3w", "series_reactors"].flatMap(list);
   if (key === "element_id" && command.study === "optimal_power_flow") return ["external_grids", "synchronous_machines", "static_generators"].flatMap(list);
-  if (key === "element_id" && row && "fault_type" in row) return [...rowsOf(network, "terminals").map((t) => [t.id, `${t.name} (${t.nominal_kv} kV)`] as [string, string]), ...list("lines").map(([id, name]) => [id, `Line ${name}`] as [string, string])];
+  if (key === "element_id" && row && ("fault_type" in row || "corner_a" in row)) return [...rowsOf(network, "terminals").map((t) => [t.id, `${t.name} (${t.nominal_kv} kV)`] as [string, string]), ...list("lines").map(([id, name]) => [id, `Line ${name}`] as [string, string]), ...["transformers_2w", "transformers_3w"].flatMap(list).map(([id, name]) => [id, `Transformer ${name}`] as [string, string])];
+  if (key === "element_id" && row && "seconds" in row) return ["lines", "transformers_2w", "transformers_3w"].flatMap(list);
   if (key === "element_id") return [...Object.keys(SIDES), ...(command.study === "protection" ? ["switches"] : [])].flatMap(list);
   if (key === "side" && rowsOf(network, "switches").some((r) => r.id === row?.element_id)) return [["from", "FROM"], ["to", "TO"]];
   if (key === "side") return (SIDES[Object.keys(SIDES).find((k) => rowsOf(network, k).some((r) => r.id === row?.element_id)) ?? ""] ?? []).map((s) => [s, s === "bus" ? "terminal" : s.toUpperCase()]);
@@ -168,7 +169,8 @@ export function conflicts(command: Row): string[] {
   for (const l of (command.locations ?? []) as Row[]) if ((l.device_id == null) === (l.clearing_s == null)) found.push(`${l.terminal_id ?? "A place"}: choose either a device or a fixed time`);
   if (command.study === "harmonic" && !command.sources.length && !command.scan_terminal_ids.length) found.push("Add a distorting load, or choose a terminal for the scan");
   if (command.study === "harmonic" && command.scan_from >= command.scan_to) found.push("The scan must end above its start");
-  if (command.study === "protection" && !command.devices.length) found.push("Add at least one device");
+  if (command.study === "protection" && !command.devices.length && !command.differentials?.length) found.push("Add at least one relay or differential zone");
+  for (const z of (command.differentials ?? []) as Row[]) if (z.slope_2_percent < z.slope_1_percent) found.push(`${z.name || z.id}: the second slope is flatter than the first`);
   if (command.study === "arc_flash" && !command.locations.length) found.push("Add at least one place");
   const twice = (rows: any[] | undefined, key: string) => { const names = (rows ?? []).map((r) => r[key]).filter(Boolean); return names.find((n, k) => names.indexOf(n) !== k); };
   for (const [rows, key] of [[command.motor_classes, "motor_id"], [command.phase_loads, "load_id"], [command.machines, "machine_id"], [command.untransposed_lines, "line_id"], [command.places, "terminal_id"], [command.study === "optimal_power_flow" ? command.sources : [], "element_id"]] as [any[] | undefined, string][]) {

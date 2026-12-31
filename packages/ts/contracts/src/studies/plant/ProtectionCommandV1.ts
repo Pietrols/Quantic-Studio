@@ -46,7 +46,7 @@ export interface ProtectionCommandV1 {
      */
     pickup_a: number | null;
     /**
-     * Time multiplier (IEC), time dial (IEEE), or seconds for definite time; null without the element
+     * Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null without the element
      */
     time_setting: number | null;
     /**
@@ -552,7 +552,7 @@ export const protectionCommandV1Schema = {
                 "type": "null"
               }
             ],
-            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time; null without the element"
+            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null without the element"
           },
           "instantaneous_a": {
             "anyOf": [

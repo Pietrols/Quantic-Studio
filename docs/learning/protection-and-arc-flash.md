@@ -151,6 +151,77 @@ parallel lines on the same towers, which can change an earth loop by a lot.
 Source: Alstom Grid, *Network Protection and Automation Guide* (May 2011), section 11.6 (printed pages 11-4 and 11-5), section 11.9
 (page 11-17), and section 9.17.3 (page 9-18) for the direction by negative sequence.
 
+## Directional relays: from which side does the current come?
+
+Current alone has no side. Compare it with a voltage and it does. In front of the relay is a line, which makes the current lag the voltage by
+its angle. For a fault behind the relay the current flows the other way, 180 degrees turned.
+
+    phase a     compare Ia with Vbc. Vbc stays healthy when phase a is shorted to earth, and it stands 90 degrees behind Va
+    earth       compare I0 with -V0, or I2 with -V2
+
+**The characteristic angle** is the lag at which the relay is most sensitive. It acts 90 degrees to both sides of that. With 45 degrees a phase
+element covers everything from 45 degrees leading to 135 degrees lagging. In the guide this is the "90-45 degree connection"; its "90-30" is 60 here.
+
+Why the minus sign for earth? The fault is the only source of I0 and I2. In front of the relay they return through the network *behind* it, so the
+relay reads the voltage drop of that network: V0 = -Z0 I0. For a fault behind, they flow through the line and what follows: V0 = +Z0 I0.
+
+**What we found.** Phase elements alone go wrong for earth faults behind the relay. The healthy phases carry a by-product of the
+fault current that can look like a fault in front. In 1500 random earth faults it happened in more than half of the cases, with up to 56 % of the
+largest phase current. It does harm when the setting is low. So our phase elements also ask the negative sequence, as digital
+relays can. An old relay without it can trip where the study says it does not: keep its setting above the healthy phase current.
+
+With a direction, the far relays of two parallel cables look into their own cable only. The healthy one stays in service.
+
+## Differential protection: what flows in must flow out
+
+Measure at every end of a line, a transformer or a busbar and add up:
+
+    difference = | I1 + I2 + ... |         zero, unless there is a fault inside
+    bias       = (|I1| + |I2| + ...) / 2     how much flows at all
+
+No time grading is needed, because a fault outside gives no difference. It can trip at once. The price: it protects nothing outside, so
+it never replaces the backup.
+
+Why bias? Real current transformers have errors, and errors grow with the current. 5 % of 10 kA is 500 A of false difference. So the relay asks
+for more difference when more flows:
+
+    below the corner      difference > slope 1 x bias
+    above it              difference > slope 1 x corner + slope 2 x (bias - corner)
+
+**Transformers** need three corrections before the sum means anything:
+
+    size       I x Vn / Vn,hv                        11 kV and 66 kV carry the same power with different currents
+    angle      I1 turned by +30 degrees per hour of the clock number, I2 by the same angle the other way
+    earth      I0 taken out                           a star winding with earthed neutral has it, the delta has not
+
+A tap changer away from its middle position makes the first correction wrong. At -10 % the zone sees about 10 % difference with no
+fault at all. Slope 1 has to be larger than that.
+
+The fault must be *inside* to be seen. A fault at the terminals of a winding lies between the relay and the transformer. In the drawing you
+get it by clicking the transformer with the fault tool, near the side you want.
+
+## Thermal limits: is it fast enough for the copper?
+
+For short times all heat stays in the conductor:
+
+    heat = I^2 x t      in kA2 s      and the element carries  ka^2 x seconds
+
+The study adds up the heat step by step while breakers open, also for the case that the first relays fail. That second number is the one that
+sizes a cable: it must survive its backup. In the time-current chart the limit is a straight line. Every curve must stay below it.
+
+| Check | Reference |
+| --- | --- |
+| phase element at eight angles, earth element in front and behind | hand calculation |
+| direction, 300 random networks in the tests, 3000 tried | never wrong |
+| two parallel feeders, four fault types, three places | only the faulty one trips; without direction both do |
+| transformer zone, eight vector groups, four fault types | zero difference for four faults outside, the fault current for faults inside |
+| busbar zone with earthing transformers and motors | zero outside, the fault current inside |
+| tap changer at -10 % | the ratio by hand |
+| heat of a fault that is cleared in two steps | I2t by hand |
+
+Source: the same guide, sections 9.14.2 (printed pages 9-12 and 9-13), 9.17.2 and 9.17.3 (page 9-18), 13.3.3 (page 13-7), 16.19.3.2 (page 16-23) and
+17.5.1 (page 17-4).
+
 # Part 2: arc flash
 
 ## The idea
