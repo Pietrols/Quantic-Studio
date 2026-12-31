@@ -258,6 +258,10 @@ class Run:
         enough_steps(self.span, self.h_max, self.max_steps, "max_step_s" if self.adaptive else "step_s")
         for period, _ in engine.rates:
             enough_steps(self.span, float(period), self.max_steps, "stop_s", "one sample every")
+        for b in engine.blocks:
+            if hasattr(b, "rhythm") and b.rhythm():
+                period, first = b.rhythm()
+                enough_steps(self.stop - max(self.start, first), period, self.max_steps, "stop_s", f"{b.path} with a period of")
         if not engine.size:
             self.h = self.h_max if self.adaptive else self.h
         self.steps = self.rejected = self.events = 0
