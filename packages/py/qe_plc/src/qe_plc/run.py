@@ -1,4 +1,5 @@
-"""Runs one automation study: a program instance of a CC-22 project over simulated time (docs/specs/automation-studies.md).
+"""Runs one automation study of a CC-22 project over simulated time (docs/specs/automation-studies.md): a program instance here, all
+programs of a task in qe_plc.controller.
 
 `prepare` turns model and study into a complete, self-contained run: the checked program, the input events in engine values, the
 period and the length. Everything that decides the result is in it, so its hash identifies the calculation. API, worker and
@@ -99,7 +100,7 @@ def _processes(model, links, others, study):
     found, drivers = [], {}
 
     def refuse(row, text):
-        return [], _issue("NEEDS_RUNTIME", "instance_id", f"Process {row['id']}: {text}. Programs that work together come with the runtime", study["id"])
+        return [], _issue("NEEDS_RUNTIME", "instance_id", f"Process {row['id']}: {text}. Run the whole task instead, there the programs work together", study["id"])
 
     for row in model["processes"]:
         wiring = row["wiring"]
@@ -139,6 +140,10 @@ def prepare(model, study) -> Outcome:
 
 
 def _prepare(model, study, builds):
+    if study["kind"] == "controller":
+        from .controller import prepare_task  # it uses the parts of this module
+
+        return prepare_task(model, study, builds)
     name = study["id"]
     found = next(((c, r, i) for c in model["controllers"] for r in c["resources"] for i in r["program_instances"] if i["id"] == study["instance_id"]), None)
     if found is None:
@@ -146,7 +151,7 @@ def _prepare(model, study, builds):
     controller, resource, instance = found
     task = next(t for t in resource["tasks"] if t["id"] == instance["task_id"])
     if task["kind"] != "cyclic":
-        return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", "Only a program in a cyclic task can run. Event tasks come with the runtime", name)])
+        return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", "Only a program in a cyclic task can run. Event tasks come with a later package", name)])
     if (scans := -(-study["duration_ms"] // task["period_ms"])) > MAX_SCANS:
         return Outcome(diagnostics=[_issue("RUN_LIMIT", "duration_ms", f"{scans} scans exceed the limit of {MAX_SCANS}", name)])
     key = instance["unit_id"], *controller["profile"].values()
@@ -163,7 +168,7 @@ def _prepare(model, study, builds):
         connected[link["variable_id"]] = link["tag_id"]
     for tag, rows in links.items():
         if {v["section"] for v in rows} == {"input", "output"}:
-            return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", f"The program writes and reads tag {tags[tag]['name']}. Shared tags come with the runtime; use a variable inside the program", name)])
+            return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", f"The program writes and reads tag {tags[tag]['name']}. Run its whole task instead, there tags are shared", name)])
     warnings = [d for d in built.diagnostics if d.severity != "error"]
     others = {link["tag_id"] for i in resource["program_instances"] if i is not instance for link in i["connections"]
               if any(v["id"] == link["variable_id"] and v["section"] == "output" for u in model["program_units"] if u["id"] == i["unit_id"] for v in u["variables"])}
@@ -181,7 +186,7 @@ def _prepare(model, study, builds):
                     return Outcome(diagnostics=[_issue("EVENT_VALUE", "instance_id", f"The initial value of tag {tags[tag]['name']} does not fit {T.text(kind)}", name)])
                 events.append([0, v["name"], value])
                 if tag in others:
-                    warnings.append(Diagnostic("OTHER_WRITER", f"Another program writes tag {tags[tag]['name']}. This run does not contain that program; the tag keeps its initial value and the events of the study",
+                    warnings.append(Diagnostic("OTHER_WRITER", f"Another program writes tag {tags[tag]['name']}. This run does not contain that program; the tag keeps its initial value and the events of the study. Run the whole task to see them together",
                                                {"element_type": "automation_study", "element_id": name, "field": "instance_id"}, "warning"))
     for i, event in enumerate(study["events"]):
         target, value = event["target_id"], event["value"]
@@ -264,6 +269,10 @@ class _Signals:
 def simulate(prepared, progress=None):
     """(result, trace, fault). Inputs are read at the start of a scan, outputs count from its end, then the process moves."""
     run, about = prepared["run"], prepared["about"]
+    if run.get("kind") == "controller":
+        from .controller import simulate_task
+
+        return simulate_task(prepared, progress)
     machine = Machine(run["document"], run["period_ms"])
     period, total = run["period_ms"], -(-run["duration_ms"] // run["period_ms"])
     values, wires = machine.frame.values, run["processes"]

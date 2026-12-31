@@ -13,7 +13,8 @@ export type Controller = { id: string; name: string; profile: { profile_id: stri
 export type Process = { id: string; kind: "motor_starter"; wiring: { coil: string; contactor_feedback: string; overload_ok: string }; initial: { contactor_closed: boolean; overload_tripped: boolean } };
 export type Model = { schema_version: string; project_id: string; name: string; data_types: DataType[]; program_units: Unit[]; controllers: Controller[]; devices: { id: string; label: string; tag_ids: string[] }[]; processes: Process[] };
 export type StudyEvent = { time_ms: number; target_id: string; port?: string; value: unknown };
-export type Study = { id: string; name: string; kind: "scan"; instance_id: string; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
+/** `scan` runs one program alone and has an instance_id. `controller` runs all programs of a task together and has a task_id. */
+export type Study = { id: string; name: string; kind: "scan" | "controller"; instance_id?: string; task_id?: string; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
 export type AutomationDoc = { schema_version: string; model: Model; studies: Study[] };
 export type Profile = { profile_id: string; version: string; name?: string; types: string[]; library: { blocks: string[]; functions?: string[] } } & Record<string, any>;
 
@@ -144,35 +145,82 @@ export function removeTag(doc: AutomationDoc, id: string): AutomationDoc | Error
 export function removeVariable(doc: AutomationDoc, unitId: string, id: string): AutomationDoc {
   const model = { ...doc.model, program_units: doc.model.program_units.map((u) => (u.id === unitId ? { ...u, variables: without(u.variables, id) } : u)),
     controllers: doc.model.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => ({ ...r, program_instances: r.program_instances.map((i) => ({ ...i, connections: i.connections.filter((x) => x.variable_id !== id) })) })) })) };
-  return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id) })) };
+  // The port of an event is a variable only when its target is a running program. A motor starter has ports of its own.
+  const mine = new Set(places(doc.model).flatMap((p) => p.resource.program_instances).filter((i) => i.unit_id === unitId).map((i) => i.id));
+  return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id && !(e.port === id && mine.has(e.target_id))) })) };
+}
+
+export function taskOf(model: Model, id: string | undefined) {
+  for (const place of places(model)) {
+    const task = place.resource.tasks.find((t) => t.id === id);
+    if (task) return { ...place, task, instances: place.resource.program_instances.filter((i) => i.task_id === task.id) };
+  }
+  return null;
+}
+/** The programs that a study runs, in their order, with the task that calls them. */
+export function runsOf(model: Model, study: Pick<Study, "kind" | "instance_id" | "task_id">) {
+  if (study.kind === "controller") return taskOf(model, study.task_id);
+  const found = study.instance_id ? instanceOf(model, study.instance_id) : null;
+  return found && { controller: found.controller, resource: found.resource, task: found.task, instances: [found.instance] };
+}
+/** What a study runs, in words, or null when it is gone. */
+export function runText(model: Model, study: Study): string | null {
+  const found = runsOf(model, study);
+  return !found ? null : study.kind === "controller" ? `${found.task!.name}, ${found.instances.length} program${found.instances.length === 1 ? "" : "s"}` : found.instances[0]!.name;
 }
 
 /** Everything whose value a study can change: tags at inputs, open inputs, and the relay of a motor starter. */
 export type Target = { key: string; id: string; port?: string; label: string; type: TypeRef };
-export function targetsOf(model: Model, instanceId: string): Target[] {
-  const found = instanceOf(model, instanceId);
-  if (!found?.unit) return [];
-  const { instance, unit, resource } = found, tagOf = new Map(instance.connections.map((c) => [c.variable_id, c.tag_id]));
-  const coils = new Set(unit.variables.filter((v) => v.section === "output").map((v) => tagOf.get(v.id)));
-  const mine = model.processes.filter((p) => coils.has(p.wiring.coil)), driven = new Set(mine.flatMap((p) => [p.wiring.contactor_feedback, p.wiring.overload_ok]));
+export function targetsOf(model: Model, study: Pick<Study, "kind" | "instance_id" | "task_id">): Target[] {
+  const found = runsOf(model, study), whole = study.kind === "controller";
+  if (!found) return [];
+  const programs = found.instances.map((instance) => ({ instance, unit: model.program_units.find((u) => u.id === instance.unit_id), tagOf: new Map(instance.connections.map((c) => [c.variable_id, c.tag_id])) }));
+  const at = (section: Section) => programs.flatMap((p, k) => (p.unit?.variables.filter((v) => v.section === section) ?? []).map((v) => ({ ...p, k, v, tag: p.tagOf.get(v.id) })));
+  // The first program that writes a tag, and the first that reads it. An event before a writer would change nothing.
+  const first = (rows: { tag: string | undefined; k: number }[]) => { const m = new Map<string, number>(); for (const r of rows) if (r.tag !== undefined && !m.has(r.tag)) m.set(r.tag, r.k); return m; };
+  const writes = first(at("output")), reads = first(at("input")), mine = model.processes.filter((p) => writes.has(p.wiring.coil)), driven = new Set(mine.flatMap((p) => [p.wiring.contactor_feedback, p.wiring.overload_ok]));
   const rows = new Map<string, Target>();
-  for (const v of unit.variables.filter((x) => x.section === "input")) {
-    const tag = resource.tags.find((t) => t.id === tagOf.get(v.id));
-    if (tag ? driven.has(tag.id) : tagOf.has(v.id)) continue;
-    const target = tag ? { key: tag.id, id: tag.id, label: tag.name, type: tag.type } : { key: v.id, id: v.id, label: `${v.name} (no tag)`, type: v.type };
+  for (const { instance, v, tag: id } of at("input")) {
+    const tag = found.resource.tags.find((t) => t.id === id);
+    if (tag ? driven.has(tag.id) || (writes.get(tag.id) ?? Infinity) < reads.get(tag.id)! : id !== undefined) continue;
+    const target: Target = tag ? { key: tag.id, id: tag.id, label: tag.name, type: tag.type } : whole ? { key: `${instance.id}.${v.id}`, id: instance.id, port: v.id, label: `${instance.name}.${v.name} (no tag)`, type: v.type } : { key: v.id, id: v.id, label: `${v.name} (no tag)`, type: v.type };
     rows.set(target.key, target);
   }
-  for (const p of mine) for (const [port, text] of [["overload_event", "overload trips"], ["overload_reset", "overload reset pressed"]] as const) rows.set(`${p.id}|${port}`, { key: `${p.id}|${port}`, id: p.id, port, label: `${p.id}: ${text}`, type: "BOOL" });
+  for (const p of mine) for (const [port, text] of [["overload_event", "overload trips"], ["overload_reset", "overload reset pressed"]] as const) rows.set(`${p.id}.${port}`, { key: `${p.id}.${port}`, id: p.id, port, label: `${p.id}: ${text}`, type: "BOOL" });
   return [...rows.values()];
 }
-export const keyOf = (e: StudyEvent) => (e.port === undefined ? e.target_id : `${e.target_id}|${e.port}`);
+/** One key for a target. No ID holds a ".", so an ID with a port is never taken for another ID. */
+export const keyOf = (e: StudyEvent) => (e.port === undefined ? e.target_id : `${e.target_id}.${e.port}`);
 
-/** Studies of a running program after its connections changed. An event stays with its input: an open input is named by the variable, a connected one by its tag. */
-export function followLinks(studies: Study[], unit: Unit | undefined, before: Instance | undefined, after: Instance): Study[] {
-  if (!unit || !before || before.unit_id !== after.unit_id) return studies;
-  const name = (i: Instance, v: Variable) => i.connections.find((c) => c.variable_id === v.id)?.tag_id ?? v.id, inputs = unit.variables.filter((v) => v.section === "input");
-  const still = new Set(inputs.map((v) => name(after, v))), moved = new Map(inputs.map((v) => [name(before, v), name(after, v)] as const).filter(([a, b]) => a !== b && !still.has(a)));
-  return moved.size ? studies.map((s) => (s.instance_id === after.id ? { ...s, events: s.events.map((e) => (e.port === undefined && moved.has(e.target_id) ? { ...e, target_id: moved.get(e.target_id)! } : e)) } : s)) : studies;
+/** Studies after the connections of a running program changed. An event stays with its input: a connected one is named by its tag, an open one by
+ * the variable, and in a study of a whole task by the running program with the variable as port. */
+export function followLinks(studies: Study[], model: Model, before: Instance | undefined, after: Instance): Study[] {
+  const inputs = (i: Instance) => model.program_units.find((u) => u.id === i.unit_id)?.variables.filter((v) => v.section === "input") ?? [];
+  if (!before || before.unit_id !== after.unit_id) return studies;
+  return studies.map((s) => {
+    const whole = s.kind === "controller";
+    if (whole ? s.task_id !== after.task_id : s.instance_id !== after.id) return s;
+    const target = (i: Instance, v: Variable) => { const tag = i.connections.find((c) => c.variable_id === v.id)?.tag_id; return tag !== undefined ? { target_id: tag } : whole ? { target_id: i.id, port: v.id } : { target_id: v.id }; };
+    const key = (e: { target_id: string; port?: string }) => keyOf(e as StudyEvent);
+    const others = whole ? taskOf(model, s.task_id)?.instances.filter((i) => i.id !== after.id) ?? [] : [];
+    const still = new Set([after, ...others].flatMap((i) => inputs(i).map((v) => key(target(i, v)))));
+    const moved = new Map(inputs(after).map((v) => [key(target(before, v)), target(after, v)] as const).filter(([old, now]) => old !== key(now) && !still.has(old)));
+    return moved.size ? { ...s, events: s.events.map(({ time_ms, target_id, port, value }) => { const to = moved.get(key({ target_id, ...(port === undefined ? {} : { port }) })); return { time_ms, ...(to ?? { target_id, ...(port === undefined ? {} : { port }) }), value }; }) } : s;
+  });
+}
+/** The same study for one program or for a whole task (`i|id` or `t|id`). Events of open inputs are named in the way of the new kind. */
+export function runAs(study: Study, model: Model, choice: string): Study {
+  const id = choice.slice(2), { kind: _k, instance_id: _i, task_id: _t, events, ...rest } = study, whole = choice.startsWith("t|");
+  const owner = study.kind === "scan" ? study.instance_id : undefined, open = new Set(instanceOf(model, owner ?? "")?.unit?.variables.map((v) => v.id) ?? []);
+  const turned = events.map((e) => (whole && owner && e.port === undefined && open.has(e.target_id) ? { time_ms: e.time_ms, target_id: owner, port: e.target_id, value: e.value } : !whole && e.port !== undefined && e.target_id === id ? { time_ms: e.time_ms, target_id: e.port, value: e.value } : e));
+  return { ...rest, ...(whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), events: turned } as Study;
+}
+/** The running program one place earlier or later among the programs of its task. The order of the list is the order of the calls. */
+export function moveInstance(resource: Resource, id: string, by: -1 | 1): Resource {
+  const rows = [...resource.program_instances], me = rows.findIndex((i) => i.id === id), same = rows.map((_, k) => k).filter((k) => rows[k]!.task_id === rows[me]?.task_id), other = same[same.indexOf(me) + by];
+  if (me < 0 || other === undefined) return resource;
+  [rows[me], rows[other]] = [rows[other]!, rows[me]!];
+  return { ...resource, program_instances: rows };
 }
 /** What decides a result. Names, descriptions, devices and cards of a controller do not, as on the server. */
 export function inputKey(doc: AutomationDoc, studyId: string): string | null {

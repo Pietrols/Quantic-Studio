@@ -136,6 +136,17 @@ def fits(value, kind, types) -> bool:
     return value is None
 
 
+def held(value, kind, types) -> bool:
+    """True when a variable of this type can hold exactly this value: `fits`, and each REAL is a single precision number."""
+    if not fits(value, kind, types):
+        return False
+    if isinstance(kind, dict) and "array" in kind:
+        return all(held(v, kind["of"], types) for v in value)
+    if isinstance(kind, dict) and "structure" in kind:
+        return all(held(value[f["key"]], f["type"], types) for f in types[kind["structure"]]["fields"])
+    return kind != "REAL" or round32(value) == value
+
+
 def round32(value: float) -> float:
     """Nearest IEEE 754 binary32 value; infinity when the value is beyond its range."""
     try:

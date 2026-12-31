@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -163,4 +163,59 @@ test("the chart, the scan and the program belong together", async ({ page }) => 
   expect(await text.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd))).toContain("IF Level < Set.Low");
   await page.getByRole("tab", { name: "4 Studies and results" }).click();
   await expect(result.getByText("Inputs changed since this run")).toHaveCount(0);
+});
+
+test("two programs share a tag: together, in the other order, and with a fault in the second", async ({ page }) => {
+  // Earlier journeys changed this copy of the example, so it starts afresh.
+  copyFileSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_basics/automation.json"), resolve(import.meta.dirname, "../../.e2e-projects/plc_edit/automation.json"));
+  await open(page, "plc_edit", "4 Studies and results");
+  await page.getByRole("button", { name: "Run Tank and horn together" }).click();
+  const result = page.getByRole("region", { name: "Result of Tank and horn together" });
+  await expect(result.getByText("72 of 72")).toBeVisible();
+  await expect(result.getByRole("table", { name: "Programs of the run" }).getByRole("row").nth(2)).toContainText("AlarmHorn_1");
+  // The alarm rises in scan 21; the horn program reads it in the same scan.
+  await page.getByLabel("Scan", { exact: true }).fill("21"); await page.getByLabel("Scan", { exact: true }).press("Enter");
+  const horn = page.getByRole("region", { name: "AlarmHorn_1 in scan 21" });
+  await expect(page.getByRole("region", { name: "TankPump_1 in scan 21" })).toContainText("LowAlarmTRUE"); await expect(horn).toContainText("LowTRUE"); await expect(horn).toContainText("HornTRUE");
+  await shot(page, "6-task-result"); await horn.scrollIntoViewIfNeeded(); await shot(page, "6-task-scan");
+  await horn.getByRole("button", { name: "2", exact: true }).click();
+  await expect(page.getByLabel("Statements of AlarmHorn")).toBeFocused();
+  // The other order: the horn reads the alarm one scan later.
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click();
+  await page.getByRole("button", { name: "Run AlarmHorn_1 earlier" }).click();
+  await page.getByRole("tab", { name: "4 Studies and results" }).click();
+  await page.getByRole("button", { name: "Run Tank and horn together" }).click();
+  await expect(result.getByRole("table", { name: "Programs of the run" }).getByRole("row").nth(1)).toContainText("AlarmHorn_1");
+  await result.getByRole("button", { name: "Table of changes" }).click();
+  await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "HornOn" })).toHaveText(["2300HornOnoutputTRUE", "2800HornOnoutputFALSE"]);
+  // A fault in the horn program leads to its line.
+  await page.getByRole("tab", { name: "2 Programs" }).click();
+  await page.getByRole("complementary", { name: "Program units" }).getByRole("button", { name: /AlarmHorn/ }).click();
+  const text = page.getByLabel("Statements of AlarmHorn"), before = await text.inputValue();
+  await cell(page, "Name of NewAlarm", "NewAlarm");
+  await page.getByRole("button", { name: "Add internal" }).click(); await cell(page, "Type of Var1", "INT");
+  await text.fill(`${before}IF Low THEN Var1 := 1 / Var1; END_IF;`);
+  await page.getByRole("tab", { name: "4 Studies and results" }).click();
+  await page.getByRole("button", { name: "Run Tank and horn together" }).click();
+  await expect(result.getByRole("heading", { name: /The scan that stopped: scan 22, at 2200 ms, in AlarmHorn_1/ })).toBeVisible();
+  await shot(page, "6-task-fault");
+  await result.getByRole("button", { name: /Division by zero/ }).first().click();
+  await expect(text).toBeFocused();
+  expect(await text.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd))).toContain("/ Var1");
+});
+
+test("a study turns from one program to its task and keeps its events", async ({ page }) => {
+  await open(page, "plc_basics", "4 Studies and results");
+  await page.getByRole("button", { name: "New study" }).click();
+  const dialog = page.getByRole("dialog"), what = dialog.getByLabel("What runs");
+  await what.selectOption({ label: "TankPump_1 alone (Tank PLC)" });
+  await dialog.getByRole("button", { name: "Add event" }).click();
+  await dialog.getByLabel("Target of event 1").selectOption({ label: "HandSwitch" });
+  await what.selectOption({ label: "Task Main: its 2 programs together (Tank PLC)" });
+  await expect(dialog.getByLabel("Target of event 1")).toHaveValue("tag-tank-hand");
+  await shot(page, "6-task-dialog");
+  await dialog.getByRole("tab", { name: "JSON" }).click();
+  expect(JSON.parse(await dialog.getByLabel("The same element as stored").inputValue())).toMatchObject({ kind: "controller", task_id: "tank-task" });
+  await ok(page);
+  await expect(page.getByRole("cell", { name: "Main, 2 programs" }).last()).toBeVisible();
 });
