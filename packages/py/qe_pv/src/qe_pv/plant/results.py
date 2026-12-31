@@ -77,6 +77,12 @@ def checks(plant):
             if not plant.types[name].get("weak_light_efficiency_percent"):
                 notes.append(("WEAK_LIGHT", "info", "The efficiency in weak light is estimated from the data at full light. Enter the value at 200 W/m2 if the data sheet has it", "module", name))
     for name, module in plant.types.items():
+        given, reached = module.get("weak_light_efficiency_percent"), None
+        if given:
+            reached = models.weak_light(plant.diodes[name])
+        # Half a point, the same as for the rated power above: decided by the product owner on 2026-12-31, no standard gives a limit for a fit.
+        if given and abs(reached - given) > 0.5:
+            notes.append(("WEAK_LIGHT_FIT", "warning", f"The data ask for {given:g} percent of the full efficiency at 200 W/m2 and the diode curve gives {reached:.1f} percent. The study uses the curve", "module", name))
         if module.get("diode"):
             model = module["diode"]
             power, hot = (float(models.best_point(model, 1000.0, t)[0]) for t in (25.0, 65.0))

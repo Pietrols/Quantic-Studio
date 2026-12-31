@@ -24,17 +24,27 @@ FLOWS = ("served", "unmet", "critical_unmet", "imported", "exported", "not_made"
 WATER = ("pump", "moved", "missing", "overflow", "level")  # kW, m3/h, and m3 in the tank at the end
 
 
-def _between(hour, start, end):
-    """Whether an hour of the day lies in [start, end); a range over midnight has its end before its start."""
-    return start <= hour < end if start <= end else hour >= start or hour < end
+def _applies(period, moment):
+    """Whether an outage or a price holds at a moment of the calendar: from_h <= hour < to_h on its days and in its months.
+
+    A period whose end is before its start runs over midnight and belongs to the day it starts on: "Monday 22 to 2" ends on Tuesday at 2,
+    and "January 22 to 2" ends on 1 February at 2. So the hours after midnight ask for the day and the month of yesterday.
+    """
+    month, day, hour, month_before = moment
+    start, end = period["from_h"], period["to_h"]
+    if start > end and hour < end:
+        month, day = month_before, (day - 1) % 7
+    elif hour < start or (start <= end and hour >= end):
+        return False
+    return day in period["days"] and month + 1 in period["months"]
 
 
 def calendar(weather):
-    """[(month 0 to 11, weekday 0 to 6, hour as a number)] at the middle of each interval, in local time."""
+    """[(month 0 to 11, weekday 0 to 6, hour as a number, month of the day before)] at the middle of each interval, in local time."""
     out = []
     for t, h in zip(weather["start"], weather["hours"], strict=True):
         local = (t + timedelta(hours=float(h) / 2)).astimezone(weather["zone"])
-        out.append((local.month - 1, local.weekday(), local.hour + local.minute / 60 + local.second / 3600))
+        out.append((local.month - 1, local.weekday(), local.hour + local.minute / 60 + local.second / 3600, (local.date() - timedelta(days=1)).month - 1))
     return out
 
 
@@ -43,7 +53,7 @@ def demand_of(operation, when, weather, profiles):
     d = operation["demand"]
     if d["kind"] == "day":
         weekend = d["weekend_kw"] or d["weekday_kw"]
-        return np.array([(weekend if day > 4 else d["weekday_kw"])[int(hour)] * d["month_factor"][month] for month, day, hour in when])
+        return np.array([(weekend if day > 4 else d["weekday_kw"])[int(hour)] * d["month_factor"][month] for month, day, hour, _ in when])
     profile = profiles[d["profile_id"]]
     from datetime import UTC, datetime
 
@@ -71,7 +81,7 @@ def outages_of(operation, when):
     grid = operation["grid"]
     if grid is None:
         return np.zeros(len(when), dtype=bool)
-    return np.array([not any(day in o["days"] and month + 1 in o["months"] and _between(hour, o["from_h"], o["to_h"]) for o in grid["outages"]) for month, day, hour in when])
+    return np.array([not any(_applies(o, moment) for o in grid["outages"]) for moment in when])
 
 
 def export_limit(grid):
@@ -231,15 +241,15 @@ def bill(operation, flows, when, hours):
     """Money for one period: energy, highest import of each month, export, fuel."""
     t = operation["tariff"]
     rate = np.full(len(when), float(t["import_rate"]))
-    for k, (month, day, hour) in enumerate(when):
+    for k, moment in enumerate(when):
         for p in t["periods"]:
-            if day in p["days"] and month + 1 in p["months"] and _between(hour, p["from_h"], p["to_h"]):
+            if _applies(p, moment):
                 rate[k] = p["import_rate"]
                 break
     # Weather covers a year at most, see validate_solar_file. A typical year that starts at midnight in Greenwich ends in the first hours of the next January at the
     # site: these belong to the January that is there already, so a year has twelve bills and not thirteen.
     months = {}
-    for (month, _, _), kw in zip(when, flows["imported"], strict=True):
+    for (month, *_), kw in zip(when, flows["imported"], strict=True):
         months[month] = max(months.get(month, 0.0), float(kw))
     fuel = float(np.sum(flows["fuel_l"] * hours)) * operation["generator"]["fuel_price"] if operation["generator"] else 0.0
     parts = {"energy": float(np.sum(rate * flows["imported"] * hours)), "demand": sum(months.values()) * t["demand_charge"], "fixed": len(months) * t["fixed_monthly"], "export": -float(np.sum(flows["exported"] * hours)) * t["export_credit"], "fuel": fuel}

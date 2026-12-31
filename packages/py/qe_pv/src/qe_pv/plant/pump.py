@@ -71,7 +71,7 @@ class Tank:
         self.drain, self.own = data["use"] == "drain", data["own_drive"]
         self.level = self.first = self.size * data["first_percent"] / 100
         self.alarm = self.size * data["alarm_percent"] / 100
-        self.other = np.array([data["flow_m3_h"][int(hour)] * data["month_factor"][month] for month, _, hour in when])
+        self.other = np.array([data["flow_m3_h"][int(hour)] * data["month_factor"][month] for month, _, hour, _ in when])
 
     def needs(self, k, h):
         """(most power that makes sense now, whether the pump must run from any source)"""

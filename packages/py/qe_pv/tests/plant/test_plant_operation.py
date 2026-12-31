@@ -158,10 +158,44 @@ def test_calendar_outages_and_demand():
     operation = copy.deepcopy(BASE)
     operation["grid"]["outages"] = [{"days": [0, 5], "from_h": 22, "to_h": 2, "months": [1]}]
     off = ~outages_of(operation, when)
-    assert np.flatnonzero(off).tolist() == [0, 1, 22, 23, 120, 121, 142, 143]
+    # Monday 22:00 to Tuesday 02:00 and Saturday 22:00 to Sunday 02:00. The hours after midnight belong to the evening before them.
+    assert np.flatnonzero(off).tolist() == [22, 23, 24, 25, 142, 143, 144, 145]
     operation["demand"] |= {"weekend_kw": [5.0] * 24, "month_factor": [2] + [1] * 11}
     d = demand_of(operation, when, w, {})
     assert d[:120].tolist() == [40] * 120 and d[120:].tolist() == [10] * 48
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_periods_against_a_list_of_all_evenings(seed):
+    """Every start of a period is written out with its end as a date, and each hour is looked up in that list. Around New Year and the end of February,
+    on the days of a clock change too: a price or an outage follows the clock on the wall."""
+    draw = np.random.default_rng(seed)
+    zone = ZoneInfo(["Africa/Lusaka", "Europe/Berlin", "America/New_York"][seed % 3])
+    start = datetime(2024 + seed % 2, *[(12, 20), (2, 20), (3, 5), (10, 22)][seed % 4], tzinfo=zone)
+    w = days(24, start) | {"zone": zone}
+    period = {"days": sorted(int(d) for d in draw.choice(7, draw.integers(1, 6), replace=False)), "months": sorted(int(m) for m in draw.choice(12, draw.integers(3, 12), replace=False) + 1),
+              "from_h": float(draw.integers(0, 48)) / 2, "to_h": float(draw.integers(1, 49)) / 2, "import_rate": 1.0, "name": "p"}
+    first, spans = start.replace(tzinfo=None) - timedelta(days=2), []
+    for n in range(30):
+        day = datetime(first.year, first.month, first.day) + timedelta(days=n)
+        if day.weekday() in period["days"] and day.month in period["months"]:
+            spans.append((day + timedelta(hours=period["from_h"]), day + timedelta(hours=period["to_h"] + (24 if period["to_h"] < period["from_h"] else 0))))
+    middles = [(t + timedelta(minutes=30)).astimezone(zone).replace(tzinfo=None) for t in w["start"]]
+    inside = np.array([any(a <= t < b for a, b in spans) for t in middles])
+    when = calendar(w)
+    assert (~outages_of(BASE | {"grid": BASE["grid"] | {"outages": [period]}}, when)).tolist() == inside.tolist()
+    imported = draw.uniform(0, 50, len(when))
+    paid = bill(BASE | {"tariff": TARIFF | {"periods": [period]}}, {"imported": imported, "exported": 0 * imported, "fuel_l": 0 * imported}, when, np.ones(len(when)))
+    assert paid["energy"] == pytest.approx(0.1 * imported[~inside].sum() + 1.0 * imported[inside].sum())
+
+
+def test_a_price_over_midnight_by_hand():
+    """Monday 22 to 2 at 1.0, else 0.1. Imports of 1 kWh in the hours 0, 1, 22 and 23 and of 10 kWh in the hours 24 and 25: 2 x 0.1 + 2 x 1 + 20 x 1 = 22.2."""
+    imported = np.zeros(48)
+    imported[[0, 1, 22, 23]], imported[[24, 25]] = 1, 10
+    tariff = TARIFF | {"periods": [{"name": "night", "days": [0], "months": [1], "from_h": 22, "to_h": 2, "import_rate": 1.0}]}
+    parts = bill(BASE | {"tariff": tariff}, {"imported": imported, "exported": np.zeros(48), "fuel_l": np.zeros(48)}, calendar(days(2)), np.ones(48))
+    assert parts["energy"] == pytest.approx(22.2)
 
 
 def test_demand_file_of_half_hours():
