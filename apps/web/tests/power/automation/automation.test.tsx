@@ -186,6 +186,25 @@ describe("the screens", () => {
     expect(bench.state.project).toBe(before);
     expect(bench.state.messages.map((m) => m.text).join()).toMatch(/damaged was not opened: automation\.json.*'controllers' is a required property/);
   });
+  it("does not save an older draft when the dialog changed during the check", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "task", id: "tank-task", parent: "tank-cpu" } }));
+    const answers: ((v: { diagnostics: [] }) => void)[] = [];
+    vi.spyOn(api, "validate").mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    const period = screen.getByLabelText("Period"), finish = () => act(async () => { answers.splice(0).forEach((a) => a({ diagnostics: [] })); await new Promise((r) => setTimeout(r)); });
+    fireEvent.change(period, { target: { value: "50" } }); fireEvent.click(screen.getByRole("button", { name: "OK" })); fireEvent.change(period, { target: { value: "25" } });
+    await finish();
+    expect(screen.getByRole("alert").textContent).toContain("Press OK again"); expect(bench.state.past).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "OK" })); await finish();
+    expect(places(plc.doc.model)[1]!.resource.tasks[0]!.period_ms).toBe(25);
+  });
+  it("keeps the newest list of runs when an older answer comes late", async () => {
+    start(); await act(async () => {});
+    const answers: ((v: { runs: never[] }) => void)[] = [];
+    vi.spyOn(api.automation, "runs").mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    const row = { envelope: { run_id: "new", lifecycle: "completed", valid_result: true, diagnostics: [] }, freshness: "current" } as never;
+    await act(async () => { const all = [plc.refreshRuns("tank-level"), plc.refreshRuns("tank-level")]; answers[1]!({ runs: [row] }); answers[0]!({ runs: [] }); await Promise.all(all); });
+    expect(plc.state.runs["tank-level"]).toHaveLength(1);
+  });
   it("starts a run with the version on the screen and shows a refusal with its place", async () => {
     start();
     const run = vi.spyOn(api.automation, "run").mockRejectedValue(new ApiError(422, [problem("program_units", "tank", "body:2:1", "no such name")]));
@@ -194,6 +213,13 @@ describe("the screens", () => {
     expect(run).toHaveBeenCalledWith(bench.state.project, "tank-level", "abc");
     act(() => bench.state.messages.find((m) => m.text.includes("no such name"))!.go!());
     expect(plc.state).toMatchObject({ tab: "programs", unitId: "tank", mark: { line: 2, column: 1 } }); expect(bench.state.view).toBe("automation");
+  });
+  it("starts one run for two quick clicks", async () => {
+    start();
+    const run = vi.spyOn(api.automation, "run").mockRejectedValue(new ApiError(422, []));
+    await act(async () => { await Promise.all([plc.run("tank-level"), plc.run("tank-level")]); });
+    expect(run).toHaveBeenCalledTimes(1);
+    await act(async () => plc.run("tank-level")); expect(run).toHaveBeenCalledTimes(2);
   });
   it("marks a result as old as soon as an input changes, saved or not", () => {
     start();

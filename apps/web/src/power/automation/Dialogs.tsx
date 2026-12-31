@@ -172,6 +172,6 @@ function ImportDialog() {
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <Modal title="Import a PLC model" onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!files.length || busy} onClick={() => void go()}>{busy ? "Importing" : "Import"}</button></>}>
-    <div className="option"><label htmlFor="plc-files">Files</label><input id="plc-files" type="file" multiple accept=".json" onChange={(e) => setFiles([...(e.target.files ?? [])])} /><small>From the first PLC workspace: the controller file, and with it the study file and the events file to bring the study too. Or automation.json of another project. Choose them together.</small></div>
+    <div className="option"><label htmlFor="plc-files">Files</label><input id="plc-files" disabled={busy} type="file" multiple accept=".json" onChange={(e) => setFiles([...(e.target.files ?? [])])} /><small>From the first PLC workspace: the controller file, and with it the study file and the events file to bring the study too. Or automation.json of another project. Choose them together.</small></div>
     {files.length > 0 && <ul>{files.map((f) => <li key={f.name}>{f.name}</li>)}</ul>}{error && <p className="error" role="alert">Error: {error}</p>}</Modal>;
 }

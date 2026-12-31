@@ -23,7 +23,7 @@ type Props<T> = { title: string; initial: T; isNew: boolean; draft: (row: T) => 
 export function RowDialog<T extends { id: string }>({ title, initial, isNew, draft, children, done, wide }: Props<T>) {
   usePlc();
   const [row, setRow] = useState(initial), [page, setPage] = useState<"form" | "json">(children ? "form" : "json"), [json, setJson] = useState(() => JSON.stringify(initial, null, 2)), [wrong, setWrong] = useState("");
-  const [problems, setProblems] = useState<Diagnostic[]>([]), [busy, setBusy] = useState(false), body = useRef<HTMLDivElement>(null);
+  const [problems, setProblems] = useState<Diagnostic[]>([]), [busy, setBusy] = useState(false), body = useRef<HTMLDivElement>(null), edits = useRef(0);
   const close = () => plc.set({ dialog: null }), open = useOpen();
   const read = (): T | null => {
     try {
@@ -59,8 +59,9 @@ export function RowDialog<T extends { id: string }>({ title, initial, isNew, dra
     if (!value || busy) return;
     setBusy(true);
     try {
-      const before = plc.doc, next = draft(value), found = await newErrors(next);
+      const before = plc.doc, version = edits.current, next = draft(value), found = await newErrors(next);
       if (!open.current) return; // cancelled while the service was asked
+      if (edits.current !== version) throw new Error("The dialog changed while it was checked. Press OK again");
       if (plc.doc !== before) throw new Error("The project changed while this was checked. Press OK again");
       if (found.length) { setProblems(found); return; }
       plc.edit(next);
@@ -72,9 +73,9 @@ export function RowDialog<T extends { id: string }>({ title, initial, isNew, dra
   const errorOf = (...fields: string[]) => problems.find((d) => d.element_ref?.element_id === row.id && fields.includes(d.element_ref.field ?? ""))?.message;
   return <Modal wide={wide ?? true} title={title} onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={busy} onClick={() => void accept()}>OK</button></>}>
     {children && <Tabs label="Pages of the dialog" value={page} onChange={(next) => void turn(next)} tabs={[["form", "Form"], ["json", "JSON"]]} />}
-    <div role={children ? "tabpanel" : undefined} className="page" ref={body}>
-      {page === "form" && children ? children(row, (next) => { setRow(next); if (problems.length) setProblems([]); }, errorOf)
-        : <><label htmlFor="plc-json">The same element as stored</label><textarea id="plc-json" className="code" spellCheck={false} rows={20} readOnly={busy} value={json} aria-invalid={!!wrong} onChange={(e) => { setJson(e.target.value); if (problems.length) setProblems([]); }} onBlur={read} />{wrong && <p className="error" role="alert">Error: {wrong}</p>}</>}
+    <div role={children ? "tabpanel" : undefined} className="page" ref={body} inert={busy}>
+      {page === "form" && children ? children(row, (next) => { edits.current += 1; setRow(next); if (problems.length) setProblems([]); }, errorOf)
+        : <><label htmlFor="plc-json">The same element as stored</label><textarea id="plc-json" className="code" spellCheck={false} rows={20} readOnly={busy} value={json} aria-invalid={!!wrong} onChange={(e) => { edits.current += 1; setJson(e.target.value); if (problems.length) setProblems([]); }} onBlur={read} />{wrong && <p className="error" role="alert">Error: {wrong}</p>}</>}
       {problems.length > 0 && <ul className="error" role="alert">{problems.slice(0, 12).map((d) => <li key={same(d)}>Error: {describe(d)}</li>)}</ul>}
     </div></Modal>;
 }

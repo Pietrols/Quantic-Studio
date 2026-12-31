@@ -40,6 +40,8 @@ class Automation {
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private opened = 0;
+  private starting = false;
+  private asked = new Map<string, number>();
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   set(change: Partial<State>) { this.state = { ...this.state, ...change }; this.listeners.forEach((l) => l()); }
   get doc(): AutomationDoc { return bench.state.doc?.automation ?? EMPTY_AUTOMATION; }
@@ -97,7 +99,12 @@ class Automation {
     finally { if (mine()) this.set({ running: null }); }
   }
   async run(study: string) {
-    if (this.state.running || (bench.dirty && !(await bench.save()))) return;
+    if (this.state.running || this.starting) return; // a second click while the first one saves or starts
+    this.starting = true;
+    try { await this.begin(study); } finally { this.starting = false; }
+  }
+  private async begin(study: string) {
+    if (bench.dirty && !(await bench.save())) return;
     const project = this.project;
     try {
       const { run_id } = await api.automation.run(project, study, bench.state.etags.automation);
@@ -116,11 +123,15 @@ class Automation {
   }
   /** Calculates a stored run again from its own copy of the inputs. */
   async replay(study: string, run: string): Promise<{ same: boolean; differences: { where: string; stored: unknown; now: unknown }[] } | null> {
-    if (this.state.running) return null;
-    const project = this.project, { run_id } = await api.automation.startReplay(project, study, run);
-    if (project !== bench.state.project) return null;
-    this.set({ running: { id: run_id, study: "", done: 0 } });
-    const found = await this.finished(run_id, () => api.automation.replay(project, run_id));
+    if (this.state.running || this.starting) return null;
+    this.starting = true;
+    let found: Awaited<ReturnType<typeof api.automation.replay>> | null;
+    try {
+      const project = this.project, { run_id } = await api.automation.startReplay(project, study, run);
+      if (project !== bench.state.project) return null;
+      this.set({ running: { id: run_id, study: "", done: 0 } });
+      found = await this.finished(run_id, () => api.automation.replay(project, run_id));
+    } finally { this.starting = false; }
     if (found && !found.result) throw new ApiError(409, found.envelope.diagnostics);
     return found?.result ?? null;
   }
@@ -136,10 +147,11 @@ class Automation {
   /** After a save the service knows better than the screen which results still belong to their inputs. */
   async refreshAll() { for (const s of bench.state.saved?.automation.studies ?? []) await this.refreshRuns(s.id); }
   async refreshRuns(study: string) {
-    const project = this.project;
+    const project = this.project, place = `${project}/${study}`, turn = (this.asked.get(place) ?? 0) + 1;
+    this.asked.set(place, turn);
     try {
       const saved = bench.state.saved!.automation, { runs } = await api.automation.runs(project, study);
-      if (project !== bench.state.project) return;
+      if (project !== bench.state.project || this.asked.get(place) !== turn) return; // only the last question counts
       const key = inputKey(saved, study), keys = Object.fromEntries(runs.map((r) => [r.envelope.run_id, r.freshness === "current" ? key : null]));
       this.set({ runs: { ...this.state.runs, [study]: runs }, keys: { ...this.state.keys, ...keys } });
     }
