@@ -364,7 +364,7 @@ class Mosfet(Device):
     def channel(self, vgs, vds, vbs):
         """(id, slopes to vgs, vds, vbs) of an n channel. Drain and source change places when vds < 0."""
         if vds < 0:
-            i, gm, gd, gb = self.channel(vgs - vds, -vds, vbs - vds)
+            i, gm, gd, gb = self.channel(*self.forward(vgs, vds, vbs))
             return -i, -gm, gm + gd + gb, -gb
         p = self.p
         phi, gamma = p["surface_potential"], p["body_factor"]
@@ -383,6 +383,11 @@ class Mosfet(Device):
         else:
             i, gm, gd = self.k / 2 * over * over * lam, self.k * over * lam, self.k / 2 * over * over * p["modulation"]
         return i, gm, gd, -gm * dvt
+
+    @staticmethod
+    def forward(vgs, vds, vbs):
+        """The same voltages seen from the end that works as the source: with vds < 0 that is the drain."""
+        return (vgs - vds, -vds, vbs - vds) if vds < 0 else (vgs, vds, vbs)
 
     def threshold(self, vbs):
         p = self.p
@@ -433,16 +438,16 @@ class Mosfet(Device):
     def readings(self, now):
         vgs, vds, vbs, _ = self.settled([now.v(k) for k in self.pins])
         i, gm, gd, _ = self.channel(vgs, vds, vbs)
-        over = vgs - self.threshold(vbs)
-        region = "off" if over <= 0 else "triode" if abs(vds) < over else "saturation"
-        return {"id_a": self.sign * i, "vgs_v": self.sign * vgs, "vds_v": self.sign * vds, "threshold_v": self.sign * self.threshold(vbs), "gm_s": gm, "gds_s": gd, "region": region}
+        control, across, body = self.forward(vgs, vds, vbs)
+        over = control - self.threshold(body)
+        region = "off" if over <= 0 else ("triode" if across < over else "saturation") + (", drain and source reversed" if vds < 0 else "")
+        return {"id_a": self.sign * i, "vgs_v": self.sign * vgs, "vds_v": self.sign * vds, "threshold_v": self.sign * self.threshold(body), "gm_s": gm, "gds_s": gd, "region": region}
 
     def noise(self, now):
-        vgs, vds, vbs, _ = self.settled([now.v(k) for k in self.pins])
-        _, gm, gd, _ = self.channel(vgs, vds, vbs)
+        vgs, vds, vbs = self.forward(*self.settled([now.v(k) for k in self.pins])[:3])
         over = max(vgs - self.threshold(vbs), 0.0)
         # Long channel: 4 k T 2/3 gm in saturation; the general form of the square law, which is 4 k T gd at vds = 0.
-        eta = max(1 - abs(vds) / over, 0.0) if over else 0.0
+        eta = max(1 - vds / over, 0.0) if over else 0.0
         g0 = self.k * over
         d, _, s, _ = self.pins
         out = [(d, s, 4 * now.kt * g0 * 2 / 3 * (1 + eta + eta * eta) / (1 + eta), 0.0, "thermal, channel")]
