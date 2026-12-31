@@ -280,7 +280,8 @@ class Simulator:
                 fresh.append(node)
         self._tell(fresh, changed)
         for part in sorted(changed, key=lambda p: p.number):
-            part.evaluate(self, frozenset(changed[part]))
+            if self.awake or not part.memory:
+                part.evaluate(self, frozenset(changed[part]))
         self.run(self.now)
 
 

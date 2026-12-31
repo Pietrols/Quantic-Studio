@@ -153,7 +153,7 @@ def decode(flash, pc):
             return Step("cbi", [f"cpu.write_bit({address}, {bit}, 0)"], cycles=2, io=address)
         if op >> 8 == 0x9A:
             return Step("sbi", [f"cpu.write_bit({address}, {bit}, 1)"], cycles=2, io=address)
-        return skip("sbis" if op >> 8 == 0x9B else "sbic", f"cpu.read({address}) & {bit}" if op >> 8 == 0x9B else f"not cpu.read({address}) & {bit}", io=address)
+        return skip("sbis" if op >> 8 == 0x9B else "sbic", f"cpu.read_bit({address}, {op & 7})" if op >> 8 == 0x9B else f"not cpu.read_bit({address}, {op & 7})", io=address)
     if top == 11:
         address = 32 + (op & 15 | op >> 5 & 48)
         if op & 0x800:
@@ -338,6 +338,9 @@ class Core:
                 self.m[a] = v
         else:
             self.asked.add(a)
+
+    def read_bit(self, a, bit):
+        return self.read(a) >> bit & 1
 
     def write_bit(self, a, mask, on):
         old = self.read(a)
