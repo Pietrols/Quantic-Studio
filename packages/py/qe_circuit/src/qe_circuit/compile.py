@@ -65,8 +65,11 @@ class _Flat:
         self.systems = {s["id"]: s for s in model["systems"]}
         self.elements, self.feeds, self.group = {}, {}, {}
         self.node_names, self.guards = {}, {}
+        self.faults = []                          # fields of elements: all of them are told together
         root = Workspace(model.get("parameters", []), None, model["model_id"])
         self.open(self.systems[model["root_system"]], root, model["root_system"], ())
+        if self.faults:
+            raise ModelFault(self.faults)
 
     def open(self, system, outer, path, guards):
         workspace = outer.child(system.get("parameters", []), path) if system.get("parameters") else outer
@@ -79,8 +82,12 @@ class _Flat:
             if element["type"] == "subsystem":
                 self.subsystem(element, workspace, here, guards)
                 continue
-            cls = lookup(element["type"], here)
-            self.elements[here] = cls(here, resolve(cls, element, workspace, here))
+            try:
+                cls = lookup(element["type"], here)
+                self.elements[here] = cls(here, resolve(cls, element, workspace, here))
+            except CircuitError as exc:
+                self.faults.append(exc.diagnostic())
+                continue
             depends = outside if element["type"] in ("enable", "trigger") else guards
             if depends:
                 self.guards[here] = depends
@@ -170,16 +177,19 @@ def compile_model(model):
         for port in flat.elements[path].outputs:
             index[(path, port)] = len(signals)
             signals.append({"path": path, "port": port})
-    inputs, waiting = {}, {}
+    inputs, waiting, loose = {}, {}, []
     for path in sorted([*blocks, *parts]):
         row = []
         for port in flat.elements[path].inputs:
             # A condition is a port of its subsystem: its line ends outside.
             source = flat.source(tuple(path.rsplit("/", 1)) if blocks.get(path) and blocks[path].type in ("enable", "trigger") else (path, port))
             if source is None:
-                raise CircuitError("UNCONNECTED_INPUT", f"Input {port!r} has no line", path, port)
+                loose.append(CircuitError("UNCONNECTED_INPUT", f"Input {port!r} has no line", path, port).diagnostic())
+                continue
             row.append(index[source])
         inputs[path] = row
+    if loose:
+        raise ModelFault(loose)
     waiting = _widths(blocks, parts, inputs, index, signals)
     for path, block in blocks.items():
         block.setup([signals[i]["width"] for i in inputs[path]])

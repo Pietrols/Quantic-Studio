@@ -1,0 +1,56 @@
+"""What an editor needs to know of the elements, read from their classes. There is no second list that could disagree with the engine."""
+from __future__ import annotations
+
+import math
+
+from . import library  # noqa: F401  (fills the registry)
+from .base import REGISTRY, REQUIRED, Block, Element
+
+GROUPS = {"sources": "Signal sources", "continuous": "Signals in continuous time", "discrete": "Sampled signals", "events": "Switching and limits", "functions": "Mathematics", "ports": "Subsystems and scopes",
+          "modulation": "Pulse modulation", "coupling": "Between signals and circuit", "parts": "Circuit parts", "devices": "Semiconductors and amplifiers", "switches": "Switches", "machines": "Machines and shafts",
+          "converters": "Drivers", "library": "Logic", "pins": "Between logic and circuit", "virtual": "Virtual parts", "part": "Microcontroller"}
+
+
+def _plain(value):
+    """A default as JSON. An infinite one has no number: the field then says so in words."""
+    if isinstance(value, (tuple, list)):
+        return [_plain(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value if value is None or isinstance(value, (str, int, float, bool)) else str(value)
+
+
+def _field(name, spec):
+    out = {"name": name, "unit": spec.unit, "kind": spec.kind, "required": spec.default is REQUIRED, "help": spec.help}
+    if spec.default is not REQUIRED:
+        out["default"] = _plain(spec.default)
+        if isinstance(spec.default, float) and math.isinf(spec.default):
+            out["default_text"] = "no limit" if spec.default > 0 else "no lower limit"
+    for key in ("low", "high", "above", "below"):
+        limit = getattr(spec, key)
+        if limit is not None:
+            out[key] = limit
+    if spec.choices:
+        out["choices"] = list(spec.choices)
+    return out
+
+
+def ports_of(cls, parameters):
+    """[{id, kind}] in the order of the class: inputs, outputs, terminals."""
+    inputs, outputs, terminals = cls.ports({k: s.default for k, s in cls.P.items()} | parameters)
+    return [*({"id": n, "kind": "input"} for n in inputs), *({"id": n, "kind": "output"} for n in outputs), *({"id": n, "kind": k} for n, k in dict(terminals).items())]
+
+
+def catalogue():
+    rows = []
+    for name, cls in sorted(REGISTRY.items()):
+        group = cls.__module__.rpartition(".")[2]
+        try:
+            ports = ports_of(cls, {})
+        except (TypeError, ValueError, KeyError):          # the ports follow from a field that has no default
+            ports = []
+        rows.append({"type": name, "title": cls.title or name, "group": GROUPS.get(group, "Other"), "signal": issubclass(cls, Block), "ports": ports,
+                     "shaped": cls.ports.__func__ is not Element.ports.__func__, "fields": [_field(k, s) for k, s in cls.P.items()],
+                     "equation": getattr(cls, "equation", "") or "", "fidelity": cls.fidelity or ""})
+    order = list(GROUPS.values())
+    return sorted(rows, key=lambda r: (order.index(r["group"]) if r["group"] in order else len(order), r["title"].lower()))

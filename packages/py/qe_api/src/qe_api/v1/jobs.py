@@ -38,6 +38,9 @@ class Job:
             "engine": self.engine, "engine_version": version(self.package), "lifecycle": "queued", "convergence": "not_evaluated",
             "limit_assessment": "not_evaluated", "diagnostics": [], "trace_ref": None, "valid_result": False}
 
+    def close(self, stored):
+        """Called once after the last chance to store the result, for a job that keeps files of its own."""
+
     def emit(self, kind, **data):
         with self.changed:
             self.events.append({"type": kind, **data})
@@ -143,10 +146,13 @@ class Jobs:
             envelope = dict(job.envelope) | {"lifecycle": "failed", "diagnostics": [
                 {"code": "RUN_FAILURE", "severity": "error", "message": f"{type(exc).__name__}: {exc}", "element_ref": None}]}
             result, trace = None, []
+        stored = result is not None
         try:
             ResultStore(job.folder).save(envelope, result, trace)
         except (OSError, ValueError) as exc:
             envelope = dict(job.envelope) | {"lifecycle": "failed", "diagnostics": [
                 {"code": "RESULT_WRITE", "severity": "error", "message": f"The result could not be stored: {exc}", "element_ref": None}]}
+            stored = False
         job.envelope = envelope
+        job.close(stored)
         job.finish()

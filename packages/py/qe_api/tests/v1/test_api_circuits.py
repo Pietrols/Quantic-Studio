@@ -1,0 +1,264 @@
+"""Circuits over HTTP with real worker processes: document, check, run, cancel, waveforms, replay (WP-6.04)."""
+import csv
+import io
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from qe_api.app import create_app
+from qe_circuit.base import REGISTRY
+from qe_circuit.project import run_circuit
+from qe_circuit.study import transient
+from qe_circuit.waveforms import WaveformReader
+from qe_core.simulation import validate_result
+
+ROOT = Path(__file__).resolve().parents[5]
+SERVO = json.loads((ROOT / "examples/circuit/servo-position-loop.json").read_text(encoding="utf-8"))
+BASE = "/api/v1/projects/plant"
+
+
+def drawing(model):
+    return {"schema_version": "1.0.0", "model_id": model["model_id"], "sheets": [
+        {"system": s["id"], "symbols": [{"element": e["id"], "x": 120 * k, "y": 0} for k, e in enumerate(s["elements"])]} for s in model["systems"]]}
+
+
+def document(*models):
+    return {"schema_version": "1.0.0", "circuits": [{"model": copy(m), "diagram": drawing(m)} for m in models]}
+
+
+def copy(model, **solver):
+    out = json.loads(json.dumps(model))
+    out["solver"] |= solver
+    return out
+
+
+def slow():
+    """Two million short steps: enough time to cancel."""
+    out = copy(SERVO, stop_s=2.0, method="rk4", step_s=1e-6)
+    for key in ("relative_tolerance", "absolute_tolerance", "max_step_s"):
+        out["solver"].pop(key, None)
+    return out
+
+
+@pytest.fixture
+def client(tmp_path):
+    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client.root = tmp_path
+    assert client.post("/api/v1/projects", json={"name": "plant", "frequency_hz": 50}).status_code == 201
+    return client
+
+
+def save(client, data, code=200):
+    etag = client.get(BASE).json()["documents"]["circuits"]["etag"]
+    answer = client.put(f"{BASE}/documents/circuits", json={"etag": etag, "data": data})
+    assert answer.status_code == code, answer.json()
+    return answer.json()["etag"] if code == 200 else answer
+
+
+def follow(client, run_id):
+    lines = [json.loads(x[6:]) for x in client.get(f"{BASE}/runs/{run_id}/events").text.splitlines() if x.startswith("data: ")]
+    assert lines[-1]["type"] == "finished"
+    return lines
+
+
+def run(client, etag, name=SERVO["model_id"]):
+    started = client.post(f"{BASE}/circuits/runs", json={"circuit_id": name, "etag": etag})
+    assert started.status_code == 202, started.json()
+    return started.json()["run_id"], follow(client, started.json()["run_id"])
+
+
+def codes(answer):
+    return [d["code"] for d in answer.json()["diagnostics"]]
+
+
+def leftovers(client):
+    return [p for p in client.root.rglob("*") if ".pending-" in p.name]
+
+
+def test_a_new_project_has_no_circuits_and_a_saved_one_comes_back(client):
+    assert client.get(BASE).json()["documents"]["circuits"] == {"etag": "", "data": {"schema_version": "1.0.0", "circuits": []}}
+    save(client, document(SERVO))
+    assert client.get(BASE).json()["documents"]["circuits"]["data"] == document(SERVO)
+    # The old etag does not overwrite what somebody else saved.
+    assert client.put(f"{BASE}/documents/circuits", json={"etag": "", "data": document()}).status_code == 409
+
+
+def test_a_document_that_does_not_keep_its_form_is_not_saved(client):
+    twice, foreign, other, spaces = document(SERVO, SERVO), document(SERVO), document(SERVO), document(SERVO)
+    foreign["circuits"][0]["diagram"]["sheets"][0]["symbols"][0]["element"] = "nobody"
+    other["circuits"][0]["diagram"]["model_id"] = "another"
+    for part in spaces["circuits"][0].values():
+        part["model_id"] = "with space"
+    for data, code in ((twice, "DUPLICATE_ID"), (foreign, "MISSING_LINK"), (other, "MISSING_LINK"), (spaces, "ID_CHARACTERS"), ({}, "SCHEMA_INVALID"), ({"schema_version": "1.0.0", "circuits": [5]}, "SCHEMA_INVALID"),
+                       ({"schema_version": "1.0.0", "circuits": [{"model": 5, "diagram": {}}]}, "SCHEMA_INVALID"), ({"schema_version": "1.0.0", "circuits": [{"model": SERVO, "diagram": []}]}, "SCHEMA_INVALID")):
+        assert code in codes(save(client, data, 422)), code
+
+
+def test_an_unfinished_drawing_can_be_saved_and_every_open_end_is_told(client):
+    m = copy(SERVO)
+    lines = m["systems"][0]["lines"]
+    m["systems"][0]["lines"] = lines[:-2]
+    m["systems"][0]["elements"].append({"id": "loose", "type": "gain", "parameters": {"gain": 2}})
+    data = document(m)
+    save(client, data)
+    answer = client.post(f"{BASE}/circuits/check", json={"data": data}).json()
+    found = answer["circuits"][0]["diagnostics"]
+    assert answer["diagnostics"] == [] and {d["code"] for d in found} == {"UNCONNECTED_INPUT"} and len(found) >= 2
+    assert {"element_type": "elements", "element_id": f"{m['root_system']}/loose", "field": "in"} in [d["element_ref"] for d in found]
+    started = client.post(f"{BASE}/circuits/runs", json={"circuit_id": m["model_id"], "etag": client.get(BASE).json()["documents"]["circuits"]["etag"]})
+    assert started.status_code == 422 and codes(started)[0] == "UNCONNECTED_INPUT" and not (client.root / "plant/results").exists()
+
+
+def test_all_wrong_fields_are_told_together(client):
+    m = copy(SERVO)
+    for name, kind, fields in (("a", "gain", {"gain": "K_nowhere"}), ("b", "gain", {"wrong": 1}), ("c", "integrator", {"initial": [1, 2, "x"]})):
+        m["systems"][0]["elements"].append({"id": name, "type": kind, "parameters": fields})
+    found = client.post(f"{BASE}/circuits/check", json={"data": document(m)}).json()["circuits"][0]
+    assert {d["element_ref"]["element_id"].rpartition("/")[2] for d in found["diagnostics"]} == {"a", "b", "c"}
+    assert [p["id"] for p in found["ports"][m["root_system"]]["a"]] == ["in", "out"]
+
+
+def test_the_catalogue_is_the_engine(client):
+    rows = {r["type"]: r for r in client.get("/api/v1/circuits/elements").json()["elements"]}
+    assert set(rows) == set(REGISTRY)
+    for name, cls in REGISTRY.items():
+        assert [f["name"] for f in rows[name]["fields"]] == list(cls.P), name
+    gain = rows["gain"]
+    assert gain["ports"] == [{"id": "in", "kind": "input"}, {"id": "out", "kind": "output"}] and gain["group"] and gain["title"]
+    answer = client.post("/api/v1/circuits/ports", json={"model": SERVO, "elements": [{"id": "s", "type": "sum", "parameters": {"signs": "+-+"}}]})
+    assert [p["kind"] for p in answer.json()["ports"][0]] == ["input"] * 3 + ["output"]
+    assert client.post("/api/v1/circuits/ports", json={"model": SERVO, "elements": [{"id": "s", "type": "nothing"}]}).status_code == 422
+
+
+def test_a_run_through_the_service_is_the_run_of_the_terminal(client, tmp_path):
+    etag = save(client, document(SERVO))
+    run_id, events = run(client, etag)
+    got = client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}").json()
+    direct = transient(SERVO, tmp_path / "direct")
+    assert got["envelope"]["valid_result"] and got["envelope"]["convergence"] == "converged" and got["freshness"] == "current"
+    assert got["envelope"]["input_hash"] == direct["provenance"]["input_hash_sha256"] == got["result"]["provenance"]["input_hash_sha256"]
+    assert validate_result(got["result"]) == [] and got["result"]["working"] == direct["working"]
+    here, there = (WaveformReader(p / "waveforms") for p in (client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves", tmp_path / "direct"))
+    assert np.array_equal(here.read(), there.read()) and not leftovers(client)
+    assert got["waveforms"]["rows"] == here.header["rows"] and [s["label"] for s in got["waveforms"]["signals"]] == here.labels
+    assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/model").json()["model"] == SERVO
+    assert [e["state"] for e in events if e["type"] == "state"] == ["queued", "running"]
+
+
+def test_moving_a_symbol_or_a_new_name_keeps_the_result_current_and_a_new_value_does_not(client):
+    data = document(SERVO)
+    run_id, _ = run(client, save(client, data))
+    address = f"{BASE}/circuits/{SERVO['model_id']}/runs"
+
+    def fresh():
+        return client.get(f"{address}/{run_id}").json()["freshness"], client.get(address).json()["runs"][0]["freshness"]
+    data["circuits"][0]["diagram"]["sheets"][0]["symbols"][0]["x"] = 999
+    data["circuits"][0]["model"]["name"] = "Another name"
+    save(client, data)
+    assert fresh() == ("current", "current")
+    data["circuits"][0]["model"]["solver"]["stop_s"] *= 2
+    save(client, data)
+    assert fresh() == ("stale", "stale")
+    save(client, document())                               # the circuit is gone, its run can still be read
+    assert fresh() == ("stale", "stale")
+
+
+def test_pages_views_and_csv_hold_the_values_of_the_file(client):
+    run_id, _ = run(client, save(client, document(SERVO)))
+    address = f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}"
+    full = WaveformReader(client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves/waveforms")
+    raw, label = full.read(), full.labels[0]
+    rows, first = [], 0
+    while first is not None:
+        page = client.get(f"{address}/rows", params={"first": first, "count": 7}).json()
+        rows, first = rows + page["rows"], page["next"]
+    assert np.array_equal(np.array(rows), raw) and page["total"] == len(raw)
+    a, b = raw[len(raw) // 4, 0], raw[len(raw) // 2, 0]
+    part = raw[(raw[:, 0] >= a) & (raw[:, 0] <= b)]
+    seen = client.get(f"{address}/view", params={"signal": label, "points": 5, "start_s": a, "stop_s": b}).json()["signals"][0]
+    assert len(seen["t"]) <= 10 and max(seen["y"]) == part[:, 1].max() and min(seen["y"]) == part[:, 1].min()
+    text = client.get(f"{address}/csv")
+    table = list(csv.reader(io.StringIO(text.text)))
+    assert table[0][0] == "t in s" and np.array_equal(np.array(table[1:], dtype=float), raw) and "attachment" in text.headers["content-disposition"]
+    for more, code in (({"first": -1}, 422), ({"count": 0}, 422), ({"count": 10**6}, 422)):
+        assert client.get(f"{address}/rows", params=more).status_code == code
+    assert codes(client.get(f"{address}/view", params={"signal": "nobody"})) == ["WAVEFORM_FILE"] == codes(client.get(f"{address}/csv", params={"signal": "nobody"}))
+    file = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves/waveforms.bin"
+    file.write_bytes(b"\x00" * 100 + file.read_bytes()[100:])
+    assert codes(client.get(f"{address}/rows")) == ["WAVEFORM_FILE"]
+
+
+def test_a_cancelled_run_leaves_nothing_that_looks_like_a_result(client):
+    etag = save(client, document(slow()))
+    started = client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": etag}).json()
+    end = time.monotonic() + 30
+    while not any(e["type"] == "progress" for e in client.app.state.v1_jobs.get("plant", started["run_id"]).events) and time.monotonic() < end:
+        time.sleep(0.05)
+    assert leftovers(client)
+    assert client.post(f"{BASE}/runs/{started['run_id']}/cancel").status_code == 202
+    envelope = follow(client, started["run_id"])[-1]["envelope"]
+    assert envelope["lifecycle"] == "cancelled" and not envelope["valid_result"] and not leftovers(client) and not list(client.root.rglob("*.waves"))
+    got = client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{started['run_id']}").json()
+    assert got["result"] is None and got["waveforms"] is None
+    assert codes(client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{started['run_id']}/rows")) == ["NO_WAVEFORMS"]
+
+
+def test_a_run_that_breaks_off_keeps_its_waveforms_but_is_not_valid(client):
+    """x' = x^2 from 1 ends at t = 1. What happened before is evidence."""
+    m = copy(SERVO, stop_s=2.0)
+    m["systems"][0] |= {"elements": [{"id": "x", "type": "integrator", "parameters": {"initial": 1}}, {"id": "square", "type": "product"}], "lines": [
+        {"id": "a", "from": {"element": "x", "port": "out"}, "to": [{"element": "square", "port": "in1"}, {"element": "square", "port": "in2"}]}, {"id": "b", "from": {"element": "square", "port": "out"}, "to": [{"element": "x", "port": "in"}]}]}
+    m["record"] = [{"element": "x", "port": "out", "label": "x"}]
+    run_id, events = run(client, save(client, document(m)))
+    e, got = events[-1]["envelope"], client.get(f"{BASE}/circuits/{m['model_id']}/runs/{run_id}").json()
+    assert e["lifecycle"] == "completed" and e["convergence"] == "not_converged" and not e["valid_result"] and e["diagnostics"]
+    assert got["result"]["status"] == "failed" and got["waveforms"]["rows"] > 10 and got["waveforms"]["stop_s"] < 1.0001
+
+
+def test_a_run_ends_by_itself_before_the_time_is_over(tmp_path):
+    r = run_circuit(slow(), tmp_path / "a", seconds=1.0)
+    assert r["status"] == "partial" and [d["code"] for d in r["diagnostics"]] == ["RUN_STOPPED", "TIME_LIMIT"] and validate_result(r) == []
+
+
+def test_refusals_come_before_the_engine(client):
+    etag = save(client, document(SERVO))
+    assert codes(client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": "old"})) == ["STALE_REVISION"]
+    assert client.post(f"{BASE}/circuits/runs", json={"circuit_id": "nobody", "etag": etag}).status_code == 404
+    for path in ("nobody/runs", f"{SERVO['model_id']}/runs/run-1", "..%2F..%2Fother/runs", f"{SERVO['model_id']}/runs/..%2Frun"):
+        assert client.get(f"{BASE}/circuits/{path}").status_code == 404, path
+    assert not client.app.state.v1_jobs.jobs
+
+
+def test_a_stored_run_is_calculated_again_and_compared(client):
+    run_id, _ = run(client, save(client, document(SERVO)))
+    save(client, document())                               # the project moved on; the run holds its own model
+    address = f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/replay"
+
+    def again():
+        job = client.post(address).json()["run_id"]
+        follow(client, job)
+        return client.get(f"{BASE}/circuits/replay/{job}").json()["result"]
+    assert again()["same"] and not leftovers(client)
+    base = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves/waveforms"
+    rows = WaveformReader(base).read().copy()
+    header = json.loads(base.with_suffix(".json").read_text())
+    rows[3, 1] += 1e-9
+    data = rows.astype("<f8").tobytes()
+    import zlib
+    header["chunks"][0]["crc32"] = zlib.crc32(data[: header["chunks"][0]["rows"] * rows.shape[1] * 8])
+    base.with_suffix(".bin").write_bytes(data)
+    base.with_suffix(".json").write_text(json.dumps(header))
+    found = again()
+    assert not found["same"] and len(found["differences"]) == 1 and header["signals"][0]["label"] in found["differences"][0]["where"]
+
+
+def test_what_a_dead_server_left_is_cleared_by_the_next_run(client):
+    etag = save(client, document(SERVO))
+    old = client.root / f"plant/results/circuit.{SERVO['model_id']}/.pending-run-20260101T000000Z-aaaaaaaa"
+    old.mkdir(parents=True)
+    (old / "waveforms.bin").write_bytes(b"half")
+    run(client, etag)
+    assert not old.exists()

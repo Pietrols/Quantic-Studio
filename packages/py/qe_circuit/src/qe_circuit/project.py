@@ -1,0 +1,166 @@
+"""Circuits of a project: models and drawings of CC-24 side by side in one document, and one run of one of them.
+
+{"schema_version": "1.0.0", "circuits": [{"model": {...}, "diagram": {...}}]}
+
+A circuit is known by the ID of its model. The document adds nothing to the contracts of its two parts.
+"""
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+
+import numpy as np
+from qe_core import Diagnostic
+from qe_core.simulation import fingerprint, validate_diagram, validate_model
+
+from . import library  # noqa: F401  (fills the registry)
+from .catalogue import ports_of
+from .compile import ModelFault, compile_model, describe
+from .errors import CircuitError
+from .study import transient
+from .waveforms import WaveformError, WaveformReader
+
+ENGINE = "qe_circuit"
+IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")           # it names a folder of results
+MOST_CIRCUITS, MOST_BYTES = 200, 1_000_000_000
+NAME = "waveforms"
+
+
+def empty_document():
+    return {"schema_version": "1.0.0", "circuits": []}
+
+
+def _fault(code, message, identifier="circuits", field="$", kind="circuits"):
+    return Diagnostic(code, message, {"element_type": kind, "element_id": str(identifier), "field": field})
+
+
+def validate_document(data):
+    """What must hold before a document is saved: its form, and drawings that show only what exists. A circuit with open inputs can be saved."""
+    if not isinstance(data, dict) or set(data) != {"schema_version", "circuits"} or data["schema_version"] != "1.0.0" or not isinstance(data["circuits"], list):
+        return [_fault("SCHEMA_INVALID", "Circuits need schema_version 1.0.0 and a list of circuits")]
+    if len(data["circuits"]) > MOST_CIRCUITS:
+        return [_fault("TOO_MANY", f"A project holds at most {MOST_CIRCUITS} circuits")]
+    out, seen = [], set()
+    for k, row in enumerate(data["circuits"]):
+        if not isinstance(row, dict) or set(row) != {"model", "diagram"}:
+            out.append(_fault("SCHEMA_INVALID", f"Circuit {k + 1} needs a model and a diagram, and nothing else"))
+            continue
+        found = validate_model(row["model"])
+        out += found
+        name = row["model"].get("model_id") if isinstance(row["model"], dict) else None
+        if found and not isinstance(name, str):
+            continue
+        if not IDENTITY.fullmatch(name):
+            out.append(_fault("ID_CHARACTERS", "The ID of a circuit begins with a letter or digit and holds up to 80 letters, digits, dots, dashes and underscores", name, "model_id", "model"))
+        if name in seen:
+            out.append(_fault("DUPLICATE_ID", f"Two circuits have the ID {name!r}", name, "model_id", "model"))
+        seen.add(name)
+        out += validate_diagram(row["diagram"], None if found else row["model"])
+    return out
+
+
+def check_circuit(model):
+    """(ports of every element, diagnostics) of a model, complete or not. Nothing runs."""
+    ports = {}
+    for system in model.get("systems", []) if isinstance(model, dict) and isinstance(model.get("systems"), list) else []:
+        rows = ports[system["id"]] = {}
+        for element in system["elements"]:
+            try:
+                rows[element["id"]] = element_ports(element, model)
+            except (CircuitError, TypeError, ValueError, KeyError):
+                rows[element["id"]] = []                             # the check below names the reason
+    try:
+        compile_model(model)
+    except ModelFault as exc:
+        return ports, exc.diagnostics
+    except CircuitError as exc:
+        return ports, [exc.diagnostic()]
+    return ports, []
+
+
+def element_ports(element, model):
+    if element["type"] == "subsystem":
+        return [{"id": k, "kind": v} for k, v in describe(element, model).items()]
+    from .base import lookup
+    return ports_of(lookup(element["type"], element["id"]), element.get("parameters", {}))
+
+
+def check_document(data):
+    """Every circuit of a draft: [{"id", "ports", "diagnostics"}], and what is wrong with the document itself."""
+    found = validate_document(data)
+    if found:
+        return [], found
+    out = []
+    for row in data["circuits"]:
+        ports, problems = check_circuit(row["model"])
+        out.append({"id": row["model"]["model_id"], "ports": ports, "diagnostics": problems})
+    return out, []
+
+
+def find(data, identifier):
+    return next((r for r in data["circuits"] if r["model"]["model_id"] == identifier), None)
+
+
+def input_hash(model):
+    """The same fingerprint that the result of a run carries. Drawing, names and order of lists do not count."""
+    return fingerprint(model)
+
+
+def run_circuit(model, folder, *, seconds=None, report=None):
+    """A transient run into `folder`. It ends by itself, with what it has, before `seconds` are over or the waveforms grow beyond a gigabyte."""
+    folder, begin, why = Path(folder), time.monotonic(), []
+
+    def progress(part):
+        if report:
+            report(part)
+        if seconds is not None and time.monotonic() - begin > seconds:
+            why.append(("TIME_LIMIT", f"The run was ended after {seconds:.0f} s of calculation. Ask for a shorter time or fewer details"))
+        elif (folder / f"{NAME}.bin").stat().st_size > MOST_BYTES:
+            why.append(("WAVEFORM_LIMIT", "The waveforms reached the largest size that is stored, 1 GB. Record fewer signals or ask for a shorter time"))
+        return not why
+
+    result = transient(model, folder, progress=progress, name=NAME)
+    if why:
+        code, message = why[0]
+        result["diagnostics"].append({"code": code, "message": message, "severity": "warning", "element_ref": {"element_type": "solver", "element_id": result["model_id"], "field": "stop_s"}})
+    return result
+
+
+# ---- looking into stored waveforms -------------------------------------------------------------------------------------------------------
+
+
+def view(folder, labels, points=1000, start_s=None, stop_s=None):
+    """The reduced view of several signals: every spike stays visible. [{"label", "t", "y"}]"""
+    reader = WaveformReader(Path(folder) / NAME)
+    return [{"label": name, "t": rows[:, 0].tolist(), "y": rows[:, 1].tolist()} for name in labels for rows in [reader.view(name, points, start_s, stop_s)]]
+
+
+def rows(folder, first, count):
+    """Raw rows from number `first`, unchanged: (rows, number of all rows)."""
+    reader = WaveformReader(Path(folder) / NAME)
+    starts, out = np.cumsum([0] + [c["rows"] for c in reader.header["chunks"]]), []
+    for k in range(len(reader.header["chunks"])):
+        a, b = max(first, int(starts[k])), min(first + count, int(starts[k + 1]))
+        if a < b:
+            out += reader.chunk(k)[a - int(starts[k]):b - int(starts[k])].tolist()
+    return out, reader.header["rows"]
+
+
+def differences(a, b, most=20):
+    """Where two stored runs differ: [{"where", "stored", "now"}]. Empty when every number is the same."""
+    one, two = WaveformReader(Path(a) / NAME), WaveformReader(Path(b) / NAME)
+    if one.labels != two.labels or one.header["rows"] != two.header["rows"]:
+        return [{"where": "signals and rows", "stored": f"{len(one.labels)} signals, {one.header['rows']} rows", "now": f"{len(two.labels)} signals, {two.header['rows']} rows"}]
+    out = []
+    for k in range(len(one.header["chunks"])):
+        x, y = one.chunk(k), two.chunk(k)
+        for row, column in np.argwhere(x != y)[: most - len(out)]:
+            name = "time" if column == 0 else one.labels[column - 1]
+            out.append({"where": f"{name} at {x[row, 0]:.9g} s", "stored": float(x[row, column]), "now": float(y[row, column])})
+        if len(out) >= most:
+            break
+    return out
+
+
+__all__ = ["ENGINE", "NAME", "WaveformError", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "rows", "run_circuit", "validate_document", "view"]
