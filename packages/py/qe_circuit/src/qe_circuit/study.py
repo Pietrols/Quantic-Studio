@@ -1,6 +1,7 @@
 """Transient study: model in, result with waveforms and working out."""
 from __future__ import annotations
 
+import re
 from importlib.metadata import version
 from pathlib import Path
 
@@ -14,12 +15,16 @@ from .errors import CircuitError
 from .waveforms import WaveformWriter
 
 NAME = "qe_circuit"
+_IDENTITY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_ .-]{0,119}")       # the form that the contract asks of a name
 
 
 def record_result(model, study, status, diagnostics, *, ir=None, working=(), solver=None, reached=None, waveforms=None, values=None, fidelity=()):
-    """A result in the CC-24 form."""
-    out = {"schema_version": "1.0.0", "model_id": model["model_id"] if isinstance(model.get("model_id"), str) and model["model_id"] else "unnamed", "study": study, "status": status, "fidelity": list(fidelity),
-           "solver": {"method": model.get("solver", {}).get("method", "none"), **(solver or {})}, "waveforms": waveforms,
+    """A result in the CC-24 form. The model may be the damaged one that was refused, so nothing about its form is taken for granted."""
+    model = model if isinstance(model, dict) else {}
+    asked = model.get("solver")
+    name, method = model.get("model_id"), asked.get("method") if isinstance(asked, dict) else None
+    out = {"schema_version": "1.0.0", "model_id": name if isinstance(name, str) and _IDENTITY.fullmatch(name) else "unnamed", "study": study, "status": status, "fidelity": list(fidelity),
+           "solver": {"method": method if isinstance(method, str) and method else "none", **(solver or {})}, "waveforms": waveforms,
            "diagnostics": [d.to_dict() if hasattr(d, "to_dict") else d for d in diagnostics], "working": list(working),
            "provenance": provenance(NAME, version("qe-circuit"), ir["model_sha256"] if ir else "not computed")}
     if reached is not None:

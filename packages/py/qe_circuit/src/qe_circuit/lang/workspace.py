@@ -84,10 +84,11 @@ class Workspace:
             return simplify(value)
         except LanguageError as exc:
             raise CircuitError(exc.code, f"{value!r}: {exc.message}", element, field, kind) from exc
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, OverflowError, RecursionError) as exc:
             if isinstance(exc, CircuitError):
                 raise
-            raise CircuitError("LANGUAGE", f"{value!r}: {exc}", element, field, kind) from exc
+            shown = repr(value) if not isinstance(value, int) or abs(value) < 10**30 else "The number"
+            raise CircuitError("LANGUAGE", f"{shown[:200]}: {exc}", element, field, kind) from exc
 
     def field(self, value, unit, element, name):
         """Value of a block field in the unit of the field. A field with unit 1 takes any quantity, in SI: a gain has many units."""

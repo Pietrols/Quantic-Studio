@@ -717,7 +717,7 @@ Change record: none
 
 ### WP-3.19 Load flow worked examples and fixture pack
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5b099d4 | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.2, WP-3.11
 Owned paths: `tests/benchmarks/textbook/**`, `docs/benchmarks/loadflow-worked-examples.md`
@@ -990,7 +990,7 @@ Change record: none
 
 ### WP-3.29 Short-circuit worked examples
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5b099d4 | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.21, WP-3.27
 Owned paths: `tests/benchmarks/textbook/fault/**`, `docs/benchmarks/fault-worked-examples.md`
@@ -1295,6 +1295,27 @@ Acceptance:
 Learning note: none.
 Change record: none
 
+### WP-3.62 Phase 3 rework after the sweep of 31 December
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: WP-4.91
+Owned paths: `packages/py/qe_power/**`, `packages/py/qe_core/src/qe_core/power/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/src/qe_core/migrate/**`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/tests/**`, `packages/py/qe_api/src/qe_api/v1/**`, `packages/py/qe_api/tests/v1/**`, `apps/web/src/power/**`, `apps/web/tests/power/**`, `docs/learning/transient-stability.md`, `docs/learning/study-api.md`, `docs/release/**`
+
+The reviews of Phase 4 found classes of defects that nobody had looked for in Phase 3: numbers without an end, malformed input, lost connections, late answers, verdicts that depend on rounding. Look for the same classes in every engine, importer, project document and screen of Phase 3, and repair what is found. No contract, tolerance or engineering constant changes.
+
+Work beside the other phases: WP-5.03 and WP-5.04 also own `packages/py/qe_api/**` and `apps/web/**`. This WP touches there only `v1/store.py`, the API tests and `apps/web/src/power/**`, and nothing of the automation or circuits packages (WP-6.91 to WP-6.95). Whoever merges second brings its branch up to date with `main` and runs the checks again.
+
+Acceptance:
+
+- Damaged studies, import files and project documents, thousands of each, end with a result or a named diagnostic, never with an exception. A small fixed sample stays in the tests.
+- The same network with other row order or another base power gives the same result.
+- Each repaired defect has a test that fails on the code before.
+- The private book examples and the whole CI set pass.
+
+Learning note: `docs/learning/transient-stability.md`, `docs/learning/study-api.md`
+Change record: none
+
 ### WP-3.40 Workbench redesign
 
 Status: [!] Changed design | due to Peter's request for a PowerFactory-style workbench built by worker agents, while original was one redesign WP in batch D, as it was better for building the UI as nine testable WPs in parallel with the engines (M3.U, WP-3.50 to WP-3.59) | Claude | 2026-11-04
@@ -1306,6 +1327,20 @@ Superseded by milestone M3.U.
 
 Learning note: none.
 Change record: Status: [!] Changed design | due to Peter's request for a PowerFactory-style workbench built by worker agents, while original was one redesign WP in batch D, as it was better for building the UI as nine testable WPs in parallel with the engines (M3.U, WP-3.50 to WP-3.59) | Claude | 2026-11-04
+
+### WP-3.63 Tests in parallel on GitHub
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: none
+Owned paths: `.github/workflows/ci.yml`, `pyproject.toml`, `uv.lock`, `docs/learning/continuous-integration.md`
+
+Approved by Peter on 31 December 2026. The suite takes 14 to 20 minutes in one process and GitHub stops the job at 20, so correct branches fail. Add `pytest-xdist` (MIT) to the development tools and let the workflow run the test files on all cores of the runner. Runs start on push only, as before. The time limit stays.
+
+Acceptance: the same number of tests passes as in one process; the job on GitHub takes less than 12 minutes; `uv run pytest` without options still runs in one process.
+
+Learning note: `docs/learning/continuous-integration.md`
+Change record: none
 
 ---
 
@@ -1363,7 +1398,7 @@ Change record: none
 
 ### WP-6.90 Phase 6 plan: circuits and control
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 53b989d | 2026-12-31
 Lane: PO (Claude)
 Depends on: none
 Owned paths: `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`
@@ -1446,7 +1481,7 @@ Change record: none
 
 ### WP-5.03 Automation studies in the shared job system
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6327ead | 2026-12-31
 Lane: D (Claude), integration with Phase 4
 Depends on: WP-5.01, WP-5.02, WP-5.07, the merge of the Phase 4 workbench (PR #102 and #103, which replaced #94)
 Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/__init__.py`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`
@@ -1465,7 +1500,7 @@ Change record: none
 
 ### WP-5.04 Automation workspace in the workbench
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit aa6975b | 2026-12-31
 Lane: U (Claude), integration with Phase 4
 Depends on: WP-5.02, WP-5.03
 Owned paths: `apps/web/**`, `examples/automation/**`, `packages/py/qe_api/**`, `docs/api/v1.md`

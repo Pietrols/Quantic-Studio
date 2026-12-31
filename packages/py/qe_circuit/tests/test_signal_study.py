@@ -1,10 +1,11 @@
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy as np
 import pytest
-from circuit_models import model
+from circuit_models import brief, damaged, model
 from qe_circuit import transient
 from qe_circuit.__main__ import main
 from qe_circuit.measure import step_info, summary
@@ -99,3 +100,50 @@ def test_an_expression_of_any_depth_gives_a_sentence(tmp_path, text):
 
 def test_a_long_sum_within_the_limit_is_computed(tmp_path):
     assert transient(model([("c", "constant", {"value": "1+" * 150 + "1"}), ("s", "scope", {})], [("c", "s")]), tmp_path)["status"] == "complete"
+
+
+@pytest.mark.parametrize("solver", [-1.0, None, [], "rk4", {"method": 0, "stop_s": 8}, {"method": [], "stop_s": 8}, {"method": {}, "stop_s": 8}])
+def test_a_refused_solver_still_gives_a_result_that_meets_its_contract(tmp_path, solver):
+    m = json.loads((EXAMPLES / "servo-position-loop.json").read_text())
+    r = transient(m | {"solver": solver}, tmp_path)
+    assert r["status"] == "failed" and r["diagnostics"] and validate_result(r) == [] and r["solver"]["method"] == "none"
+
+
+@pytest.mark.parametrize("m", [None, [1], "x", 3, {}])
+def test_what_is_no_model_at_all_gives_a_result_too(tmp_path, m):
+    r = transient(m, tmp_path)
+    assert r["status"] == "failed" and r["diagnostics"] and validate_result(r) == []
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in EXAMPLES.glob("*.json")))
+def test_no_damage_to_an_example_ends_in_an_exception(tmp_path, name):
+    """One value at a time is replaced by sixteen kinds of nonsense or left out."""
+    m, seen = json.loads((EXAMPLES / f"{name}.json").read_text()), 0
+    for k, (path, bad, copy) in enumerate(damaged(m)):
+        try:
+            r = transient(copy, tmp_path / str(k), progress=brief(3))
+        except Exception as exc:
+            raise AssertionError(f"{path} = {bad!r}: {type(exc).__name__}: {exc}") from exc
+        assert validate_result(r) == [], (path, bad)
+        assert r["status"] != "failed" or r["diagnostics"], (path, bad)
+        seen += 1
+    assert seen > 500
+
+
+@pytest.mark.parametrize("solver", [
+    {"method": "rk4", "step_s": 1e-6, "stop_s": 100}, {"method": "rk4", "step_s": 1e-3, "stop_s": 1e300}, {"method": "rk45", "max_step_s": 1e-6, "stop_s": 100}, {"method": "rk4", "step_s": 0.1, "stop_s": 10, "max_steps": 50}])
+def test_a_run_that_cannot_finish_does_not_start(tmp_path, solver):
+    begin = time.monotonic()
+    m = model([("u", "constant", {}), ("x", "integrator", {}), ("s", "scope", {})], [("u", "x"), ("x", "s")])
+    m["solver"] = solver
+    r = transient(m, tmp_path)
+    d = r["diagnostics"][0]
+    assert time.monotonic() - begin < 1 and r["status"] == "failed" and r["solver"].get("steps", 0) == 0
+    assert d["code"] == "RUN_TOO_LONG" and all(word in d["message"] for word in ("end", "step", "at most")) and validate_result(r) == []
+
+
+def test_samples_that_cannot_all_be_taken_are_refused_as_well(tmp_path):
+    m = model([("c", "clock", {}), ("h", "zero_order_hold", {"sample_time": 1e-8}), ("s", "scope", {})], [("c", "h"), ("h", "s")], method="rk45", stop_s=10)
+    begin = time.monotonic()
+    r = transient(m, tmp_path)
+    assert time.monotonic() - begin < 1 and r["diagnostics"][0]["code"] == "RUN_TOO_LONG" and "sample" in r["diagnostics"][0]["message"]
