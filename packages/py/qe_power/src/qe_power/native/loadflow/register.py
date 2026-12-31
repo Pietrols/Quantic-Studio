@@ -11,6 +11,7 @@ from qe_core.studies import canonical_input_hash, validate_study
 from qe_core.validation import diagnostic
 
 from qe_power.native.core import compile_model
+from qe_power.native.guard import guarded
 
 from .dc import solve_dc
 from .fast_decoupled import solve_fd
@@ -56,6 +57,7 @@ def provenance(*inputs):
     return {"engine": ENGINE, "engine_version": version("qe-power"), "input_hash_sha256": canonical_input_hash(inputs)}
 
 
+@guarded
 def run_load_flow(network, command, scenario_id=None, grid_ids=None, limits=None):
     """Return (result, diagnostics). result is None when the input cannot be solved at all."""
     problems = validate_study(command, "command")

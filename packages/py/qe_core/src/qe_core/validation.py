@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -48,7 +49,7 @@ def contract_root() -> Path:
 
 
 def _nonfinite(value, path=()):
-    if isinstance(value, float) and not math.isfinite(value):
+    if isinstance(value, (int, float)) and not abs(value) <= sys.float_info.max:  # also false for NaN, and Python's integers have no end
         yield path
     elif isinstance(value, dict):
         for key, child in value.items():

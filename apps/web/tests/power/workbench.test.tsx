@@ -185,3 +185,156 @@ it("offers every option of the load flow command contract", () => {
   const offered = ["schema_version", "id", "method", ...Object.values(OPTIONS).flat().map((o) => o.key)];
   expect(offered.sort()).toEqual(Object.keys(schema.properties).sort());
 });
+
+describe("a run and the answers of the service", () => {
+  type Answer = { status?: number; body: unknown };
+  const envelope = (run_id: string, command_id = "load-flow") => ({ run_id, command_id, study_case_id: "normal", lifecycle: "completed", convergence: "converged", limit_assessment: "passed", valid_result: true, diagnostics: [] });
+  const stored = (run_id: string) => ({ envelope: envelope(run_id), result: null, trace: [], freshness: "current" });
+  /** The service as a function of method and path; it may wait before it answers. */
+  const service = (answer: (method: string, path: string) => Answer | Promise<Answer>) => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET", path = String(url).replace(/^.*\/api\/v1/, "");
+      calls.push(`${method} ${path}`);
+      const { status = 200, body } = await answer(method, path);
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    }));
+    return calls;
+  };
+  /** Each connection plays its own part: the events it gives before it is lost, or before the run finishes. */
+  const connections = (...parts: string[][]) => {
+    let opened = 0;
+    vi.stubGlobal("EventSource", class {
+      onmessage!: (m: { data: string }) => void; onerror!: () => void; close() { /* nothing is open */ }
+      constructor() { const part = parts[Math.min(opened++, parts.length - 1)]!; setTimeout(() => { for (const type of part) this.onmessage({ data: JSON.stringify({ type }) }); if (!part.includes("finished")) this.onerror(); }, 0); }
+    });
+    return () => opened;
+  };
+  const later = <T,>() => { let done!: (value: T) => void; const promise = new Promise<T>((r) => { done = r; }); return { promise, done }; };
+  const command = studies.commands.find((c: any) => !("study" in c) && !("fault_type" in c) && !("load_flow" in c)).id as string;
+  const place = studies.cases.find((c: any) => c.command_ids.includes(command)).id as string;
+  beforeEach(() => bench.set({ running: null, runs: [], messages: [], caseId: place, etags: { network: "1", diagrams: "1", studies: "1", solar: "1" } as any }));
+
+  it("keeps the project that was chosen while the first one was still being found", async () => {
+    const slow = later<Answer>(), opening = later<Answer>(), documentsOf = () => Object.fromEntries(Object.entries(documents()).map(([kind, data]) => [kind, { data, etag: "1" }]));
+    let lists = 0, opened = 0;
+    service((_, path) => {
+      if (path === "/projects") return ++lists === 2 ? slow.promise : { body: { projects: ["first", "chosen"] } };
+      if (path === "/capabilities") return { body: { load_flow_methods: [] } };
+      if (path.endsWith("/runs")) return { body: { runs: [] } };
+      if (path.startsWith("/projects/") && ++opened <= 2) return opening.promise; // the first project and the chosen one are both still on their way
+      return { body: path.endsWith("validate") ? { diagnostics: [] } : { documents: documentsOf() } };
+    });
+    bench.set({ project: null, projects: [] } as any);
+    const one = bench.start(), two = bench.start(); // React starts a page twice in development
+    await vi.waitFor(() => expect(opened).toBe(1));
+    const choice = bench.load("chosen");
+    slow.done({ body: { projects: ["first", "chosen"] } });
+    await new Promise((r) => setTimeout(r, 20));
+    opening.done({ body: { documents: documentsOf() } });
+    await Promise.all([one, two, choice]);
+    expect(bench.state.project).toBe("chosen");
+  });
+
+  it.each([["newproject", true], ["import", true], ["shortcuts", true], ["cases", false], ["loadflow", false]])("dialog %s opened while a project loads: stays open %s", async (kind, stays) => {
+    const slow = later<Answer>();
+    service((_, path) => path === "/projects/other" ? slow.promise : { body: path.endsWith("/runs") ? { runs: [] } : { diagnostics: [] } });
+    const loading = bench.load("other");
+    bench.set({ dialog: { kind } as any });
+    slow.done({ body: { documents: Object.fromEntries(Object.entries(documents()).map(([k, data]) => [k, { data, etag: "1" }])) } });
+    await loading;
+    expect(bench.state.project).toBe("other");
+    expect(bench.state.dialog?.kind ?? null).toBe(stays ? kind : null); // a dialog about the old project must not act on the new one
+  });
+
+  it("follows a run again after the connection was lost, until its result is stored", async () => {
+    let asked = 0;
+    const opened = connections([], ["finished"]);
+    service((method, path) => method === "POST" ? { status: 202, body: { run_id: "r1" } } : path.endsWith("/runs") ? { body: { runs: [] } } : ++asked === 1 ? { status: 404, body: { diagnostics: [] } } : { body: { ...stored("r1"), envelope: { ...envelope("r1"), study_case_id: place } } });
+    await bench.run("load_flow");
+    expect(opened()).toBe(2);
+    expect(bench.state.running).toBeNull();
+    expect(bench.state.shown?.envelope.run_id).toBe("r1");
+    expect(bench.state.messages.filter((m) => m.text.includes("was lost")).length).toBe(1);
+  }, 10_000);
+
+  it("starts one run when the key is pressed twice", async () => {
+    connections(["finished"]);
+    const calls = service((method, path) => method === "POST" ? { status: 202, body: { run_id: "r1" } } : path.endsWith("/runs") ? { body: { runs: [] } } : { body: stored("r1") });
+    await Promise.all([bench.run("load_flow"), bench.run("load_flow")]);
+    expect(calls.filter((c) => c.startsWith("POST")).length).toBe(1);
+  });
+
+  it("calls a result stale when the network was edited while it was being saved", async () => {
+    connections(["finished"]);
+    const edit = (p_mw: number) => { const row = rowsOf(bench.state.doc!.network, "loads")[0]!; bench.commit({ network: putRow(bench.state.doc!.network, "loads", { ...row, p_mw }) }); };
+    edit(1.25); // unsaved, so the run saves first
+    service((method, path) => {
+      if (method === "PUT") { if (path.endsWith("network")) edit(9.75); return { body: { etag: "2" } }; }
+      return method === "POST" ? path.endsWith("validate") ? { body: { diagnostics: [] } } : { status: 202, body: { run_id: "r1" } } : path.endsWith("/runs") ? { body: { runs: [] } } : { body: { ...stored("r1"), envelope: { ...envelope("r1", command), study_case_id: place } } };
+    });
+    await bench.run("load_flow");
+    expect(bench.state.shown?.envelope.run_id).toBe("r1");
+    expect(bench.stale).toBe(true); // the service calculated with 1.25 MW, the screen shows 9.75 MW
+  });
+
+  it("shows the run that was chosen last, whichever answer comes first", async () => {
+    const slow = later<Answer>();
+    service((_, path) => path.endsWith("/old") ? slow.promise : { body: stored("new") });
+    const first = bench.show({ ...envelope("old"), study_case_id: place } as any), second = bench.show({ ...envelope("new"), study_case_id: place } as any);
+    await second;
+    slow.done({ body: stored("old") });
+    await first;
+    expect(bench.state.shown?.envelope.run_id).toBe("new");
+  });
+
+  it("does not offer solved positions for a network that was edited meanwhile", async () => {
+    const slow = later<Answer>();
+    service((_, path) => path.endsWith("update-model") ? slow.promise : { body: { diagnostics: [] } });
+    bench.set({ caseId: "maintenance", shown: { ...stored("r1"), key: null } as any });
+    const asked = bench.previewUpdate(), row = rowsOf(bench.state.doc!.network, "loads")[0]!;
+    bench.commit({ network: putRow(bench.state.doc!.network, "loads", { ...row, p_mw: 3.5 }) });
+    slow.done({ body: { network, diff: [], not_stored: [] } });
+    await asked;
+    expect(bench.state.dialog).toBeNull();
+    expect(bench.state.messages.at(-1)!.text).toContain("changed while");
+  });
+
+  it("never offers the solved positions of one study case for the scenario of another", async () => {
+    const slow = later<Answer>();
+    const two = { ...network, scenarios: [...network.scenarios, { id: "other", name: "Other", overrides: [] }] } as Network;
+    const cases = [...studies.cases, { ...studies.cases.find((c: any) => c.id === "maintenance"), id: "second", scenario_id: "other" }];
+    bench.commit({ network: two, studies: { ...studies, cases } });
+    bench.set({ caseId: "maintenance", shown: { ...stored("r1"), key: null } as any });
+    service((_, path) => path.endsWith("update-model") ? slow.promise : { body: path.endsWith("/runs") ? { runs: [] } : { diagnostics: [] } });
+    const asked = bench.previewUpdate();
+    bench.activateCase("second");
+    slow.done({ body: { network: two, diff: [{ element_id: "T2", field: "tap_position", before: 0, after: -3 }], not_stored: [] } });
+    await asked;
+    expect(bench.state.dialog).toBeNull();
+    expect(bench.state.messages.at(-1)!.text).toContain("changed while");
+  });
+
+  it("writes solved positions into the network on the screen, so unsaved edits of other scenarios stay", async () => {
+    const edited = { ...network, scenarios: [...network.scenarios, { id: "new", name: "New", overrides: [] }] } as Network;
+    bench.commit({ network: edited });
+    bench.set({ caseId: "maintenance", shown: { ...stored("r1"), key: null } as any });
+    service((_, path) => ({ body: path.endsWith("update-model") ? { network, diff: [{ element_id: "T2", field: "tap_position", before: 0, after: -3 }], not_stored: [] } : { diagnostics: [] } }));
+    await bench.previewUpdate();
+    const { scenarios } = (bench.state.dialog as any).network;
+    expect(scenarios.map((s: any) => s.id)).toEqual([...network.scenarios.map((s: any) => s.id), "new"]);
+    expect(scenarios[0].overrides).toContainEqual({ element_id: "T2", fields: { tap_position: -3 } });
+  });
+
+  it("does not add an element whose dialog was cancelled during the check", async () => {
+    const slow = later<Answer>();
+    service(() => slow.promise);
+    const before = bench.state.doc;
+    const { unmount } = render(<ElementDialog kind="loads" initial={{ id: "late", name: "late", bus: { terminal: "mill" }, model: "constant_power", p_mw: 1, q_mvar: 0 }} isNew />);
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    unmount();
+    slow.done({ body: { diagnostics: [] } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(bench.state.doc).toBe(before);
+  });
+});

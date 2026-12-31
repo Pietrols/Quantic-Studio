@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type StoredRun } from "../api";
 import { download } from "../datamanager/DataManager";
 import { Tabs } from "../dialogs/Modal";
@@ -31,7 +31,16 @@ export function Results() {
       download(`${state.project}-${envelope.run_id}.${kind === "pdf" ? "pdf" : "md"}`, await api.report(state.project!, envelope, kind, stale));
     } catch (error) { bench.say("error", `No report was made. ${(error as Error).message}`); }
   };
-  const pick = async (id: string) => setOther(id ? await api.result(state.project!, state.caseId, id) : null);
+  const picked = useRef(""), place = `${state.project}/${state.caseId}`;
+  useEffect(() => { picked.current = ""; setOther(null); }, [place]);
+  const pick = async (id: string) => {
+    picked.current = id;
+    if (!id) { setOther(null); return; }
+    try {
+      const run = await api.result(state.project!, state.caseId, id);
+      if (picked.current === id) setOther(run);
+    } catch (error) { if (picked.current === id) bench.say("error", `That run could not be read. ${(error as Error).message}`); }
+  };
   return (
     <section className="results" aria-label="Results">
       <aside aria-label="Runs"><h2>Runs of this study case</h2>{!runs.length && <p className="note">No runs yet. Press F10 for a load flow.</p>}

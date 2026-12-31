@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from qe_circuit.engine import enough_steps
+from qe_circuit.engine import enough_steps, run_length
 from qe_circuit.errors import CircuitError
 
 from .solve import NotFound, factor, newton, operating_point
 
 STEP_LIMIT = 5_000_000
+LONGEST = 1e30            # s; the error of a step needs the third power of its length
 
 
 class Transient:
@@ -30,7 +31,9 @@ class Transient:
         if self.method not in ("trapezoidal", "gear2"):
             raise CircuitError("METHOD", f"Circuits are solved with trapezoidal or gear2, not with {self.method}", "solver", "method", "solver")
         self.start, self.stop = float(solver.get("start_s", 0.0)), float(solver["stop_s"])
-        span = self.stop - self.start
+        span = run_length(self.start, self.stop)
+        if span > LONGEST:
+            raise CircuitError("RUN_TOO_LONG", f"A run of {span:.6g} s is beyond every use; at most {LONGEST:g} s are computed. Choose an earlier end.", "solver", "stop_s", "solver")
         self.fixed = solver.get("step_s")
         self.rtol, self.atol = float(solver.get("relative_tolerance", 1e-4)), float(solver.get("absolute_tolerance", 1e-6))
         longest = [p.shape_.longest_step() for p in system.source_parts]

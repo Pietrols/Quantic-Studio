@@ -6,7 +6,9 @@ import math
 import numpy as np
 from scipy import linalg, optimize
 
-from .linear import LTI, fault, tick
+from qe_circuit.arguments import number, whole
+
+from .linear import LTI, fault, takes, tick
 
 MAX_SAMPLES, MAX_VALUES = 200_000, 4_000_000
 
@@ -21,8 +23,11 @@ def _features(g):
     return size[size > 1e-9 * max(size.max(), 1e-300)] if size.size else size, roots
 
 
+@takes(g="system", points="whole")
 def frequencies(g, points=400):
     """A range that shows every pole and zero, denser around the sharp ones."""
+    if not 2 <= points <= MAX_SAMPLES:
+        fault(f"The number of frequencies must be 2 to {MAX_SAMPLES}", "ARGUMENT")
     size, roots = _features(g)
     low, high = (size.min() / 100, size.max() * 100) if size.size else (0.01, 100.0)
     if g.delay:
@@ -39,6 +44,7 @@ def frequencies(g, points=400):
     return w[(w > 0) & (w <= (top * (1 - 1e-12) if g.dt else high))]
 
 
+@takes(g="system", w="reals")
 def frequency_response(g, w):
     """Complex values at the frequencies w in rad/s: one array, or [k, output, input] for a system with several paths."""
     w = np.atleast_1d(np.asarray(w, dtype=float))
@@ -54,11 +60,16 @@ def frequency_response(g, w):
     return h[:, 0, 0] if h.ndim == 3 and g.siso else h
 
 
+@takes(g="system", w="reals")
 def bode(g, w=None):
     """Frequencies, size in dB and phase in degrees. The phase is continuous and starts where the low-frequency behaviour puts it."""
     g.need_siso("A Bode plot")
-    w = frequencies(g) if w is None else np.asarray(w, dtype=float)
+    w = frequencies(g) if w is None else np.ravel(w)
+    if not w.size or w.min() <= 0:
+        fault("A Bode plot needs frequencies above 0", "ARGUMENT")
     h = frequency_response(g, w)
+    if not np.isfinite(h).all():
+        fault(f"The response has no value at {w[~np.isfinite(h)][0]:.6g} rad/s: a pole lies there, or the numbers leave their range", "NOT_COMPUTABLE")
     phase = np.degrees(np.unwrap(np.angle(h)))
     phase += 360 * round((_start_phase(g, w[0]) - phase[0]) / 360)
     with np.errstate(divide="ignore"):
@@ -86,6 +97,7 @@ def _start_phase(g, w):
     return angle if right <= 0 else angle - 360 * (right // 2)
 
 
+@takes(loop="system")
 def margins(loop):
     """Every crossing of an open loop and what it means for the closed one.
 
@@ -137,6 +149,7 @@ def margins(loop):
             "phase_crossover": near and near["frequency"], "gain_crossover": first and first["frequency"], "modulus_margin": nearest, "modulus_frequency": at, "closed_loop_stable": state == "stable", "closed_loop_state": state}
 
 
+@takes(loop="system")
 def closed_loop_stable(loop):
     """True only when every pole of the closed loop is clearly inside the region of stability. A pole on its edge is not stable."""
     return closed_loop_state(loop) == "stable"
@@ -149,6 +162,7 @@ def _state(depth, scale):
     return "limit" if depth.min() >= -1e-9 * scale else "unstable"
 
 
+@takes(loop="system")
 def closed_loop_state(loop):
     """"stable", "limit" (a pole on the edge within rounding, a swing that neither grows nor dies) or "unstable".
 
@@ -176,6 +190,7 @@ def closed_loop_state(loop):
     return "limit" if on_the_limit(loop) else "stable"
 
 
+@takes(loop="system")
 def on_the_limit(loop):
     """True when 1 + G(s) = 0 for an s on the imaginary axis, within rounding: the curve passes through -1.
 
@@ -230,6 +245,7 @@ def _tf_parts(num, den):
     return g.a, g.b, g.c, g.d
 
 
+@takes(loop="system")
 def encirclements(loop):
     """Turns of the Nyquist curve around -1, clockwise positive: closed-loop poles in the right half minus those of the open loop.
 
@@ -282,6 +298,7 @@ def _dense(a, b, loop):
     return w[(w >= a) & (w <= b)]
 
 
+@takes(loop="system", w="reals")
 def nyquist(loop, w=None):
     """Frequencies and complex values for the upper half of the curve, with the count of turns for a continuous loop.
 
@@ -291,6 +308,7 @@ def nyquist(loop, w=None):
     return w, frequency_response(loop, w), None if loop.dt or on_the_limit(loop) else encirclements(loop)
 
 
+@takes(g="system")
 def bandwidth(g):
     """First frequency at which the size is 3 dB (a factor of 1 / sqrt 2) below the value at zero frequency; None without one."""
     g.need_siso("A bandwidth")
@@ -305,6 +323,7 @@ def bandwidth(g):
     return float(optimize.brentq(lambda v: abs(complex(frequency_response(g, v)[0])) - base / math.sqrt(2), w[k[0]], w[k[0] + 1]))
 
 
+@takes(loop="system", gains="reals")
 def root_locus(loop, gains=None):
     """Closed-loop poles of k * loop with negative feedback. Returns gains and an array [gain, branch] that follows each pole."""
     loop.need_siso("A root locus")
@@ -320,7 +339,7 @@ def root_locus(loop, gains=None):
         gains = np.concatenate([[0.0], np.geomspace(k_max * 1e-5, k_max, 400)])
         b = breakaway(loop)
         gains = np.unique(np.concatenate([gains, [k for _, k in b]]))
-    gains = np.asarray(gains, dtype=float)
+    gains = np.ravel(gains)
     out = np.empty((len(gains), len(den) - 1), dtype=complex)
     for i, k in enumerate(gains):
         roots = np.roots(np.polyadd(den, k * num))
@@ -333,6 +352,7 @@ def root_locus(loop, gains=None):
     return gains, out
 
 
+@takes(loop="system")
 def breakaway(loop):
     """Points where branches meet, as (s, gain): the real roots of N' D - N D' = 0 with a positive gain."""
     num, den = loop.polynomials()
@@ -355,10 +375,11 @@ def _time_axis(g, stop, points):
         slow = rate[rate > 1e-9 * max(size.max(initial=0), 1e-300)]
         stop = 8 / slow.min() if slow.size and (rate > -1e-9).all() else 10 / size[size > 0].min(initial=1.0) if size.size and size.any() else 1.0
         stop += g.delay
-    if isinstance(points, (bool, str)) or points != points or points != int(points) or points < 2:
+    points = whole(points)
+    if points is None or points < 2:
         fault("The number of points must be a whole number from 2 on", "RESPONSE_LENGTH")
-    points = int(points)
-    if not math.isfinite(stop) or stop < 0:
+    stop = number(stop)
+    if stop is None or stop < 0:
         fault("The end of the response must be a time from 0 on", "RESPONSE_LENGTH")
     count = math.floor(stop / g.dt + 1e-9) + 1 if g.dt else points
     if count > MAX_SAMPLES or count * g.outputs * g.inputs > MAX_VALUES:
@@ -389,6 +410,7 @@ def _held_response(g, t, x0, b, d):
     return np.array(y)
 
 
+@takes(g="system")
 def step(g, stop=None, points=1001):
     """Times and response to a unit step: one array, or [k, output, input]."""
     t = _time_axis(g, stop, points)
@@ -406,6 +428,7 @@ def _exact_step(g, t):
     return g.c @ e[:n, n:] + g.d
 
 
+@takes(g="system")
 def impulse(g, stop=None, points=1001):
     """Response to an impulse of area 1. A direct path would add an impulse to the output, which no plot can show: refused."""
     if g.dt:

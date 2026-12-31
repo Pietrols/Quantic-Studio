@@ -12,6 +12,7 @@ from contextvars import ContextVar
 import numpy as np
 from scipy import linalg
 
+from qe_circuit.arguments import KINDS, array, checked
 from qe_circuit.errors import CircuitError
 
 # The command window puts its counter here, so that long work inside one command still meets the limits of the window.
@@ -27,6 +28,24 @@ def tick(order=0):
 
 def fault(message, code="LINEAR_SYSTEM"):
     raise CircuitError(code, message, "system", "$", "design")
+
+
+# ---- shapes ----------------------------------------------------------------------------------------------------------------
+
+
+def square(a):
+    a = np.atleast_2d(a)
+    if a.shape[0] != a.shape[1] or not a.size:
+        fault(f"A must be square and not empty; it is {a.shape[0]} x {a.shape[1]}")
+    return a
+
+
+def fitting(m, n, name):
+    """A matrix with n rows; a list of n numbers is one column."""
+    m = np.asarray(m, dtype=float)
+    if not m.size or m.size % n or (m.ndim == 2 and m.shape[0] != n and 1 not in m.shape):
+        fault(f"{name} does not fit to {n} states")
+    return m if m.ndim == 2 and m.shape[0] == n else m.reshape(n, -1)
 
 
 class LTI:
@@ -297,6 +316,11 @@ def _trim(p):
     return p if p.size else np.array([0.0])
 
 
+takes = checked("design")
+KINDS["system"] = (lambda v: v if isinstance(v, LTI) else None, "a linear system, made with tf, ss or zpk")
+KINDS["path"] = (lambda v: v if isinstance(v, LTI) else array(v), "a linear system, a number or a matrix")
+
+
 def _system(value, like):
     if isinstance(value, LTI):
         return value
@@ -319,6 +343,7 @@ def _same_time(p, q):
 # ---- making systems ------------------------------------------------------------------------------------------------------------
 
 
+@takes(a="reals", b="reals", c="reals", d="reals", dt="number", delay="number")
 def ss(a, b, c, d=0.0, dt=0.0, delay=0.0):
     b, c = np.atleast_2d(np.asarray(b, dtype=float)), np.atleast_2d(np.asarray(c, dtype=float))
     n = np.atleast_2d(a).shape[0]
@@ -329,6 +354,7 @@ def ss(a, b, c, d=0.0, dt=0.0, delay=0.0):
     return LTI(a, b, c, d, dt, delay)
 
 
+@takes(num="reals", den="reals", dt="number", delay="number")
 def tf(num, den, dt=0.0, delay=0.0):
     num, den = _trim(num), _trim(den)
     if not den.any():
@@ -344,6 +370,7 @@ def tf(num, den, dt=0.0, delay=0.0):
     return LTI(a, np.eye(n, 1), (full[1:] - full[0] * den[1:]).reshape(1, n), [[full[0]]], dt, delay, polynomials=(num, den))
 
 
+@takes(zeros="roots", poles="roots", gain="number", dt="number", delay="number")
 def zpk(zeros, poles, gain, dt=0.0, delay=0.0):
     for name, roots in (("zeros", zeros), ("poles", poles)):
         r = np.atleast_1d(np.asarray(roots, dtype=complex)).ravel()
@@ -356,6 +383,7 @@ def zpk(zeros, poles, gain, dt=0.0, delay=0.0):
 # ---- joining systems -------------------------------------------------------------------------------------------------------------
 
 
+@takes(first="system", second="system")
 def series(first, second):
     """second(first(u))"""
     dt = _same_time(first, second)
@@ -370,6 +398,7 @@ def series(first, second):
                np.hstack([second.d @ first.c, second.c]), second.d @ first.d, dt, delay)
 
 
+@takes(p="system", q="system")
 def parallel(p, q):
     dt = _same_time(p, q)
     if (p.outputs, p.inputs) != (q.outputs, q.inputs):
@@ -384,6 +413,7 @@ def parallel(p, q):
     return LTI(linalg.block_diag(p.a, q.a) if p.order and q.order else p.a if p.order else q.a, np.vstack([p.b, q.b]), np.hstack([p.c, q.c]), p.d + q.d, dt, p.delay)
 
 
+@takes(forward="system", back="path", sign="number")
 def feedback(forward, back=1.0, sign=-1):
     """forward / (1 - sign * forward * back)"""
     back = _system(back, forward)
@@ -413,6 +443,7 @@ def feedback(forward, back=1.0, sign=-1):
 # ---- continuous and sampled --------------------------------------------------------------------------------------------------------
 
 
+@takes(system="system", dt="number", method="text")
 def c2d(system, dt, method="zoh"):
     """zoh: exact for an input that is held between samples. tustin: s = (2 / T) (z - 1) / (z + 1), the trapezoidal rule."""
     if system.dt:
@@ -434,6 +465,7 @@ def c2d(system, dt, method="zoh"):
     return tf(*out.polynomials(), dt, out.delay) if system._polynomials else out
 
 
+@takes(system="system", method="text")
 def d2c(system, method="zoh"):
     if not system.dt:
         fault("The system is continuous already")
@@ -455,6 +487,7 @@ def d2c(system, method="zoh"):
     return tf(*out.polynomials(), 0.0, out.delay) if system._polynomials else out
 
 
+@takes(delay="number", order="whole")
 def pade(delay, order=3):
     """A rational system close to a dead time: right in size at every frequency, right in phase up to about order / delay.
 
@@ -470,8 +503,11 @@ def pade(delay, order=3):
     return tf([v * (-1) ** (order - i) for i, v in enumerate(c)], c)
 
 
+@takes(system="system", digits="whole")
 def describe(system, digits=5):
     """The system as text."""
+    if not 1 <= digits <= 17:
+        fault("A number is shown with 1 to 17 digits", "ARGUMENT")
     def poly(p, v):
         parts = []
         for k, c in enumerate(p):

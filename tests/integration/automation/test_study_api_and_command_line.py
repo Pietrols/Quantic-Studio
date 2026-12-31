@@ -9,6 +9,7 @@ from qe_cli.main import main as qe
 from qe_core.automation import migrate_plc_model
 from qe_core.results import ResultStore
 
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples/automation/plc_basics/automation.json"
 LEGACY = Path(__file__).resolve().parents[3] / "examples/plc/motor_starter/starter.json"
 BASE = "/api/v1/projects/plant"
 
@@ -44,3 +45,22 @@ def test_command_line_and_api_give_the_same_result_and_hash(tmp_path, capsys):
     study["kind"] = "steady"
     (folder / "automation.json").write_text(json.dumps(data), encoding="utf-8")
     assert qe(["automation", "run", str(folder), "--study", "start", "--out", str(out)]) == 2 and "UNKNOWN_COMMAND" in capsys.readouterr().err
+
+
+def test_a_task_gives_the_same_result_through_command_line_and_api(tmp_path):
+    root, folder, out = tmp_path / "root", tmp_path / "copy", tmp_path / "out"
+    root.mkdir()
+    folder.mkdir()
+    client = TestClient(create_app(root), base_url="http://127.0.0.1")
+    client.post("/api/v1/projects", json={"name": "plant", "frequency_hz": 50})
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    etag = client.put(f"{BASE}/documents/automation", json={"etag": "", "data": data}).json()["etag"]
+    run_id = client.post(f"{BASE}/automation/runs", json={"study_id": "tank-horn", "etag": etag}).json()["run_id"]
+    assert '"finished"' in client.get(f"{BASE}/runs/{run_id}/events").text
+    shutil.copy(root / "plant/automation.json", folder)
+    assert qe(["automation", "run", str(folder), "--study", "tank-horn", "--out", str(out), "--report-format", "pdf"]) == 0
+    here = ResultStore(root / "plant").get("automation.tank-horn", run_id, None)
+    there = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert there["result"] == here["result"] and here["result"]["kind"] == "controller" and here["result"]["scans"] == 72
+    assert there["envelope"]["input_hash"] == here["envelope"]["input_hash"]
+    assert json.loads((out / "trace.json").read_text(encoding="utf-8")) == {k: here["trace"][k] for k in ("signals", "scans")}

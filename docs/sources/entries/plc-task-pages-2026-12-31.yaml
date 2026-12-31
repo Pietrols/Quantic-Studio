@@ -1,0 +1,15 @@
+id: plc-task-pages-2026-12-31
+title: "Public product help pages on the task of a controller and the order of its programs"
+publisher: CODESYS; ABB; WAGO
+urls:
+  - https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_f_reference_task.html
+  - https://help.plc.abb.com/_cds_f_task_configuration.html
+  - https://help.plc.abb.com/_cds_buscycle_task.html
+  - https://techdocs.wago.com/Software/EtherCAT/en-US/1443591051.html
+accessed: 2026-12-31
+type: free-vendor-documentation
+citation: The program calls of a task run in the order of its list, from top to bottom. A task reads its inputs before its programs run and transfers its outputs after them. An output that is written in several tasks has no defined value.
+gaps: Read as search extracts. The pages belong to one family of products (ABB and WAGO build on CODESYS), so they are not three independent witnesses. They do not say what outputs do when a program stops with an exception, and nothing about checkpoints. Those are choices in docs/specs/controller-runtime.md.
+purpose: WP-5.08 controller runtime for one task
+terms: Behaviour cited, no vendor text, figures or code copied.
+evidence: docs/specs/controller-runtime.md; packages/py/qe_plc/tests/test_controller_runtime.py
