@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from fractions import Fraction
 
 import numpy as np
 
@@ -314,7 +315,7 @@ class Run:
         """Returns (status, state). Raises CircuitError when the model cannot continue; `self.state` is then the last accepted one."""
         e = self.e
         self.state = s = e.initial(self.start)
-        hits = {r: 0 for r in e.rates}
+        hits = {r: self._first(r) for r in e.rates}
         due = self._due(hits, s.t)
         s, y = e.settle(s, due)
         self._row(s.t, y)
@@ -345,10 +346,10 @@ class Run:
             y_new = e.signals(s, end, x)
             zero_new = e.zeros(s, end, x, y_new)
             located = self._crossed(zero, zero_new)
-            if not located and zero.size and e.size:
+            if not located and zero.size:
                 # Two changes inside one step leave no trace at its ends, as when a ball leaves the floor and comes back.
                 middle = s.t + (end - s.t) / 2
-                x_mid = step(f, s.t, s.x, slope, middle - s.t)[0]
+                x_mid = step(f, s.t, s.x, slope, middle - s.t)[0] if e.size else s.x
                 y_mid = e.signals(s, middle, x_mid)
                 zero_mid = e.zeros(s, middle, x_mid, y_mid)
                 if self._crossed(zero, zero_mid):
@@ -466,7 +467,12 @@ class Run:
 
     def _time(self, rate, count):
         period, offset = rate
-        return self.start + float(offset + count * period)
+        return float(offset + count * period)
+
+    def _first(self, rate):
+        """Samples lie at offset + k period on the time axis of the model, wherever the run begins."""
+        period, offset = rate
+        return max(0, math.ceil(float((Fraction(self.start) - offset) / period) - 1e-9))
 
     def _due(self, hits, t):
         due = frozenset()

@@ -14,6 +14,8 @@ A **line** carries a value one way, from one output to any number of inputs. A *
 | continuous | at every instant that the solver asks for |
 | sampled | at `offset + k * period`; the output is held in between |
 
+`k` counts from 0 on the time axis of the model. A run that starts later takes the same samples as one that started earlier.
+
 Period and offset are exact fractions. `1/10` and `3/10` therefore meet at every third sample for ever, which binary numbers would not
 guarantee.
 

@@ -79,8 +79,12 @@ class Switch(Block):
             self.fail("control", "the control signal must be one value", "SIGNAL_WIDTH")
         return super().shape([widths[0], widths[2]])
 
+    def setup(self, widths):
+        self.fill = {i: np.ones(max(widths)) for i in (0, 2) if widths[i] != max(widths)}      # one value beside several counts for each
+
     def out(self, t, x, d, u):
-        return (u[0] if d else u[2],)
+        i = 0 if d else 2
+        return (u[i] * self.fill[i] if i in self.fill else u[i],)
 
     def crossings(self, t, x, d, u):
         return (u[1] - self.p["threshold"],)

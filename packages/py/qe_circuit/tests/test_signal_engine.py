@@ -4,6 +4,8 @@ import numpy as np
 import pytest
 from circuit_models import model, simulate, system
 from qe_circuit import CircuitError, compile_model
+from qe_circuit.base import REGISTRY
+from qe_circuit.engine import Engine
 from scipy.integrate import solve_ivp
 from scipy.linalg import expm
 
@@ -92,6 +94,14 @@ def test_two_rates_meet_at_exact_times():
     assert run.steps < 700
 
 
+def test_samples_keep_their_times_when_a_run_starts_later():
+    m = model([("c", "clock", {}), ("h", "zero_order_hold", {"sample_time": "1/2"})], [("c", "h")], record="h", start_s=0.25, stop_s=1.75, max_step_s=0.05)
+    rows, _ = simulate(m)
+    assert sorted({v for _, v in rows} - {0.0}) == [0.5, 1.0, 1.5]
+    m["solver"]["start_s"] = 0.1 + 0.2 + 0.2      # 0.5, reached with rounding: still a sample
+    assert simulate(m)[0][0][1] == pytest.approx(0.5)
+
+
 def test_offset_and_held_output():
     m = model([("c", "clock", {}), ("h", "zero_order_hold", {"sample_time": 0.5, "offset": 0.2})], [("c", "h")], record="h", stop_s=1.4, max_step_s=0.05)
     rows, _ = simulate(m)
@@ -117,6 +127,38 @@ def test_discrete_integrators_sum_as_their_rule_says(method, weights):
     u = [0.25 * k for k in range(9)]
     first = weights[1] * 0.5 * u[0]
     assert last(m)[0] == pytest.approx(first + 0.5 * sum(weights[0] * a + weights[1] * b for a, b in zip(u, u[1:], strict=False)))
+
+
+def test_one_value_beside_several():
+    for control, expected in ((0, [7, 7]), (1, [1, 2])):
+        m = model([("u", "constant", {"value": [1.0, 2.0]}), ("c", "constant", {"value": control}), ("k", "constant", {"value": 7}), ("w", "switch", {}),
+                   ("g", "gain", {"gain": [[1, 1]], "product": "matrix"})], [("u", "w.in1"), ("c", "w.control"), ("k", "w.in2"), ("w", "g")], record="w g")
+        w, g = last(m)
+        assert w.tolist() == expected and g == sum(expected)
+
+
+def test_no_block_passes_a_width_other_than_the_compiled_one():
+    """Every block with several inputs gets one value on one of them and two on the others."""
+    tried = 0
+    for kind, cls in REGISTRY.items():
+        for lone in range(8):
+            try:
+                parts = [("b", kind, {}), ("one", "constant", {"value": 0.5}), ("two", "constant", {"value": [0.25, 0.75]})]
+                ports = cls.inputs
+                if kind in ("sum", "product"):
+                    parts[0] = ("b", kind, {{"sum": "signs", "product": "operations"}[kind]: {"sum": "+-", "product": "**"}[kind]})
+                    ports = ("in1", "in2")
+                if len(ports) < 2 or lone >= len(ports):
+                    break
+                ir = compile_model(model(parts, [("one" if i == lone else "two", f"b.{p}") for i, p in enumerate(ports)], record="b"))
+                engine = Engine(ir)
+            except CircuitError:
+                continue
+            state, y = engine.settle(engine.initial(0.0), frozenset())
+            for o, i in enumerate(engine.blocks[next(k for k, b in enumerate(engine.blocks) if b.path.endswith("/b"))].outs):
+                assert np.size(y[i]) == ir["signals"][i]["width"], (kind, ports[lone], o)
+            tried += 1
+    assert tried >= 5
 
 
 def test_a_discrete_integrator_takes_a_wide_signal():
@@ -265,6 +307,12 @@ def test_a_pulse_train_can_start_late_or_have_begun_long_ago():
     for start, delay, high, edge in ((60.1, 0, 1, 60.5), (60.6, 0, 0, 61.0), (0, -1000.3, 1, 0.2), (1e6 + 0.25, 0, 1, 1e6 + 0.5)):
         rows, _ = simulate(model([("u", "pulse", {"delay": delay})], record="u", start_s=start, stop_s=start + 1.2))
         assert rows[0][1] == high and next(t for t, v in rows if v != high) == pytest.approx(edge, abs=1e-9)
+
+
+def test_a_change_inside_a_step_is_seen_without_continuous_states():
+    m = model([("u", "sine", {"frequency": 2 * math.pi, "phase": math.pi / 2}), ("r", "relay", {})], [("u", "r")], record="r", method="rk4", step_s=1, stop_s=1)
+    rows, _ = simulate(m)
+    assert [t for (t, v), (_, w) in zip(rows, rows[1:], strict=False) if v != w] == pytest.approx([0.25, 0.75], abs=1e-9)
 
 
 # ---- limits and refusals ------------------------------------------------------------------------------------------------------
