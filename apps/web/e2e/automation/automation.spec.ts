@@ -1,0 +1,163 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+const LEGACY = resolve(import.meta.dirname, "../../../../examples/plc/motor_starter");
+const open = async (page: Page, project: string, tab?: string) => {
+  await page.goto(`/?project=${project}`);
+  await page.getByRole("tab", { name: "PLC", exact: true }).click();
+  if (tab) await page.getByRole("tab", { name: tab }).click();
+};
+const create = async (page: Page, name: string) => {
+  await page.goto("/?project=plc_basics");
+  await page.getByRole("menuitem", { name: "File" }).click();
+  await page.getByRole("menuitem", { name: "New project" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByLabel("Project", { exact: true })).toHaveValue(name);
+  await page.getByRole("tab", { name: "PLC", exact: true }).click();
+};
+const cell = async (page: Page, label: string, value: string) => { const box = page.getByLabel(label, { exact: true }); await box.fill(value); await box.press("Enter"); };
+const ok = async (page: Page) => { await page.getByRole("button", { name: "OK", exact: true }).click(); await expect(page.getByRole("dialog")).toHaveCount(0); };
+const shot = (page: Page, name: string) => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null;
+const watch = (page: Page) => { const seen: string[] = []; page.on("pageerror", (e) => seen.push(e.message)); return seen; };
+
+test("a program from fields to a result, without any JSON", async ({ page }) => {
+  const seen = watch(page);
+  await create(page, "plc_new");
+  await page.getByRole("button", { name: "New controller" }).first().click();
+  await cell(page, "Name", "Pump PLC");
+  await ok(page);
+  await page.getByRole("tab", { name: "2 Programs" }).click();
+  await page.getByRole("button", { name: "New program" }).first().click();
+  await cell(page, "Name", "Pump");
+  await ok(page);
+  await page.getByRole("button", { name: "Add input" }).click(); await page.getByRole("button", { name: "Add input" }).click(); await page.getByRole("button", { name: "Add output" }).click();
+  await cell(page, "Name of In1", "Start"); await cell(page, "Name of In2", "Stop"); await cell(page, "Name of Out1", "Run");
+  await page.getByLabel("Statements of Pump").fill("Run := (Start OR Run) AND NOT Stop;");
+  await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+  await page.getByRole("button", { name: "Run it in a controller" }).click();
+  await ok(page);
+  await page.getByRole("button", { name: "Make tags for Pump_1" }).click();
+  await expect(page.getByRole("table", { name: "Tags of Pump PLC" }).getByRole("row")).toHaveCount(4);
+  await page.getByRole("tab", { name: "4 Studies and results" }).click();
+  await page.getByRole("button", { name: "New study" }).click();
+  await cell(page, "Simulated time", "T#1s");
+  for (let k = 0; k < 4; k += 1) await page.getByRole("button", { name: "Add event" }).click();
+  await shot(page, "1-study-dialog");
+  // Start is pressed at 150 ms and released at 250 ms, Stop at 600 ms and 700 ms.
+  for (const [k, time, tag, value] of [[1, "150", "Start", "TRUE"], [2, "250", "Start", "FALSE"], [3, "600", "Stop", "TRUE"], [4, "700", "Stop", "FALSE"]] as const) {
+    await page.getByLabel(`Time of event ${k}`).fill(time);
+    await page.getByLabel(`Target of event ${k}`).selectOption({ label: tag });
+    await page.getByLabel(`Value of event ${k}`).selectOption({ label: value });
+  }
+  await ok(page);
+  await page.getByRole("button", { name: "Run Study 1" }).click();
+  const result = page.getByRole("region", { name: "Result of Study 1" });
+  await expect(result.getByText("every scan completed")).toBeVisible();
+  await result.getByRole("button", { name: "Table of changes" }).click();
+  // The scan that starts at 200 ms reads Start, so Run counts from 300 ms; Stop is read at 600 ms and Run falls at 700 ms.
+  const rows = result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "Run" });
+  await shot(page, "1-table");
+  await expect(rows).toHaveText(["300RunoutputTRUE", "700RunoutputFALSE"]);
+  await expect(page.getByLabel("Status bar")).toContainText("Saved");
+  expect(seen).toEqual([]);
+});
+
+test("the example of the first workspace comes in with its study and runs", async ({ page }) => {
+  await create(page, "plc_import");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Files").setInputFiles(["starter.json", "scan.json", "starter-events.json"].map((n) => resolve(LEGACY, n)));
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: "Run starter-scan" }).click();
+  const result = page.getByRole("region", { name: "Result of starter-scan" });
+  await expect(result.getByText("4 of 4")).toBeVisible();
+  await page.getByLabel("Scan", { exact: true }).fill("3"); await page.getByLabel("Scan", { exact: true }).press("Enter");
+  const scan = page.getByRole("region", { name: "Scan 3" });
+  await expect(scan.getByRole("table", { name: "Statements" }).getByRole("row").nth(1)).toContainText("(Start OR Coil) AND NOT Stop AND Permissive AND OverloadOk");
+  await expect(scan).toContainText("overload_trippedTRUE");
+  await result.getByRole("button", { name: "Calculate again and compare" }).click();
+  await expect(result.getByText("Calculated again: every value is the same.")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await result.getByRole("button", { name: "Report (PDF)" }).click();
+  expect(readFileSync(await (await download).path()).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
+test("an error leads to its line, unsaved work stays, and undo takes back a whole text", async ({ page }) => {
+  await open(page, "plc_edit", "2 Programs");
+  await page.getByRole("complementary", { name: "Program units" }).getByRole("button", { name: /TankPump/ }).click();
+  const text = page.getByLabel("Statements of TankPump"), before = await text.inputValue();
+  await text.press("ControlOrMeta+End");
+  await text.pressSequentially("Pump := Levl > 5.0;");
+  const problem = page.getByRole("region", { name: "Problems" }).getByRole("button", { name: /Levl/ });
+  await expect(problem).toBeVisible();
+  await shot(page, "3-program-error");
+  // Look at other places of the workbench and come back.
+  await page.getByRole("tab", { name: "4 Studies and results" }).click();
+  await page.getByRole("tab", { name: "Data Manager" }).click();
+  await expect(page.getByLabel("Status bar")).toContainText("Unsaved changes");
+  await page.getByRole("tab", { name: "PLC", exact: true }).click();
+  // The run is refused, and the message in the output window goes to the line.
+  await page.getByRole("button", { name: "Run Tank empties and fills" }).click();
+  await page.getByRole("log").getByRole("button", { name: /Levl/ }).click();
+  await expect(text).toBeFocused();
+  expect(await text.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd))).toBe("Levl > 5.0;");
+  await expect(text).toHaveValue(`${before}Pump := Levl > 5.0;`);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(text).toHaveValue(before);
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(text).toHaveValue(`${before}Pump := Levl > 5.0;`);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+});
+
+test("a dialog and its JSON are the same element, and a wrong value stays in the dialog", async ({ page }) => {
+  await open(page, "plc_edit", "1 Controllers and tags");
+  await shot(page, "4-controllers");
+  await page.getByRole("button", { name: "Edit HandSwitch" }).click();
+  await shot(page, "4-tag");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("Hand 1");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog.getByText("Letters, digits and underscore")).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill("LevelCounts");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill("HandButton");
+  await dialog.getByRole("tab", { name: "JSON" }).click();
+  const json = dialog.getByLabel("The same element as stored"), row = JSON.parse(await json.inputValue());
+  expect(row).toMatchObject({ name: "HandButton", type: "BOOL" });
+  await json.fill(JSON.stringify({ ...row, description: "On the panel" }));
+  await dialog.getByRole("tab", { name: "Form" }).click();
+  await expect(dialog.getByLabel("Description")).toHaveValue("On the panel");
+  await ok(page);
+  await expect(page.getByRole("cell", { name: "On the panel" })).toBeVisible();
+  // A tag that a motor starter needs is not deleted.
+  await page.getByRole("button", { name: "Delete Feedback" }).click();
+  await expect(page.getByRole("log")).toContainText("Feedback was not deleted");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByLabel("Status bar")).toContainText("Saved");
+  await page.reload();
+  await page.getByRole("tab", { name: "PLC", exact: true }).click();
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click();
+  await expect(page.getByRole("cell", { name: "HandButton", exact: true })).toBeVisible();
+});
+
+test("the chart, the scan and the program belong together", async ({ page }) => {
+  await open(page, "plc_basics");
+  await page.getByRole("button", { name: "Run Tank empties and fills" }).click();
+  const result = page.getByRole("region", { name: "Result of Tank empties and fills" });
+  await expect(result.getByText("72 of 72")).toBeVisible();
+  await page.getByLabel("Scan", { exact: true }).fill("8"); await page.getByLabel("Scan", { exact: true }).press("Enter");
+  const scan = page.getByRole("region", { name: "Scan 8" });
+  // 5900 of 20000 counts are 29.5 %, below the lower limit of 30 %.
+  await shot(page, "5-result");
+  await scan.scrollIntoViewIfNeeded(); await shot(page, "5-scan");
+  await expect(scan).toContainText("Level29.5"); await expect(scan).toContainText("PumpTRUE");
+  await scan.getByRole("button", { name: "8", exact: true }).first().click();
+  const text = page.getByLabel("Statements of TankPump");
+  await expect(text).toBeFocused();
+  expect(await text.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd))).toContain("IF Level < Set.Low");
+  await page.getByRole("tab", { name: "4 Studies and results" }).click();
+  await expect(result.getByText("Inputs changed since this run")).toHaveCount(0);
+});

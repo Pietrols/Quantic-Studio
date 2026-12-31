@@ -3,9 +3,10 @@ import { useSyncExternalStore } from "react";
 import { api, ApiError, watch, type Diagnostic, type Documents, type Envelope, type Kind, type Method, type RunEvent, type StoredRun } from "./api";
 import { autoLayout, makeSymbol, placeFor, snap, withConnections, type Diagram, type Sym } from "./diagram/layout";
 import { CLASSES, CONTROLLERS, allIds, classOf, find, freshId, putRow, removeElements, rowsOf, scenarioValue, setOverride, terminalsOf, type Network, type Row } from "./model";
+import { EMPTY_AUTOMATION } from "./automation/model";
 import { EMPTY_SOLAR } from "./solar/model";
 
-export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null };
+export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null; go?: (() => void) | undefined };
 export type Shown = StoredRun & { key: string | null };
 export type DialogState =
   | { kind: "element"; key: string; row: Row; isNew: boolean; at?: { x: number; y: number } }
@@ -18,7 +19,7 @@ export type DialogState =
   | { kind: "plant"; study: PlantStudy }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
-export type View = "diagram" | "data" | "results" | "solar";
+export type View = "diagram" | "data" | "results" | "solar" | "automation";
 
 type State = {
   projects: string[]; methods: Method[]; online: boolean; project: string | null;
@@ -28,9 +29,9 @@ type State = {
   running: Running | null; shown: Shown | null; runs: { envelope: Envelope; freshness: string }[];
   messages: Message[]; problems: Diagnostic[]; saving: boolean; focus: { id: string; tick: number } | null;
 };
-const KINDS: Kind[] = ["network", "diagrams", "studies", "solar"];
+const KINDS: Kind[] = ["network", "diagrams", "studies", "solar", "automation"];
 const EMPTY: State = {
-  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "" }, past: [], future: [], selection: [],
+  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "", automation: "" }, past: [], future: [], selection: [],
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
@@ -57,6 +58,7 @@ export class Workbench {
   private session = 0;
   private counter = 0;
   private painted = 0;
+  private typing: string | null = null;
   private stopWatching: (() => void) | null = null;
   private checking: ReturnType<typeof setTimeout> | undefined;
   private clipboard: { rows: { key: string; row: Row }[]; symbols: Sym[] } | null = null;
@@ -69,9 +71,9 @@ export class Workbench {
     this.state = { ...this.state, ...change };
     this.listeners.forEach((l) => l());
   }
-  say(severity: Message["severity"], text: string, element: string | null = null) {
+  say(severity: Message["severity"], text: string, element: string | null = null, go?: () => void) {
     this.counter += 1;
-    const message = { id: this.counter, time: new Date().toLocaleTimeString("en-GB"), severity, text, element };
+    const message = { id: this.counter, time: new Date().toLocaleTimeString("en-GB"), severity, text, element, go };
     this.set({ messages: [...this.state.messages.slice(-499), message] });
   }
   private report(error: unknown) {
@@ -109,10 +111,10 @@ export class Workbench {
       const network = documents.network.data;
       let diagrams = documents.diagrams.data;
       if (!diagrams.diagrams.length) diagrams = { ...diagrams, diagrams: [autoLayout(network)] };
-      const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR };
+      const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR, automation: documents.automation?.data ?? EMPTY_AUTOMATION };
       this.set({
         ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc,
-        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "" },
+        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "", automation: documents.automation?.etag ?? "" },
         caseId: doc.studies.cases[0]?.id ?? "", diagramId: diagrams.diagrams[0]!.id, view: this.state.view,
       });
       history.replaceState(null, "", `?project=${encodeURIComponent(name)}`);
@@ -136,23 +138,30 @@ export class Workbench {
   }
 
   // Editing ------------------------------------------------------------------
-  commit(change: Partial<Documents>, more: Partial<State> = {}) {
+  /** Changes with the same key one after another, such as the letters of a program text, are one step of undo. */
+  commit(change: Partial<Documents>, more: Partial<State> = {}, key: string | null = null) {
     const { doc, past } = this.state;
     if (!doc) return;
+    const goesOn = key !== null && key === this.typing && past.length > 0;
+    this.typing = key;
     const next = { ...doc, ...change };
     if (change.network && !change.diagrams) next.diagrams = this.rewire(next.diagrams, next.network);
-    this.set({ doc: next, past: [...past.slice(-199), doc], future: [], ...more });
+    this.set({ doc: next, past: goesOn ? past : [...past.slice(-199), doc], future: [], ...more });
     if (change.network) this.check();
   }
   private rewire(diagrams: Documents["diagrams"], network: Network) {
     return { ...diagrams, diagrams: diagrams.diagrams.map((d) => withConnections(d, network)) };
   }
+  /** The next change starts a new step of undo. */
+  pause() { this.typing = null; }
   undo() {
+    this.pause();
     const { doc, past, future } = this.state;
     if (doc && past.length) this.set({ doc: past[past.length - 1]!, past: past.slice(0, -1), future: [doc, ...future] });
     this.check();
   }
   redo() {
+    this.pause();
     const { doc, past, future } = this.state;
     if (doc && future.length) this.set({ doc: future[0]!, past: [...past, doc], future: future.slice(1) });
     this.check();
@@ -319,6 +328,7 @@ export class Workbench {
           return false;
         }
       }
+      this.pause();
       this.say("info", "Saved");
       return true;
     } finally { if (session === this.session) this.set({ saving: false }); }

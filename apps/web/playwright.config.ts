@@ -21,7 +21,11 @@ for (const name of ["solar_mine", "solar_edit", "solar_series", "solar_site"]) {
   rmSync(resolve(projects, name), { recursive: true, force: true });
   cpSync(resolve(repo, "examples/solar_mine"), resolve(projects, name), { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
 }
-for (const name of ["solar_new", "power_new", "case-small"]) rmSync(resolve(projects, name), { recursive: true, force: true });
+for (const name of ["plc_basics", "plc_edit"]) {
+  rmSync(resolve(projects, name), { recursive: true, force: true });
+  cpSync(resolve(repo, "examples/automation/plc_basics"), resolve(projects, name), { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
+}
+for (const name of ["plc_new", "plc_import", "solar_new", "power_new", "case-small"]) rmSync(resolve(projects, name), { recursive: true, force: true });
 export default defineConfig({
   testDir: "e2e",
   workers: 1,
