@@ -1373,6 +1373,8 @@ Acceptance:
 
 Learning note: `docs/learning/protection-and-arc-flash.md`
 
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
