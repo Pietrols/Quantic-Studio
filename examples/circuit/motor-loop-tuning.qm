@@ -1,0 +1,23 @@
+% Tune the loop of a drawn motor, then compare designs.
+% Run: python -m qe_circuit script examples/circuit/motor-loop-tuning.qm --model examples/circuit/servo-position-loop.json
+
+% 1. The motor as the drawing has it, from the command to the angle
+g = linearise('servo-position-loop', 'controller', 'angle', 'angle')
+g = minreal(g)
+pole(g)
+
+% 2. Where does the loop stand with the present gain?
+margin(g)
+[gm, pm, wg, wp] = margin(g);
+
+% 3. A lead compensator for 60 degrees at a faster crossover
+c = lead(g, 60, 6)
+margin(c * g)
+
+% 4. Before and after
+[y1, t] = step(feedback(g, 1), 6);
+y2 = step(feedback(c * g, 1), 6);
+plot(t, y1, t, y2)
+before = stepinfo(feedback(g, 1));
+after = stepinfo(feedback(c * g, 1));
+fprintf('overshoot: %.1f %% before, %.1f %% after\n', before.overshoot_percent, after.overshoot_percent)

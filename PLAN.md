@@ -1872,7 +1872,7 @@ Change record: none
 
 ### WP-6.92 Delivery of batch 2: control mathematics
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -1886,7 +1886,7 @@ Change record: none
 
 ### WP-6.14 Subsystems and block library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06, WP-6.11, WP-6.13
 Owned paths: those of WP-6.92
@@ -1898,7 +1898,7 @@ Change record: none
 
 ### WP-6.16 Linear system objects
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06
 Owned paths: those of WP-6.92
@@ -1910,7 +1910,7 @@ Change record: none
 
 ### WP-6.17 Analysis numbers
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.16
 Owned paths: those of WP-6.92
@@ -1922,7 +1922,7 @@ Change record: none
 
 ### WP-6.18 Operating point and linearisation
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.12, WP-6.14, WP-6.16
 Owned paths: those of WP-6.92
@@ -1934,7 +1934,7 @@ Change record: none
 
 ### WP-6.19 Control design methods
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.17, WP-6.18
 Owned paths: those of WP-6.92
@@ -1946,7 +1946,7 @@ Change record: none
 
 ### WP-6.20 Bounded matrix language
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06, WP-6.19
 Owned paths: those of WP-6.92

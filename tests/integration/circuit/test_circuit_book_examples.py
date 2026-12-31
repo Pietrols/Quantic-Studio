@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / "tests" / "benchmarks"), str(ROOT / "packages" / "py" / "qe_circuit" / "tests")]
 from circuit_models import model, simulate  # noqa: E402
 from private_fixtures import load_private_fixture  # noqa: E402
+from qe_circuit.design import methods, tf  # noqa: E402
+from qe_circuit.lang.session import Session  # noqa: E402
 from qe_circuit.measure import crossing_time, step_info  # noqa: E402
 
 
@@ -30,3 +32,36 @@ def test_servo_with_speed_feedback():
     t, y = np.array(rows).T
     info = step_info(t, y, final=1)
     agree({"overshoot": info["overshoot_percent"] / 100, "peak_time": info["peak_time_s"], "rise_time_0_to_100": crossing_time(t, y, 1.0)}, book)
+
+
+def window(text, **values):
+    session = Session()
+    session.variables.update({k: np.array([v], dtype=float) if isinstance(v, list) else float(v) for k, v in values.items()})
+    session.run(text)
+    return session.variables
+
+
+def test_tuning_from_the_steepest_slope():
+    book = example("astrom-4-1")
+    v = window("p = pidtune(tf(1, den), 'znstep', 'PID');", den=book["den"])["p"]
+    curve = methods.reaction_curve(tf([1], book["den"]))
+    agree({"a": curve["a"], "L": curve["L"], **v}, book)
+
+
+def test_state_feedback_for_three_poles():
+    book = example("ogata-12-2")
+    k = methods.place([[0, 1, 0], [0, 0, 1], book["last_row"]], [[0], [0], [1]], [complex(*p) for p in book["poles"]])["K"]
+    agree(dict(zip(("k1", "k2", "k3"), k.ravel(), strict=True)), book)
+
+
+def test_settings_for_a_process_with_dead_time():
+    book = example("seborg-12-5")
+    g = (book["gain"], book["tau"], book["theta"])
+    a, b, c = methods.lambda_tuning(*g, book["tc"]).values, methods.lambda_tuning(*g, book["theta"]).values, methods.amigo(*g).values
+    agree({"imc_K": a["K"], "imc_Ti": a["Ti"], "imc2_K": b["K"], "amigo_Ti": c["Ti"]}, book)
+
+
+def test_ultimate_gain_of_a_process_with_dead_time():
+    book = example("seborg-12-7")
+    v = window("g = delayed(tf(gain, [tau 1]), theta); [ku, pu] = ultimate(g); a = pidtune(g, 'amigo', 'PI');", **{k: book[k] for k in ("gain", "tau", "theta")})
+    agree({"ku": v["ku"], "pu": v["pu"], "amigo_K": v["a"]["K"]}, book)
