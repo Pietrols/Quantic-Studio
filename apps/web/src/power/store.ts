@@ -35,6 +35,8 @@ const EMPTY: State = {
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
+/** Dialogs that say nothing about the open project. One that the user opened while a project was still loading stays open. */
+const FREE = new Set<string>(["newproject", "import", "shortcuts", "boxes"]);
 export type PlantStudy = "motor_starting" | "harmonic" | "protection" | "arc_flash" | "ansi_duty" | "voltage_stability" | "unbalanced_load_flow" | "transient_stability" | "optimal_power_flow" | "capacitor_placement" | "battery_sizing";
 export type Study = "load_flow" | "contingency" | "short_circuit" | PlantStudy;
 /** Each command contract has one field that no other has, as on the server. */
@@ -123,7 +125,7 @@ export class Workbench {
       if (!diagrams.diagrams.length) diagrams = { ...diagrams, diagrams: [autoLayout(network)] };
       const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR, automation: documents.automation?.data ?? EMPTY_AUTOMATION };
       this.set({
-        ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc,
+        ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc, dialog: FREE.has(this.state.dialog?.kind ?? "") ? this.state.dialog : null,
         etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "", automation: documents.automation?.etag ?? "" },
         caseId: doc.studies.cases[0]?.id ?? "", diagramId: diagrams.diagrams[0]!.id, view: this.state.view,
       });
