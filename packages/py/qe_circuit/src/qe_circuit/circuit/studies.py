@@ -567,7 +567,8 @@ def fourier(model, frequency, *, signal=None, count=9, temperature=27.0, start="
     if solver["stop_s"] - solver.get("start_s", 0.0) < 2 / frequency:
         raise CircuitError("SHORT_RUN", "The run must hold at least two periods, so that the last two can be compared", b.ir["model_id"], "stop_s", "solver")
     points = max(400, 20 * count)
-    solver["max_step_s"] = min(solver.get("max_step_s", math.inf), 1 / (points * frequency))
+    for limit in ("max_step_s", *(("step_s",) if "step_s" in solver else ())):          # a fixed step of the model gives way as well: too few points would read a sine as nothing
+        solver[limit] = min(solver.get(limit, math.inf), 1 / (points * frequency))
     names = [p.label for p in b.probes]
     if signal is not None and signal not in names:
         raise CircuitError("MISSING_LINK", f"There is no signal {signal!r}; there are: {', '.join(names)}", "study", "signal", "study")

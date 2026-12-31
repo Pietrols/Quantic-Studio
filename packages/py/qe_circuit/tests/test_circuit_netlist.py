@@ -298,3 +298,38 @@ def test_a_measure_with_a_field_of_the_wrong_kind_is_named(field):
             r = studies.sweep(SMALL | {"solver": SMALL["solver"] | {"stop_s": 1e-4}}, "R1.resistance", [1e3], [w])
             assert validate_result(r) == [], (field, bad)
             json.dumps(r, allow_nan=False)
+
+
+def test_harmonics_are_never_taken_from_the_few_points_of_a_coarse_fixed_step():
+    """A sine of 1 kHz read once per period is 0 at every reading. The study makes the fixed step short enough instead."""
+    parts = [("V1", "voltage_source", {"shape": "sine", "amplitude": 2, "frequency": 1000}), ("R1", "resistor", {"resistance": 1e3}), ("g", "ground", {})]
+    for step in (1e-3, 2.5e-4, 1e-7):
+        m = circuit(parts, ["V1.p R1.p", "V1.n R1.n g.t"], "R1.v", stop_s=3e-3, step_s=step)
+        r = studies.fourier(m, 1000.0)
+        assert r["status"] == "complete" and r["values"]["signals"][0]["amplitudes"][0] == pytest.approx(2, rel=1e-3) and r["values"]["signals"][0]["thd"] < 1e-3
+
+
+@pytest.mark.parametrize("kind", ["diode", "zener", "bjt", "mosfet"])
+def test_a_device_colder_than_its_law_allows_is_named(kind):
+    """The study is warm enough, the device alone is not: at absolute zero, below it, so cold that its current is no number any more, and too hot."""
+    ports = {"bjt": "D.c R.p D.b", "mosfet": "D.d R.p D.g"}.get(kind, "D.p R.p")
+    low = {"bjt": "D.e", "mosfet": "D.s D.b"}.get(kind, "D.n")
+    for offset in (-300.15, -1e3, -300.149, -299, 1e300):
+        m = circuit([("V", "voltage_source", {"dc": 1}), ("R", "resistor", {"resistance": 1e3}), ("D", kind, {"temperature_offset": offset, **({"voltage": 5.0} if kind == "zener" else {})}), ("g", "ground", {})], ["V.p R.n", ports, f"V.n {low} g.t"], "R.v")
+        r = studies.operating_point(m)
+        assert r["status"] == "failed" and r["diagnostics"][0]["element_ref"] == {"element_type": "elements", "element_id": "main/D", "field": "temperature_offset"}, (offset, r["diagnostics"])
+
+
+def test_the_terminal_starts_a_netlist_as_its_tran_line_says(tmp_path):
+    """5 V in 1 uF over 1 kohm: after one millisecond 5 / e is left. At rest there is nothing to discharge."""
+    from qe_circuit.__main__ import main
+    from qe_circuit.waveforms import WaveformReader
+    file = tmp_path / "rc.cir"
+
+    def last(name, *more):
+        assert main(["study", str(file), "--study", "tran", "--out", str(tmp_path / name), *more]) == 0
+        return WaveformReader(tmp_path / name / "waveforms").read()[-1, 1]
+    file.write_text("discharge\nC1 a 0 1u IC=5\nR1 a 0 1k\n.tran 10u 1m UIC\n.print tran v(a)\n.end\n", encoding="utf-8")
+    assert last("uic") == pytest.approx(5 / math.e, rel=1e-3) and last("rest", "--rest-start") == pytest.approx(0, abs=1e-6)
+    file.write_text(file.read_text().replace(" UIC", ""), encoding="utf-8")
+    assert last("plain") == pytest.approx(0, abs=1e-6) and last("given", "--given-start") == pytest.approx(5 / math.e, rel=1e-3)
