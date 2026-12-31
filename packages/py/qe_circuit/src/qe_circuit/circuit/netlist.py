@@ -448,10 +448,10 @@ def write(model):
     from .system import System, short
     s = System(ir)
     names, notes, cards, models = {}, [], [], []
+    taken = {"0", "gnd"}                      # SPICE does not see the difference between R1 and r1, and it knows ground by two names
     for node, k in s.node.items():
-        names[k] = "0" if k == s.size else re.sub(r"[^A-Za-z0-9_]", "_", short(node))
-    if len(set(names.values())) != len(names):
-        names = {k: "0" if k == s.size else f"n{k}" for k in names}
+        names[k] = "0" if k == s.size else _free(re.sub(r"[^A-Za-z0-9_]", "_", short(node)), taken)
+    taken = set()
 
     def f(v):
         return repr(float(v)) if math.isfinite(v) else "0"
@@ -462,7 +462,11 @@ def write(model):
 
         def card(letter, *rest, at=at, part=part, label=label, terminals=None):
             nodes = [names[at[t]] for t in (terminals or part.terminals)]
-            cards.append(" ".join([label if label[0].upper() == letter else f"{letter}{label}", *nodes, *rest]))
+            wanted = label if label[0].upper() == letter else f"{letter}{label}"
+            name = _free(wanted, taken)
+            if name != wanted:
+                notes.append((part.path, f"is called {name} in the netlist, because {wanted} is the name of another part there"))
+            cards.append(" ".join([name, *nodes, *rest]))
         kind = part.type
         if kind == "ground" or kind == "voltmeter":
             continue
@@ -474,7 +478,7 @@ def write(model):
             card("L", f(p["inductance_1"]), terminals=("p1", "n1"), label=label + "_1")
             card("L", f(p["inductance_2"]), terminals=("p2", "n2"), label=label + "_2")
             a, b = (x.split()[0] for x in cards[-2:])
-            cards.append(f"K{label} {a} {b} {f(p['coupling'])}")
+            cards.append(f"{_free('K' + label, taken)} {a} {b} {f(p['coupling'])}")
         elif kind == "ammeter":
             card("V", "0")
         elif kind in ("voltage_source", "current_source"):
@@ -502,8 +506,9 @@ def write(model):
                 values += [f"{key}={f(p[c] / p[size])}" for key, c, size in (("CGSO", "cgs", "width"), ("CGDO", "cgd", "width"), ("CGBO", "cgb", "length")) if p[c]]
             elif p["area"] != 1:
                 extra = [f(p["area"])]
-            card(letter, f"m_{label}", *extra)
-            models.append(f".model m_{label} {word} ({' '.join(values)})")
+            kinds = _free(f"m_{label}", taken)
+            card(letter, kinds, *extra)
+            models.append(f".model {kinds} {word} ({' '.join(values)})")
             if p["temperature_offset"]:
                 notes.append((part.path, "temperature_offset has no counterpart and is left out"))
         else:
@@ -513,6 +518,16 @@ def write(model):
     head = [model["name"].replace("\n", " ") or model["model_id"], "* Written by Quantic Studio"]
     stop = float(solver["stop_s"])
     return "\n".join([*head, *cards, *models, f".tran {f(solver.get('max_step_s', stop / 50))} {f(stop)} 0 {f(solver.get('max_step_s', stop / 50))}", ".end"]) + "\n", notes
+
+
+def _free(name, taken):
+    """The name, or with a number behind it the first one that is free. Capital letters make no difference."""
+    out, k = name, 1
+    while out.lower() in taken:
+        k += 1
+        out = f"{name}_{k}"
+    taken.add(out.lower())
+    return out
 
 
 def _wave_text(p, f):

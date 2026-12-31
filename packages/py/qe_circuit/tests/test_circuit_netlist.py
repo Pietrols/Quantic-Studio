@@ -373,3 +373,18 @@ def test_a_netlist_as_a_model_says_what_the_model_cannot_hold(tmp_path, capsys):
     assert main(["netlist", str(tmp_path / "rc.cir"), str(tmp_path / "rc.json")]) == 0 and "--given-start" in capsys.readouterr().err
     (tmp_path / "cold.cir").write_text("plain\nV1 1 0 1\nR1 1 0 1k\n.op\n.end\n", encoding="utf-8")
     assert main(["netlist", str(tmp_path / "cold.cir"), str(tmp_path / "cold.json")]) == 0 and capsys.readouterr().err == ""
+
+
+def test_a_netlist_gives_every_part_and_node_a_name_of_its_own():
+    """R1, r1 and 1 are the same name for SPICE, and a node called gnd would be ground."""
+    parts = [("V", "voltage_source", {"dc": 0.6}), *((n, "resistor", {"resistance": v}) for n, v in (("R1", 1e3), ("r1", 2e3), ("1", 3e3), ("R1_2", 4e3))), ("D", "diode", {}), ("d", "diode", {}), ("F", "cccs", {"gain": 2}), ("F_sense", "voltage_source", {"dc": 0}), ("g", "ground", {})]
+    nodes = ["V.p R1.p r1.p 1.p R1_2.p D.p d.p", "R1.n r1.n 1.n R1_2.n D.n d.n F_sense.p", "F_sense.n F.cp", "F.cn F.p F.n V.n g.t"]
+    m = circuit(parts, nodes, "V.i")
+    m["systems"][0]["nodes"][1]["id"], m["systems"][0]["nodes"][2]["id"] = "GND", "gnd"
+    text, notes = write(m)
+    first = [line.split()[0].lower() for line in text.splitlines()[2:] if line[0] not in "*.+"]
+    assert len(first) == len(set(first)) == 10 and any("R1_2_2" in n or "R1_3" in n for _, n in notes)
+    back = read(text).model
+    back["record"] = [{"element": "V", "port": "i"}]
+    now, then = (studies.operating_point(x)["values"]["points"][0]["value"] for x in (back, m))
+    assert now == pytest.approx(then, rel=1e-6) and abs(then) > 1e-3
