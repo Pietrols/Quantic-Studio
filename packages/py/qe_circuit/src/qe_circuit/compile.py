@@ -13,7 +13,7 @@ from fractions import Fraction
 from qe_core.simulation import fingerprint, validate_model
 
 from . import library  # noqa: F401  (fills the catalogue)
-from .base import Block, Element, lookup, resolve
+from .base import TRIGGERED, Block, Element, lookup, resolve
 from .errors import CircuitError
 from .lang import Workspace
 
@@ -69,9 +69,10 @@ class _Flat:
 
     def open(self, system, outer, path, guards):
         workspace = outer.child(system.get("parameters", []), path) if system.get("parameters") else outer
-        for element in system["elements"]:
-            if element["type"] in ("enable", "trigger"):
-                guards = (*guards, f"{path}/{element['id']}")
+        own = tuple(f"{path}/{e['id']}" for e in system["elements"] if e["type"] in ("enable", "trigger"))
+        if own and "/" not in path:
+            raise CircuitError("PORT_WITHOUT_PARENT", "enable and trigger belong inside a subsystem", own[0], "type")
+        outside, guards = guards, (*guards, *own)
         for element in system["elements"]:
             here = f"{path}/{element['id']}"
             if element["type"] == "subsystem":
@@ -79,8 +80,9 @@ class _Flat:
                 continue
             cls = lookup(element["type"], here)
             self.elements[here] = cls(here, resolve(cls, element, workspace, here))
-            if guards and element["type"] not in ("enable", "trigger"):
-                self.guards[here] = guards
+            depends = outside if element["type"] in ("enable", "trigger") else guards
+            if depends:
+                self.guards[here] = depends
         for line in system.get("lines", []):
             source = (f"{path}/{line['from']['element']}", line["from"]["port"])
             for end in line["to"]:
@@ -171,7 +173,8 @@ def compile_model(model):
     for path in sorted([*blocks, *parts]):
         row = []
         for port in flat.elements[path].inputs:
-            source = flat.source((path, port))
+            # A condition is a port of its subsystem: its line ends outside.
+            source = flat.source(tuple(path.rsplit("/", 1)) if blocks.get(path) and blocks[path].type in ("enable", "trigger") else (path, port))
             if source is None:
                 raise CircuitError("UNCONNECTED_INPUT", f"Input {port!r} has no line", path, port)
             row.append(index[source])
@@ -179,8 +182,9 @@ def compile_model(model):
     waiting = _widths(blocks, parts, inputs, index, signals)
     for path, block in blocks.items():
         block.setup([signals[i]["width"] for i in inputs[path]])
-    guard_inputs = {p: [index_of(flat, inputs, g) for g in gs] for p, gs in flat.guards.items()}
-    schedule, loops = _order(blocks, inputs, index, guard_inputs)
+    for path, block in blocks.items():
+        _check_condition(flat, path, block)
+    schedule, loops = _order(blocks, inputs, index)
     record = _records(model, flat, index, signals)
     ir = {"ir_version": IR_VERSION, "model_id": model["model_id"], "model_sha256": fingerprint(model),
           "blocks": [{"path": p, "type": b.type, "parameters": {k: _encode(v) for k, v in b.p.items()}, "inputs": inputs[p],
@@ -195,12 +199,17 @@ def compile_model(model):
     return ir
 
 
-def index_of(flat, inputs, guard):
-    return inputs[guard][0]
+def _check_condition(flat, path, block):
+    triggers = [g for g in flat.guards.get(path, ()) if flat.elements[g].type == "trigger"]
+    if block.sampled and block.p["sample_time"] == TRIGGERED and not triggers:
+        raise CircuitError("SAMPLE_TIME", "Only a block inside a triggered subsystem can take its samples from the trigger", path, "sample_time")
+    if triggers and (block.x0 or (block.sampled and block.p["sample_time"] != TRIGGERED)):
+        raise CircuitError("CONTINUOUS_IN_TRIGGERED", "A triggered subsystem runs at its trigger only, so it holds no continuous state and no sample time of its own; "
+                           "use sample_time 'trigger'", path, "type")
 
 
 def _sample(block):
-    if not block.sampled:
+    if not block.sampled or block.p["sample_time"] == TRIGGERED:
         return None
     return {"period": block.p["sample_time"], "offset": block.p.get("offset", "0")}
 
@@ -236,7 +245,7 @@ def _widths(blocks, parts, inputs, index, signals):
     return []
 
 
-def _order(blocks, inputs, index, guards):
+def _order(blocks, inputs, index):
     """Strongly connected groups of the direct dependences, in an order that computes every input first (Tarjan 1972)."""
     producer = {}
     for path, block in blocks.items():
@@ -245,7 +254,7 @@ def _order(blocks, inputs, index, guards):
     needs = {}
     for path, block in blocks.items():
         direct = range(len(block.inputs)) if block.direct is None else sorted(block.direct)
-        needs[path] = sorted({producer[s] for s in [*(inputs[path][k] for k in direct), *guards.get(path, [])] if s in producer})
+        needs[path] = sorted({producer[s] for s in (inputs[path][k] for k in direct) if s in producer})
     number, low, stack, on_stack, groups = {}, {}, [], set(), []
     for root in sorted(blocks):
         if root in number:
@@ -290,7 +299,7 @@ def _order(blocks, inputs, index, guards):
         for member in members:   # a signal used before it is computed is an unknown of the loop
             block = blocks[member]
             direct = range(len(block.inputs)) if block.direct is None else block.direct
-            for signal in [*(inputs[member][k] for k in direct), *guards.get(member, [])]:
+            for signal in (inputs[member][k] for k in direct):
                 if producer.get(signal) in group and producer[signal] not in done and signal not in tear:
                     tear.append(signal)
             done.add(member)

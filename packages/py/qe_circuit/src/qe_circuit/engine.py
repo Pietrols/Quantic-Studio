@@ -54,6 +54,14 @@ class Engine:
         self.due = {r: frozenset(b.index for b in self.sampled if b.rate == r) for r in self.rates}
         self.evaluations, self.checked = 0, set()
         # What the inner loop needs, looked up once: this loop runs millions of times.
+        by_path = {b.path: b for b in self.blocks}
+        for b in self.blocks:
+            b.guards = tuple(by_path[g] for g in b.guard_paths)
+        self.guarded = [b for b in self.blocks if b.guards]
+        self.on_trigger = frozenset(b.index for b in self.blocks if b.sampled and not b.rate)
+        self.triggers = [b for b in self.blocks if b.type == "trigger"]
+        self.tracking = [b for b in self.blocks if b.track is not None]
+        self.longest_step = min((b.longest_step for b in self.blocks if b.longest_step), default=math.inf)
         self.plan = [(item, *((b.out, b.xs, b.xe, b.ins, b.outs, b.outs[0] if len(b.outs) == 1 else None, b.sampled)
                               if item >= 0 and (b := self.blocks[item]) is not None else (None,) * 7)) for item in ir["schedule"]]
         self.slopes = [(b.der, b.xs, b.xe, b.index, b.ins) for b in self.dynamic]
@@ -63,12 +71,17 @@ class Engine:
     def initial(self, t):
         x = np.array([v for b in self.blocks for v in b.x0], dtype=float)
         held = tuple(tuple(0.0 if self.ir["signals"][i]["width"] == 1 else np.zeros(self.ir["signals"][i]["width"]) for i in b.outs)
-                     if b.sampled else None for b in self.blocks)
+                     if b.sampled or b.guards else None for b in self.blocks)
         guess = tuple(np.zeros(sum(self.ir["signals"][s]["width"] for s in loop["unknowns"])) for loop in self.loops)
         return State(t, x, tuple(b.d0 for b in self.blocks), held, guess)
 
+    @staticmethod
+    def runs(b, d):
+        """Whether every condition around a block holds: each enable is on, each trigger fires at this instant."""
+        return all(d[g.index][1] for g in b.guards)
+
     def _run_block(self, b, t, x, s, active, y):
-        if b.sampled and b.index not in active:
+        if (b.sampled and b.index not in active) or (b.guards and not self.runs(b, s.d)):
             values = s.held[b.index]
         else:
             values = b.out(t, x[b.xs:b.xe], s.d[b.index], [y[i] for i in b.ins])
@@ -82,9 +95,10 @@ class Engine:
         y = [None] * self.count
         self.evaluations += 1
         d, held = s.d, s.held
+        resting = frozenset(b.index for b in self.guarded if not self.runs(b, d)) if self.guarded else frozenset()
         for item, out, xs, xe, ins, outs, single, sampled in self.plan:
             if item >= 0:
-                if sampled and item not in active:
+                if (sampled and item not in active) or item in resting:
                     values = held[item]
                 else:
                     values = out(t, x[xs:xe], d[item], [y[i] for i in ins])
@@ -166,11 +180,16 @@ class Engine:
                            "at once; a block with a state or a delay in the loop would break it.", names[0], "inputs")
 
     def derivative(self, s):
+        resting = frozenset(b.index for b in self.guarded if not self.runs(b, s.d))
+
         def f(t, x):
             y = self.signals(s, t, x)
             values = x.tolist()
             out, d = [], s.d
             for der, xs, xe, index, ins in self.slopes:
+                if index in resting:
+                    out += [0.0] * (xe - xs)
+                    continue
                 out += der(t, values[xs:xe], d[index], [y[i] for i in ins])
             return np.array(out)
         return f
@@ -179,38 +198,77 @@ class Engine:
 
     def settle(self, s, active):
         """Points 2 and 3: a state whose modes agree with its signals. Returns (state, signals)."""
+        timed = active
         for turn in range(SETTLE_LIMIT):
             guesses = list(s.guess)
+            if self.on_trigger:
+                active = timed | self.on_trigger
             y = self.signals(s, active=active, guesses=guesses)
             x, d, changed = None, None, []
             values = s.x.tolist()
             for b in self.syncing:
+                if b.guards and not self.runs(b, s.d):
+                    continue
                 new = b.sync(s.t, values[b.xs:b.xe], s.d[b.index], [y[i] for i in b.ins])
                 if new is not None:
                     if x is None:
                         x, d = s.x.copy(), list(s.d)
+                    was = s.d[b.index]
                     x[b.xs:b.xe], d[b.index] = new
                     changed.append(b.path)
+                    if b.type == "enable" and new[1][1] and not was[1] and b.p["states"] == "reset":
+                        for inner in self.blocks:
+                            if b in inner.guards:
+                                x[inner.xs:inner.xe] = inner.x0
+                                if inner is not b and inner.type not in ("enable", "trigger"):
+                                    d[inner.index] = inner.d0
             if not changed:
                 held = s.held
-                if active:
-                    held = tuple(tuple(y[i] for i in b.outs) if b.index in active else h for b, h in zip(self.blocks, held, strict=True))
+                if active or self.guarded:
+                    held = tuple(tuple(y[i] for i in b.outs) if (b.index in active or (b.guards and not b.sampled)) and self.runs(b, s.d) else h
+                                 for b, h in zip(self.blocks, held, strict=True))
                 return replace(s, guess=tuple(guesses), held=held), y
             s = replace(s, x=x, d=tuple(d))
         raise CircuitError("MODES_DO_NOT_SETTLE", f"At t = {s.t:.9g} s these blocks switch each other without end: {', '.join(changed[:6])}. "
                            "A delay or a hysteresis between them would settle it.", changed[0], "inputs")
 
     def store(self, s, active, y):
-        """Point 5."""
-        if not active:
+        """Point 5. Triggers have done their work after it."""
+        active = active | self.on_trigger
+        if not active and not self.tracking and not self.triggers:
             return s
-        values = s.x.tolist()
-        return replace(s, d=tuple(b.update(s.t, values[b.xs:b.xe], d, [y[i] for i in b.ins]) if b.index in active else d
-                                  for b, d in zip(self.blocks, s.d, strict=True)))
+        values, out = s.x.tolist(), list(s.d)
+        for b in self.blocks:
+            if b.index in active and self.runs(b, s.d):
+                out[b.index] = b.update(s.t, values[b.xs:b.xe], s.d[b.index], [y[i] for i in b.ins])
+        for b in self.tracking:
+            out[b.index] = b.track(s.t, values[b.xs:b.xe], out[b.index], [y[i] for i in b.ins])
+        for b in self.triggers:
+            out[b.index] = (out[b.index][0], False)
+        return replace(s, d=tuple(out))
+
+    def note(self, s, y):
+        """Blocks that remember their input see the values before an instant here, and those after it in `store`."""
+        if not self.tracking:
+            return s
+        values, out = s.x.tolist(), list(s.d)
+        for b in self.tracking:
+            out[b.index] = b.track(s.t, values[b.xs:b.xe], out[b.index], [y[i] for i in b.ins])
+        return replace(s, d=tuple(out))
+
+    def keep(self, s, y):
+        """Outputs of the running conditional blocks at the end of a step: they stay when the condition ends at this instant."""
+        if not self.guarded:
+            return s
+        return replace(s, held=tuple(tuple(y[i] for i in b.outs) if b.guards and not b.sampled and self.runs(b, s.d) else h
+                                     for b, h in zip(self.blocks, s.held, strict=True)))
 
     def zeros(self, s, t, x, y):
         out, values = [], x.tolist()
         for b in self.crossing:
+            if b.guards and not self.runs(b, s.d):
+                out.extend([1.0] * len(b.crossings(t, values[b.xs:b.xe], s.d[b.index], [y[i] for i in b.ins])))
+                continue
             out.extend(b.crossings(t, values[b.xs:b.xe], s.d[b.index], [y[i] for i in b.ins]))
         return np.array(out, dtype=float)
 
@@ -230,7 +288,7 @@ class Run:
         if not self.adaptive and "step_s" not in solver:
             raise CircuitError("SOLVER_STEP", f"Method {self.method!r} needs a step", "solver", "step_s", "solver")
         self.h = float(solver.get("step_s", self.span / 1000))
-        self.h_max = float(solver.get("max_step_s", self.span / 50)) if self.adaptive else self.h
+        self.h_max = min(float(solver.get("max_step_s", self.span / 50)), engine.longest_step) if self.adaptive else self.h
         self.h_min = float(solver.get("min_step_s", 1e-14 * max(abs(self.start), abs(self.stop))))
         self.max_steps = int(solver.get("max_steps", 10_000_000))
         self.refine = int(solver.get("refine", 1))
@@ -264,6 +322,7 @@ class Run:
                     grid += 1
                 target = self.start + (grid + 1) * self.h
             # A last crumb of a step would only add rounding.
+            target = min(target, s.t + e.longest_step)
             end = limit if target >= limit - 1e-9 * (limit - s.t) else target
             f = e.derivative(s)
             slope = f(s.t, s.x) if e.size else s.x
@@ -287,7 +346,7 @@ class Run:
                 h = min(h, max(0.1 * (end - (self.event_times[-1] if self.event_times else self.start)), 100 * np.spacing(end)))
                 self._count_event(end)
             self._refined(f, s, slope, end, x)
-            before = replace(s, t=end, x=x)
+            before = e.note(e.keep(replace(s, t=end, x=x), y_new), y_new)
             due = self._due(hits, end)
             s, y = e.settle(before, due)
             self.emit(end, y_new)
@@ -392,6 +451,8 @@ class Run:
     def _limit(self, hits, s):
         times = [self.stop, *(self._time(r, c) for r, c in hits.items())]
         for b in self.e.breaking:
+            if b.guards and not self.e.runs(b, s.d):
+                continue
             t = b.next_break(s.t, s.d[b.index])
             if t is not None and t > s.t:
                 times.append(t)
