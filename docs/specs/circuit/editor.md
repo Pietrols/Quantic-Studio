@@ -49,4 +49,4 @@ Every step is said to a screen reader through one live region.
 
 ## 5. Not here yet
 
-Going into a subsystem and making one (WP-6.50), circuit parts with terminals (WP-6.25), and running with a scope (WP-6.08).
+Going into a subsystem and making one (WP-6.50), and circuit parts with terminals (WP-6.25). Running and reading signals: `scope.md`.

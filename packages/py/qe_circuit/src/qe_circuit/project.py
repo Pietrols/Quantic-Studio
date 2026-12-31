@@ -18,6 +18,7 @@ from . import library  # noqa: F401  (fills the registry)
 from .catalogue import ports_of
 from .compile import ModelFault, compile_model, describe
 from .errors import CircuitError
+from .measure import effective, step_info, summary, value_at
 from .study import transient
 from .waveforms import WaveformError, WaveformReader
 
@@ -25,6 +26,7 @@ ENGINE = "qe_circuit"
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")           # it names a folder of results
 MOST_CIRCUITS, MOST_BYTES = 200, 1_000_000_000
 NAME = "waveforms"
+SMALLEST_STEP = 0.02           # part of the whole travel of a signal, below which its end is taken for its beginning
 
 
 def empty_document():
@@ -131,9 +133,32 @@ def run_circuit(model, folder, *, seconds=None, report=None):
 
 
 def view(folder, labels, points=1000, start_s=None, stop_s=None):
-    """The reduced view of several signals: every spike stays visible. [{"label", "t", "y"}]"""
+    """The reduced view of several signals: every spike stays visible, and a line goes on to the edges of the range. [{"label", "t", "y"}]"""
     reader = WaveformReader(Path(folder) / NAME)
-    return [{"label": name, "t": rows[:, 0].tolist(), "y": rows[:, 1].tolist()} for name in labels for rows in [reader.view(name, points, start_s, stop_s)]]
+    return [{"label": name, "t": rows[:, 0].tolist(), "y": rows[:, 1].tolist()} for name in labels for rows in [reader.view(name, points, start_s, stop_s, beyond=True)]]
+
+
+def readings(folder, labels, start_s=None, stop_s=None, band=0.02, final=None, moments=()):
+    """What a user reads off a signal, from the raw rows of the range: [{"label", "rows", "summary", "step", "at"}].
+
+    `step` takes the first row of the range as the start of the step and its last value, or `final`, as the end. It is None for a signal
+    that comes back to where it began: an overshoot of a hundred times the step would say nothing. Without a row in the range all
+    readings are None. `at` holds {"t", "before", "after"} for each of the `moments`, wherever they are in the run.
+    """
+    reader, out = WaveformReader(Path(folder) / NAME), []
+    for name in labels:
+        t, y = reader.read(columns=[0, reader.column(name)]).T
+        first = 0 if start_s is None else int(np.searchsorted(t, start_s, "left"))
+        last = len(t) if stop_s is None else int(np.searchsorted(t, stop_s, "right"))
+        part = t[first:last], y[first:last]
+        some = last > first
+        goal = final if final is not None else y[last - 1] if some else 0.0
+        steps = some and abs(goal - y[first]) > SMALLEST_STEP * np.ptp(part[1])
+        cursors = [(moment, value_at(t, y, moment) if len(t) else None) for moment in moments]
+        out.append({"label": name, "rows": max(0, last - first), "summary": summary(*part) | {"effective": effective(*part)} if some else None,
+                    "step": step_info(*part, final=final, band=band) if steps else None,
+                    "at": [{"t": moment, "before": v and v[0], "after": v and v[1]} for moment, v in cursors]})
+    return out
 
 
 def rows(folder, first, count):
@@ -163,4 +188,4 @@ def differences(a, b, most=20):
     return out
 
 
-__all__ = ["ENGINE", "NAME", "WaveformError", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "rows", "run_circuit", "validate_document", "view"]
+__all__ = ["ENGINE", "NAME", "WaveformError", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "readings", "rows", "run_circuit", "validate_document", "view"]

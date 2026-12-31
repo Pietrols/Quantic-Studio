@@ -1,3 +1,4 @@
+import type { SimulationResultV1 } from "@quantic/contracts";
 import type { Network, Row } from "./model";
 import type { Diagrams } from "./diagram/layout";
 import type { Answer, Question } from "./automation/debugger";
@@ -63,6 +64,14 @@ export const api = {
     call<{ network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] }>(`/projects/${p(name)}/cases/${p(case_id)}/runs/${p(run)}/update-model`, "POST", {}),
 };
 
+export type Trace = { label: string; t: number[]; y: number[] };
+export type Reading = {
+  label: string; rows: number; summary: { minimum: number; maximum: number; mean: number; final: number; effective: number } | null;
+  step: { final: number; overshoot_percent: number | null; peak: number | null; peak_time_s: number | null; rise_time_s: number | null; settling_time_s: number | null } | null;
+  at: { t: number; before: number | null; after: number | null }[];
+};
+export type Same = { same: boolean; differences: { where: string; stored: unknown; now: unknown }[] };
+export type CircuitRun = { envelope: Envelope; result: SimulationResultV1 | null; waveforms: { signals: { label: string; source: string; unit: string }[]; rows: number; status: string; start_s: number | null; stop_s: number | null } | null; freshness: "current" | "stale" };
 type Found = { total: number; rows: { name: string; watt: number; note: string }[] };
 export type ExportFormat = "pdf" | "markdown" | "csv" | "dxf" | "svg" | "archive";
 const at = (project: string) => `/projects/${p(project)}/solar`;
@@ -105,10 +114,23 @@ const automation = {
   startReplay: (name: string, study: string, run: string) => call<{ run_id: string }>(`${plcAt(name, study, run)}/replay`, "POST", {}),
   replay: (name: string, run: string) => call<{ envelope: Envelope; result: { same: boolean; differences: { where: string; stored: unknown; now: unknown }[] } | null }>(`${plcAt(name)}/replay/${p(run)}`),
 };
+const runAt = (project: string, circuit: string, run?: string) => `/projects/${p(project)}/circuits/${p(circuit)}/runs${run === undefined ? "" : `/${p(run)}`}`;
+const query = (rows: [string, string | number | null | undefined][]) => rows.filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${k}=${p(String(v))}`).join("&");
 const circuits = {
   elements: () => call<{ elements: CircuitKind[] }>("/circuits/elements"),
   ports: (model: CircuitModel, elements: CircuitElement[]) => call<{ ports: CircuitPort[][] }>("/circuits/ports", "POST", { model, elements }),
   check: (name: string, data: CircuitsDoc) => call<{ circuits: { id: string; ports: Record<string, Record<string, CircuitPort[]>>; diagnostics: Diagnostic[] }[]; diagnostics: Diagnostic[] }>(`/projects/${p(name)}/circuits/check`, "POST", { data }),
+  run: (name: string, circuit_id: string, etag: string) => call<{ run_id: string }>(`/projects/${p(name)}/circuits/runs`, "POST", { circuit_id, etag }),
+  runs: (name: string, circuit: string) => call<{ runs: { envelope: Envelope; freshness: string }[] }>(runAt(name, circuit)),
+  result: (name: string, circuit: string, run: string) => call<CircuitRun>(runAt(name, circuit, run)),
+  model: (name: string, circuit: string, run: string) => call<{ model: CircuitModel }>(`${runAt(name, circuit, run)}/model`),
+  view: (name: string, circuit: string, run: string, signals: string[], points: number, start_s: number | null, stop_s: number | null) =>
+    call<{ signals: Trace[] }>(`${runAt(name, circuit, run)}/view?${query([...signals.map((s): [string, string] => ["signal", s]), ["points", points], ["start_s", start_s], ["stop_s", stop_s]])}`),
+  readings: (name: string, circuit: string, run: string, signals: string[], ask: { start_s: number | null; stop_s: number | null; band: number; at: number[]; final?: number }) =>
+    call<{ signals: Reading[] }>(`${runAt(name, circuit, run)}/readings?${query([...signals.map((s): [string, string] => ["signal", s]), ["start_s", ask.start_s], ["stop_s", ask.stop_s], ["band", ask.band], ["final", ask.final], ...ask.at.map((t): [string, number] => ["at", t])])}`),
+  csv: async (name: string, circuit: string, run: string, signals: string[], stale: boolean) => (await send(`${runAt(name, circuit, run)}/csv?${query([...signals.map((s): [string, string] => ["signal", s]), ["allow_stale", stale ? "true" : null]])}`)).blob(),
+  startReplay: (name: string, circuit: string, run: string) => call<{ run_id: string }>(`${runAt(name, circuit, run)}/replay`, "POST", {}),
+  replay: (name: string, run: string) => call<{ envelope: Envelope; result: Same | null }>(`/projects/${p(name)}/circuits/replay/${p(run)}`),
 };
 /** Live events of one run. Calls lost() once if the connection ends before the run does. */
 export function watch(project: string, run: string, seen: (event: RunEvent) => void, lost: () => void) {

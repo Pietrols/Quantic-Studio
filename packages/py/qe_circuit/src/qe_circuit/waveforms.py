@@ -111,23 +111,34 @@ class WaveformReader:
             raise WaveformError(f"Chunk {index} is damaged")
         return np.frombuffer(data, dtype="<f8").reshape(info["rows"], -1)
 
-    def read(self, start_s=-np.inf, stop_s=np.inf):
-        """Rows with start_s <= t <= stop_s as an array: time first, then the signals."""
-        parts = [self.chunk(i) for i, c in enumerate(self.header["chunks"]) if c["stop_s"] >= start_s and c["start_s"] <= stop_s]
-        if not parts:
-            return np.empty((0, len(self.labels) + 1))
-        rows = np.concatenate(parts)
-        return rows[(rows[:, 0] >= start_s) & (rows[:, 0] <= stop_s)]
+    def read(self, start_s=-np.inf, stop_s=np.inf, columns=None, beyond=False):
+        """Rows with start_s <= t <= stop_s as an array: time first, then the signals, or only the `columns` with these numbers.
 
-    def view(self, label, points, start_s=None, stop_s=None):
+        `beyond` adds the last row before the range and the first one after it, so that a line can be drawn to its edges.
+        """
+        chunks = self.header["chunks"]
+        inside = [i for i, c in enumerate(chunks) if c["stop_s"] >= start_s and c["start_s"] <= stop_s]
+        if beyond:
+            before, after = [i for i, c in enumerate(chunks) if c["start_s"] < start_s], [i for i, c in enumerate(chunks) if c["stop_s"] > stop_s]
+            inside = sorted({*inside, *before[-1:], *after[:1]})
+        parts = [self.chunk(i) if columns is None else self.chunk(i)[:, columns] for i in inside]
+        if not parts:
+            return np.empty((0, len(self.labels) + 1 if columns is None else len(columns)))
+        rows = np.concatenate(parts)
+        time = rows[:, 0]
+        first, last = int(np.searchsorted(time, start_s, "left")), int(np.searchsorted(time, stop_s, "right"))
+        return rows[max(0, first - 1):last + 1] if beyond else rows[first:last]
+
+    def view(self, label, points, start_s=None, stop_s=None, beyond=False):
         """At most 2 * points samples (t, y): the least and the greatest value of each group of rows, in time order.
 
-        Both extremes of every group are kept, so a spike of one row stays visible at any zoom.
+        Both extremes of every group are kept, so a spike of one row stays visible at any zoom. `beyond` keeps the first and the last
+        row as well, one row outside the range on each side: the line then reaches the edges of a screen.
         """
         if points < 2:
             raise WaveformError("A view needs at least 2 points")
         column = self.column(label)
-        rows = self.read(-np.inf if start_s is None else start_s, np.inf if stop_s is None else stop_s)[:, [0, column]]
+        rows = self.read(-np.inf if start_s is None else start_s, np.inf if stop_s is None else stop_s, [0, column], beyond)
         if len(rows) <= 2 * points:
             return rows
         edges = np.linspace(0, len(rows), points + 1).astype(int)
@@ -135,4 +146,4 @@ class WaveformReader:
         for a, b in zip(edges[:-1], edges[1:], strict=True):
             group = rows[a:b, 1]
             keep += sorted({a + int(group.argmin()), a + int(group.argmax())})
-        return rows[keep]
+        return rows[sorted({0, *keep, len(rows) - 1}) if beyond else keep]

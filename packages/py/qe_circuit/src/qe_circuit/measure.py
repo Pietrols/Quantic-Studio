@@ -23,6 +23,28 @@ def summary(t, y):
     return {"minimum": float(y.min()), "maximum": float(y.max()), "mean": float(np.trapezoid(y, t) / span) if span else float(y[-1]), "final": float(y[-1])}
 
 
+def effective(t, y):
+    """Root of the mean square over time. Exact for the straight lines between the rows: the square of a line from a to b has the mean (a*a + a*b + b*b) / 3."""
+    t, y = np.asarray(t, dtype=float), np.asarray(y, dtype=float)
+    size, span = float(np.abs(y).max()), t[-1] - t[0]
+    if not span or not size:
+        return abs(float(y[-1])) if not span else 0.0
+    a, b = y[:-1] / size, y[1:] / size
+    return size * float(np.sqrt(max(0.0, np.sum((a * a + a * b + b * b) / 3 * np.diff(t)) / span)))
+
+
+def value_at(t, y, moment):
+    """(before, after) at one moment. The two differ only where the signal jumps. None outside the recorded time."""
+    if not t[0] <= moment <= t[-1]:
+        return None
+    first, last = int(np.searchsorted(t, moment, "left")), int(np.searchsorted(t, moment, "right"))
+    if last > first:
+        return float(y[first]), float(y[last - 1])
+    k = first - 1
+    value = float(y[k] + (y[k + 1] - y[k]) * ((moment - t[k]) / (t[k + 1] - t[k])))
+    return value, value
+
+
 def step_info(t, y, final=None, start=None, band=0.02):
     """Overshoot in percent, peak time, rise time from 10 to 90 percent, and settling time to a band around the final value.
 

@@ -177,9 +177,19 @@ def test_pages_views_and_csv_hold_the_values_of_the_file(client):
         rows, first = rows + page["rows"], page["next"]
     assert np.array_equal(np.array(rows), raw) and page["total"] == len(raw)
     a, b = raw[len(raw) // 4, 0], raw[len(raw) // 2, 0]
-    part = raw[(raw[:, 0] >= a) & (raw[:, 0] <= b)]
+    inside = np.flatnonzero((raw[:, 0] >= a) & (raw[:, 0] <= b))
+    part = raw[inside[0] - 1:inside[-1] + 2]                # and one row on either side, so that the line reaches the edges
     seen = client.get(f"{address}/view", params={"signal": label, "points": 5, "start_s": a, "stop_s": b}).json()["signals"][0]
-    assert len(seen["t"]) <= 10 and max(seen["y"]) == part[:, 1].max() and min(seen["y"]) == part[:, 1].min()
+    assert len(seen["t"]) <= 12 and max(seen["y"]) == part[:, 1].max() and min(seen["y"]) == part[:, 1].min()
+    # Readings come from the raw rows of the range alone, whatever the screen shows.
+    middle, rows_ = (a + b) / 2, raw[inside]
+    got = client.get(f"{address}/readings", params={"signal": [label, full.labels[1]], "start_s": a, "stop_s": b, "at": [middle, 99.0]}).json()["signals"]
+    assert [g["label"] for g in got] == full.labels[:2] and got[0]["rows"] == len(rows_)
+    assert got[0]["summary"]["maximum"] == rows_[:, 1].max() and got[0]["summary"]["mean"] == pytest.approx(np.trapezoid(rows_[:, 1], rows_[:, 0]) / (rows_[-1, 0] - rows_[0, 0]), rel=1e-12)
+    assert got[0]["at"][0]["before"] == pytest.approx(np.interp(middle, raw[:, 0], raw[:, 1]), rel=1e-12) and got[0]["at"][1] == {"t": 99.0, "before": None, "after": None}
+    for more in ({"band": 0}, {"band": 2}, {"at": "nan"}, {"start_s": "inf"}):
+        assert client.get(f"{address}/readings", params={"signal": label} | more).status_code == 422, more
+    assert client.get(f"{address}/view", params={"signal": label, "start_s": "nan"}).status_code == 422
     text = client.get(f"{address}/csv")
     table = list(csv.reader(io.StringIO(text.text)))
     assert table[0][0] == "t in s" and np.array_equal(np.array(table[1:], dtype=float), raw) and "attachment" in text.headers["content-disposition"]

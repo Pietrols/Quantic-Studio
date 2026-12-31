@@ -54,3 +54,21 @@
 .library .circuit-icon { width: 30px; height: 26px; }
 .circuit-icon .body { fill: var(--canvas); stroke: var(--ink); stroke-width: 2; }
 .circuit-icon text { font-size: 16px; fill: var(--ink); stroke: none; }
+.circuit-results { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.circuit-results > .bar select { max-width: 330px; }
+.circuit-results .run { flex: 1; min-height: 480px; display: flex; flex-direction: column; }
+.scope { flex: 1 1 320px; min-height: 260px; overflow: auto; margin: 0 8px; }
+.scope svg { display: block; touch-action: pan-y; cursor: crosshair; outline-offset: -2px; user-select: none; }
+.scope-tools { flex: none; border-top: 1px solid var(--line); }
+.circuit-results .time { width: 88px; }
+.readings { flex: none; overflow-x: auto; padding: 0 8px 10px; }
+.readings td { white-space: nowrap; text-align: right; }
+.readings td:nth-child(2) { text-align: left; }
+.readings th { white-space: nowrap; }
+.readings .second th, .readings .second td { font-weight: 400; color: var(--muted); }
+.circuit-results .differences { flex: none; padding: 0 8px 14px; }
+.circuit-results .differences summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
+.circuit-results .run > .message, .circuit-results .run > .error { margin: 6px 8px; }
+.circuit-results .notices { list-style: none; margin: 4px 8px; padding: 0; }
+.circuit-results .notices li { border-left: 3px solid var(--warning); padding-left: 8px; }
+.circuit-results .notices .error { border-color: var(--error); }

@@ -1,17 +1,20 @@
 /** What the circuit screens hold beside the document: selection, the catalogue, ports and the messages of the check. The document itself lives in the workbench. */
 import { useSyncExternalStore } from "react";
-import { api, ApiError, type Diagnostic } from "../api";
+import { api, ApiError, follow, type CircuitRun, type Diagnostic, type Envelope, type Same } from "../api";
 import { bench, describe } from "../store";
 import { arrange, boxOf, freePlace, shapeOf, snap, type Point } from "./geometry";
-import { EMPTY_CIRCUITS, addElement, clip, connect, copyCircuit, endKey, freshId, fromFile, lostWires, newCircuit, paste, place, put, removeParts, replaceElement, sheetOf, systemOf, type Circuit, type CircuitsDoc, type Clip, type Element, type End, type Kind, type Port, type PortKind, type Sym } from "./model";
+import { EMPTY_CIRCUITS, addElement, inputKey, clip, connect, copyCircuit, endKey, freshId, fromFile, lostWires, newCircuit, paste, place, put, removeParts, replaceElement, sheetOf, systemOf, type Circuit, type CircuitsDoc, type Clip, type Element, type End, type Kind, type Port, type PortKind, type Sym } from "./model";
 
 export type CircuitDialog = { kind: "element"; id: string; field?: string } | { kind: "connect"; from: End | null } | { kind: "new" } | { kind: "rename" } | { kind: "remove" } | { kind: "parameters" } | { kind: "solver"; field?: string } | { kind: "import" };
 export type Problem = Diagnostic & { element: string | null; field: string };
+export type Listed = { envelope: Envelope; freshness: string };
+export type Shown = { circuit: string; run: CircuitRun };
 type State = {
   circuitId: string; selected: string[]; wires: string[]; dialog: CircuitDialog | null; kinds: Kind[]; ports: Record<string, Port[]>; placing: string | null;
   problems: Record<string, Diagnostic[]>; form: Diagnostic[]; checked: CircuitsDoc | null; checking: boolean; focus: { id: string; tick: number } | null; said: string;
+  page: "sheet" | "results"; running: { id: string; circuit: string; state: string; done: number; cancelling: boolean } | null; runs: Record<string, Listed[]>; keys: Record<string, string | null>; shown: Shown | null; beside: Shown | null; axes: Record<string, Record<string, number>>;
 };
-const START: State = { circuitId: "", selected: [], wires: [], dialog: null, kinds: [], ports: {}, placing: null, problems: {}, form: [], checked: null, checking: false, focus: null, said: "" };
+const START: State = { circuitId: "", selected: [], wires: [], dialog: null, kinds: [], ports: {}, placing: null, problems: {}, form: [], checked: null, checking: false, focus: null, said: "", page: "sheet", running: null, runs: {}, keys: {}, shown: null, beside: null, axes: {} };
 const UNKNOWN: Kind = { type: "", title: "Unknown element", group: "", signal: false, ports: [], shaped: false, fields: [], equation: "", fidelity: "" };
 
 /** The block of this sheet that a message speaks of, and its field. Messages about a block inside a subsystem belong to the subsystem here. */
@@ -30,6 +33,9 @@ class Circuits {
   private of: string | null = null;
   private held: Clip | null = null;
   private loading = false;
+  private starting = false;
+  private opened = 0;
+  private asked = new Map<string, number>();
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   set(next: Partial<State>) { this.state = { ...this.state, ...next }; this.listeners.forEach((l) => l()); }
   get doc(): CircuitsDoc { return bench.state.doc?.circuits ?? EMPTY_CIRCUITS; }
@@ -143,7 +149,7 @@ class Circuits {
   }
 
   // Circuits of the project --------------------------------------------------------------------
-  choose(id: string) { this.set({ circuitId: id, selected: [], wires: [], placing: null, dialog: null }); bench.set({ view: "circuits" }); }
+  choose(id: string) { this.set({ circuitId: id, selected: [], wires: [], placing: null, dialog: null, shown: null, beside: null }); bench.set({ view: "circuits" }); }
   private insert(c: Circuit) { bench.commit({ circuits: { ...this.doc, circuits: [...this.doc.circuits, c] } }, { view: "circuits" }); this.choose(c.model.model_id); }
   create(name: string) { this.insert(newCircuit(this.doc, name)); }
   duplicate() { if (this.circuit) this.insert(copyCircuit(this.doc, this.circuit)); }
@@ -195,6 +201,83 @@ class Circuits {
     else if (p.element_ref?.element_type === "parameters") this.set({ dialog: { kind: "parameters" } });
     bench.set({ view: "circuits" });
   }
+  // Runs ------------------------------------------------------------------------------------------
+  /** Follows a job to its stored end. Null when another project was opened meanwhile. */
+  private async finished<T>(run_id: string, ask: () => Promise<T>): Promise<T | null> {
+    const project = bench.state.project!, still = () => project === bench.state.project, mine = () => still() && this.state.running?.id === run_id;
+    try {
+      return await follow(project, run_id, (event) => {
+        if (!mine()) return;
+        if (event.type === "state") this.set({ running: { ...this.state.running!, state: event.state } });
+        if (event.type === "progress" && event.done !== this.state.running!.done) this.set({ running: { ...this.state.running!, done: event.done } });
+      }, ask, still);
+    } finally { if (mine()) this.set({ running: null }); }
+  }
+  async run() {
+    if (this.state.running || this.starting || !this.circuit) return;      // a second key press while the first one saves or starts
+    this.starting = true;
+    try { await this.begin(this.id); } catch (e) { this.complain(e); } finally { this.starting = false; }
+  }
+  private async begin(circuit: string) {
+    if (bench.dirty && !(await bench.save())) return;
+    const project = bench.state.project!, name = this.circuit!.model.name;
+    if (this.id !== circuit) return;
+    const { run_id } = await api.circuits.run(project, circuit, bench.state.etags.circuits);
+    if (project !== bench.state.project) return;
+    this.set({ running: { id: run_id, circuit, state: "queued", done: 0, cancelling: false } });
+    this.starting = false;
+    const found = await this.finished(run_id, () => api.circuits.result(project, circuit, run_id));
+    if (!found) return;
+    await this.refreshRuns(circuit);
+    if (project !== bench.state.project) return;
+    this.opened += 1;
+    const e = found.envelope, before = this.state.shown;
+    // The run before stays beside the new one when the user compares.
+    if (this.id === circuit && found.waveforms) this.set({ page: "results", shown: { circuit, run: found }, ...(this.state.beside && before?.circuit === circuit ? { beside: before } : {}) });
+    for (const d of e.diagnostics) bench.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), null, () => { this.choose(circuit); this.goTo({ ...d, ...placeOf(this.circuit!, d) }); });
+    bench.say(e.valid_result ? "info" : e.lifecycle === "cancelled" ? "warning" : "error", `${name}: ${outcome(e)}`);
+    this.say(outcome(e));
+  }
+  async cancel() {
+    const { running } = this.state;
+    if (!running) return;
+    this.set({ running: { ...running, cancelling: true } });
+    try { await api.cancel(bench.state.project!, running.id); } catch (e) { this.complain(e); }
+  }
+  /** Calculates a stored run again from its own copy of the model and compares every number. */
+  async replay(circuit: string, run: string): Promise<Same | null> {
+    if (this.state.running || this.starting) return null;
+    this.starting = true;
+    let found: Awaited<ReturnType<typeof api.circuits.replay>> | null;
+    try {
+      const project = bench.state.project!, { run_id } = await api.circuits.startReplay(project, circuit, run);
+      if (project !== bench.state.project) return null;
+      this.set({ running: { id: run_id, circuit, state: "queued", done: 0, cancelling: false } });
+      found = await this.finished(run_id, () => api.circuits.replay(project, run_id));
+    } finally { this.starting = false; }
+    if (found && !found.result) throw new ApiError(409, found.envelope.diagnostics.length ? found.envelope.diagnostics : [{ code: "CANCELLED", message: "The run was cancelled", severity: "error", element_ref: null }]);
+    return found?.result ?? null;
+  }
+  async show(run: string, where: "shown" | "beside" = "shown") {
+    const project = bench.state.project!, circuit = this.id, turn = (this.opened += 1);
+    try {
+      const found = await api.circuits.result(project, circuit, run);
+      if (project === bench.state.project && circuit === this.id && turn === this.opened) this.set({ page: "results", [where]: { circuit, run: found } });
+    } catch (e) { this.complain(e); }
+  }
+  /** Whether a run still belongs to the circuit on the screen, saved or not. */
+  fresh(circuit: string, run: string) { const key = this.state.keys[run], c = this.doc.circuits.find((x) => x.model.model_id === circuit); return !!key && !!c && key === inputKey(c.model); }
+  async refreshRuns(circuit = this.id) {
+    const project = bench.state.project, place = `${project}/${circuit}`, turn = (this.asked.get(place) ?? 0) + 1, saved = bench.state.saved?.circuits.circuits.find((c) => c.model.model_id === circuit);
+    if (!project || !saved) return;
+    this.asked.set(place, turn);
+    try {
+      const { runs } = await api.circuits.runs(project, circuit);
+      if (project !== bench.state.project || this.asked.get(place) !== turn) return;    // only the last question counts
+      const key = inputKey(saved.model);
+      this.set({ runs: { ...this.state.runs, [circuit]: runs }, keys: { ...this.state.keys, ...Object.fromEntries(runs.map((r) => [r.envelope.run_id, r.freshness === "current" ? key : null])) } });
+    } catch (e) { if (!(e instanceof ApiError && e.status === 404)) this.complain(e); }
+  }
   /** All problems of the circuit as lines of the output window. */
   tellProblems() {
     const c = this.circuit;
@@ -202,6 +285,10 @@ class Circuits {
     for (const p of this.problems) bench.say(p.severity === "error" ? "error" : "warning", describe(p), null, () => this.goTo(p));
     bench.say("info", this.state.checking || this.state.checked !== this.doc ? "The check is still running" : this.problems.length ? `${c.model.name}: ${this.problems.length} problem${this.problems.length === 1 ? "" : "s"}` : `${c.model.name}: complete, it can run`);
   }
+}
+export function outcome(e: Envelope) {
+  if (e.lifecycle !== "completed") return e.lifecycle;
+  return e.valid_result ? "run completed" : "stopped before the end";
 }
 /** Ports depend on the type and the fields only, so an answer stays right through undo and redo. */
 export const shapeKey = (e: Element) => `${e.type}|${e.system ?? ""}|${JSON.stringify(e.parameters ?? {})}`;

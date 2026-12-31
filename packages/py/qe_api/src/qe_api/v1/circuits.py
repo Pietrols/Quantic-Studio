@@ -7,6 +7,7 @@ results/circuit.<id>/<run>.waves/      its waveforms: raw values in chunks, with
 import csv
 import io
 import json
+import math
 import shutil
 import sys
 from functools import lru_cache
@@ -27,6 +28,7 @@ from qe_circuit.project import (
     element_ports,
     find,
     input_hash,
+    readings,
     rows,
     run_circuit,
     validate_document,
@@ -273,7 +275,19 @@ def register(api, store, jobs, lock):
         """Signals for a screen: the least and the greatest value of each group of rows, so no spike is hidden at any zoom."""
         if not 2 <= points <= MOST_POINTS or len(signal) > MOST_SIGNALS:
             raise fail(422, "PAGE_RANGE", f"Ask for 2 to {MOST_POINTS} points of at most {MOST_SIGNALS} signals", run_id, "points", "run")
+        if any(v is not None and not math.isfinite(v) for v in (start_s, stop_s)):
+            raise fail(422, "PAGE_RANGE", "Times are finite numbers", run_id, "start_s", "run")
         return {"signals": reading(view, run_id, waves(project, identifier, run_id), signal, points, start_s, stop_s)}
+
+    @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/readings")
+    def read(project: str, identifier: str, run_id: str, signal: list[str] = Query(), start_s: float | None = None, stop_s: float | None = None, band: float = 0.02, final: float | None = None,
+             at: list[float] = Query(default=[])):
+        """Least, greatest, mean, effective and final value, the figures of a step response, and the values at the times `at`: all from the raw values."""
+        if len(signal) > MOST_SIGNALS or len(at) > MOST_SIGNALS:
+            raise fail(422, "PAGE_RANGE", f"Ask for at most {MOST_SIGNALS} signals and times", run_id, "signal", "run")
+        if not 0 < band < 1 or any(v is not None and not math.isfinite(v) for v in (start_s, stop_s, final, *at)):
+            raise fail(422, "PAGE_RANGE", "The band is a part between 0 and 1, and times and the final value are finite", run_id, "band", "run")
+        return {"signals": reading(readings, run_id, waves(project, identifier, run_id), signal, start_s, stop_s, band, final, tuple(at))}
 
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/rows")
     def page(project: str, identifier: str, run_id: str, first: int = 0, count: int = 1000):

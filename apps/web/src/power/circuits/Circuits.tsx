@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { describe, useBench } from "../store";
 import { Canvas } from "./Canvas";
 import { CircuitDialogs } from "./Dialogs";
+import { Results } from "./Results";
+import { Tabs } from "../dialogs/Modal";
 import { circ, useCircuits } from "./store";
 import "./circuits.css";
 
@@ -15,9 +17,11 @@ export function Circuits() {
       {doc.circuits.length > 0 && <label>Circuit <select aria-label="Circuit" value={circ.id} onChange={(e) => circ.choose(e.target.value)}>{doc.circuits.map((x) => <option key={x.model.model_id} value={x.model.model_id}>{x.model.name}</option>)}</select></label>}
       <button onClick={open("new")}>New circuit</button><button onClick={open("import")}>From file</button>
       {c && <><span className="gap" /><button onClick={open("parameters")}>Parameters</button><button onClick={open("solver")}>Settings of the run</button><span className="gap" />
-        <button disabled={!doc.circuits.length} onClick={() => circ.set({ dialog: { kind: "connect", from: null } })}>Draw a line</button><button disabled={!some} onClick={() => circ.turn("rotate")}>Turn</button><button disabled={!some} onClick={() => circ.turn("mirror")}>Mirror</button><button disabled={!some && !state.wires.length} onClick={() => circ.remove()}>Delete</button></>}
+        {state.page === "sheet" && <><button disabled={!doc.circuits.length} onClick={() => circ.set({ dialog: { kind: "connect", from: null } })}>Draw a line</button><button disabled={!some} onClick={() => circ.turn("rotate")}>Turn</button><button disabled={!some} onClick={() => circ.turn("mirror")}>Mirror</button><button disabled={!some && !state.wires.length} onClick={() => circ.remove()}>Delete</button><span className="gap" /></>}
+        <button className="primary" disabled={!!state.running} onClick={() => void circ.run()}>Run</button>{state.running && <span className="running"><progress max={100} value={state.running.done} aria-label="Simulated time" /> {state.running.state === "queued" ? "waiting" : `${state.running.done} %`}<button disabled={state.running.cancelling} onClick={() => void circ.cancel()}>{state.running.cancelling ? "Stopping" : "Cancel"}</button></span>}</>}
     </div>
-    {c ? <><Canvas />
+    {c && <Tabs label="Pages of the circuit" value={state.page} onChange={(page) => circ.set({ page })} tabs={[["sheet", "Drawing"], ["results", "Signals"]]} />}
+    {c && state.page === "results" ? <Results /> : c ? <><Canvas />
       <section className="circuit-problems" aria-label="Problems of the circuit"><h2>{old ? "Checking" : problems.length ? `${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Complete: this circuit can run"}</h2>
         {problems.length > 0 && <ul>{problems.map((p, k) => <li key={`${k}${p.message}`}><button className="link" onClick={() => circ.goTo(p)}>{describe(p).replace(new RegExp(`^${circ.system}/`), "")}</button></li>)}</ul>}</section></>
       : <div className="empty"><p>A circuit is a drawing that can be simulated: a control loop first, and electric circuits later.</p><button className="primary" onClick={open("new")}>New circuit</button></div>}
