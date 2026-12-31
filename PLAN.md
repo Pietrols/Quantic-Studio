@@ -1605,7 +1605,7 @@ Change record: none
 
 ### WP-5.09 Structured Text editor and debugger
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b19a843 | 2026-12-31
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.04, WP-5.08
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/plc-debugger.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
