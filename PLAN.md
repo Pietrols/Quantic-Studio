@@ -1679,7 +1679,7 @@ Authorized by Peter on 2026-12-31 ("Get started, keep going until you're done wi
 
 ### WP-6.91 Delivery of batch 1: signal engine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: none
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only), `contracts/simulation/**`, `packages/py/qe_core/src/qe_core/simulation/**`, `packages/py/qe_core/tests/simulation/**`, `packages/ts/contracts/**`, `docs/contracts/simulation-v1.md`, `docs/contracts/proposals/cc-24-simulation-v1.md`, `pyproject.toml`, `uv.lock`
@@ -1693,7 +1693,7 @@ Change record: none
 
 ### WP-6.00 Research register and speed benchmark
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-2.27 (Done, see archive)
 Owned paths: those of WP-6.91
@@ -1705,7 +1705,7 @@ Change record: none
 
 ### WP-6.01 Contract Change CC-24: simulation model v1
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.00
 Owned paths: those of WP-6.91
@@ -1717,7 +1717,7 @@ Change record: none
 
 ### WP-6.02 Model compiler
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.01
 Owned paths: those of WP-6.91
@@ -1729,7 +1729,7 @@ Change record: none
 
 ### WP-6.03 Waveform store
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.01
 Owned paths: those of WP-6.91
@@ -1741,7 +1741,7 @@ Change record: none
 
 ### WP-6.05 Fixed-step solvers, first blocks and terminal runner
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.02
 Owned paths: those of WP-6.91
@@ -1753,7 +1753,7 @@ Change record: none
 
 ### WP-6.06 Parameters and expressions
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.02
 Owned paths: those of WP-6.91
@@ -1765,7 +1765,7 @@ Change record: none
 
 ### WP-6.10 Variable-step and stiff solvers
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.05
 Owned paths: those of WP-6.91
@@ -1777,7 +1777,7 @@ Change record: none
 
 ### WP-6.11 Discrete and multirate systems
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.05
 Owned paths: those of WP-6.91
@@ -1789,7 +1789,7 @@ Change record: none
 
 ### WP-6.12 Algebraic loops
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.02, WP-6.10
 Owned paths: those of WP-6.91
@@ -1801,7 +1801,7 @@ Change record: none
 
 ### WP-6.13 Events and discontinuities
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 1d7cd30 | 2026-12-31
 Lane: E (Claude), in WP-6.91
 Depends on: WP-6.10, WP-6.11
 Owned paths: those of WP-6.91

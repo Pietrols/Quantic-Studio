@@ -15,6 +15,7 @@ members = [
     "packages/py/qe_api",
     "packages/py/qe_plc",
     "packages/py/qe_pv",
+    "packages/py/qe_circuit",
 ]
 
 [tool.uv.sources]
@@ -25,6 +26,7 @@ qe-cli = { workspace = true }
 qe-api = { workspace = true }
 qe-plc = { workspace = true }
 qe-pv = { workspace = true }
+qe-circuit = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -38,6 +40,7 @@ dev = [
     "qe-api",
     "qe-plc",
     "qe-pv",
+    "qe-circuit",
     "httpx>=0.27,<1",
     "pypdf>=6,<7",
 ]

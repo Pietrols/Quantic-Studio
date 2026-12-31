@@ -1,0 +1,226 @@
+{
+ "schema_version": "1.0.0",
+ "model_id": "sampled-speed-loop",
+ "name": "Sampled speed loop with a drive limit",
+ "root_system": "main",
+ "systems": [
+  {
+   "id": "main",
+   "elements": [
+    {
+     "id": "reference",
+     "type": "pulse",
+     "parameters": {
+      "period": 4,
+      "duty": 0.5,
+      "high": 1,
+      "low": 0.2
+     }
+    },
+    {
+     "id": "error",
+     "type": "sum",
+     "parameters": {
+      "signs": "+-"
+     }
+    },
+    {
+     "id": "sampler",
+     "type": "zero_order_hold",
+     "parameters": {
+      "sample_time": "1/20"
+     }
+    },
+    {
+     "id": "proportional",
+     "type": "gain",
+     "parameters": {
+      "gain": 3
+     }
+    },
+    {
+     "id": "integral",
+     "type": "discrete_integrator",
+     "parameters": {
+      "gain": 6,
+      "sample_time": "1/20",
+      "method": "backward",
+      "lower": -2,
+      "upper": 2
+     }
+    },
+    {
+     "id": "add",
+     "type": "sum",
+     "parameters": {
+      "signs": "++"
+     }
+    },
+    {
+     "id": "drive_limit",
+     "type": "saturation",
+     "parameters": {
+      "lower": -2,
+      "upper": 2
+     }
+    },
+    {
+     "id": "motor",
+     "type": "transfer_function",
+     "parameters": {
+      "numerator": "[1]",
+      "denominator": "[0.5 1]"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "scope",
+     "parameters": {
+      "label": "speed"
+     }
+    },
+    {
+     "id": "command",
+     "type": "scope",
+     "parameters": {
+      "label": "command"
+     }
+    },
+    {
+     "id": "wanted",
+     "type": "scope",
+     "parameters": {
+      "label": "reference"
+     }
+    }
+   ],
+   "lines": [
+    {
+     "id": "l0",
+     "from": {
+      "element": "reference",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "error",
+       "port": "in1"
+      },
+      {
+       "element": "wanted",
+       "port": "in"
+      }
+     ]
+    },
+    {
+     "id": "l1",
+     "from": {
+      "element": "error",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "sampler",
+       "port": "in"
+      }
+     ]
+    },
+    {
+     "id": "l2",
+     "from": {
+      "element": "sampler",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "proportional",
+       "port": "in"
+      },
+      {
+       "element": "integral",
+       "port": "in"
+      }
+     ]
+    },
+    {
+     "id": "l3",
+     "from": {
+      "element": "proportional",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "add",
+       "port": "in1"
+      }
+     ]
+    },
+    {
+     "id": "l4",
+     "from": {
+      "element": "integral",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "add",
+       "port": "in2"
+      }
+     ]
+    },
+    {
+     "id": "l5",
+     "from": {
+      "element": "add",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "drive_limit",
+       "port": "in"
+      }
+     ]
+    },
+    {
+     "id": "l6",
+     "from": {
+      "element": "drive_limit",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "motor",
+       "port": "in"
+      },
+      {
+       "element": "command",
+       "port": "in"
+      }
+     ]
+    },
+    {
+     "id": "l7",
+     "from": {
+      "element": "motor",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "speed",
+       "port": "in"
+      },
+      {
+       "element": "error",
+       "port": "in2"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "solver": {
+  "method": "rk45",
+  "stop_s": 8
+ },
+ "description": "A digital PI controller sampled 20 times per second drives a motor. The command moves in steps; the speed does not."
+}
