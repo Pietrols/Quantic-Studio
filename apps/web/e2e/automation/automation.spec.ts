@@ -263,15 +263,19 @@ test("write with completion, stop at a breakpoint, step through two programs, wa
   await expect(where).toContainText("before line 2 of AlarmHorn"); await expect(horn).toBeVisible();
   // Hold an input: from the next scan the horn is acknowledged all the time.
   await session.getByRole("button", { name: "Hold HornAck" }).click(); await session.getByLabel("Held value of HornAck").selectOption("true");
-  await expect(page.getByText("1 override: HornAck = TRUE.")).toBeVisible();
+  const banner = page.getByRole("status", { name: "Overrides" }); await expect(banner).toContainText("HornAck = TRUE acts from the next scan");
   const tags = session.getByRole("table", { name: "Tags of the session" }), ack = tags.getByRole("row", { name: /HornAck/ });
   await page.getByRole("button", { name: "Next scan" }).click(); await expect(ack.getByRole("cell").nth(1)).toHaveText("FALSE");
-  await page.getByRole("button", { name: "Next scan" }).click(); await expect(ack.getByRole("cell").nth(1)).toHaveText("TRUEheld");
+  await page.getByRole("button", { name: "Next scan" }).click(); await expect(ack.getByRole("cell").nth(1)).toHaveText("TRUEheld at TRUE"); await expect(banner).toContainText("HornAck = TRUE acts.");
+  // Released inside a scan it acts until the scan ends, and the banner says so.
+  await page.getByRole("button", { name: "Step into" }).click(); await page.getByRole("button", { name: "Release all" }).click(); await expect(banner).toContainText("HornAck = TRUE is released but still acts until the next scan");
+  await shot(page, "7-released"); await page.getByRole("button", { name: "Back" }).click(); await session.getByRole("button", { name: "Hold HornAck" }).click(); await expect(banner).toContainText("HornAck = TRUE acts.");
   await page.getByRole("button", { name: "Continue" }).click(); await expect(where).toHaveText("Finished: 72 of 72 scans, 7200 ms");
   await expect(page.getByRole("img", { name: "Watched values from 0 to 7200 ms" })).toBeVisible();
   await shot(page, "7-held");
   await page.getByRole("button", { name: "Release all" }).click();
   // Another text: the values on the screen belong to the old one, and the session says so.
+  await units.getByRole("button", { name: /AlarmHorn/ }).click();
   await horn.fill(`${before}\n`);
   await expect(page.getByText("The program or the study changed after this session began.")).toBeVisible(); await expect(page.getByRole("button", { name: "Step into" })).toBeDisabled();
   await shot(page, "7-old");

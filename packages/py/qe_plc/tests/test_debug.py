@@ -125,12 +125,36 @@ def test_a_session_walked_to_its_end_gives_the_stored_values(number, command):
         row["events"] = [e for e in row["events"] if e["time_ms"] <= row["duration_ms"]]
     s, result, ours, stored = walked(EXAMPLE["model"], row, command)
     assert s.now["status"] == "finished" and s.now["scan"] == result["scans"]
-    if row["kind"] == "scan":  # a variable keeps an input from the end of the scan that read it; the study counts it from the start
-        inputs = {f"{result['instance_name']}.{x['name']}" for x in result["signals"] if x["role"] == "input"}
-        T = result["period_ms"]
-        ours = {n: [[max(0, t - T) if n in inputs else t, v] for t, v in c] for n, c in ours.items()}
-        ours = {n: c[1:] if len(c) > 1 and c[0][0] == c[1][0] else c for n, c in ours.items()}
     assert ours == stored
+
+
+def starter_as_task():
+    """The study of the motor starter as a study of its whole task."""
+    row = {k: v for k, v in EXAMPLE["studies"][0].items() if k != "instance_id"}
+    task = next(i["task_id"] for c in EXAMPLE["model"]["controllers"] for r in c["resources"] for i in r["program_instances"] if i["id"] == EXAMPLE["studies"][0]["instance_id"])
+    return {**row, "kind": "controller", "task_id": task}
+
+
+@pytest.mark.parametrize("row", [*EXAMPLE["studies"], starter_as_task()], ids=lambda r: f"{r['id']}-{r['kind']}")
+def test_one_answer_has_the_points_of_the_study_as_they_are(row):
+    # Nothing is shifted, joined or left out here: this is what the user sees.
+    result, trace, _ = run_study(EXAMPLE["model"], row)
+    single = {f"{result['instance_name']}.{x['name']}" if row["kind"] == "scan" else x["name"]: x["changes"] for x in trace["signals"] if x["role"] != "process"}
+    now = Session(EXAMPLE["model"], row, watch=list(single))("continue").now
+    assert now["status"] == "finished" and {w["name"]: w["changes"] for w in now["watch"]} == single and any(len(c) > 1 for c in single.values())
+
+
+def test_the_times_of_inputs_outputs_and_values_between_programs():
+    m, row = model([COUNT, TWICE], PAIR, TAGS), study(500, [event(200, "t-Go", True)])
+    names = ["Go", "Count_1.Go", "N", "Count_1.N", "Twice_1.X", "D"]
+    s = Session(m, row, watch=names)("continue")
+    # Go is read in the scan at 200 ms; N is ready at its end. Twice comes after Count and has N in the same scan.
+    got = {w["name"]: w["changes"] for w in s.now["watch"]}
+    assert got["Go"] == got["Count_1.Go"] == [[0, False], [200, True]]
+    assert got["N"] == got["Count_1.N"] == got["Twice_1.X"] == [[0, 0], [300, 1], [400, 2], [500, 3]] and got["D"] == [[0, 0], [300, 2], [400, 4], [500, 6]]
+    # In the other order Twice has it one scan later.
+    late = Session(model([COUNT, TWICE], PAIR, TAGS, order=["Twice", "Count"]), row, watch=["Twice_1.X"])("continue")
+    assert late.now["watch"][0]["changes"] == [[0, 0], [400, 1], [500, 2]]
 
 
 def test_the_motor_starter_moves_in_a_session_as_in_the_study():
@@ -223,7 +247,7 @@ def test_an_override_acts_from_the_next_scan_and_the_outside_comes_back_after_it
     s = Session(m, row)("scan")("into")
     plain = s.now
     s("stay", forces=force("t-Go", True))
-    assert s.now == {**plain, "reason": "stay"}  # nothing changes inside the scan that has begun
+    assert s.now == {**plain, "reason": "stay", "forces": [{"target_id": "t-Go", "value": True, "acting": False}]}  # nothing changes inside the scan that has begun
     s("scan", forces=force("t-Go", True))
     assert (s.at, s.tag("Go"), s.tag("N")) == (("boundary", 2), False, 0)
     s("scan", forces=force("t-Go", True))
@@ -234,6 +258,24 @@ def test_an_override_acts_from_the_next_scan_and_the_outside_comes_back_after_it
     assert (s.tag("Go"), s.tag("N"), any(t["forced"] for t in s.now["tags"])) == (True, 2, False)
     s("scan")
     assert (s.tag("Go"), s.tag("N")) == (False, 2)
+
+
+def test_an_answer_says_which_overrides_act():
+    s = Session(model([COUNT, TWICE], PAIR, TAGS), study(900))
+    acting = lambda: ([f["acting"] for f in s.now["forces"]], next(t.get("held") for t in s.now["tags"] if t["name"] == "N"))  # noqa: E731
+    s("stay", forces=force("t-N", 7))
+    assert acting() == ([False], None)
+    s("into", forces=force("t-N", 7))
+    assert acting() == ([True], 7)
+    s("into", forces=force("t-N", 8))  # changed inside the scan: the old one still acts
+    assert acting() == ([False], 7)
+    s("into")  # released inside the scan
+    assert acting() == ([], 7)
+    s("scan", forces=force("t-N", 8))
+    s("scan", forces=force("t-N", 8))
+    assert acting() == ([True], 8)
+    s("scan")
+    assert acting() == ([], None)
 
 
 def test_a_program_can_change_a_held_tag_inside_the_scan_but_not_outside():

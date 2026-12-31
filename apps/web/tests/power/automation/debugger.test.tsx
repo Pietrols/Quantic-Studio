@@ -4,8 +4,8 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../../../src/power/api";
 import { besideOf } from "../../../src/power/automation/Code";
-import { whereText } from "../../../src/power/automation/Debugger";
-import { longer, walker, type Answer, type Question } from "../../../src/power/automation/debugger";
+import { DebugBar, holdText, whereText } from "../../../src/power/automation/Debugger";
+import { holds, longer, walker, type Answer, type Question } from "../../../src/power/automation/debugger";
 import type { AutomationDoc, Model, Unit } from "../../../src/power/automation/model";
 import { Programs } from "../../../src/power/automation/Programs";
 import { byLine, complete, indentAfter, moveLines, tokens, type Symbols } from "../../../src/power/automation/st";
@@ -62,7 +62,7 @@ describe("completion", () => {
   });
 });
 
-const answer = (more: Partial<Answer> = {}): Answer => ({ status: "boundary", reason: null, scan: 0, scans: 72, period_ms: 100, time_ms: 0, state: "s0", place: null, fault: null, program: null, tags: [], watch: [], breakpoints: [], diagnostics: [],
+const answer = (more: Partial<Answer> = {}): Answer => ({ status: "boundary", reason: null, scan: 0, scans: 72, period_ms: 100, time_ms: 0, state: "s0", place: null, fault: null, program: null, tags: [], forces: [], watch: [], breakpoints: [], diagnostics: [],
   frames: [{ unit_id: "tank", unit_name: "TankPump", path: "TankPump_1", span: null, variables: [], beside: [] }, { unit_id: "horn", unit_name: "AlarmHorn", path: "AlarmHorn_1", span: null, variables: [], beside: [{ line: 2, name: "NewAlarm", value: { Q: true } }, { line: 3, name: null, value: true }, { line: 3, name: "Horn", value: true }] }], ...more });
 const open = async (first = answer()) => {
   const doc = example(), asked: Question[] = [], waiting: ((a: Answer | ApiError) => void)[] = [];
@@ -114,6 +114,26 @@ describe("a session", () => {
     walker.force(row, true); walker.force(row, false); expect(plc.state.forces).toEqual([{ target_id: "t", name: "T", value: false }]);
     void walker.start("tank-horn"); await reply(answer()); expect(plc.state.forces).toHaveLength(1); void walker.start("tank-level"); await reply(answer()); expect(plc.state.forces).toHaveLength(0);
     walker.force(row, true); walker.force({ ...row, port: "x" }, true); walker.release(row); expect(plc.state.forces).toMatchObject([{ port: "x" }]); walker.stop(); expect(plc.state.forces).toHaveLength(0);
+  });
+  it("names every override that acts, waits, changes or is released, at each position", async () => {
+    const { reply } = await open(), row = { target_id: "tag-horn-ack", name: "HornAck", role: "input" as const, type: "BOOL", value: false, forced: false };
+    const banner = () => screen.queryByRole("status", { name: "Overrides" })?.textContent ?? null, place = { unit_id: "horn", unit_name: "AlarmHorn", span: [2, 1, 2, 9] as [number, number, number, number] };
+    render(<DebugBar unit={undefined} />); expect(banner()).toBeNull();
+    act(() => walker.force(row, true)); expect(banner()).toContain("HornAck = TRUE acts from the next scan");
+    void walker.go("into"); await reply(answer({ status: "statement", state: "s1", place, tags: [{ ...row, value: true, forced: true, held: true }], forces: [{ target_id: "tag-horn-ack", value: true, acting: true }] }));
+    expect(banner()).toContain("1 override, only in this session: HornAck = TRUE acts. ");
+    act(() => walker.force(row, false)); expect(banner()).toContain("HornAck = TRUE still acts, from the next scan FALSE");
+    fireEvent.click(screen.getByRole("button", { name: "Release all" })); expect(banner()).toContain("HornAck = TRUE is released but still acts until the next scan"); expect(screen.queryByRole("button", { name: "Release all" })).toBeNull();
+    void walker.go("scan"); await reply(answer({ state: "s2", tags: [row] })); expect(banner()).toBeNull();
+    act(() => walker.back()); expect(banner()).toContain("HornAck = TRUE is released but still acts"); // the position before, as it was
+    act(() => walker.back()); expect(banner()).toBeNull();
+  });
+  it("tells overrides apart by their target and by whether a scan follows", () => {
+    const tag = { target_id: "i", port: "v", name: "A.X", role: "input" as const, type: "LINT", value: "1", forced: true, held: "9" };
+    const now = answer({ tags: [tag, { ...tag, port: "w", name: "A.Y", forced: false, held: undefined }], forces: [{ target_id: "i", port: "v", value: "9", acting: true }] });
+    expect(holds(now, [{ target_id: "i", port: "v", name: "A.X", value: "9" }, { target_id: "i", port: "w", name: "A.Y", value: 3 }]).map((h) => h.state)).toEqual(["acts", "waits"]);
+    expect(holds(now, [{ target_id: "i", name: "I", value: "9" }]).map((h) => `${h.name} ${h.state}`)).toEqual(["I waits", "A.X ends"]);
+    expect(holdText({ name: "A", state: "ends", held: 1 }, true)).toBe("A = 1 is released but still acts at this position"); expect(holdText({ name: "A", state: "waits", wanted: 1 }, true)).toBe("A = 1 would act after a new start");
   });
   it("shows the place, the values of the scan beside their lines and what a fault means", async () => {
     await open(); render(<Programs />);

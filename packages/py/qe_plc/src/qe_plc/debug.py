@@ -15,6 +15,7 @@ import re
 import time
 import zlib
 from bisect import bisect_right
+from types import SimpleNamespace
 
 from qe_core.validation import Outcome
 
@@ -148,6 +149,7 @@ class _Outside:
         self.starters = {p["id"] for p in run["processes"]}
         self.alone = study.get("instance_id")
         self.labels = {tag: label for tag, label, _ in prepared["signals"]}
+        self.asked = []  # (key, engine value) of each override of the question
         self.times, self.values = {}, {}  # target -> times and values of its events
         for at, target, value in run["events"]:
             self.times.setdefault(target, []).append(at)
@@ -188,7 +190,12 @@ class _Outside:
                 if not isinstance(value, bool):
                     raise Refused("FORCE_VALUE", f"forces.{i}", f"The override of {name} {port.replace('_', ' ')} must be true or false")
             found[key] = value
+            self.asked.append((key, value))
         return found
+
+    def echo(self, rows, held):
+        """The overrides of the question, each with whether it acts at the position of the answer."""
+        return [{**row, "acting": key in held and type(held[key]) is type(value) and held[key] == value} for row, (key, value) in zip(rows, self.asked)]
 
     def due(self, cycle):
         """The events that cycle `cycle` samples: after the start of the cycle before, up to its own start."""
@@ -339,6 +346,60 @@ def _beside(machine, path):
             for (line, _), step in sorted(last.items(), key=lambda item: item[0][0])][:ROWS]
 
 
+class _Timeline:
+    """The changes of the watched single values, at the times that a study gives its signals: what comes from outside counts from the
+    start of the scan that reads it, what a program calculates from the end of its scan."""
+
+    def __init__(self, watch, prepared, controller, programs, names):
+        self.watch, self.controller, self.programs, self.names = watch, controller, programs, names
+        self.rows, self.size = [[] for _ in watch], 0
+        roles = {tag: role for tag, _, role in prepared["signals"]}
+        inputs = {(about["instance_name"].upper(), port.upper()): tag for about, program in zip(prepared["about"]["programs"], prepared["run"]["programs"]) for port, tag in program["reads"]}
+        self.sources = []  # for each name: (its tag or None, whether it comes from outside)
+        for text in watch:
+            first = WORD.match(text)
+            name, behind = (first[1].upper(), text[first.end():].lstrip()) if first else ("", "")
+            if name in programs and behind.startswith("."):
+                port = WORD.match(behind, 1)
+                # An input that another program of the task writes changes with that program's values.
+                self.sources.append((None, roles.get(inputs.get((name, port[1].upper() if port else ""))) == "input"))
+            else:
+                self.sources.append((names.get(name), roles.get(names.get(name)) == "input"))
+
+    def _point(self, row, text, at, tags=None):
+        view = self.controller if tags is None else SimpleNamespace(tags=tags, types=self.controller.types)
+        try:
+            value = _look(text, view, self.programs, self.names)[0]
+        except ValueError:
+            return
+        if isinstance(value, (list, dict, *BLOCKS)):
+            return
+        value = R.portable(value)
+        if row and row[-1][0] == at:  # of two values at one moment the last one counts
+            row.pop()
+            self.size -= 1
+        if not row or type(row[-1][1]) is not type(value) or row[-1][1] != value:
+            row.append([at, value])
+            self.size += 1
+
+    def stand(self):
+        """The values where the walk starts."""
+        for row, text in zip(self.rows, self.watch):
+            self._point(row, text, self.controller.time_ms)
+
+    def commit(self, sampled):
+        """The values of the scan that has just ended. `sampled` are the tags that were set at its start."""
+        end = self.controller.time_ms
+        start = end - self.controller.period_ms
+        for row, text, (tag, from_outside) in zip(self.rows, self.watch, self.sources):
+            if from_outside:
+                self._point(row, text, start)
+                continue
+            if tag in sampled:  # an event on a tag that a program writes later in the scan
+                self._point(row, text, start, {**self.controller.tags, tag: sampled[tag]})
+            self._point(row, text, end)
+
+
 # the walk --------------------------------------------------------------------------------------
 def debug(model, study, state=None, command="start", breakpoints=(), forces=(), watch=()) -> Outcome:
     """The answer to one command of a debug session, or diagnostics. `state` is the one of the answer before; `start` needs none."""
@@ -374,37 +435,15 @@ def _answer(model, study, ready, state, command, breakpoints, forces, watch):
         controller = Controller.resume(run, state["checkpoint"], walk)
     if controller.cycles > total or controller.cycles == total and state["statements"]:
         raise DamagedState("The position is behind the end of the study")
-    period, count, before, held = run["period_ms"], state["statements"], state["before"], state["held"]
+    count, before, held = state["statements"], state["before"], state["held"]
     programs = {p["instance_name"].upper(): m for p, (_, m) in zip(prepared["about"]["programs"], controller.programs)}
     names = {label.upper(): tag for tag, label, _ in prepared["signals"] if "." not in tag}
-    read_only = {names[k] for k in names if names[k] not in outside.written}
-    trail = [[] for _ in watch]
-
-    def look(text):
-        try:
-            return _look(text, controller, programs, names)
-        except ValueError:
-            return None
-
-    def note(first=False):
-        """A point of the timeline of each watched value: an input from the start of its scan, everything else from the end."""
-        for row, text in zip(trail, watch):
-            found = look(text)
-            if found is None or isinstance(found[0], (list, dict, *BLOCKS)):
-                continue
-            tag = names.get(WORD.match(text)[1].upper())
-            of_program = WORD.match(text)[1].upper() in programs and "." in text
-            at = controller.time_ms - (0 if first or of_program or tag not in read_only else period)
-            value = R.portable(found[0])
-            if row and row[-1][0] == at:
-                row.pop()  # read at the start of the first scan, over the value before it
-            if not row or type(row[-1][1]) is not type(value) or row[-1][1] != value:
-                row.append([at, value])
+    timeline = _Timeline(watch, prepared, controller, programs, names)
 
     pause = fault = None
     checkpoint, began = controller.checkpoint(), time.monotonic()
     if count == 0:
-        note(first=True)
+        timeline.stand()
     moving = not (command == "stay" and count == 0)
     status = "finished" if controller.cycles == total else "boundary"
     while moving and controller.cycles < total:
@@ -413,7 +452,7 @@ def _answer(model, study, ready, state, command, breakpoints, forces, watch):
         for _, machine in controller.programs:
             machine.recorded = 0
         try:
-            outside.cycle(controller, before, held)
+            scan = outside.cycle(controller, before, held)
         except _Pause as stop:
             pause, count, status = stop, stop.count, "statement"
             break
@@ -425,14 +464,15 @@ def _answer(model, study, ready, state, command, breakpoints, forces, watch):
         count = 0
         walk.next_cycle()
         checkpoint = controller.checkpoint()
-        note()
+        timeline.commit(scan["sampled"])
         status = "finished" if controller.cycles == total else "boundary"
         if command != "continue":
             break
-        if status != "finished" and (walk.total >= MOST_STATEMENTS or time.monotonic() - began > MOST_SECONDS or sum(map(len, trail)) > MOST_CHANGES):
+        if status != "finished" and (walk.total >= MOST_STATEMENTS or time.monotonic() - began > MOST_SECONDS or timeline.size > MOST_CHANGES):
             status = "working"
             break
-    return _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all=(programs, names), held=held, total=total, nodes=walk.nodes) | {
+    return _report(model, prepared, controller, status, pause, fault, watch, timeline.rows, bound, look_all=(programs, names), held=held, total=total, nodes=walk.nodes) | {
+        "forces": outside.echo(forces, held),
         "state": None if fault else _pack(checkpoint, count, before if count else {}, held), "diagnostics": [d.to_dict() for d in ready.diagnostics]}
 
 
@@ -470,10 +510,13 @@ def _report(model, prepared, controller, status, pause, fault, watch, trail, bou
         except ValueError as error:
             rows.append({"name": text, "error": str(error)})
     kinds, tags = {t["id"]: t["type"] for t in run["tags"]}, []
-    for tag, label, role in prepared["signals"][:ROWS]:
+    held_value = lambda key: {"forced": True, "held": seen.value(held[key])} if key in held else {"forced": False}  # noqa: E731
+    for number, (tag, label, role) in enumerate(prepared["signals"]):
+        if number >= ROWS and tag not in held:
+            continue
         target, _, port = tag.partition(".")
-        tags.append({"target_id": target, **({"port": port} if port else {}), "name": label, "role": role, "type": T.text(kinds[tag]), "value": seen.value(controller.tags[tag]), "forced": tag in held})
+        tags.append({"target_id": target, **({"port": port} if port else {}), "name": label, "role": role, "type": T.text(kinds[tag]), "value": seen.value(controller.tags[tag]), **held_value(tag)})
     for process, starter, ports in controller.starters:
-        tags += [{"target_id": process["id"], "port": port, "name": f"{process['id']} {port.replace('_', ' ')}", "role": "input", "type": "BOOL", "value": ports[port], "forced": f".{process['id']}.{port}" in held} for port in PORTS]
+        tags += [{"target_id": process["id"], "port": port, "name": f"{process['id']} {port.replace('_', ' ')}", "role": "input", "type": "BOOL", "value": ports[port], **held_value(f".{process['id']}.{port}")} for port in PORTS]
         tags += [{"target_id": process["id"], "name": f"{process['id']} {state.replace('_', ' ')}", "role": "process", "type": "BOOL", "value": value, "forced": False} for state, value in starter.state().items()]
     return R.portable(answer | {"frames": frames, "tags": tags, "watch": [row | {"changes": changes} for row, changes in zip(rows, trail)], "breakpoints": bound})

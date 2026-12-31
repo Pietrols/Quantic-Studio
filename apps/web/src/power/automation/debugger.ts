@@ -12,11 +12,14 @@ export type Break = { text: string; lines: number[] };
 export type Question = { data: AutomationDoc; study_id: string; command: Command; state: string | null; breakpoints: { unit_id: string; line: number }[]; forces: { target_id: string; port?: string; value: unknown }[]; watch: string[] };
 type Span = [number, number, number, number];
 export type Frame = { unit_id: string; unit_name: string; path: string; span: Span | null; variables: { name: string; section: string; type: string; value: unknown }[]; beside: { line: number; name: string | null; value: unknown }[] };
-export type TagRow = { target_id: string; port?: string; name: string; role: "input" | "output" | "process"; type: string; value: unknown; forced: boolean };
+export type TagRow = { target_id: string; port?: string; name: string; role: "input" | "output" | "process"; type: string; value: unknown; forced: boolean; /** what holds the tag at this position */ held?: unknown };
+export type Echo = { target_id: string; port?: string; value: unknown; acting: boolean };
+/** An override as it stands: it acts, waits for the next scan, acts with an older value, or is released and acts until the next scan. */
+export type Hold = { name: string; state: "acts" | "waits" | "changes" | "ends"; wanted?: unknown; held?: unknown };
 export type Answer = {
   status: "boundary" | "statement" | "working" | "finished" | "fault"; reason: "step" | "breakpoint" | "stay" | null; scan: number; scans: number; period_ms: number; time_ms: number; state: string | null;
   place: { unit_id: string; unit_name: string; span: Span } | null; fault: Diagnostic | null; program: { instance_id: string; instance_name: string; number: number } | null;
-  frames: Frame[]; tags: TagRow[]; watch: { name: string; type?: string; value?: unknown; error?: string; changes: [number, unknown][] }[]; breakpoints: { unit_id: string; line: number; at: number | null }[]; diagnostics: Diagnostic[];
+  frames: Frame[]; tags: TagRow[]; forces: Echo[]; watch: { name: string; type?: string; value?: unknown; error?: string; changes: [number, unknown][] }[]; breakpoints: { unit_id: string; line: number; at: number | null }[]; diagnostics: Diagnostic[];
 };
 type Trails = Record<string, [number, unknown][]>;
 type Step = { now: Answer; trails: Trails };
@@ -34,6 +37,15 @@ export function longer(old: [number, unknown][] | undefined, more: [number, unkn
   return all.slice(-MOST_POINTS);
 }
 const sameTarget = (a: { target_id: string; port?: string }, b: { target_id: string; port?: string }) => a.target_id === b.target_id && a.port === b.port;
+
+/** What is asked for now, beside what acts at the position on the screen. They differ until the next scan, and after a step back. */
+export function holds(now: Answer, forces: Force[]): Hold[] {
+  const wanted = forces.map((f): Hold => {
+    const tag = now.tags.find((t) => sameTarget(t, f) && t.forced), acting = now.forces.some((e) => e.acting && sameTarget(e, f) && JSON.stringify(e.value) === JSON.stringify(f.value));
+    return { name: f.name, state: acting ? "acts" : tag ? "changes" : "waits", wanted: f.value, ...(tag ? { held: tag.held } : {}) };
+  });
+  return [...wanted, ...now.tags.filter((t) => t.forced && !forces.some((f) => sameTarget(t, f))).map((t): Hold => ({ name: t.name, state: "ends", held: t.held }))];
+}
 
 class Debugger {
   private turn = 0;

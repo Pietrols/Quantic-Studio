@@ -55,7 +55,7 @@ move with the text. They live in the browser until the project is closed and are
 - **Open calls** from the program down to the statement, each with its variables. Between two scans: every program with its memory.
 - **Beside the lines**: what each statement gave in this scan, the last value for a statement in a loop.
 - **Watch**: a tag, or `Program.Variable` with fields, blocks and indices behind it, such as `Tank_1.Delay.ET` or `Tank_1.Level[3]`.
-- **Timeline** of the watched single values since they are watched. An input counts from the start of its scan, everything else from the end, as in the result of a study.
+- **Timeline** of the watched single values since they are watched. The times are those of a study: what comes from outside (a tag that no program writes, an open input, the feedback of a motor starter, and a program input connected to one of them) counts from the start of the scan that reads it, everything else from the end of its scan. A program input that another program writes changes with the values of that program. Of two values at one moment the last one is shown.
 
 In the middle of a scan a tag shows what the last program wrote. The outside sees it only at the end of the scan.
 
@@ -65,7 +65,7 @@ In the middle of a scan a tag shows what the last program wrote. The outside see
 2. The value is written after the inputs were read and again after the last program (F1). Between these two moments a program can change it, and programs after it see that.
 3. It can hold a tag, an open input or output, and the overload relay of a motor starter. A variable inside a program cannot be held (choice).
 4. After its release an input shows again what the study gives from outside at that time. A tag that a program writes keeps the value until the next time it is written (choice; the products do not say it).
-5. Overrides belong to the session. They end with it, and no study, project or stored run ever holds one. While they are set, a banner names them.
+5. Overrides belong to the session. They end with it, and no study, project or stored run ever holds one. A banner names every one that acts at the position on the screen, waits for the next scan, or is released or changed and still acts until the next scan. An answer says for each asked override whether it acts (`forces`) and for each tag what holds it (`held`).
 
 ## Limits (choice)
 
