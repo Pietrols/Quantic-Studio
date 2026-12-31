@@ -2434,7 +2434,7 @@ Change record: none
 
 ### WP-6.25 Schematic editor
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 67d21d7 | 2027-01-01
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.07, WP-6.93, WP-6.94, WP-6.95
 Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/schematic.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_report/src/qe_report/circuit.py`, `packages/py/qe_report/tests/test_circuit_report.py`, `tests/integration/circuit/**`, `examples/circuit_amplifier/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/sources/entries/**`, `uv.lock`
