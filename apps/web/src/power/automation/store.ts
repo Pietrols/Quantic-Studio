@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiError, follow, type Diagnostic, type Envelope } from "../api";
 import { bench, describe } from "../store";
+import type { Break, Force, Session } from "./debugger";
 import { EMPTY_AUTOMATION, inputKey, places, type AutomationDoc, type Model, type Profile } from "./model";
 
 export type Tab = "controllers" | "programs" | "types" | "studies";
@@ -13,8 +14,9 @@ type State = {
   tab: Tab; unitId: string; controller: { id: string; tick: number } | null; dialog: PlcDialog | null; profiles: Profile[]; of: string | null;
   problems: Diagnostic[]; checked: AutomationDoc | null; checking: boolean; mark: { unit: string; line: number; column: number; tick: number } | null;
   running: { id: string; study: string; done: number } | null; runs: Record<string, Listed[]>; keys: Record<string, string | null>; shown: { study: string; run: PlcRun } | null;
+  debug: Session | null; breaks: Record<string, Break>; watched: string[]; forces: Force[];
 };
-const START: State = { tab: "controllers", unitId: "", controller: null, dialog: null, profiles: [], of: null, problems: [], checked: null, checking: false, mark: null, running: null, runs: {}, keys: {}, shown: null };
+const START: State = { tab: "controllers", unitId: "", controller: null, dialog: null, profiles: [], of: null, problems: [], checked: null, checking: false, mark: null, running: null, runs: {}, keys: {}, shown: null, debug: null, breaks: {}, watched: [], forces: [] };
 
 /** The dialog or program that holds an element, by the words the service uses for its kind. */
 export function placeOf(doc: AutomationDoc, d: Diagnostic): { tab: Tab; unit?: string; line?: number; column?: number; dialog?: PlcDialog } | null {

@@ -1,5 +1,6 @@
 import type { Network, Row } from "./model";
 import type { Diagrams } from "./diagram/layout";
+import type { Answer, Question } from "./automation/debugger";
 import type { AutomationDoc, Model as PlcModel, Profile, Study as PlcStudy } from "./automation/model";
 import type { Drawing, Item, Sketch, SolarDoc, SolarFile } from "./solar/model";
 
@@ -92,6 +93,7 @@ export type PlcExport = "pdf" | "markdown" | "csv" | "json";
 const automation = {
   profiles: () => call<{ profiles: Profile[] }>("/automation/profiles"),
   check: (name: string, data: unknown) => call<{ diagnostics: Diagnostic[] }>(`${plcAt(name)}/check`, "POST", { data }),
+  debug: (name: string, question: Question) => call<Answer>(`${plcAt(name)}/debug`, "POST", question),
   import: (name: string, data: unknown, request?: unknown, events?: unknown) => call<{ model: PlcModel; studies: PlcStudy[]; diagnostics: Diagnostic[] }>(`${plcAt(name)}/import`, "POST", { data, request, events }),
   run: (name: string, study_id: string, etag: string) => call<{ run_id: string }>(`${plcAt(name)}/runs`, "POST", { study_id, etag }),
   runs: (name: string, study: string) => call<{ runs: { envelope: Envelope; freshness: string }[] }>(plcAt(name, study)),
