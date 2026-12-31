@@ -71,7 +71,7 @@ The simulated value of a study is the worst one **that happened in this study**.
 | `EVENT_TOO_LATE` | an event at or after the end of the study |
 | `MORE_REMARKS` | the list of remarks was cut; the number of the rest is given |
 
-A finding of the study is no finding about a real controller. It shows what can happen with the assumed times.
+The messages come in the order of the time when each thing happened first. A finding of the study is no finding about a real controller. It shows what can happen with the assumed times.
 
 ## What stops or is refused
 
