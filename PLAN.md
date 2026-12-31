@@ -2407,3 +2407,27 @@ Acceptance:
 
 Learning note: `docs/learning/circuit/scope-and-readings.md`
 Change record: none
+
+### WP-6.09 Servo loop from the empty sheet to the record
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.05, WP-6.07, WP-6.08
+Owned paths: `packages/py/qe_report/src/qe_report/circuit.py`, `packages/py/qe_report/tests/test_circuit_report.py`, `packages/py/qe_cli/**`, `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `tests/integration/circuit/**`, `examples/control_servo/**`, `apps/web/src/power/circuits/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/servo.spec.ts`, `apps/web/playwright.config.ts`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `uv.lock`
+
+The first complete piece of Phase 6: one control loop in browser, terminal and API with the same numbers, and one page that a colleague can check with paper and pencil.
+
+1. `qe circuit check` and `qe circuit run` on a project folder, with the functions that the API uses.
+2. Report of a run, one A4 page as PDF and the same as Markdown: what was calculated, parameters, blocks with their equations, the curves, the readings with the numbers put into their formulas, the signals of one instant with their working, settings of the solver, versions and fingerprint. What does not fit the page is counted and named, never dropped in silence.
+3. The report in the workbench, with the values that the user gave as the end of a step. An older or broken run says so on the page.
+4. Example project `examples/control_servo/` that opens in the workbench.
+
+Acceptance:
+
+- Browser, terminal and API give the same input hash, the same rows and the same readings.
+- Every number of the report equals the result it was made from.
+- End-to-end test: empty sheet, drawing, run, readings against the closed formulas, save, reload, replay without a difference, and the terminal on the saved folder.
+- Private check: Ogata, Example 5-2 (pass or fail only).
+
+Learning note: `docs/learning/circuit/servo-from-sheet-to-record.md`
+Change record: none
