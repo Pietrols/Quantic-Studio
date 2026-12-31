@@ -109,5 +109,23 @@ The job `checks` asks whether the code is right. The job `work package paths` as
 branch changed only the files its work package owns. A branch that mixes work packages fails the
 second job, and that says nothing about the tests.
 
+## Tests side by side
+
+The suite outgrew one process: 14 to 20 minutes, with a limit of 20. Two branches were stopped on 31 December 2026 although their code
+was right. A longer limit only moves the problem, so the tests now share the cores of the runner (`pytest -n auto`).
+
+With total work `W`, `p` cores and the longest piece that cannot be split `L`, the time is at least
+
+$$T \ge \max\left(\frac{W}{p},\ L\right)$$
+
+Here a piece is one test file (`--dist loadfile`), because the tests of a file share prepared data, for example a solved year of
+sunshine. Splitting a file would prepare that data again in every process. So more cores stop helping once the slowest file decides, and
+then that file has to be split. `--durations=15` prints the slowest tests in every run, so we see it coming.
+
+Tests that run side by side must not depend on each other: no shared file, no fixed port, no order. That is a useful property anyway. A
+test that passes only after another one hides a defect.
+
+`uv run pytest` on your own computer still uses one process. Add `-n auto` to use all cores.
+
 To reproduce the checks locally, see [the CI command guide](../../tools/ci/README.md).
 Workflow setup follows the [uv GitHub Actions guide](https://docs.astral.sh/uv/guides/integration/github/).
