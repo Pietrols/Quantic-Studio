@@ -5,7 +5,7 @@ import pytest
 from circuit_models import model, simulate, system
 from qe_circuit import CircuitError, compile_model
 from qe_circuit.base import REGISTRY
-from qe_circuit.engine import Engine
+from qe_circuit.engine import Engine, Run
 from scipy.integrate import solve_ivp
 from scipy.linalg import expm
 
@@ -137,28 +137,35 @@ def test_one_value_beside_several():
         assert w.tolist() == expected and g == sum(expected)
 
 
-def test_no_block_passes_a_width_other_than_the_compiled_one():
-    """Every block with several inputs gets one value on one of them and two on the others."""
-    tried = 0
+SHAPES = {"sum": [{"signs": "+-"}], "product": [{"operations": "**"}], "integrator": [{"reset": "rising"}, {"reset": "either", "reset_value": "input", "upper": 2}]}
+
+
+def test_every_block_takes_a_wide_line_or_refuses_it_with_a_sentence():
+    """Each input in turn gets two values and the others one, then the reverse, and the model runs with samples and a changing input."""
+    ran = refused = 0
     for kind, cls in REGISTRY.items():
-        for lone in range(8):
+        for fields in SHAPES.get(kind, [{}]):
             try:
-                parts = [("b", kind, {}), ("one", "constant", {"value": 0.5}), ("two", "constant", {"value": [0.25, 0.75]})]
-                ports = cls.inputs
-                if kind in ("sum", "product"):
-                    parts[0] = ("b", kind, {{"sum": "signs", "product": "operations"}[kind]: {"sum": "+-", "product": "**"}[kind]})
-                    ports = ("in1", "in2")
-                if len(ports) < 2 or lone >= len(ports):
-                    break
-                ir = compile_model(model(parts, [("one" if i == lone else "two", f"b.{p}") for i, p in enumerate(ports)], record="b"))
-                engine = Engine(ir)
-            except CircuitError:
+                ports = cls.ports({k: s.default for k, s in cls.P.items()} | fields)[0]
+            except (KeyError, TypeError):
                 continue
-            state, y = engine.settle(engine.initial(0.0), frozenset())
-            for o, i in enumerate(engine.blocks[next(k for k, b in enumerate(engine.blocks) if b.path.endswith("/b"))].outs):
-                assert np.size(y[i]) == ir["signals"][i]["width"], (kind, ports[lone], o)
-            tried += 1
-    assert tried >= 5
+            for odd in range(len(ports)):
+                for wide in (True, False):
+                    m = model([("b", kind, fields), ("one", "sine", {}), ("k", "gain", {"gain": [1, 2]})],
+                              [("one", "k"), *(("k" if (i == odd) == wide else "one", f"b.{p}") for i, p in enumerate(ports))], stop_s=0.5, max_step_s=0.05)
+                    m["record"] = [{"element": "b", "port": o} for o in cls.ports({k: s.default for k, s in cls.P.items()} | fields)[1]]
+                    try:
+                        engine = Engine(compile_model(m))
+                        Run(engine, m["solver"], lambda t, y, e=engine: [check(e, y, (kind, fields, ports[odd], wide))]).run()
+                        ran += 1
+                    except CircuitError:
+                        refused += 1
+    assert ran >= 20 and refused >= 5, (ran, refused)
+
+
+def check(engine, y, case):
+    for value, signal in zip(y, engine.ir["signals"], strict=True):
+        assert np.size(value) == signal["width"], (case, signal)
 
 
 def test_a_discrete_integrator_takes_a_wide_signal():

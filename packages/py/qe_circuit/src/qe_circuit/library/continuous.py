@@ -139,6 +139,9 @@ class Integrator(Block):
             self.crossings, self.sync = self._crossings, self._sync
 
     def shape(self, widths):
+        for port, w in zip(self.inputs[1:], widths[1:], strict=True):
+            if w not in (None, 1):
+                self.fail(port, f"{port} must be one value, the line carries {w}", "SIGNAL_WIDTH")
         own, given = len(self.start), [w for w in (widths[0],) if w is not None]
         width = max([own, *given])
         if any(w not in (1, width) for w in [own, *given]):

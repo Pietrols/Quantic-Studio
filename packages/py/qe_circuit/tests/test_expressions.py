@@ -2,6 +2,8 @@ import math
 
 import numpy as np
 import pytest
+from circuit_models import model
+from qe_circuit import compile_model
 from qe_circuit.errors import CircuitError
 from qe_circuit.lang import LanguageError, Workspace, evaluate, parse_expression
 
@@ -91,3 +93,18 @@ def test_random_arithmetic_agrees_with_python():
         except ZeroDivisionError:
             continue
         assert value(text) == pytest.approx(expected, rel=1e-12)
+
+
+def test_a_unit_beside_the_number_of_a_named_value_counts():
+    w = Workspace([{"name": "T", "value": {"value": 500, "unit": "ms"}}, {"name": "S", "value": {"value": 2, "unit": "min"}, "unit": "s"}, {"name": "X", "value": {"value": 2, "unit": "mH"}, "unit": "s"}])
+    assert w("T") == 0.5 and w("S") == 120 and w.unit("T") == "ms"
+    with pytest.raises(CircuitError) as e:
+        w("X")
+    assert e.value.code == "UNIT_MISMATCH"
+    m = model([("c", "clock", {}), ("h", "zero_order_hold", {"sample_time": "T"})], [("c", "h")], record="h", parameters={"T": 1})
+    m["parameters"] = [{"name": "T", "value": {"value": 500, "unit": "ms"}}]
+    assert compile_model(m)["blocks"][1]["sample"]["period"] == "1/2"
+    m["parameters"][0]["value"]["unit"] = "mH"
+    with pytest.raises(CircuitError) as e:
+        compile_model(m)
+    assert e.value.code == "UNIT_MISMATCH"
