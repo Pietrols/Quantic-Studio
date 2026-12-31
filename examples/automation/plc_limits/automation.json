@@ -1,0 +1,284 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "schema_version": "1.0.0",
+    "project_id": "plc_limits",
+    "name": "PLC limits",
+    "data_types": [],
+    "program_units": [
+      {
+        "id": "metal",
+        "name": "CountMetal",
+        "kind": "program",
+        "description": "Runs once for each piece of metal",
+        "variables": [
+          {
+            "id": "m-pieces",
+            "name": "Pieces",
+            "section": "output",
+            "type": "INT"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "Pieces := Pieces + 1;\n"
+        }
+      },
+      {
+        "id": "gate",
+        "name": "RejectGate",
+        "kind": "program",
+        "description": "Opens the gate for a second after new metal",
+        "variables": [
+          {
+            "id": "g-pieces",
+            "name": "Pieces",
+            "section": "input",
+            "type": "INT"
+          },
+          {
+            "id": "g-open",
+            "name": "Open",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "g-last",
+            "name": "Last",
+            "section": "internal",
+            "type": "INT"
+          },
+          {
+            "id": "g-hold",
+            "name": "Hold",
+            "section": "internal",
+            "type": "TOF"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// The gate stays open for one second after the last piece\nHold(IN := Pieces <> Last, PT := T#1s);\nLast := Pieces;\nOpen := Hold.Q;\n"
+        }
+      }
+    ],
+    "controllers": [
+      {
+        "id": "detector-plc",
+        "name": "Metal detector PLC",
+        "profile": {
+          "profile_id": "quantic-st-1.0",
+          "version": "1.0.0"
+        },
+        "io_modules": [],
+        "resources": [
+          {
+            "id": "detector-cpu",
+            "name": "CPU",
+            "tags": [
+              {
+                "id": "t-metal",
+                "name": "MetalSeen",
+                "type": "BOOL",
+                "description": "TRUE for 2 ms when a piece passes the detector"
+              },
+              {
+                "id": "t-pieces",
+                "name": "MetalCount",
+                "type": "INT",
+                "description": "written by the event task, read by the cyclic one"
+              },
+              {
+                "id": "t-gate",
+                "name": "GateOpen",
+                "type": "BOOL",
+                "description": "reject gate"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "task-main",
+                "name": "Main",
+                "kind": "cyclic",
+                "period_ms": 50,
+                "priority": 5,
+                "watchdog_ms": 60
+              },
+              {
+                "id": "task-metal",
+                "name": "Metal",
+                "kind": "event",
+                "trigger_tag_id": "t-metal",
+                "priority": 1
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "run-metal",
+                "name": "CountMetal_1",
+                "unit_id": "metal",
+                "task_id": "task-metal",
+                "connections": [
+                  {
+                    "variable_id": "m-pieces",
+                    "tag_id": "t-pieces"
+                  }
+                ]
+              },
+              {
+                "id": "run-gate",
+                "name": "RejectGate_1",
+                "unit_id": "gate",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "g-pieces",
+                    "tag_id": "t-pieces"
+                  },
+                  {
+                    "variable_id": "g-open",
+                    "tag_id": "t-gate"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "devices": [],
+    "processes": []
+  },
+  "studies": [
+    {
+      "id": "no-queue",
+      "name": "Four pieces, no queue",
+      "kind": "resource",
+      "resource_id": "detector-cpu",
+      "costs": [
+        {
+          "task_id": "task-main",
+          "run_us": 20000,
+          "statement_ns": 0
+        },
+        {
+          "task_id": "task-metal",
+          "run_us": 15000,
+          "statement_ns": 0
+        }
+      ],
+      "limits": [],
+      "duration_ms": 500,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 210,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 212,
+          "target_id": "t-metal",
+          "value": false
+        },
+        {
+          "time_ms": 218,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 220,
+          "target_id": "t-metal",
+          "value": false
+        },
+        {
+          "time_ms": 226,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 228,
+          "target_id": "t-metal",
+          "value": false
+        },
+        {
+          "time_ms": 234,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 236,
+          "target_id": "t-metal",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "name": "Four pieces, queue of three",
+      "kind": "resource",
+      "resource_id": "detector-cpu",
+      "costs": [
+        {
+          "task_id": "task-main",
+          "run_us": 20000,
+          "statement_ns": 0
+        },
+        {
+          "task_id": "task-metal",
+          "run_us": 15000,
+          "statement_ns": 0
+        }
+      ],
+      "limits": [
+        {
+          "task_id": "task-metal",
+          "queue": 3
+        }
+      ],
+      "duration_ms": 500,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 210,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 212,
+          "target_id": "t-metal",
+          "value": false
+        },
+        {
+          "time_ms": 218,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 220,
+          "target_id": "t-metal",
+          "value": false
+        },
+        {
+          "time_ms": 226,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 228,
+          "target_id": "t-metal",
+          "value": false
+        },
+        {
+          "time_ms": 234,
+          "target_id": "t-metal",
+          "value": true
+        },
+        {
+          "time_ms": 236,
+          "target_id": "t-metal",
+          "value": false
+        }
+      ]
+    }
+  ]
+}

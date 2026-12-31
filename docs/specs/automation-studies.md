@@ -30,6 +30,7 @@ gone, can be saved, because people save half-finished work. The check and the ru
 | `instance_id` | only for `scan`: the program instance; it must be in a cyclic task |
 | `task_id` | only for `controller`: the cyclic task |
 | `resource_id`, `costs` | only for `resource`: the CPU and the assumed execution times of its tasks |
+| `limits` | only for `resource`, can be left out: [what the study watches](controller-limits.md) |
 | `duration_ms` | simulated time. A part of a period needs a whole scan. At most 100,000 scans, counted for each program of a task |
 | `detail_from_ms` | from this time each scan is kept with its working, up to about 16 MB |
 | `events` | a new value from the first scan that starts at or after `time_ms` |
@@ -57,8 +58,8 @@ and `resource` it is named by the ID of the running program, with the ID of the 
 | cancelled | `cancelled` | `not_evaluated` | false | none |
 | time limit or a worker that broke | `failed` | `not_evaluated` | false | none |
 
-For a program "converged" means that every scan asked for was completed, and for a CPU that its schedule reached the end of the study. Skipped releases do not change that; they are warnings. `limit_assessment` stays `not_evaluated`: nothing is compared
-with a limit.
+For a program "converged" means that every scan asked for was completed, and for a CPU that its schedule reached the end of the study. Skipped releases do not change that; they are warnings. `limit_assessment` is `not_evaluated`,
+because nothing is compared with a limit. Only a study of a CPU with `limits` says `passed` or `violated`.
 
 The result names each signal with its first and last value and its number of changes. The trace holds the inputs of the run, the
 changes and the detailed scans. A result of the kind `controller` also names the programs in their order, the work of each one, and

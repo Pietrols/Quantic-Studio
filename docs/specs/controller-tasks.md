@@ -95,7 +95,7 @@ that is missing in the list was released. Counts, load and worst times cover all
 - Time slices among equal priorities.
 - Interruption in the middle of reading or writing shared tags, and time that the operating system or the bus needs.
 - Jitter of releases.
-- Budget, watchdog and an event queue: WP-5.12. The watchdog time of a task is stored and not used.
+- Deadlines, budget, watchdog and an event queue belong to a study with [limits](controller-limits.md). Without them the watchdog time of a task is not used.
 - The debugger walks through one task, not through a CPU.
 
 ## Evidence

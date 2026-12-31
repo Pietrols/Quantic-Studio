@@ -80,6 +80,9 @@ def test_a_watchdog_stops_the_controller_in_the_run():
     # Nothing of the run counts, and it stays in the schedule without an end.
     assert signals["N"] == [[0, 0]] and table(result) == [("Main", 0, 0, None, [[0, 30]])] and trace["scans"] == [] and codes(found) == ["WATCHDOG"] and found[0].severity == "error"
     assert "started at 0 ms and had not ended after 30 ms" in found[0].message and limits(result)["Main"]["longest_elapsed_ms"] == 30
+    # It never ended. Its deadline of 20 ms was over for 10 ms when the controller stopped, so the margin is -10 ms or worse.
+    late = limits(go(m, watch(ask(300, {"Main": 40}), Main={"deadline_ms": 20}))[0])["Main"]
+    assert (late["missed"], late["first_missed_ms"], late["margin_ms"]) == (1, 20, -10) and limits(result)["Main"]["margin_ms"] is None
 
 
 def test_a_run_that_ends_when_its_watchdog_expires_was_in_time():

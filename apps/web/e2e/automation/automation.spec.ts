@@ -345,3 +345,32 @@ test("a second task and an event task are made in the forms", async ({ page }) =
   await result.getByRole("button", { name: "Table of changes" }).click();
   await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "HornOn" })).toHaveText(["2100HornOnoutputTRUE"]);
 });
+
+test("a queue keeps pieces, a watchdog stops the controller, and the limits say both", async ({ page }) => {
+  const seen = watch(page), copy = resolve(import.meta.dirname, "../../.e2e-projects/plc_limits");
+  rmSync(copy, { recursive: true, force: true }); cpSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_limits"), copy, { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
+  await open(page, "plc_limits", "4 Studies and results");
+  const result = page.getByRole("region", { name: /^Result of / }), limits = result.getByRole("table", { name: "Limits of the run" }), row = (name: string) => limits.getByRole("row", { name: new RegExp(`^${name} `) });
+  const count = async (text: string) => { await result.getByRole("button", { name: "Table of changes" }).click(); await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "MetalCount" }).last()).toHaveText(text); };
+  // Without a queue two of four pieces are lost.
+  await page.getByRole("button", { name: "Run Four pieces, no queue" }).click();
+  await expect(row("Metal")).toContainText("2, first at 218 ms"); await expect(result.getByRole("heading", { name: "Limits: violated" })).toBeVisible(); await expect(result.getByText("limits violated").first()).toBeVisible();
+  await count("241MetalCountoutput2");
+  // The form gives the event task a queue.
+  await page.getByRole("button", { name: "Edit Four pieces, no queue" }).click();
+  await expect(page.getByLabel("Watch the tasks")).toBeChecked(); await expect(page.getByRole("table", { name: "Limits", exact: true })).toContainText("its period, 50 ms");
+  await page.getByLabel("Queue of Metal").fill("3"); await shot(page, "10-limits-study"); await ok(page);
+  await page.getByRole("button", { name: "Run Four pieces, no queue" }).click();
+  await expect(result.getByRole("heading", { name: "The run that stopped: task Main, at 260 ms" })).toBeVisible(); await expect(result.getByText(/Its watchdog stopped the controller at 260 ms/)).toBeVisible();
+  await expect(row("Metal")).toContainText("15 ms320"); await shot(page, "10-limits-watchdog");
+  await result.getByRole("button", { name: "Table of changes" }).click();
+  await expect(result.getByRole("table", { name: "Schedule" }).getByRole("row").filter({ hasText: "Main" }).last()).toContainText("200200not ended200 to 210");
+  // More time for the watchdog: every piece counts, and Main is late once.
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByRole("button", { name: "Edit Main" }).click(); await page.getByLabel("Watchdog").fill("100"); await ok(page);
+  await page.getByRole("tab", { name: "4 Studies and results" }).click(); await page.getByRole("button", { name: "Run Four pieces, no queue" }).click();
+  await expect(row("Main")).toContainText("1, first at 250 ms"); await expect(row("Main")).toContainText("-30 ms"); await shot(page, "10-limits-late"); await count("270MetalCountoutput4");
+  // Without the watch the same study says nothing about limits.
+  await page.getByRole("button", { name: "Edit Four pieces, no queue" }).click(); await page.getByLabel("Watch the tasks").uncheck(); await ok(page);
+  await page.getByRole("button", { name: "Run Four pieces, no queue" }).click(); await expect(result.getByRole("heading", { name: /^Limits/ })).toHaveCount(0);
+  expect(seen).toEqual([]);
+});

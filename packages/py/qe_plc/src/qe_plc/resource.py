@@ -155,7 +155,7 @@ class _Watch:
         self.stats = {t["id"]: {"worst": -1, "worst_at": None, "delay": 0, "longest": 0, "interrupted": 0} for t in self.run["tasks"]}
         self.pending, self.unseen, self.changed, self.told = {}, [], {}, 0.0
         self.limited = {t["id"]: t for t in self.run["tasks"] if "deadline_ms" in t}
-        self.limits = {t: {"missed": 0, "first_missed": None, "over": 0, "first_over": None, "queued": 0, "elapsed": 0} for t in self.limited}
+        self.limits = {t: {"missed": 0, "first_missed": None, "over": 0, "first_over": None, "queued": 0, "elapsed": 0, "margin": None} for t in self.limited}
 
     def begin(self, cpu):
         self.cpu, kinds = cpu, {t["id"]: t["type"] for t in self.run["tags"]}
@@ -218,7 +218,10 @@ class _Watch:
             return
         seen, end, spent = self.limits[job.task.id], job.end if now is None else now, job.cost if now is None else sum(b - a for a, b in job.segments)
         deadline = None if row["deadline_ms"] is None else job.release + row["deadline_ms"] * NS
-        if deadline is not None and (end > deadline or now is not None and end == deadline):
+        late = deadline is not None and (end > deadline or now is not None and end == deadline)
+        if deadline is not None and (now is None or late):  # a run that goes on after the study and is not late yet says nothing
+            seen["margin"] = deadline - end if seen["margin"] is None else min(seen["margin"], deadline - end)
+        if late:
             seen["missed"] += 1
             seen["first_missed"] = deadline if seen["first_missed"] is None else min(seen["first_missed"], deadline)
         if row["budget_us"] is not None and spent > row["budget_us"] * 1000:
@@ -326,7 +329,7 @@ def simulate_resource(prepared, progress=None):
     kept, busy = watch.kept, sum(t.busy for t in cpu.tasks)
     limits = {} if not watch.limited else {"limits": {"kept": not (halt and halt.code == "WATCHDOG") and not any(s["missed"] or s["over"] for s in watch.limits.values()) and not any(t.skipped for t in cpu.tasks), "tasks": [
         {"task_id": t.id, "deadline_ms": (row := watch.limited[t.id])["deadline_ms"], "missed": (seen := watch.limits[t.id])["missed"], "first_missed_ms": None if seen["first_missed"] is None else ms(seen["first_missed"]),
-         "margin_ms": None if row["deadline_ms"] is None or not t.runs else ms(row["deadline_ms"] * NS - watch.stats[t.id]["worst"]), "budget_us": row["budget_us"], "over_budget": seen["over"], "first_over_ms": None if seen["first_over"] is None else ms(seen["first_over"]),
+         "margin_ms": None if seen["margin"] is None else ms(seen["margin"]), "budget_us": row["budget_us"], "over_budget": seen["over"], "first_over_ms": None if seen["first_over"] is None else ms(seen["first_over"]),
          "watchdog_ms": row["watchdog_ms"], "longest_elapsed_ms": ms(seen["elapsed"]), "queue": t.room, "most_queued": seen["queued"], "lost": t.skipped, "first_lost_ms": None if t.first_skipped is None else ms(t.first_skipped)} for t in cpu.tasks]}}
     result = {
         "result_version": "1.0.0", **{k: v for k, v in about.items() if k not in ("task_names", "triggers")}, "engine": R.ENGINE, "ir_version": next(iter(run["documents"].values()))["ir_version"],
