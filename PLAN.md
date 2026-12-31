@@ -1819,7 +1819,7 @@ Delivers WP-6.22, WP-6.23, WP-6.24, WP-6.27, WP-6.28.
 Acceptance: the acceptance of every package it delivers, and the gate above.
 
 Learning note: `docs/learning/circuit/batch-3-circuit-engine.md`
-Change record: none
+Change record: The built work of 2026-12-31 is described in the log of WP-6.93. Open: the comparison with ngspice on the same netlist, which waits for leave to install ngspice.
 
 ### WP-6.22 Linear circuit solver
 
@@ -1847,7 +1847,7 @@ Change record: none
 
 ### WP-6.24 Nonlinear devices
 
-Status: [~] In progress | Claude | branch wp-6.93-circuit-engine | started 2026-12-31 | blocked by leave to install ngspice for the comparison
+Status: [ ] Not started
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.23
 Owned paths: those of WP-6.93
@@ -1855,7 +1855,7 @@ Owned paths: those of WP-6.93
 Nonlinear devices: diode, Zener, BJT, MOSFET, op-amp with limits, temperature. Newton iteration with damping, gmin and source stepping. Compare with ngspice on the same netlist. Private checks: Sedra and Smith, 5th edition, Examples 4.3 and 5.4.
 
 Learning note: a section in the note of WP-6.93.
-Change record: none
+Change record: The built work of 2026-12-31 is described in the log of WP-6.93. Open: the comparison with ngspice on the same netlist, which waits for leave to install ngspice.
 
 ### WP-6.27 SPICE netlists and part library
 
