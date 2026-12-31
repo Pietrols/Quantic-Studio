@@ -46,6 +46,8 @@ A circuit with several points of rest gives one of them. A sweep starts each poi
   steps in a row start the method anew. The number of new starts is in the result.
 - With `step_s` the step is fixed and no error is checked. This is for comparison by hand only.
 - `start="given"` begins from the `initial` values of capacitors and coils, 0 where nothing is given.
+- A run is refused before its first step when its span divided by the longest allowed step, or by the period of a pulse, is more than `max_steps` (5 000 000 unless the model says
+  otherwise). The message names the span, the step and the limit.
 - An ideal jump on a capacitor without any resistance has no answer and is refused.
 
 ## 5. Frequency, noise, harmonics

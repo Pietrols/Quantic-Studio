@@ -238,6 +238,10 @@ class Shape:
                         return base + e
         return None
 
+    def rhythm(self):
+        """(period, first instant) of a pulse that repeats: at least one step falls into every period."""
+        return (self.p["period"], self.p["delay"]) if self.kind == "pulse" and math.isfinite(self.p["period"]) else None
+
     def longest_step(self):
         """Forty steps per period of a sine: a coarser record would not show its top."""
         return 1 / (40 * self.p["frequency"]) if self.kind == "sine" and self.p["frequency"] > 0 and self.p["amplitude"] else None

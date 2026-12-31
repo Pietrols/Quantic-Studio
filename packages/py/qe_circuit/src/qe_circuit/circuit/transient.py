@@ -17,6 +17,7 @@ import math
 
 import numpy as np
 
+from qe_circuit.engine import enough_steps
 from qe_circuit.errors import CircuitError
 
 from .solve import NotFound, factor, newton, operating_point
@@ -40,6 +41,11 @@ class Transient:
             self.h_max = float(self.fixed)
         self.h_min = float(solver.get("min_step_s", max(1e-15 * span, 16 * np.spacing(max(abs(self.start), abs(self.stop))))))
         self.max_steps = int(solver.get("max_steps", STEP_LIMIT))
+        enough_steps(span, self.h_max, self.max_steps, "step_s" if self.fixed else "max_step_s")
+        for part in system.source_parts:
+            if part.shape_.rhythm():
+                period, first = part.shape_.rhythm()
+                enough_steps(self.stop - max(self.start, first), period, self.max_steps, "stop_s", f"{part.path} with a period of")
         self.given_start, self.smooth_start = given_start, smooth_start
         self.steps = self.rejected = self.turns = self.restarts = 0
         self.cache, self.behind = {}, None

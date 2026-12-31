@@ -1,11 +1,14 @@
 """SPICE netlists and the part library (WP-6.27)."""
 import json
+import time
 
 import pytest
+from circuit_models import brief, circuit, damaged
 from qe_circuit.circuit import studies
 from qe_circuit.circuit.netlist import read, write
 from qe_circuit.circuit.stock import BUILT_IN, Library
 from qe_circuit.errors import CircuitError
+from qe_core.simulation import validate_result
 
 AMP = """Common emitter stage
 * bias by a divider
@@ -153,3 +156,56 @@ def test_library_needs_source_and_rights(tmp_path):
         with pytest.raises(CircuitError) as e:
             lib.add(entry)
         assert e.value.field == field
+
+
+# ---- damaged input ----------------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stop, study", [("10", studies.transient), ("99999999999999999999m", studies.transient), ("10", studies.fourier)])
+def test_a_run_that_cannot_finish_does_not_start(tmp_path, stop, study):
+    m = read(f"t\nV1 1 0 10\nR1 1 2 1k\nR2 2 0 2k\n.tran 1u {stop}\n").model
+    begin = time.monotonic()
+    r = study(m, tmp_path) if study is studies.transient else study(m, 50)
+    d = r["diagnostics"][0]
+    assert time.monotonic() - begin < 1 and r["status"] == "failed" and validate_result(r) == []
+    assert d["code"] == "RUN_TOO_LONG" and all(word in d["message"] for word in ("cannot reach its end", "1e-06 s", "at most 5000000"))
+
+
+@pytest.mark.parametrize("solver", [{"step_s": 1e-7, "stop_s": 10}, {"max_step_s": 0.1, "stop_s": 10, "max_steps": 50}, {"stop_s": 1e6}])
+def test_the_same_for_models_with_other_solver_fields(tmp_path, solver):
+    """The last one has no step at all: forty points per period of the 50 Hz source are what makes it long."""
+    m = circuit([("V", "voltage_source", {"shape": "sine", "amplitude": 1}), ("R", "resistor", {"resistance": 1}), ("g", "ground", {})], ["V.p R.p", "V.n R.n g.t"], **solver)
+    begin = time.monotonic()
+    r = studies.transient(m, tmp_path)
+    assert time.monotonic() - begin < 1 and r["diagnostics"][0]["code"] == "RUN_TOO_LONG"
+
+
+SMALL = {**read("t\nV1 1 0 SIN(0 5 50) AC 1\nR1 1 2 1k TC1=1m\nD1 2 3 DX\n.model DX D (IS=1n CJO=1p BV=50)\nQ1 1 3 4 QX\n.model QX NPN (BF=90)\nR2 4 0 100\nC1 3 0 1u IC=1\nM1 1 4 0 0 MX\n.model MX NMOS (VTO=1 KP=1m)\n.tran 1m 40m\n").model}
+
+
+@pytest.mark.parametrize("study", ["operating_point", "dc_sweep", "ac", "noise", "transient", "fourier", "sweep", "tolerance"])
+def test_no_damage_to_a_circuit_ends_in_an_exception(tmp_path, study):
+    calls = {"operating_point": lambda m, k: studies.operating_point(m), "dc_sweep": lambda m, k: studies.dc_sweep(m, "V1.dc", [0, 1]), "ac": lambda m, k: studies.ac(m, [10.0, 1e4]),
+             "noise": lambda m, k: studies.noise(m, "4", "V1", [10.0, 1e4]), "transient": lambda m, k: studies.transient(m, tmp_path / str(k), progress=brief(1)),
+             "fourier": lambda m, k: studies.fourier(m, 50.0), "sweep": lambda m, k: studies.sweep(m, "R1.resistance", [1e3], [{"signal": "v(4)"}]),
+             "tolerance": lambda m, k: studies.tolerance(m, [{"signal": "v(4)"}], runs=2)}
+    every = {"transient": 1, "operating_point": 1, "fourier": 40}.get(study, 7)       # the dear studies see a part of the documents, always the same
+    for k, (path, bad, copy) in enumerate(damaged(SMALL)):
+        if k % every:
+            continue
+        try:
+            r = calls[study](copy, k)
+        except Exception as exc:
+            raise AssertionError(f"{path} = {bad!r}: {type(exc).__name__}: {exc}") from exc
+        assert validate_result(r) == [], (path, bad)
+        assert r["status"] != "failed" or r["diagnostics"], (path, bad)
+
+
+def test_values_beyond_all_numbers_and_too_many_pulses(tmp_path):
+    big = json.loads(json.dumps(SMALL))
+    next(e for e in big["systems"][0]["elements"] if e["id"] == "C1")["parameters"]["capacitance"] = 1e308
+    d = studies.ac(big, [10.0, 1e4])["diagnostics"][0]
+    assert d["code"] == "NOT_FINITE" and "v(3)" in d["message"]
+    begin = time.monotonic()
+    r = studies.transient(read("t\nV1 1 0 PULSE(0 1 0 1n 1n 5n 20n)\nR1 1 0 1\n.tran 1 10\n").model, tmp_path)
+    assert time.monotonic() - begin < 1 and r["diagnostics"][0]["code"] == "RUN_TOO_LONG" and "period" in r["diagnostics"][0]["message"]

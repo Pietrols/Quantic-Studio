@@ -63,6 +63,10 @@ def truly_singular(a):
 
 
 def factor(system, a):
+    wild = ~np.isfinite(a).all(axis=1)
+    if wild.any():
+        k = int(np.argmax(wild))
+        raise CircuitError("NOT_FINITE", f"The values at {system.name(k)} are too large to compute with", system.unknowns[k][1], "terminals", "nodes")
     try:
         lu = Factor(a)
     except np.linalg.LinAlgError:
