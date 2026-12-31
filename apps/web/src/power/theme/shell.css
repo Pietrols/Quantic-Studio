@@ -93,6 +93,19 @@ kbd { font: inherit; color: var(--muted); }
 .result rect { fill: var(--canvas); fill-opacity: .9; stroke: var(--line); stroke-width: .5; }
 .result text { font: 10px var(--mono); }
 .result.stale text { fill: var(--idle); text-decoration: line-through; }
+.relay, .fault { cursor: pointer; fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.relay:focus, .fault:focus { outline: none; }
+.relay circle { fill: var(--canvas); }
+.relay text { stroke: none; fill: var(--text); font: 700 11px var(--font); }
+.relay.trips circle { stroke: var(--accent); stroke-width: 2; }
+.relay.first circle { fill: var(--accent); }
+.relay.first path { stroke: var(--canvas); stroke-width: 2.4; }
+.relay.wrong circle { fill: var(--error); stroke: var(--error); stroke-dasharray: 3 2; }
+.fault { stroke: var(--error); stroke-width: 2.4; stroke-linejoin: round; }
+.fault .hit { fill: transparent; stroke: none; }
+.fault.shown path { stroke-width: 4; }
+.relay:focus-visible circle, .fault:focus-visible .hit { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 4 2; }
+.tools h3 { font-size: 12px; margin: 10px 0 2px; }
 .marquee { fill: var(--accent-soft); fill-opacity: .4; stroke: var(--accent); stroke-dasharray: 4 3; }
 .handle { fill: var(--accent); cursor: ew-resize; }
 .mark-exceeded { color: var(--error); font-weight: 700; }

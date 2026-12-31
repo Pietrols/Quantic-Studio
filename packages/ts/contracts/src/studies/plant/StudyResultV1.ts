@@ -82,4 +82,36 @@ export interface StudyResultV1 {
     engine_version: string;
     input_hash_sha256: string;
   };
+  /**
+   * Protection study only: what the relays do for each fault
+   */
+  relay_operations?: {
+    fault_id: string;
+    name: string;
+    element_id: string;
+    position_percent: number | null;
+    fault_type: "three_phase" | "phase_to_phase" | "phase_to_earth" | "two_phase_to_earth";
+    verdict: "selective" | "margin_short" | "not_selective" | "not_cleared" | "no_current";
+    fault_ka: number | null;
+    cleared_s: number | null;
+    trips: {
+      device_id: string;
+      element_id: string;
+      side: string;
+      /**
+       * 1 opens for this fault, 2 opens when the relays of order 1 fail, and so on
+       */
+      order: number;
+      /**
+       * Element of the relay that trips
+       */
+      stage: "phase" | "earth";
+      relay_s: number;
+      open_s: number;
+      /**
+       * No other relay stands between this one and the fault
+       */
+      nearest: boolean;
+    }[];
+  }[];
 }

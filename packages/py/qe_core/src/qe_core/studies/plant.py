@@ -53,7 +53,8 @@ def validate_plant_command(command, network=None):
     elif study in ("protection", "arc_flash"):
         if study == "protection" and not command["devices"]:
             issue("NOTHING_TO_STUDY", "Give at least one device", "devices")
-        _devices(command, network, issue)
+        _devices(command, network, issue, study == "protection")
+        _faults(command.get("faults", []), network, issue)
         known = {device["id"] for device in command["devices"]}
         for k, pair in enumerate(command.get("pairs", [])):
             terminal(pair["fault_terminal_id"], f"pairs.{k}.fault_terminal_id")
@@ -156,8 +157,24 @@ def _network_study(command, network, issue, terminal):
             issue("VOLTAGE_LIMITS", "The voltage band needs a positive width", "v_min_pu")
 
 
-def _devices(command, network, issue):
-    elements = {row["id"]: kind for kind in SIDES for row in network[kind]}
+def _faults(faults, network, issue):
+    names, terminals, lines = [fault["id"] for fault in faults], {row["id"] for row in network["terminals"]}, {row["id"] for row in network["lines"]}
+    if len(set(names)) < len(names):
+        issue("DUPLICATE_ID", "Two faults have the same id", "faults")
+    for k, fault in enumerate(faults):
+        place, position = fault["element_id"], fault["position_percent"]
+        if place in terminals and position is not None:
+            issue("FAULT_POSITION", f"{fault['id']}: {place} is a terminal, so a position along it has no meaning", f"faults.{k}.position_percent")
+        elif place in lines and position is None:
+            issue("FAULT_POSITION", f"{fault['id']}: give the position on line {place} in percent of its length", f"faults.{k}.position_percent")
+        elif place not in terminals and place not in lines:
+            issue("UNKNOWN_ELEMENT", f"{fault['id']}: {place} is no terminal and no line", f"faults.{k}.element_id")
+
+
+def _devices(command, network, issue, at_switches=False):
+    """at_switches: the protection study also knows the current through a closed switch."""
+    sides = SIDES | {"switches": ("from", "to")} if at_switches else SIDES
+    elements = {row["id"]: kind for kind in sides for row in network[kind]}
     names = [device["id"] for device in command["devices"]]
     if len(set(names)) < len(names):
         issue("DUPLICATE_ID", "Two devices have the same id", "devices")
@@ -165,10 +182,11 @@ def _devices(command, network, issue):
         kind = elements.get(device["element_id"])
         if kind is None:
             issue("UNKNOWN_ELEMENT", f"{device['id']}: {device['element_id']} is no line, reactor, transformer or source", f"devices.{k}.element_id")
-        elif device["side"] not in SIDES[kind]:
-            issue("UNKNOWN_SIDE", f"{device['id']}: {device['element_id']} has no side {device['side']}; use {' or '.join(SIDES[kind])}", f"devices.{k}.side")
-        if device["instantaneous_a"] is not None and device["instantaneous_a"] < device["pickup_a"]:
-            issue("INSTANTANEOUS", f"{device['id']}: the instantaneous element is below the setting current", f"devices.{k}.instantaneous_a")
+        elif device["side"] not in sides[kind]:
+            issue("UNKNOWN_SIDE", f"{device['id']}: {device['element_id']} has no side {device['side']}; use {' or '.join(sides[kind])}", f"devices.{k}.side")
+        for stage, field in ((device, ""), (device.get("earth"), "earth.")):
+            if stage and stage["instantaneous_a"] is not None and stage["instantaneous_a"] < stage["pickup_a"]:
+                issue("INSTANTANEOUS", f"{device['id']}: the instantaneous element is below the setting current", f"devices.{k}.{field}instantaneous_a")
 
 
 def validate_study_result(result):

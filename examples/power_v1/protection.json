@@ -25,7 +25,13 @@
       "pickup_a": 400,
       "time_setting": 0.2,
       "instantaneous_a": null,
-      "breaker_s": 0.06
+      "breaker_s": 0.06,
+      "earth": {
+        "curve": "iec_standard_inverse",
+        "pickup_a": 20,
+        "time_setting": 0.1,
+        "instantaneous_a": null
+      }
     },
     {
       "id": "t1-lv",
@@ -34,9 +40,49 @@
       "side": "lv",
       "curve": "iec_standard_inverse",
       "pickup_a": 1400,
-      "time_setting": 0.25,
+      "time_setting": 0.4,
       "instantaneous_a": null,
-      "breaker_s": 0.06
+      "breaker_s": 0.06,
+      "earth": {
+        "curve": "iec_standard_inverse",
+        "pickup_a": 60,
+        "time_setting": 0.4,
+        "instantaneous_a": null
+      }
+    },
+    {
+      "id": "f4",
+      "name": "Pump feeder F4",
+      "element_id": "F4",
+      "side": "from",
+      "curve": "iec_standard_inverse",
+      "pickup_a": 400,
+      "time_setting": 0.2,
+      "instantaneous_a": null,
+      "breaker_s": 0.06,
+      "earth": {
+        "curve": "iec_standard_inverse",
+        "pickup_a": 20,
+        "time_setting": 0.1,
+        "instantaneous_a": null
+      }
+    },
+    {
+      "id": "t2-lv",
+      "name": "Incomer B",
+      "element_id": "T2",
+      "side": "lv",
+      "curve": "iec_standard_inverse",
+      "pickup_a": 1400,
+      "time_setting": 0.4,
+      "instantaneous_a": null,
+      "breaker_s": 0.06,
+      "earth": {
+        "curve": "iec_standard_inverse",
+        "pickup_a": 60,
+        "time_setting": 0.4,
+        "instantaneous_a": null
+      }
     }
   ],
   "pairs": [
@@ -51,5 +97,31 @@
       "fault_terminal_id": "pumps"
     }
   ],
-  "margin_s": 0.3
+  "margin_s": 0.3,
+  "faults": [
+    {
+      "id": "cable",
+      "name": "Cable F3",
+      "element_id": "F3",
+      "position_percent": 30,
+      "fault_type": "phase_to_earth",
+      "fault_r_ohm": 0
+    },
+    {
+      "id": "pumps",
+      "name": "Pump busbar",
+      "element_id": "pumps",
+      "position_percent": null,
+      "fault_type": "three_phase",
+      "fault_r_ohm": 0
+    },
+    {
+      "id": "mcc",
+      "name": "LV board",
+      "element_id": "lv-mcc",
+      "position_percent": null,
+      "fault_type": "three_phase",
+      "fault_r_ohm": 0
+    }
+  ]
 }
