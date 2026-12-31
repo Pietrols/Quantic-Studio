@@ -94,7 +94,13 @@ class Pulse(Source):
     def sync(self, t, x, d, u):
         if self.next_break(t, d) is None or t < self._edge(d):
             return None
-        return x, ((d[0] + 1, False) if d[1] else (d[0], True))
+        # Periods that lie wholly behind are skipped: a run may start late, and a delay may be negative.
+        behind = int((t - self.p["delay"]) // self.p["period"]) - 1
+        if behind > d[0]:
+            d = (behind, False)
+        while self.next_break(t, d) is not None and t >= self._edge(d):
+            d = (d[0] + 1, False) if d[1] else (d[0], True)
+        return x, d
 
 
 @register

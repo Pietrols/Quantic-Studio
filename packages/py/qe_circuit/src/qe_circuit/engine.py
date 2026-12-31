@@ -123,6 +123,17 @@ class Engine:
                 jac[:, k] = (g(moved) - moved - r) / step
             return jac, np.maximum(np.abs(jac).max(axis=1, keepdims=True), 1e-300)
 
+        def free(z, r, jac, scale):
+            """A direction in which the remaining error does not change at all, near or far: only then is a count of solutions known.
+
+            A singular slope alone proves nothing: y = y - y^3 has slope 0 at its only solution.
+            """
+            _, sv, vt = np.linalg.svd(jac / scale)
+            for n in vt[sv <= 1e-6 * max(sv[0], 1.0) if np.abs(jac).max() > 1e-6 else slice(None)]:
+                if all(np.abs(g(z + far * n) - (z + far * n) - r).max() <= 1e-7 * (1 + far * far) ** 0.5 for far in (1.0, -1.0, 0.37, 10.0, -7.3)):
+                    return True
+            return False
+
         z = s.guess[number]
         r = g(z) - z
         for _ in range(60):
@@ -131,20 +142,22 @@ class Engine:
                 if number not in self.checked:      # once: a guess that fits may be one of many
                     self.checked.add(number)
                     jac, scale = slopes(z, r)
+                    many = (np.abs(jac).max() <= 1e-6 or np.linalg.svd(jac / scale, compute_uv=False)[-1] <= 1e-6) and free(z, r, jac, scale)
                     g(z)
-                    if np.abs(jac).max() <= 1e-6 or np.linalg.svd(jac / scale, compute_uv=False)[-1] <= 1e-6:
+                    if many:
                         self._loop_fault(loop, "ALGEBRAIC_LOOP_MANY", "has infinitely many solutions", t)
                 return z
             jac, scale = slopes(z, r)
             u, sv, vt = np.linalg.svd(jac / scale)
             rank = int((sv > 1e-6 * max(sv[0], 1e-300)).sum()) if np.abs(jac).max() > 1e-6 else 0
-            if rank < z.size:
+            if rank < z.size and free(z, r, jac, scale):
                 target = (-r[:, None] / scale)[:, 0]
                 left = target - u[:, :rank] @ (u[:, :rank].T @ target)
                 many = np.abs(left).max() <= 1e-6 * max(1.0, np.abs(target).max())
                 self._loop_fault(loop, "ALGEBRAIC_LOOP_MANY" if many else "ALGEBRAIC_LOOP_NONE",
                                  "has infinitely many solutions" if many else "has no solution", t)
-            change = np.linalg.solve(jac, -r)
+            # Where the slope vanishes without a free direction, a small push leaves the flat spot.
+            change = np.linalg.solve(jac, -r) if rank == z.size else np.linalg.lstsq(jac, -r, rcond=1e-6)[0] + 1e-3 * (1 + np.abs(z))
             size, factor = np.abs(r).max(), 1.0
             for _ in range(30):
                 candidate = z + factor * change
@@ -246,7 +259,7 @@ class Run:
         hits = {r: 0 for r in e.rates}
         due = self._due(hits, s.t)
         s, y = e.settle(s, due)
-        self.emit(s.t, y)
+        self._row(s.t, y)
         s = self.state = e.store(s, due, y)
         zero = e.zeros(s, s.t, s.x, y)
         step = METHODS[self.method]
@@ -290,9 +303,9 @@ class Run:
             before = replace(s, t=end, x=x)
             due = self._due(hits, end)
             s, y = e.settle(before, due)
-            self.emit(end, y_new)
+            self._row(end, y_new)
             if not _same(y_new, y):
-                self.emit(end, y)
+                self._row(end, y)
             s = self.state = e.store(s, due, y)
             fresh = e.zeros(s, s.t, s.x, y)
             # A value of exactly zero has no sign: keep the last one, so that leaving zero again is no crossing.
@@ -300,6 +313,21 @@ class Run:
             zero = np.where(fresh == 0, 0.0 if changed else zero, fresh) if fresh.size == zero.size else fresh
             self.steps += 1
         return "complete", s
+
+    def _row(self, t, y):
+        """Records an instant. A value that is not finite stops the run at the block that made it."""
+        total = 0.0
+        for v in y:
+            total += v if isinstance(v, float) else float(np.sum(v))
+        if not math.isfinite(total):
+            for i, v in enumerate(y):
+                if not np.isfinite(v).all():
+                    # The first in the order of computation is the origin; the others only pass it on.
+                    order = [k for item in self.e.ir["schedule"] for k in ([item] if item >= 0 else self.e.loops[-1 - item]["blocks"])]
+                    bad = next((self.e.blocks[k] for k in order if any(not np.isfinite(y[o]).all() for o in self.e.blocks[k].outs)), None)
+                    where = bad.path if bad else self.e.ir["signals"][i]["path"]
+                    raise CircuitError("NOT_FINITE", f"The output of {where} is no longer a finite number at t = {t:.9g} s", where, "outputs")
+        self.emit(t, y)
 
     def _accepted(self, step, f, s, slope, end):
         """A step whose error estimate passes, at most up to `end`."""
@@ -375,7 +403,7 @@ class Run:
         for k in range(1, self.refine):
             q = k / self.refine
             inner = ((1 + 2 * q) * (1 - q) ** 2 * s.x + q * (1 - q) ** 2 * h * slope + q * q * (3 - 2 * q) * x + q * q * (q - 1) * h * last)
-            self.emit(s.t + q * h, self.e.signals(s, s.t + q * h, inner))
+            self._row(s.t + q * h, self.e.signals(s, s.t + q * h, inner))
 
     def _time(self, rate, count):
         period, offset = rate
