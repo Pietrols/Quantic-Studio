@@ -1690,6 +1690,34 @@ Acceptance:
 Learning note: `docs/learning/plc-tasks-and-priorities.md`, explaining tasks, priority, interruption, response time, load and why shared values need care.
 Change record: none
 
+### WP-5.12 Execution limits: deadlines, budget, watchdog and event queue
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.11
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/research/automation/capability-register.md`
+
+A study of all tasks can also watch them: does each run end in time, does it need more time than allowed, does a watchdog stop the controller, are events lost. No contract changes: the watchdog time is in CC-22, everything else belongs to the study. A study without limits keeps its meaning and its results. All times are simulated from assumed execution times. This is no guarantee about a real controller and no safety function.
+
+1. Deadline of a run, counted from its release: the period of a cyclic task unless the study gives another one; for an event task only when the study gives one. Missed ones are counted and the first is named.
+2. Budget: the most time on the CPU that one run may need, interruptions not included. Exceeding it is reported and changes nothing in the schedule.
+3. Watchdog of the model: a run that has not ended when its watchdog time is over, counted from its start with interruptions, stops the controller at that moment. Nothing of the run counts.
+4. Event queue: an event task can keep a stated number of releases that come while it still runs. A release that finds the queue full is lost and counted.
+5. Messages come in the order of time. The envelope says whether a limit was violated. Report, API, command line and screens show limits, margins and the first violation.
+
+Acceptance:
+
+- Hand schedules: a missed deadline and the return to normal after it; a budget exceeded by a loop; a watchdog that expires in the run, during an interruption, at the same moment as the end of the run (no fault) and before a fault of the program; a queue that fills, overflows and empties; simultaneous releases into a queue.
+- Random task sets with queues and watchdogs agree with an independent simulation in steps of time.
+- Without limits, results are the same as those of WP-5.11, value by value.
+- Messages of one run have one order, whatever the order of the tasks in the limits of the study.
+- A run can be cancelled and leaves no result; the next run is not disturbed.
+- A browser journey sets a watchdog, sees the controller stop and its place in the schedule, and sees events lost and then kept with a longer queue.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-deadlines-and-watchdog.md`, explaining deadline, margin, budget and watchdog, why the watchdog is no safety function, and what a queue can and cannot repair.
+Change record: none
+
 ---
 
 ## 16. Phase 4: solar plants
@@ -2234,4 +2262,32 @@ Acceptance:
 - Measurements over a page range equal those from the file.
 
 Learning note: `docs/learning/circuit/simulation-in-the-workbench.md`
+Change record: none
+
+### WP-6.07 Block diagram editor
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.04, WP-5.04
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/circuits.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/store.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`
+
+A view "Circuits" in the workbench: draw a control loop from an empty sheet, give every block its values, save it, and see what is still missing at the block itself.
+
+1. Circuits of the project in the tree: new, rename, copy, delete. The document `circuits.json` takes part in save, undo, redo and the question about unsaved changes like every other document.
+2. Library with search over names and equations, by group, from the engine's catalogue. Place a block by a click, by dragging, or with the keyboard.
+3. Drawing: connect an output with one or more inputs, routes with right angles, branch points, move, turn, mirror, name, copy and paste, delete. A block whose number of inputs follows from a field changes its ports, and lines to a port that is gone are named before they go.
+4. Dialog on double click: fields with unit, limits and help of the engine, expressions with parameters of the circuit, the equation of the block, and a tab with the same data as JSON.
+5. Parameters of the circuit and settings of the solver in dialogs of their own.
+6. The draft is checked a moment after each change. A problem is written at its block, in a list, and in the output window, and leads to its field.
+7. Every step can be done with the keyboard alone.
+
+Acceptance:
+
+- The servo loop of `examples/circuit/` drawn from an empty sheet has the same input hash as the example, saved by the browser.
+- Undo and redo restore model and drawing together. Moving or turning a block does not change the model.
+- An output cannot be joined to an output, nor two outputs to one input, and the reason is said.
+- The same loop drawn with the keyboard alone in an end-to-end test.
+- No blue hue, no information by colour alone, every field with its unit, every control with a name.
+
+Learning note: `docs/learning/circuit/block-diagram-editor.md`
 Change record: none
