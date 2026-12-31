@@ -221,24 +221,25 @@ class _Watch:
 
     # remarks ------------------------------------------------------------------------------------
     def notes(self, tasks):
+        """In the order of the time when each thing happened first, then of the tasks in the project."""
         found = []
 
-        def note(code, field, message, severity="warning"):
-            found.append({"code": code, "severity": severity, "field": field, "message": message})
+        def note(at, code, field, message):
+            found.append((at, {"code": code, "severity": "warning", "field": field, "message": message}))
 
         for task in tasks:
             if task.skipped:
-                note("RELEASE_SKIPPED", "costs", f"Task {self.names[task.id]} still ran when it was released again, {task.skipped} time{'s' if task.skipped > 1 else ''}, first at {ms(task.first_skipped)} ms. "
+                note(ms(task.first_skipped), "RELEASE_SKIPPED", "costs", f"Task {self.names[task.id]} still ran when it was released again, {task.skipped} time{'s' if task.skipped > 1 else ''}, first at {ms(task.first_skipped)} ms. "
                      "Such a release has no run of its own. Real controllers report this as an overlap or a missed cycle")
         for (task, tag, by), (count, first) in list(self.changed.items())[:MOST_WARNINGS]:
-            note("CHANGED_WHILE_INTERRUPTED", "resource_id", f"Task {self.names[by]} changed {self.labels[tag]} while task {self.names[task]} was interrupted, in {count} of its runs, first at {first} ms. "
+            note(first, "CHANGED_WHILE_INTERRUPTED", "resource_id", f"Task {self.names[by]} changed {self.labels[tag]} while task {self.names[task]} was interrupted, in {count} of its runs, first at {first} ms. "
                  f"Here {self.names[task]} goes on with the value from its start. On a controller without such a copy the value can change in the middle of its calculation")
         for tag, when, lost, at, value in self.unseen[:MOST_WARNINGS]:
-            note("EVENT_TOO_SHORT", "events", f"{self.labels[tag]} becomes {_said(lost)} at {when} ms and {_said(value)} at {at} ms, but no task that reads it started between. No program sees the first value")
+            note(at, "EVENT_TOO_SHORT", "events", f"{self.labels[tag]} becomes {_said(lost)} at {when} ms and {_said(value)} at {at} ms, but no task that reads it started between. No program sees the first value")
         for rows, what in ((self.changed, "tags changed while a task was interrupted"), (self.unseen, "events are replaced before a task reads them")):
             if len(rows) > MOST_WARNINGS:
-                note("MORE_REMARKS", "events", f"{len(rows) - MOST_WARNINGS} more {what}")
-        return found
+                note(self.at, "MORE_REMARKS", "events", f"{len(rows) - MOST_WARNINGS} more {what}")
+        return [row for _, row in sorted(found, key=lambda n: n[0])]
 
 
 def simulate_resource(prepared, progress=None):

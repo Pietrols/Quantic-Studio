@@ -239,6 +239,13 @@ def test_a_value_that_no_task_reads_in_time_is_named():
     assert [d.code for d in go(m, ask(300, events=[event(110, "t-Go", True), event(210, "t-Go", False)]))[2]] == []
 
 
+def test_messages_come_in_the_order_of_time():
+    m = cpu({"Main": (100, 5, ["Count"])}, [COUNT], TAGS, {"Count/Go": "Go", "Count/N": "N"})
+    # The run from 0 to 250 ms makes the release of 100 ms get lost and hides the pulse, whichever comes first.
+    for start, codes in ((10, ["EVENT_TOO_SHORT", "RELEASE_SKIPPED"]), (110, ["RELEASE_SKIPPED", "EVENT_TOO_SHORT"])):
+        assert [d.code for d in go(m, ask(300, {"Main": 250}, [event(start, "t-Go", True), event(start + 20, "t-Go", False)]))[2]] == codes
+
+
 # motor starter ---------------------------------------------------------------------------------
 def test_another_task_sees_the_feedback_of_a_motor_starter():
     drive, look = program("Drive", "Coil := Go AND Ok;", In_Go="BOOL", In_Ok="BOOL", Out_Coil="BOOL"), program("Look", "Seen := Fb;", In_Fb="BOOL", Out_Seen="BOOL")
