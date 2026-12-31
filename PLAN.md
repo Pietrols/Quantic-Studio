@@ -2380,3 +2380,30 @@ Acceptance:
 
 Learning note: `docs/learning/circuit/block-diagram-editor.md`
 Change record: none
+
+### WP-6.08 Scope and signal viewer
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.03, WP-6.04, WP-6.07
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/scope.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`
+
+Run a circuit in the workbench and read its signals.
+
+1. Run, progress in simulated time, cancel, list of stored runs with current or stale, problems in the output window.
+2. Several axes one above the other with one time axis: each signal on the axis the user gives it, with its unit. Zoom and shift in time with mouse, wheel and keys. The values come from the reduced view of the service, again for every zoom.
+3. Two cursors with the value of every signal, the difference and the time between them.
+4. Readings of every signal from the raw values: least, greatest, mean, effective value, final value, overshoot, time of the peak, rise time, settling time to a band of 2 or 5 percent, over the whole run or the part on the screen.
+5. A second run beside the first, with its readings and with what differs in the two models.
+6. Export: raw values as CSV, the picture as SVG and PNG. A stale run is marked in both and asked about.
+
+Acceptance:
+
+- Readings equal an independent calculation from the raw rows, and the closed formulas of a second-order system for the servo loop.
+- A spike of a single row is visible at every zoom.
+- No reading is taken from the reduced view: the readings do not change with the zoom unless the user asks for the part on the screen.
+- A run that was cancelled, or belongs to older inputs, is never shown without saying so.
+- Cursors, zoom and choice of signals with the keyboard alone in an end-to-end test.
+
+Learning note: `docs/learning/circuit/scope-and-readings.md`
+Change record: none
