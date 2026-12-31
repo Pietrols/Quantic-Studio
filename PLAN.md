@@ -717,7 +717,7 @@ Change record: none
 
 ### WP-3.19 Load flow worked examples and fixture pack
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5b099d4 | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.2, WP-3.11
 Owned paths: `tests/benchmarks/textbook/**`, `docs/benchmarks/loadflow-worked-examples.md`
@@ -990,7 +990,7 @@ Change record: none
 
 ### WP-3.29 Short-circuit worked examples
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5b099d4 | 2026-12-30
 Lane: W-V (DeepSeek worker)
 Depends on: WP-3.21, WP-3.27
 Owned paths: `tests/benchmarks/textbook/fault/**`, `docs/benchmarks/fault-worked-examples.md`
@@ -1293,6 +1293,27 @@ Acceptance:
 - Operating notes in `docs/release/`.
 
 Learning note: none.
+Change record: none
+
+### WP-3.62 Phase 3 rework after the sweep of 31 December
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT
+Depends on: WP-4.91
+Owned paths: `packages/py/qe_power/**`, `packages/py/qe_core/src/qe_core/power/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/src/qe_core/migrate/**`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/tests/**`, `packages/py/qe_api/src/qe_api/v1/**`, `packages/py/qe_api/tests/v1/**`, `apps/web/src/power/**`, `apps/web/tests/power/**`, `docs/learning/transient-stability.md`, `docs/learning/study-api.md`, `docs/release/**`
+
+The reviews of Phase 4 found classes of defects that nobody had looked for in Phase 3: numbers without an end, malformed input, lost connections, late answers, verdicts that depend on rounding. Look for the same classes in every engine, importer, project document and screen of Phase 3, and repair what is found. No contract, tolerance or engineering constant changes.
+
+Work beside the other phases: WP-5.03 and WP-5.04 also own `packages/py/qe_api/**` and `apps/web/**`. This WP touches there only `v1/store.py`, the API tests and `apps/web/src/power/**`, and nothing of the automation or circuits packages (WP-6.91 to WP-6.95). Whoever merges second brings its branch up to date with `main` and runs the checks again.
+
+Acceptance:
+
+- Damaged studies, import files and project documents, thousands of each, end with a result or a named diagnostic, never with an exception. A small fixed sample stays in the tests.
+- The same network with other row order or another base power gives the same result.
+- Each repaired defect has a test that fails on the code before.
+- The private book examples and the whole CI set pass.
+
+Learning note: `docs/learning/transient-stability.md`, `docs/learning/study-api.md`
 Change record: none
 
 ### WP-3.40 Workbench redesign
