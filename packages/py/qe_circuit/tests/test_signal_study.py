@@ -89,3 +89,13 @@ def test_the_plot_survives_odd_data_and_has_no_blue():
     text = svg("a < b", [("x & y", [(0.0, 1.0), (1.0, float("nan")), (2.0, 1.0)]), ("flat", [(0.0, 1.0)])])
     assert "a &lt; b" in text and "x &amp; y" in text and "nan" not in text
     assert svg("none", [("e", [])]).startswith("<svg")
+
+
+@pytest.mark.parametrize("text", ["1+" * 1100 + "1", "-" * 3000 + "1", "(" * 1900 + "1" + ")" * 1900, "2^" * 1500 + "1", "1" + "'" * 3000, "sin(" * 700 + "1" + ")" * 700, "[" * 1900 + "1" + "]" * 1900, "~" * 3900 + "1", "1" + "&&1" * 1200])
+def test_an_expression_of_any_depth_gives_a_sentence(tmp_path, text):
+    r = transient(model([("c", "constant", {"value": text}), ("s", "scope", {})], [("c", "s")]), tmp_path)
+    assert r["status"] == "failed" and r["diagnostics"][0]["element_ref"] == {"element_type": "elements", "element_id": "main/c", "field": "value"}
+
+
+def test_a_long_sum_within_the_limit_is_computed(tmp_path):
+    assert transient(model([("c", "constant", {"value": "1+" * 150 + "1"}), ("s", "scope", {})], [("c", "s")]), tmp_path)["status"] == "complete"
