@@ -114,6 +114,10 @@ for (const [name, path, folder, withSchema] of [
   ["AutomationProjectV1", "automation/project", "automation", true],
   ["AutomationDiagramV1", "automation/diagram", "automation", true],
   ["AutomationCapabilityProfileV1", "automation/capability-profile", "automation", true],
+  ["SimulationModelV1", "simulation/model", "simulation", true],
+  ["SimulationDiagramV1", "simulation/diagram", "simulation", true],
+  ["SimulationResultV1", "simulation/result", "simulation", true],
+  ["SimulationWaveformHeaderV1", "simulation/waveform-header", "simulation", true],
 ]) {
   const schema = JSON.parse(await readFile(root + "/" + path + ".schema.json", "utf8"));
   const { mkdir } = await import("node:fs/promises");

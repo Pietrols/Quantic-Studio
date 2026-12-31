@@ -1,10 +1,11 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 
 [manifest]
 members = [
     "qe-api",
+    "qe-circuit",
     "qe-cli",
     "qe-core",
     "qe-plc",
@@ -965,6 +966,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "qe-circuit"
+version = "0.1.0"
+source = { editable = "packages/py/qe_circuit" }
+dependencies = [
+    { name = "numpy" },
+    { name = "qe-core" },
+    { name = "scipy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.1,<2.5" },
+    { name = "qe-core", editable = "packages/py/qe_core" },
+    { name = "scipy", specifier = ">=1.14,<2" },
+]
+
+[[package]]
 name = "qe-cli"
 version = "0.1.0"
 source = { editable = "packages/py/qe_cli" }
@@ -1067,6 +1085,7 @@ dev = [
     { name = "pypdf" },
     { name = "pytest" },
     { name = "qe-api" },
+    { name = "qe-circuit" },
     { name = "qe-cli" },
     { name = "qe-core" },
     { name = "qe-plc" },
@@ -1084,6 +1103,7 @@ dev = [
     { name = "pypdf", specifier = ">=6,<7" },
     { name = "pytest" },
     { name = "qe-api", editable = "packages/py/qe_api" },
+    { name = "qe-circuit", editable = "packages/py/qe_circuit" },
     { name = "qe-cli", editable = "packages/py/qe_cli" },
     { name = "qe-core", editable = "packages/py/qe_core" },
     { name = "qe-plc", editable = "packages/py/qe_plc" },
