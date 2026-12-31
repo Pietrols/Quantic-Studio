@@ -173,6 +173,20 @@ def test_the_example_with_firmware(tmp_path):
     r = transient(m, tmp_path / "run")
     assert r["status"] == "complete" and not r["diagnostics"], r["diagnostics"]
     t, v = WaveformReader(tmp_path / "run" / "waveforms").read().T
+    # The caller is found at every instruction of the interrupt routine, also where it already gives its registers back.
+    d = Debugger(m, tmp_path / "debug")
+    d.break_at("__vector_21")
+    s = d.run()
+    d.clear()
+    seen = 0
+    while s.function == "__vector_21":
+        rows = d.stack()
+        if rows[0][3] >= s.address:
+            seen += rows[-1][0] == "main"
+            assert rows[-1][0] == "main", (s, rows)
+        s = d.step()
+    assert seen > 40 and s.function == "main"
+    d.close()
     last = t > 0.024
     mean = np.trapezoid(v[last], t[last]) / np.ptp(t[last])
     assert mean == pytest.approx(2.5, abs=0.03) and np.ptp(v[last]) < 0.06 and v[(t > 0.012) & (t < 0.015)].min() < 2.2

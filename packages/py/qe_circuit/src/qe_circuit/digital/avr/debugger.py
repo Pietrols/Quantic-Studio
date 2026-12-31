@@ -56,19 +56,53 @@ class Machine:
             raise Unknown("it lies outside the data memory")
         return bytes(self.registers[a] if a < 32 else self.chip.look(a) for a in range(at, at + n))
 
+    def frame(self):
+        """(address of the frame, {register: where it was saved}).
+
+        avr-gcc (seen with 7.3.0) forgets one push in its description of an interrupt routine: that of the flags, `in r0, 0x3f` and `push r0`.
+        Everything saved after it lies one byte lower than described."""
+        (register, offset), saved = self.debug.rules(self.address)
+        found = self.debug.function(self.address)
+        pc, pushes = found[0] // 2 if found else 0, 0
+        while found and pushes < 3 and self.chip.step_at(pc).name == "push":
+            pc, pushes = pc + 1, pushes + 1
+        step = self.chip.step_at(pc)
+        if pushes and step.name == "in" and step.io == 0x5F and self.address // 2 > pc + 1:
+            offset += 1
+            saved = {n: at - (at < -1 - pushes) for n, at in saved.items()}
+        frame = self.wide(register, 2) + offset
+        return frame, {n: frame + at for n, at in saved.items()}
+
     def cfa(self):
-        (register, offset), _ = self.debug.rules(self.address)
-        return self.wide(register, 2) + offset
+        return self.frame()[0]
+
+    def ending(self):
+        """The caller while the function already takes back what it saved. The compiler does not describe this part, so the instructions themselves are followed up to the return."""
+        pc, sp, registers = self.address // 2, self.sp, list(self.registers)
+        for _ in range(40):
+            step = self.chip.step_at(pc)
+            if step.name in ("ret", "reti"):
+                high, low = self.memory(sp + 1, 2)
+                return Machine(self.chip, self.debug, 2 * (high << 8 | low), sp + 2, registers)
+            if step.name == "pop":
+                sp += 1
+                registers[self.chip.flash[pc] >> 4 & 31] = self.memory(sp, 1)[0]
+            elif step.name != "out" or step.io != 0x5F:             # the flags may be written back in between
+                return None
+            pc += 1
+        return None
 
     def caller(self):
         """The machine of the calling function."""
-        (register, offset), saved = self.debug.rules(self.address)
-        frame = self.wide(register, 2) + offset
+        ending = self.ending()
+        if ending:
+            return ending
+        frame, saved = self.frame()
         registers = list(self.registers)
         for n, at in saved.items():
             if n < 32:
-                registers[n] = self.memory(frame + at, 1)[0]
-        high, low = self.memory(frame - 1, 2) if 36 not in saved else self.memory(frame + saved[36], 2)
+                registers[n] = self.memory(at, 1)[0]
+        high, low = self.memory(frame - 1, 2) if 36 not in saved else self.memory(saved[36], 2)
         return Machine(self.chip, self.debug, 2 * (high << 8 | low), frame, registers)
 
 
