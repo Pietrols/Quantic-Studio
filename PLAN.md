@@ -1344,6 +1344,35 @@ Change record: none
 
 ---
 
+### WP-3.64 Relays and faults on the drawing
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.25, WP-3.62
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-30-relay-operation.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. First of three steps of the protection work; WP-3.65 (distance) and WP-3.66 (differential, directional, damage curves) follow. Put overcurrent relays on the elements of the drawing, put a fault at a busbar or anywhere along a line, and see which relay trips first, second and third.
+
+Contract Change CC-30, additions only: an old command keeps its meaning and an old result stays valid. The numbers CC-25 to CC-29 are left for Phases 5 and 6.
+
+1. A protection command may hold faults: a busbar, or a line with a position in percent; three-phase, phase to phase, phase to earth or two phases to earth; with fault resistance. A relay may hold an earth element that measures 3I0. A relay may sit at a switch, such as a bus coupler.
+2. Engine: currents of all three sequences through every relay for a fault anywhere. Relays add up their operating share while the currents change, breakers open after their own time, and the network is solved again after each opening until the fault is cut off or no relay acts.
+3. Verdict for each fault: cleared by the nearest relays only; opened by a relay farther away; not cleared. Then the same with the first relay failing, so that the second and third in line and their margins are known.
+4. Drawing: relays as symbols at their end of the element, faults as marks, the order and times of tripping beside the relays, opened breakers visible without colour alone. Add relays and faults from the drawing.
+5. The study dialog, tables, reports and the command line show the same.
+
+Limits, stated in every result: load current and current transformer errors are left out, motors no longer feed the fault, relays reset at once.
+
+Acceptance:
+
+- Currents of a fault at 0 and 100 percent of a line approach those of its busbars; sequence currents in every element add up to the fault current at every place, for all fault types.
+- Trip times of a radial feeder equal the curve formula worked by hand; a two-stage case with changing current equals an independent integration in small steps.
+- The verdict is right in cases with known answers: graded radial, incomer too fast, two parallel feeders, ring fed from two sides, missing relay.
+- Browser journey: add relays and a fault from the drawing, see the wrong order, correct the setting, see the right order.
+- Existing protection commands give the same grading as before.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
