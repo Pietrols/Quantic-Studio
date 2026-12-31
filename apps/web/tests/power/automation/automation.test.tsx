@@ -73,7 +73,10 @@ describe("the model", () => {
     const turned = { ...m, controllers: m.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => (r.id === "tank-cpu" ? moveInstance(r, "horn-run", -1) : r)) })) };
     expect(labels(turned)).toEqual(["LevelLow", "HornAck", "LevelCounts", "OperatingMode", "HandSwitch"]);
     const open = { ...m, controllers: m.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => ({ ...r, program_instances: r.program_instances.map((i) => (i.id === "horn-run" ? { ...i, connections: [] } : i)) })) })) };
-    expect(targetsOf(open, whole).at(-1)).toEqual({ key: "horn-run|horn-ack", id: "horn-run", port: "horn-ack", label: "AlarmHorn_1.Ack (no tag)", type: "BOOL" });
+    expect(targetsOf(open, whole).at(-1)).toEqual({ key: "horn-run.horn-ack", id: "horn-run", port: "horn-ack", label: "AlarmHorn_1.Ack (no tag)", type: "BOOL" });
+    // An imported project may hold a tag whose ID looks like a program with its variable.
+    const odd = JSON.parse(JSON.stringify(open).replaceAll('"tag-tank-hand"', '"horn-run|horn-ack"')) as Model, keys = targetsOf(odd, whole).map((t) => t.key);
+    expect(new Set(keys).size).toBe(keys.length); expect(keys).toEqual(expect.arrayContaining(["horn-run|horn-ack", "horn-run.horn-ack"]));
     expect(targetsOf(m, { kind: "controller", task_id: "gone" })).toEqual([]); expect(runText(m, example().studies[2]!)).toBe("Main, 2 programs");
   });
   it("moves a program only among those of its task", () => {

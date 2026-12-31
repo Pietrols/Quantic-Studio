@@ -181,13 +181,14 @@ export function targetsOf(model: Model, study: Pick<Study, "kind" | "instance_id
   for (const { instance, v, tag: id } of at("input")) {
     const tag = found.resource.tags.find((t) => t.id === id);
     if (tag ? driven.has(tag.id) || (writes.get(tag.id) ?? Infinity) < reads.get(tag.id)! : id !== undefined) continue;
-    const target: Target = tag ? { key: tag.id, id: tag.id, label: tag.name, type: tag.type } : whole ? { key: `${instance.id}|${v.id}`, id: instance.id, port: v.id, label: `${instance.name}.${v.name} (no tag)`, type: v.type } : { key: v.id, id: v.id, label: `${v.name} (no tag)`, type: v.type };
+    const target: Target = tag ? { key: tag.id, id: tag.id, label: tag.name, type: tag.type } : whole ? { key: `${instance.id}.${v.id}`, id: instance.id, port: v.id, label: `${instance.name}.${v.name} (no tag)`, type: v.type } : { key: v.id, id: v.id, label: `${v.name} (no tag)`, type: v.type };
     rows.set(target.key, target);
   }
-  for (const p of mine) for (const [port, text] of [["overload_event", "overload trips"], ["overload_reset", "overload reset pressed"]] as const) rows.set(`${p.id}|${port}`, { key: `${p.id}|${port}`, id: p.id, port, label: `${p.id}: ${text}`, type: "BOOL" });
+  for (const p of mine) for (const [port, text] of [["overload_event", "overload trips"], ["overload_reset", "overload reset pressed"]] as const) rows.set(`${p.id}.${port}`, { key: `${p.id}.${port}`, id: p.id, port, label: `${p.id}: ${text}`, type: "BOOL" });
   return [...rows.values()];
 }
-export const keyOf = (e: StudyEvent) => (e.port === undefined ? e.target_id : `${e.target_id}|${e.port}`);
+/** One key for a target. No ID holds a ".", so an ID with a port is never taken for another ID. */
+export const keyOf = (e: StudyEvent) => (e.port === undefined ? e.target_id : `${e.target_id}.${e.port}`);
 
 /** Studies after the connections of a running program changed. An event stays with its input: a connected one is named by its tag, an open one by
  * the variable, and in a study of a whole task by the running program with the variable as port. */

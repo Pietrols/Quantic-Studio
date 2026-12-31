@@ -233,7 +233,7 @@ def drive(controller, run, until):
     scans = []
     while controller.cycles < until:
         low, high = (controller.cycles - 1) * 100, controller.cycles * 100
-        due = [(tuple(t[1:].split("@")) if t[0] == "@" else t, v) for time, t, v in run["events"] if low < time <= high or time == 0 == controller.cycles]
+        due = [(tuple(t[1:].split(".")) if t[0] == "." else t, v) for time, t, v in run["events"] if low < time <= high or time == 0 == controller.cycles]
         scans.append(controller.cycle(due))
     return scans
 
@@ -390,3 +390,14 @@ def test_the_exercise_of_the_learning_note(order, at):
     links = {"A/X": "Sensor", "A/Y": "X1", "B/X": "X1", "B/Y": "Y1", "C/X": "Y1", "C/Y": "Valve"}
     _, trace, _ = R.run_study(model(units, links, dict.fromkeys(("Sensor", "X1", "Y1", "Valve"), "INT"), order=order, period=50), study(events=[event(120, "t-Sensor", 7)]))
     assert signals(trace)["Valve"] == [[0, 0], [at, 7]]
+
+
+@pytest.mark.parametrize("name", ["i-Flag|Flag/On", "i-Flag@Flag/On", "@m@overload_event"])
+def test_an_open_input_is_never_taken_for_a_tag_whose_id_looks_like_it(name):
+    # IDs of an imported project may hold any character but a "." (review of WP-5.08).
+    flag = program("Flag", "Lamp := On;", In_On="BOOL", Out_Lamp="BOOL")
+    m = model([COUNT, flag], {"Count/Go": "Go", "Count/N": "N"}, {"Go": "BOOL", "N": "INT"})
+    row = json.loads(json.dumps(m).replace('"t-N"', json.dumps(name)))
+    result, trace, found = R.run_study(row, study(300, [event(0, "t-Go", True), event(100, "i-Flag", True, port="Flag/On")]))
+    assert not found and result["status"] == "complete" and signals(trace) == {
+        "Go": [[0, True]], "N": [[0, 0], [100, 1], [200, 2], [300, 3]], "Flag_1.On": [[0, False], [100, True]], "Flag_1.Lamp": [[0, False], [200, True]]}

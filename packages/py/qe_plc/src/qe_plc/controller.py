@@ -122,8 +122,8 @@ def prepare_task(model, study, builds) -> Outcome:
                 continue
             tag, row, kind = linked.get(v["id"]), declared[v["name"].upper()], None
             kind, reads = row["type"], v["section"] == "input"
-            if tag is None:  # a place of its own, so that a study can set it and a result can show it
-                tag = f"{instance['id']}|{v['id']}"
+            if tag is None:  # a place of its own, so that a study can set it and a result can show it. No ID holds a "."
+                tag = f"{instance['id']}.{v['id']}"
                 ports[tag] = {"id": tag, "document": instance["unit_id"], "type": kind, "value": row["initial"]}
                 signals.append((tag, f"{instance['name']}.{v['name']}", "input" if reads else "output", kind, v.get("unit")))
                 if reads:
@@ -157,14 +157,14 @@ def prepare_task(model, study, builds) -> Outcome:
     driven = {p[port] for p in processes for port in ("contactor_feedback", "overload_ok")}
     starters = {p["id"] for p in processes}
 
-    events, labels = [], {t: label for t, label, *_ in signals} | {f"@{p}@{port}": f"{p} {port.replace('_', ' ')}" for p in starters for port in PORTS}
+    events, labels = [], {t: label for t, label, *_ in signals} | {f".{p}.{port}": f"{p} {port.replace('_', ' ')}" for p in starters for port in PORTS}
     for i, event in enumerate(study["events"]):
         target, value, port = event["target_id"], event["value"], event.get("port")
         if target in starters:
             if port not in PORTS or not isinstance(value, bool):
                 errors.append(R._issue("EVENT_TARGET", f"events.{i}.port", f"An event of a motor starter has the port {' or '.join(PORTS)} and the value true or false", name))
             else:
-                events.append([event["time_ms"], f"@{target}@{port}", value])
+                events.append([event["time_ms"], f".{target}.{port}", value])
             continue
         tag, text = open_inputs.get((target, port)) if port is not None else target if target in rows and target in ports else None, None
         if tag is None:
@@ -186,7 +186,7 @@ def prepare_task(model, study, builds) -> Outcome:
     if errors:
         return Outcome(diagnostics=errors)
     events.sort(key=lambda e: e[0])  # events of one time keep the order of the study
-    warnings += _unseen(events, task["period_ms"], total, labels, {t: p["value"] for t, p in ports.items()} | dict.fromkeys((f"@{p}@{port}" for p in starters for port in PORTS), False), name)
+    warnings += _unseen(events, task["period_ms"], total, labels, {t: p["value"] for t, p in ports.items()} | dict.fromkeys((f".{p}.{port}" for p in starters for port in PORTS), False), name)
     run = {"kind": "controller", "period_ms": task["period_ms"], "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"],
            "documents": documents, "programs": programs, "tags": list(ports.values()), "processes": processes, "events": events}
     about = {"kind": "controller", "study_id": name, "study_name": study["name"], "task_id": task["id"], "task_name": task["name"], "controller_name": controller["name"],
@@ -213,7 +213,7 @@ def simulate_task(prepared, progress=None):
     for process, starter, _ in controller.starters:
         for state, value in {**starter.state(), "motor_running": starter.contactor_closed}.items():
             signals.add(f"{process['id']}.{state}", "process", "BOOL", value)
-    targets = {f"@{p['id']}@{port}": (p["id"], port) for p in run["processes"] for port in PORTS}
+    targets = {f".{p['id']}.{port}": (p["id"], port) for p in run["processes"] for port in PORTS}
     events, work = run["events"], [{"most": 0, "scan": 0} for _ in run["programs"]]
     kept, budget, position, last, fault, stopped = [], R.DETAIL_BYTES, 0, None, None, None
     for k in range(total):
