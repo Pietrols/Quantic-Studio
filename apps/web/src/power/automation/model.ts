@@ -167,6 +167,13 @@ export function targetsOf(model: Model, instanceId: string): Target[] {
 }
 export const keyOf = (e: StudyEvent) => (e.port === undefined ? e.target_id : `${e.target_id}|${e.port}`);
 
+/** Studies of a running program after its connections changed. An event stays with its input: an open input is named by the variable, a connected one by its tag. */
+export function followLinks(studies: Study[], unit: Unit | undefined, before: Instance | undefined, after: Instance): Study[] {
+  if (!unit || !before || before.unit_id !== after.unit_id) return studies;
+  const name = (i: Instance, v: Variable) => i.connections.find((c) => c.variable_id === v.id)?.tag_id ?? v.id, inputs = unit.variables.filter((v) => v.section === "input");
+  const still = new Set(inputs.map((v) => name(after, v))), moved = new Map(inputs.map((v) => [name(before, v), name(after, v)] as const).filter(([a, b]) => a !== b && !still.has(a)));
+  return moved.size ? studies.map((s) => (s.instance_id === after.id ? { ...s, events: s.events.map((e) => (e.port === undefined && moved.has(e.target_id) ? { ...e, target_id: moved.get(e.target_id)! } : e)) } : s)) : studies;
+}
 /** What decides a result. Names, descriptions, devices and cards of a controller do not, as on the server. */
 export function inputKey(doc: AutomationDoc, studyId: string): string | null {
   const study = doc.studies.find((s) => s.id === studyId);

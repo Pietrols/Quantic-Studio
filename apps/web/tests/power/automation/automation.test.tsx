@@ -5,8 +5,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../../../src/power/api";
 import { Automation } from "../../../src/power/automation/Automation";
 import { makeTags } from "../../../src/power/automation/Controllers";
-import { steps } from "../../../src/power/automation/Result";
-import { EMPTY_AUTOMATION, duration, inputKey, instanceOf, merge, parseType, parseValue, places, removeTag, removeVariable, targetsOf, typeText, valueAt, type AutomationDoc, type Model } from "../../../src/power/automation/model";
+import { readAt, steps, type Signal } from "../../../src/power/automation/Result";
+import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, merge, parseType, parseValue, places, removeTag, removeVariable, targetsOf, typeText, valueAt, type AutomationDoc, type Model } from "../../../src/power/automation/model";
 import { placeOf, plc } from "../../../src/power/automation/store";
 import { bench } from "../../../src/power/store";
 
@@ -39,12 +39,24 @@ describe("types and values as text", () => {
 
 describe("the model", () => {
   it("makes a tag for every input and output without one", () => {
-    const m = example().model, place = places(m)[1]!, bare: Model = { ...m, controllers: m.controllers.map((c) => (c.id === "tank-plc" ? { ...c, resources: [{ ...place.resource, tags: [{ id: "x", name: "PUMP", type: "BOOL" }], program_instances: [{ ...place.resource.program_instances[0]!, connections: [] }] }] } : c)) };
-    const { model, made } = makeTags(bare, places(bare)[1]!, places(bare)[1]!.resource.program_instances[0]!), now = instanceOf(model, "tank-run")!;
+    const m = example().model, place = places(m)[1]!, model: Model = { ...m, controllers: m.controllers.map((c) => (c.id === "tank-plc" ? { ...c, resources: [{ ...place.resource, tags: [{ id: "x", name: "PUMP", type: "BOOL" }], program_instances: [{ ...place.resource.program_instances[0]!, connections: [] }] }] } : c)) };
+    const bare = { ...example(), model, studies: [{ ...example().studies[1]!, events: [{ time_ms: 0, target_id: "tank-raw", value: 5 }, { time_ms: 0, target_id: "x", value: true }] }, { ...example().studies[0]!, events: [{ time_ms: 0, target_id: "tank-raw", value: 5 }] }] };
+    const { doc, made } = makeTags(bare, places(model)[1]!, places(model)[1]!.resource.program_instances[0]!), now = instanceOf(doc.model, "tank-run")!;
+    // An event of the open input goes on with the new tag, in the studies of this program only.
+    expect(doc.studies.map((s) => s.events.map((e) => e.target_id))).toEqual([[now.instance.connections[0]!.tag_id, "x"], ["tank-raw"]]);
     expect(made).toBe(7); expect(now.instance.connections).toHaveLength(7);
     // The name PUMP is taken, whatever its capitals.
     expect(now.resource.tags.map((t) => t.name)).toEqual(["PUMP", "LevelRaw", "Mode_", "Hand", "Pump_1", "Level", "LowAlarm", "Starts"]);
     expect(now.resource.tags.find((t) => t.name === "Mode_")).toMatchObject({ type: "Mode", initial: "Auto" });
+  });
+  it("keeps the events of a study with their inputs when connections change", () => {
+    const doc = example(), { instance, unit } = instanceOf(doc.model, "tank-run")!, study = { ...doc.studies[1]!, events: [{ time_ms: 0, target_id: "tag-tank-raw", value: 5 }, { time_ms: 0, target_id: "tag-tank-raw", port: "overload_event", value: true }] };
+    const link = (change: (c: typeof instance.connections) => typeof instance.connections) => followLinks([study], unit, instance, { ...instance, connections: change(instance.connections) })[0]!.events.map((e) => e.target_id);
+    expect(link((c) => c.filter((x) => x.variable_id !== "tank-raw"))).toEqual(["tank-raw", "tag-tank-raw"]);
+    expect(link((c) => c.map((x) => (x.variable_id === "tank-raw" ? { ...x, tag_id: "other" } : x)))).toEqual(["other", "tag-tank-raw"]);
+    expect(link((c) => c)).toEqual(["tag-tank-raw", "tag-tank-raw"]);
+    // Another input still reads the tag, so the event stays with it.
+    expect(link((c) => c.map((x) => (x.variable_id === "tank-raw" ? { ...x, tag_id: "other" } : x.variable_id === "tank-hand" ? { ...x, tag_id: "tag-tank-raw" } : x)))).toEqual(["tag-tank-raw", "tag-tank-raw"]);
   });
   it("lists what a study can change", () => {
     const m = example().model;
@@ -90,6 +102,11 @@ describe("the chart", () => {
     expect([0, 99, 100, 299, 300, 900].map((t) => valueAt(changes, t))).toEqual([false, false, true, true, false, false]);
     expect(steps(changes, 0, 400, 400, y)).toBe("M0 10H100V0H300V10H400");
     expect(steps(changes, 200, 400, 200, y)).toBe("M0 0H100V10H200");
+  });
+  it("does not go on with a value whose later changes were not kept", () => {
+    const s: Signal = { name: "Out", role: "output", type: "BOOL", first: false, last: false, count: 900, kept_to_ms: 300, changes: [[0, false], [100, true]] }, y = (v: unknown) => (v ? 0 : 10);
+    expect([0, 299, 300, 999, 1000].map((t) => readAt(s, t, 1000))).toEqual(["FALSE", "TRUE", "not kept", "not kept", "FALSE"]);
+    expect(steps(s.changes, 0, 1000, 1000, y, 300)).toBe("M0 10H100V0H300"); expect(steps(s.changes, 400, 1000, 600, y, 300)).toBe(""); expect(steps(s.changes, 0, 200, 200, y, 300)).toBe("M0 10H100V0H200");
   });
   it("draws many changes on one point as one line that still shows both ends", () => {
     const many = Array.from({ length: 100001 }, (_, k): [number, unknown] => [k, k % 2 === 1]), path = steps(many, 0, 100000, 100, (v) => (v ? 0 : 10));

@@ -4,7 +4,7 @@ import { api, ApiError } from "../api";
 import { Modal } from "../dialogs/Modal";
 import { bench } from "../store";
 import { Check, Parsed, Pick, Text, Whole, having } from "./Fields";
-import { SECTIONS, duration, freshId, freshName, inResource, instanceOf, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, targetsOf, typeText, valueText, type AutomationDoc, type Controller, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
+import { SECTIONS, duration, followLinks, freshId, freshName, inResource, instanceOf, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, targetsOf, typeText, valueText, type AutomationDoc, type Controller, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
 import { RowDialog, useOpen } from "./RowDialog";
 import { plc, usePlc } from "./store";
 
@@ -83,7 +83,7 @@ export const newVariable = (m: Model, unit: Unit, section: Variable["section"] =
 function InstanceDialog({ row, parent, wanted }: { row: Instance | undefined; parent: string; wanted: string | undefined }) {
   const m = plc.doc.model, place = places(m).find((p) => p.resource.id === parent)!, programs = m.program_units.filter((u) => u.kind === "program");
   const start = (): Instance => { const u = programs.find((p) => p.id === wanted) ?? programs.find((p) => !places(m).some((x) => x.resource.program_instances.some((i) => i.unit_id === p.id))) ?? programs[0]; return { id: freshId(m, "instance"), name: u ? freshName(place.resource.program_instances.map((i) => i.name), `${u.name}_`) : "Program_1", unit_id: u?.id ?? "", task_id: place.resource.tasks[0]?.id ?? "", connections: [] }; };
-  return <RowDialog title={heading(row, "Running program")} isNew={!row} initial={row ?? start()} draft={(i) => withModel(inResource(m, parent, (r) => ({ ...r, program_instances: putIn(r.program_instances, i) })))}>{(i, set, error) => {
+  return <RowDialog title={heading(row, "Running program")} isNew={!row} initial={row ?? start()} draft={(i) => ({ ...withModel(inResource(m, parent, (r) => ({ ...r, program_instances: putIn(r.program_instances, i) }))), studies: followLinks(plc.doc.studies, m.program_units.find((u) => u.id === i.unit_id), row, i) })}>{(i, set, error) => {
     const unit = m.program_units.find((u) => u.id === i.unit_id), ports = unit?.variables.filter((v) => ["input", "output", "in_out"].includes(v.section)) ?? [];
     const connect = (variable: string, tag: string) => set({ ...i, connections: [...i.connections.filter((c) => c.variable_id !== variable), ...(tag ? [{ variable_id: variable, tag_id: tag }] : [])] });
     return <><Pick label="Program" value={i.unit_id} error={error("unit_id")} options={programs.map((u) => [u.id, u.name])} onChange={(unit_id) => set({ ...i, unit_id, connections: [] })} />

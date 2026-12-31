@@ -40,6 +40,7 @@
 .timing .trace.input { stroke: var(--muted); }
 .timing .trace.output { stroke: var(--series-1); }
 .timing .trace.process { stroke: var(--series-2); }
+.timing .unknown rect { fill: var(--panel); }
 .timing .scan { fill: var(--accent-soft); stroke: var(--accent); stroke-width: .6; }
 .scanbar .field { grid-template-columns: auto 80px; margin: 0; max-width: none; }
 .scanbar .field input { width: 80px; }

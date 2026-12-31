@@ -10,8 +10,9 @@ import { outcome, plc, usePlc, type PlcRun } from "./store";
 type Change = [number, unknown];
 export type Signal = { name: string; role: "input" | "output" | "process"; type: string; first: unknown; last: unknown; count: number; kept_to_ms: number | null; changes: Change[] };
 const L = 190, R = 110, W = 1000, MOST = 40, tall = (s: Signal) => (s.type === "BOOL" ? 24 : 44);
-/** Steps of one signal between two times as an SVG path. Changes that fall on one point of the screen become one upright line. */
-export function steps(changes: Change[], from: number, to: number, width: number, y: (v: unknown) => number): string {
+/** Steps of one signal between two times as an SVG path. It ends where the kept changes end (`until`), because nobody knows the value after that. Changes that fall on one point of the screen become one upright line. */
+export function steps(changes: Change[], from: number, to: number, width: number, y: (v: unknown) => number, until: number | null = null): string {
+  if (until !== null && until <= from) return "";
   const x = (t: number) => Math.round(((t - from) / (to - from)) * width * 2) / 2;
   let now = y(valueAt(changes, from)), path = `M0 ${now}`, at = -1, low = now, high = now, count = 0;
   const flush = () => { if (at >= 0) path += `H${at}${count > 1 ? `V${low}V${high}` : ""}V${now}`; };
@@ -22,7 +23,12 @@ export function steps(changes: Change[], from: number, to: number, width: number
     count += 1; now = next; low = Math.min(low, next); high = Math.max(high, next);
   }
   flush();
-  return `${path}H${width}`;
+  return `${path}H${until === null || until > to ? width : x(until)}`;
+}
+/** The value of a signal at a time, or a word when its change was not kept. The last value is always known. */
+export function readAt(s: Signal, time: number, end: number): string {
+  if (s.kept_to_ms !== null && time >= s.kept_to_ms) return time >= end ? valueText(s.last) : "not kept";
+  return valueText(valueAt(s.changes, time));
 }
 const cell = (v: unknown) => (typeof v === "object" && v !== null ? Object.entries(v).map(([k, x]) => `${k} = ${valueText(x)}`).join(", ") : valueText(v));
 
@@ -58,23 +64,23 @@ function Timeline({ r, study, run, current }: { r: Record<string, any>; study: s
   const shown = useMemo(() => all.filter((s) => s.name.toLowerCase().includes(words.trim().toLowerCase())), [all, words]), rows = useMemo(() => shown.slice(0, MOST), [shown]), [from, to] = range;
   const go = (k: number) => { const next = Math.max(0, Math.min(r.scans - 1, k)); setScan(next); const t = next * T, wide = to - from; if (t < from || t + T > to) { const a = Math.max(0, Math.min(end - wide, t - wide / 2)); setRange([a, a + wide]); } };
   // Inputs are read when the scan starts, outputs count when it ends.
-  const read = (s: Signal) => valueAt(s.changes, s.role === "input" ? scan * T : (scan + 1) * T);
+  const read = (s: Signal) => (s.role === "input" && scan === r.scans - 1 ? readAt(s, end, end) : readAt(s, s.role === "input" ? scan * T : (scan + 1) * T, end));
   const tops = rows.reduce<number[]>((a, s) => [...a, a[a.length - 1]! + tall(s)], [0]), H = tops[tops.length - 1]! + 22, x = (t: number) => L + ((t - from) / (to - from)) * (W - L - R);
   const paths = useMemo(() => rows.map((s) => {
     const h = tall(s) - 10, numbers = s.type === "BOOL" ? [] : s.changes.map((c) => Number(c[1])).filter(Number.isFinite), low = numbers.reduce((a, b) => Math.min(a, b), Infinity), high = numbers.reduce((a, b) => Math.max(a, b), -Infinity);
-    return { d: steps(s.changes, from, to, W - L - R, (v) => (s.type === "BOOL" ? (v === true ? 0 : h) : high > low && Number.isFinite(Number(v)) ? Math.round((1 - (Number(v) - low) / (high - low)) * h * 10) / 10 : h / 2)), low, high };
+    return { d: steps(s.changes, from, to, W - L - R, (v) => (s.type === "BOOL" ? (v === true ? 0 : h) : high > low && Number.isFinite(Number(v)) ? Math.round((1 - (Number(v) - low) / (high - low)) * h * 10) / 10 : h / 2), s.kept_to_ms), low, high };
   }), [rows, from, to]);
   const zoom = (factor: number) => { const mid = (scan + 0.5) * T, wide = Math.max(4 * T, Math.min(end, (to - from) * factor)), a = Math.max(0, Math.min(end - wide, mid - wide / 2)); setRange([a, Math.min(end, a + wide)]); };
-  const cut = all.find((s) => s.kept_to_ms !== null);
+  const cut = all.some((s) => s.kept_to_ms !== null);
   return <><h3>What happened</h3>
     <div className="bar"><label>Show signals with <input type="text" aria-label="Show signals with" value={words} onChange={(e) => setWords(e.target.value)} /></label><button onClick={() => zoom(0.5)} disabled={to - from <= 4 * T}>Zoom in</button><button onClick={() => zoom(2)} disabled={from === 0 && to === end}>Zoom out</button><button onClick={() => setRange([0, end])} disabled={from === 0 && to === end}>Whole run</button><button aria-pressed={table} onClick={() => setTable(!table)}>{table ? "Chart" : "Table of changes"}</button></div>
     {shown.length > MOST && <p className="note">The first {MOST} of {shown.length} signals. Type a part of a name to choose others.</p>}
-    {cut && <p className="message">This run has more changes than are kept. The lists end at {cut.kept_to_ms} ms at the earliest; first and last values and the numbers of changes are complete.</p>}
+    {cut && <p className="message">This run has more changes than are kept. The lists of some signals end, the first at {Math.min(...all.map((s) => s.kept_to_ms ?? Infinity))} ms; first and last values and the numbers of changes are complete.</p>}
     {table ? <Changes rows={rows} /> : <figure className="chart timing"><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Signals from ${from} to ${to} ms. The table of changes has the same content`} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(), t = from + (((e.clientX - box.left) / box.width) * W - L) / (W - L - R) * (to - from); if (t >= from && t <= to) go(Math.floor(t / T)); }}>
       <rect className="scan" x={x(Math.max(from, scan * T))} width={Math.max(1.5, x(Math.min(to, (scan + 1) * T)) - x(Math.max(from, scan * T)))} y={0} height={H - 18} />
       {rows.map((s, k) => <g key={s.role + s.name} transform={`translate(0 ${tops[k]! + 5})`}><title>{`${s.name}, ${s.role}, ${s.type}`}</title><line className="rule" x1={0} x2={W} y1={tall(s) - 5} y2={tall(s) - 5} /><text x={0} y={tall(s) / 2} className={s.role}>{s.name.length > 24 ? `${s.name.slice(0, 23)}..` : s.name}{r.units[s.name] ? ` (${r.units[s.name]})` : ""}</text>
         {s.type !== "BOOL" && paths[k]!.high > paths[k]!.low && <><text className="scale" x={L - 6} y={8} textAnchor="end">{Number(paths[k]!.high.toPrecision(5))}</text><text className="scale" x={L - 6} y={tall(s) - 10} textAnchor="end">{Number(paths[k]!.low.toPrecision(5))}</text></>}
-        <path className={`trace ${s.role}`} d={paths[k]!.d} transform={`translate(${L} 0)`} /><text x={W - R + 8} y={tall(s) / 2} className="now">{valueText(read(s)).slice(0, 16)}</text></g>)}
+        <path className={`trace ${s.role}`} d={paths[k]!.d} transform={`translate(${L} 0)`} />{s.kept_to_ms !== null && s.kept_to_ms < to && <g className="unknown"><rect x={x(Math.max(from, s.kept_to_ms))} width={W - R - x(Math.max(from, s.kept_to_ms))} y={0} height={tall(s) - 10} />{W - R - x(Math.max(from, s.kept_to_ms)) > 60 && <text className="scale" x={x(Math.max(from, s.kept_to_ms)) + 6} y={tall(s) / 2}>not kept</text>}</g>}<text x={W - R + 8} y={tall(s) / 2} className="now">{read(s).slice(0, 16)}</text></g>)}
       {[0, 0.25, 0.5, 0.75, 1].map((f) => <text key={f} className="scale" x={L + f * (W - L - R)} y={H - 4} textAnchor={f === 0 ? "start" : f === 1 ? "end" : "middle"}>{Math.round(from + f * (to - from))}{f === 1 ? " ms" : ""}</text>)}</svg>
       <p className="note">Values on the right belong to the marked scan: inputs as it read them at {scan * T} ms, outputs as they count from {(scan + 1) * T} ms. Click in the chart to choose a scan.</p></figure>}
     <div className="bar scanbar"><button aria-label="Previous scan" disabled={scan === 0} onClick={() => go(scan - 1)}>Previous</button><Whole label="Scan" min={0} max={r.scans - 1} value={scan} onChange={(v) => go(v!)} /><button aria-label="Next scan" disabled={scan >= r.scans - 1} onClick={() => go(scan + 1)}>Next</button><input type="range" aria-label="Scan on the time axis" min={0} max={r.scans - 1} value={scan} onChange={(e) => go(Number(e.target.value))} /></div>
