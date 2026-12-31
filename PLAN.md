@@ -1406,7 +1406,7 @@ Change record:
 
 ### WP-3.66 Directional and differential protection, damage curves
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 97d5c8d | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: WP-3.65
 Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-32-directional-differential.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
@@ -1433,7 +1433,7 @@ Acceptance:
 
 Learning note: `docs/learning/protection-and-arc-flash.md`
 
-Change record:
+Change record: [!] Changed design | due to healthy phases that looked like a fault in front in more than half of 1505 random earth faults behind the relay, while original was phase elements that only compare with the voltage between the two other phases, as it was better for direction to ask the negative sequence as well | Claude | 2027-01-01
 
 ## 12. Carried over from plan v1
 
