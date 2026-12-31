@@ -272,6 +272,35 @@ describe("a run and the answers of the service", () => {
     expect(bench.dirty).toBe(false);
   });
 
+  it.each([["cancel", "before"], ["cancel", "after"], ["save", "before"], ["save", "after"], ["discard", "before"], ["discard", "after"]])(
+    "keeps the newest choice of project: %s, with the older project arriving %s the answer", async (reply, order) => {
+      const slow = later<Answer>();
+      service((_, path) => path === "/projects/other" ? slow.promise : { body: path.endsWith("/runs") ? { runs: [] } : path === "/projects/third" ? { documents: answers() } : { diagnostics: [], etag: "2" } });
+      const loading = bench.load("other");
+      change();
+      bench.open("third");
+      const asked = bench.state.dialog as any, arrive = async () => { slow.done({ body: { documents: answers() } }); await loading; };
+      expect(asked.kind).toBe("unsaved");
+      if (order === "before") { await arrive(); expect(bench.state.dialog).toBe(asked); }
+      bench.set({ dialog: null });
+      if (reply === "save") expect(await bench.save()).toBe(true);
+      if (reply !== "cancel") asked.next();
+      if (order === "after") await arrive();
+      await vi.waitFor(() => expect(bench.state.project).toBe(reply === "cancel" ? "plant" : "third"));
+      expect(bench.dirty).toBe(reply === "cancel");
+      expect(bench.state.dialog).toBeNull();
+    });
+  it("finishes a save although another project was asked for and did not open", async () => {
+    const slow = later<Answer>();
+    service((method, path) => path === "/projects/other" ? { status: 404, body: { detail: "gone" } } : method === "PUT" ? slow.promise : { body: { diagnostics: [], runs: [] } });
+    change();
+    const saving = bench.save();
+    await bench.load("other");
+    slow.done({ body: { etag: "2", diagnostics: [] } });
+    expect(await saving).toBe(true);
+    expect([bench.state.saving, bench.dirty]).toEqual([false, false]);
+  });
+
   it("follows a run again after the connection was lost, until its result is stored", async () => {
     let asked = 0;
     const opened = connections([], ["finished"]);
