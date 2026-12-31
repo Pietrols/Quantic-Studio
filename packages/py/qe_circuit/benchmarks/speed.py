@@ -2,14 +2,19 @@
 
 Prints a table for docs/benchmarks/circuit/speed.md. It is not a test: a time depends on the machine.
 """
+import json
 import platform
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from circuit_models import circuit, mixed, model, simulate  # noqa: E402
 from qe_circuit.circuit import converters, studies  # noqa: E402
+from qe_circuit.digital.avr.chip import Chip, Outside  # noqa: E402
+from qe_circuit.digital.avr.files import read  # noqa: E402
+from qe_circuit.study import transient  # noqa: E402
 
 
 def chain(count):
@@ -73,6 +78,37 @@ def converters_and_machines():
         [], ["Va.p M.a", "Vb.p M.b", "Vc.p M.c", "Va.n Vb.n Vc.n g.t"], "J.shaft", shafts=["M.shaft J.shaft"], stop_s=0.8)
 
 
+def logic_and_firmware():
+    """(name, amount of work, unit, function)"""
+    here = Path(__file__).resolve()
+    programs = json.loads((here.parents[1] / "tests/data/firmware/programs.json").read_text(encoding="utf-8"))
+    counters = [("clk", "logic_clock", {"frequency": 1e7}), *((f"c{k}", "counter", {"bits": 8}) for k in range(20))]
+    clocked = model(counters, nodes=[("digital", "clk.out " + " ".join(f"c{k}.clk" for k in range(20)))], stop_s=1e-4)
+
+    def chip(name, cycles):
+        def work():
+            c = Chip(16e6, Outside())
+            for at, byte in read("\n".join(programs[name]))[0].items():
+                c.load([byte], at)
+            c.advance(cycles)
+        return work
+
+    def study(m):
+        def work():
+            with tempfile.TemporaryDirectory() as folder:
+                r = transient(m, Path(folder) / "run")
+            assert r["status"] == "complete", r["diagnostics"]
+        return work
+    pin = model([("u", "atmega328p", {"program": programs["blink"]})], nodes=[("digital", "u.pb5")], stop_s=0.1)
+    pin["record"] = [{"element": "u", "port": "pb5"}]
+    clocked["record"] = [{"element": "clk", "port": "out"}]
+    yield "20 counters of 8 bits, 1000 clock periods", 1000, "clock periods", study(clocked)
+    yield "ATmega328P alone, waiting loops, 1 s", 16e6, "clock cycles", chip("blink", 16_000_000)
+    yield "ATmega328P alone, arithmetic, 1 s", 16e6, "clock cycles", chip("arithmetic", 16_000_000)
+    yield "the same chip with one pin observed, 0.1 s", 1.6e6, "clock cycles", study(pin)
+    yield "voltage regulator in firmware with its circuit, 25 ms", 4e5, "clock cycles", study(json.loads((here.parents[4] / "examples/circuit/firmware-voltage-regulator.json").read_text(encoding="utf-8")))
+
+
 def time_circuit(m, start="rest"):
     b = studies.Bench(m, mixed=True)
     t = studies.runner(b, b.ir["solver"], lambda *_: None, None, start)
@@ -97,3 +133,9 @@ if __name__ == "__main__":
         run = time_circuit(m, "given")
         spent = time.perf_counter() - start
         print(f"| {name} | {run.steps} | {spent:.2f} | {spent / run.steps * 1e6:.0f} |")
+    print("\n| Case | Time in s | Speed |\n| --- | --- | --- |")
+    for name, amount, unit, work in logic_and_firmware():
+        start = time.perf_counter()
+        work()
+        spent = time.perf_counter() - start
+        print(f"| {name} | {spent:.2f} | {amount / spent:,.0f} {unit} per second |")

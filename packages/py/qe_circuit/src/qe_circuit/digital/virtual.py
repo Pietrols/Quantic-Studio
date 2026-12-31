@@ -452,7 +452,7 @@ class TemperatureSensor(TwoTerminal):
 class SerialTerminal(Display):
     type, title = "serial_terminal", "Terminal on a serial line"
     terminals, reads, drives = {"rx": D, "tx": D}, ("rx",), ("tx",)
-    P = {"baud": P(9600.0, above=0), "parity": P("none", kind="choice", choices=("none", "even", "odd")), "stop_bits": P(1, kind="integer", low=1, high=2), "text": P("", kind="text", help="What it sends"),
+    P = {"baud": P(9600.0, low=1, high=1e9), "parity": P("none", kind="choice", choices=("none", "even", "odd")), "stop_bits": P(1, kind="integer", low=1, high=2), "text": P("", kind="text", help="What it sends"),
          "start": P(0.0, "s", low=0), "pause": P(0.0, "s", low=0, help="Pause after every character")}
 
     def begin(self, sim):
@@ -466,7 +466,7 @@ class SerialTerminal(Display):
             frame = [0, *data, *([sum(data) & 1 ^ (self.p["parity"] == "odd")] if self.p["parity"] != "none" else []), *[1] * self.p["stop_bits"]]
             for k, b in enumerate(frame):
                 sim.wake(self, round(t + k * self.bit), ("send", str(b)))
-            t += len(frame) * self.bit + self.p["pause"] / PS
+            t += len(frame) * self.bit + picoseconds(self.p["pause"])
         self.show(sim, "")
 
     def evaluate(self, sim, changed):

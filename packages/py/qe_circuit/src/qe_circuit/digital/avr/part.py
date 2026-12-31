@@ -49,7 +49,7 @@ class ATmega328P(Logic):
     optional = {"reset": "1"}
     memory = True
     fidelity = "microcontroller: exact to the clock cycle for the parts that are modelled; what a program uses beyond them is reported"
-    P = {"program": P(kind="lines", help="Lines of an Intel HEX file, or of an ELF file in base64 after 'elf:'. The command `firmware` makes them from a file"), "frequency": P(16e6, "hertz", above=0, high=20e6, help="Clock; 16 MHz on an Arduino Uno"),
+    P = {"program": P(kind="lines", help="Lines of an Intel HEX file, or of an ELF file in base64 after 'elf:'. The command `firmware` makes them from a file"), "frequency": P(16e6, "hertz", low=1, high=20e6, help="Clock; 16 MHz on an Arduino Uno"),
          "supply": P(5.0, "volt", low=1.8, high=5.5, help="Also the reference of the ADC when the program chooses AVCC"), "reference": P(0.0, "volt", low=0, high=5.5, help="Voltage at the pin AREF; 0 is not connected")}
 
     def check(self):

@@ -280,6 +280,12 @@ def test_every_logic_part_starts_with_nothing_connected():
             sim.run(1_000)
 
 
+def test_a_time_beyond_all_numbers_is_named(tmp_path):
+    m = model([("d", "logic_pattern", {"times": [0, 1e-6, 1e308], "levels": "010"})], stop_s=2e-6)
+    m["record"] = [{"element": "d", "port": "out"}]
+    assert transient(m, tmp_path)["diagnostics"][0]["element_ref"]["field"] == "times"
+
+
 def test_open_ends_and_limits(tmp_path):
     m = counter_model()
     m["solver"]["stop_s"] = 1e9
