@@ -209,3 +209,17 @@ def test_values_beyond_all_numbers_and_too_many_pulses(tmp_path):
     begin = time.monotonic()
     r = studies.transient(read("t\nV1 1 0 PULSE(0 1 0 1n 1n 5n 20n)\nR1 1 0 1\n.tran 1 10\n").model, tmp_path)
     assert time.monotonic() - begin < 1 and r["diagnostics"][0]["code"] == "RUN_TOO_LONG" and "period" in r["diagnostics"][0]["message"]
+
+
+def test_a_run_at_the_limit_starts_and_a_stopped_run_is_partial(tmp_path):
+    m = read("t\nV1 1 0 10\nR1 1 2 1k\nR2 2 0 2k\n.tran 0.1 0.7 0 0.1\n").model
+    m["solver"]["max_steps"] = 7                                  # 0.7 / 0.1 is 6.999999999999999 in a computer
+    # It starts, and then needs a few short steps more at the beginning, which nobody can know before.
+    assert studies.transient(m, tmp_path / "a")["diagnostics"][0]["code"] == "STEP_LIMIT"
+    m["solver"]["max_steps"] = 40
+    assert studies.transient(m, tmp_path / "d")["status"] == "complete"
+    m["solver"]["max_steps"] = 6
+    assert studies.transient(m, tmp_path / "b")["diagnostics"][0]["code"] == "RUN_TOO_LONG"
+    m["solver"] |= {"max_steps": 1000, "stop_s": 7, "max_step_s": 0.01}
+    r = studies.transient(m, tmp_path / "c", progress=brief(2))
+    assert r["status"] == "partial" and r["diagnostics"][0]["code"] == "RUN_STOPPED" and 0 < r["reached_s"] < 7 and validate_result(r) == []
