@@ -56,7 +56,6 @@ class Automation {
     if (this.state.of === project) return;
     this.set({ ...START, of: project, profiles: this.state.profiles, tab: this.doc.studies.length ? "studies" : "controllers" });
     try { if (!this.state.profiles.length) { const { profiles } = await api.automation.profiles(); this.set({ profiles }); } } catch (e) { this.complain(e); }
-    for (const s of this.doc.studies) await this.refreshRuns(s.id);
   }
 
   // Editing: every change is one step of undo in the workbench ---------------------------
@@ -131,6 +130,8 @@ class Automation {
   }
   /** Whether a run still belongs to the inputs on the screen, saved or not. */
   fresh(study: string, run: string) { const key = this.state.keys[run]; return !!key && key === inputKey(this.doc, study); }
+  /** After a save the service knows better than the screen which results still belong to their inputs. */
+  async refreshAll() { for (const s of bench.state.saved?.automation.studies ?? []) await this.refreshRuns(s.id); }
   async refreshRuns(study: string) {
     const project = this.project;
     try {

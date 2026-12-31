@@ -33,7 +33,7 @@ export function Result({ study, name, run }: { study: Study | undefined; name: s
   if (!r) return <section aria-label={`Result of ${title}`}>{head(null)}<p>This run has no result.</p><Problems rows={e.diagnostics} /></section>;
   const save = async (format: PlcExport) => {
     try {
-      const url = URL.createObjectURL(await api.automation.export(plc.project, name, e.run_id, format, true)), a = document.createElement("a");
+      const url = URL.createObjectURL(await api.automation.export(plc.project, name, e.run_id, format, old)), a = document.createElement("a");
       a.href = url; a.download = `${plc.project}-${name}.${format === "markdown" ? "md" : format}`; a.click(); URL.revokeObjectURL(url); setError("");
     } catch (x) { setError((x as Error).message); }
   };

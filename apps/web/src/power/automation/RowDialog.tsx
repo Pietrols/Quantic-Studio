@@ -40,7 +40,8 @@ export function RowDialog<T extends { id: string }>({ title, initial, isNew, dra
     if (!value || busy) return;
     setBusy(true);
     try {
-      const next = draft(value), found = await newErrors(next);
+      const before = plc.doc, next = draft(value), found = await newErrors(next);
+      if (plc.doc !== before) throw new Error("The project changed while this was checked. Press OK again");
       if (found.length) { setProblems(found); return; }
       plc.edit(next);
       close();

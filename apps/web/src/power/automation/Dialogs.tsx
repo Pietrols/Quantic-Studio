@@ -124,7 +124,8 @@ function TypeDialog({ row }: { row: DataType | undefined }) {
       <button onClick={() => set({ ...t, fields: [...t.fields, { name: freshName(t.fields.map((f) => f.name), "Field"), type: "REAL" }] })}>Add field</button></fieldset>}</>}</RowDialog>;
 }
 
-export const newStudy = (doc: AutomationDoc): Study => { const taken = new Set(doc.studies.map((s) => s.id)); let n = 1; while (taken.has(`study-${n}`)) n += 1; return { id: `study-${n}`, name: `Study ${n}`, kind: "scan", instance_id: places(doc.model).flatMap((p) => p.resource.program_instances)[0]?.id ?? "", duration_ms: 1000, detail_from_ms: 0, events: [] }; };
+export const newStudy = (doc: AutomationDoc): Study => { // Stored runs stay when a study is deleted, so a new study does not take the ID of one that has runs.
+  const taken = new Set([...doc.studies.map((s) => s.id), ...Object.keys(plc.state.runs)]); let n = 1; while (taken.has(`study-${n}`)) n += 1; return { id: `study-${n}`, name: `Study ${n}`, kind: "scan", instance_id: places(doc.model).flatMap((p) => p.resource.program_instances)[0]?.id ?? "", duration_ms: 1000, detail_from_ms: 0, events: [] }; };
 function StudyDialog({ row }: { row: Study | undefined }) {
   const { doc } = usePlc(), m = doc.model, all = places(m).flatMap((p) => p.resource.program_instances.map((i) => [i.id, `${i.name} (${p.controller.name})`] as [string, string]));
   return <RowDialog title={heading(row, "Study")} isNew={!row} initial={row ?? newStudy(doc)} draft={(s) => ({ ...doc, studies: putIn(doc.studies, s) })}>{(s, set, error) => {
