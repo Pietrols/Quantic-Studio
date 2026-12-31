@@ -3,7 +3,7 @@ import { CLASSES, classOf, find, terminalsOf } from "../model";
 import { bench, useBench } from "../store";
 import { boxLines, format, usePreferences } from "../preferences";
 import { barsOf, boundsOf, reach, routesOf, snap, type Diagram as Drawing, type Point, type Sym } from "./layout";
-import { besideBar, besideSymbol, besideWire, factorOf, folded, legible, LINE, PAD, place, type Ask, type Rect } from "./labels";
+import { around, besideBar, besideSymbol, besideWire, factorOf, folded, legible, LINE, PAD, place, type Ask, type Rect } from "./labels";
 import { SYMBOLS } from "./symbols";
 
 type Drag = { kind: "move"; start: Point; dx: number; dy: number } | { kind: "box"; start: Point; end: Point } | { kind: "pan"; start: Point; view: Box } | { kind: "resize"; sym: Sym; half: number } | null;
@@ -187,6 +187,8 @@ export function Diagram() {
     const classes = ["symbol", selection.includes(row.id) && "selected", out && "out", dead && "dead", over && "exceeded", picked.includes(row.id) && "picked"].filter(Boolean).join(" ");
     const state = [out && "out of service", isOpen && "open", dead && "no supply", over && "limit exceeded"].filter(Boolean).join(", ");
     const notes = (wide ? 1 : 0) + (out || isOpen ? 1 : 0), toLeft = name.x + name.w / 2 < sym.x;
+    // The name can be clicked like the element. A busbar and its name are one area: assistive tools click the middle, which must not fall between the two.
+    const grip = wide ? around(name, { x: sym.x - wide, y: sym.y - 12, w: 2 * wide, h: 24 }) : name;
     return { wires: <g key={sym.id}>
         {wires.map((w) => <polyline key={w.side} className={`wire${isOpen || out ? " idle" : ""}${dead ? " dead" : ""}`} points={w.points.map((p) => `${p.x},${p.y}`).join(" ")} />)}
       </g>, body: <g key={sym.id}>
@@ -194,7 +196,7 @@ export function Diagram() {
           transform={`translate(${sym.x} ${sym.y})`} onPointerDown={(e) => live.current.down(e, sym)} onKeyDown={(e) => live.current.key(e, sym)}>
           {wide ? <><rect className="hit" x={-wide} y="-12" width={2 * wide} height="24" /><path className="bar" d={`M${-wide} 0H${wide}`} /></>
             : <><rect className="hit" x="-18" y="-24" width="36" height="48" />{SYMBOLS[kind]}{kind === "switches" && !isOpen && <rect className="closed" x="-8" y="-8" width="16" height="16" />}</>}
-          <rect className="grip" x={name.x - sym.x} y={name.y - sym.y} width={name.w} height={name.h} />
+          <rect className="grip" x={grip.x - sym.x} y={grip.y - sym.y} width={grip.w} height={grip.h} />
           {name.lines.map((line, n) => <text key={n} className={n >= name.lines.length - notes ? "state" : "name"} style={{ fontSize: 11 * name.k }} textAnchor={toLeft ? "end" : "start"}
             x={(toLeft ? name.x + name.w - PAD * name.k : name.x + PAD * name.k) - sym.x} y={name.y - sym.y + (n + 0.85) * LINE * name.k}>{line}</text>)}
         </g>

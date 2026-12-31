@@ -16,6 +16,11 @@ export const factorOf = (scale: number) => Math.min(LARGEST, Math.max(1, Math.ro
 /** Below this size on the screen a value cannot be read, so it is not drawn. */
 export const legible = (scale: number) => factorOf(scale) * scale >= 0.8;
 export const touch = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/** The smallest rectangle around two others. */
+export const around = (a: Rect, b: Rect): Rect => {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
 
 /** Rectangles by cells of a grid, so a network with thousands of symbols is not compared pair by pair. */
 class Cells {
