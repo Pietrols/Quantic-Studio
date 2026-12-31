@@ -1,5 +1,5 @@
 /** One element in a dialog: a form and the same element as JSON. The service checks the whole document before OK takes it over. */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Diagnostic } from "../api";
 import { Modal, Tabs } from "../dialogs/Modal";
 import { bench, describe } from "../store";
@@ -13,12 +13,18 @@ export async function newErrors(draft: AutomationDoc): Promise<Diagnostic[]> {
   const known = new Set(before!.diagnostics.map(same));
   return after!.diagnostics.filter((d) => d.severity === "error" && !known.has(same(d)));
 }
+/** True until the dialog is gone. An answer that comes later must not change anything. */
+export function useOpen() {
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  return open;
+}
 type Props<T> = { title: string; initial: T; isNew: boolean; draft: (row: T) => AutomationDoc; children?: (row: T, set: (next: T) => void, errorOf: (...fields: string[]) => string | undefined) => ReactNode; done?: (row: T) => void; wide?: boolean };
 export function RowDialog<T extends { id: string }>({ title, initial, isNew, draft, children, done, wide }: Props<T>) {
   usePlc();
   const [row, setRow] = useState(initial), [page, setPage] = useState<"form" | "json">(children ? "form" : "json"), [json, setJson] = useState(() => JSON.stringify(initial, null, 2)), [wrong, setWrong] = useState("");
   const [problems, setProblems] = useState<Diagnostic[]>([]), [busy, setBusy] = useState(false), body = useRef<HTMLDivElement>(null);
-  const close = () => plc.set({ dialog: null });
+  const close = () => plc.set({ dialog: null }), open = useOpen();
   const fromJson = (): T | null => {
     try {
       const value = JSON.parse(json) as T;
@@ -41,6 +47,7 @@ export function RowDialog<T extends { id: string }>({ title, initial, isNew, dra
     setBusy(true);
     try {
       const before = plc.doc, next = draft(value), found = await newErrors(next);
+      if (!open.current) return; // cancelled while the service was asked
       if (plc.doc !== before) throw new Error("The project changed while this was checked. Press OK again");
       if (found.length) { setProblems(found); return; }
       plc.edit(next);

@@ -139,6 +139,25 @@ describe("the screens", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(places(plc.doc.model)[1]!.resource.tasks[0]!.period_ms).toBe(50);
   });
+  it("changes nothing when a dialog was cancelled while the service was asked", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "task", id: "tank-task", parent: "tank-cpu" } }));
+    let answer: (v: { diagnostics: [] }) => void = () => {};
+    vi.spyOn(api, "validate").mockImplementation(() => new Promise((r) => { answer = r; }));
+    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "50" } }); fireEvent.click(screen.getByRole("button", { name: "OK" })); fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => { answer({ diagnostics: [] }); answer({ diagnostics: [] }); await new Promise((r) => setTimeout(r)); });
+    expect(bench.state.past).toHaveLength(0);
+  });
+  it("changes nothing when an import was cancelled, and refuses one into a project that changed", async () => {
+    const file = () => ({ name: "automation.json", text: async () => JSON.stringify(example()) }); // jsdom has no File.text
+    const begin = async () => { act(() => plc.open({ kind: "import" })); fireEvent.change(screen.getByLabelText("Files"), { target: { files: [file()] } }); fireEvent.click(screen.getAllByRole("button", { name: "Import" }).at(-1)!); await waitFor(() => expect(answers).toHaveLength(1)); };
+    const answers: ((v: { diagnostics: [] }) => void)[] = [], finish = () => act(async () => { answers.pop()!({ diagnostics: [] }); await new Promise((r) => setTimeout(r)); });
+    start(JSON.parse(JSON.stringify(EMPTY_AUTOMATION)));
+    vi.spyOn(api, "validate").mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    await begin(); fireEvent.click(screen.getByRole("button", { name: "Cancel" })); await finish();
+    expect(bench.state.past).toHaveLength(0);
+    await begin(); act(() => plc.editModel({ name: "Newer" })); await finish();
+    expect(screen.getByRole("alert").textContent).toContain("The project changed"); expect(plc.doc.model).toMatchObject({ name: "Newer", program_units: [] });
+  });
   it("starts a run with the version on the screen and shows a refusal with its place", async () => {
     start();
     const run = vi.spyOn(api.automation, "run").mockRejectedValue(new ApiError(422, [problem("program_units", "tank", "body:2:1", "no such name")]));

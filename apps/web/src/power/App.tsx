@@ -25,6 +25,7 @@ export function App() {
   usePlc();
   const { doc, project, view, tool, selection, running, shown, problems } = state;
   useEffect(() => { void bench.start(); }, []);
+  useEffect(() => { if (project) plc.enter(project); }, [project]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const command = e.ctrlKey || e.metaKey, name = e.key.toLowerCase();

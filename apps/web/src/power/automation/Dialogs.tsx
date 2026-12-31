@@ -5,7 +5,7 @@ import { Modal } from "../dialogs/Modal";
 import { bench } from "../store";
 import { Check, Parsed, Pick, Text, Whole, having } from "./Fields";
 import { SECTIONS, duration, freshId, freshName, inResource, instanceOf, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, targetsOf, typeText, valueText, type AutomationDoc, type Controller, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
-import { RowDialog } from "./RowDialog";
+import { RowDialog, useOpen } from "./RowDialog";
 import { plc, usePlc } from "./store";
 
 export const profileOf = (profiles: Profile[], model: Model, unitId?: string): Profile | undefined => {
@@ -146,10 +146,11 @@ function StudyDialog({ row }: { row: Study | undefined }) {
 
 /** Files of the first PLC workspace, or a model or document of this one. The kind is read from the content, not from the name. */
 function ImportDialog() {
-  const [files, setFiles] = useState<File[]>([]), [error, setError] = useState(""), [busy, setBusy] = useState(false), close = () => plc.set({ dialog: null });
+  const [files, setFiles] = useState<File[]>([]), [error, setError] = useState(""), [busy, setBusy] = useState(false), close = () => plc.set({ dialog: null }), open = useOpen();
   const go = async () => {
     setBusy(true); setError("");
-    const project = plc.project;
+    const project = plc.project, before = plc.doc;
+    const same = () => { if (plc.doc !== before) throw new Error("The project changed while the files were read. Press Import again"); return open.current && project === bench.state.project; };
     try {
       const values = await Promise.all(files.map(async (f) => { try { return JSON.parse(await f.text()) as Record<string, any>; } catch { throw new Error(`${f.name} is not a JSON file`); } }));
       const has = (key: string) => values.find((v) => v && typeof v === "object" && key in v), old = has("controller_id"), model = has("program_units"), whole = values.find((v) => v?.model?.program_units);
@@ -158,12 +159,12 @@ function ImportDialog() {
       else if (whole) next = { model: whole.model, studies: whole.studies ?? [] };
       else if (model) next = { model: model as Model, studies: [] };
       else throw new Error("None of these files holds a PLC model");
-      if (project !== bench.state.project) return;
+      if (!same()) return;
       const merged = merge(plc.doc, next.model, next.studies);
       if (merged instanceof Error) throw merged;
       const wrong = (await api.validate(project, "automation", merged)).diagnostics.filter((d) => d.severity === "error");
       if (wrong.length) throw new ApiError(422, wrong);
-      if (project !== bench.state.project) return;
+      if (!same()) return;
       plc.edit(merged);
       plc.set({ dialog: null, tab: next.studies.length ? "studies" : "programs", unitId: next.model.program_units[0]?.id ?? "" });
       next.diagnostics?.forEach((d) => bench.say(d.severity === "error" ? "error" : "warning", d.message));

@@ -13,7 +13,7 @@ import "./automation.css";
 export const TABS: [Tab, string][] = [["controllers", "1 Controllers and tags"], ["programs", "2 Programs"], ["types", "3 Data types"], ["studies", "4 Studies and results"]];
 export function Automation() {
   const { state: { project, saved } } = useBench(), { state, doc } = usePlc();
-  useEffect(() => { if (project) void plc.enter(project); }, [project]);
+  useEffect(() => { if (project) { plc.enter(project); void plc.loadProfiles(); } }, [project]);
   useEffect(() => { if (project) void plc.refreshAll(); }, [project, saved?.automation]);
   useEffect(() => { if (project) plc.check(); }, [project, doc]);
   // The key throws away all that a screen holds by itself when another project is opened.

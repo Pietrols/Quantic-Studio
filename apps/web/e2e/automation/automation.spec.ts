@@ -66,7 +66,10 @@ test("a program from fields to a result, without any JSON", async ({ page }) => 
 
 test("the example of the first workspace comes in with its study and runs", async ({ page }) => {
   await create(page, "plc_import");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.reload();
+  // Straight from the menu, without looking at the PLC part first.
+  await page.getByRole("menuitem", { name: "PLC" }).click();
+  await page.getByRole("menuitem", { name: "Import a PLC model" }).click();
   await page.getByLabel("Files").setInputFiles(["starter.json", "scan.json", "starter-events.json"].map((n) => resolve(LEGACY, n)));
   await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("button", { name: "Run starter-scan" }).click();
@@ -84,8 +87,8 @@ test("the example of the first workspace comes in with its study and runs", asyn
 });
 
 test("an error leads to its line, unsaved work stays, and undo takes back a whole text", async ({ page }) => {
-  await open(page, "plc_edit", "2 Programs");
-  await page.getByRole("complementary", { name: "Program units" }).getByRole("button", { name: /TankPump/ }).click();
+  await page.goto("/?project=plc_edit");
+  await page.getByRole("navigation", { name: "Project tree" }).getByRole("button", { name: "TankPump" }).click();
   const text = page.getByLabel("Statements of TankPump"), before = await text.inputValue();
   await text.press("ControlOrMeta+End");
   await text.pressSequentially("Pump := Levl > 5.0;");

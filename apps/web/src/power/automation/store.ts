@@ -52,10 +52,13 @@ class Automation {
   /** A message in the output window that leads to the place it speaks of. */
   tell(d: Diagnostic) { bench.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), null, placeOf(this.doc, d) ? () => this.goTo(d) : undefined); }
 
-  async enter(project: string) {
-    if (this.state.of === project) return;
-    this.set({ ...START, of: project, profiles: this.state.profiles, tab: this.doc.studies.length ? "studies" : "controllers" });
-    try { if (!this.state.profiles.length) { const { profiles } = await api.automation.profiles(); this.set({ profiles }); } } catch (e) { this.complain(e); }
+  /** Another project: forget everything that belonged to the last one. The shell calls this as soon as a project is open, before anybody can choose a place in it. */
+  enter(project: string) {
+    if (this.state.of !== project) this.set({ ...START, of: project, profiles: this.state.profiles, tab: this.doc.studies.length ? "studies" : "controllers" });
+  }
+  async loadProfiles() {
+    if (this.state.profiles.length) return;
+    try { const { profiles } = await api.automation.profiles(); this.set({ profiles }); } catch (e) { this.complain(e); }
   }
 
   // Editing: every change is one step of undo in the workbench ---------------------------
