@@ -3,6 +3,7 @@ import json
 import math
 import time
 
+import numpy as np
 import pytest
 from circuit_models import brief, circuit, damaged
 from qe_circuit.circuit import studies
@@ -265,9 +266,35 @@ def test_options_of_the_wrong_kind_are_named_and_never_crash(tmp_path, study):
             json.dumps(r, allow_nan=False)
 
 
-@pytest.mark.parametrize("field", ["signal", "study", "take", "start", "frequency"])
+LOOSE = circuit([("V1", "voltage_source", {"dc": 10}), ("R1", "resistor", {"resistance": 1e3, "tolerance": 0.05}), ("R2", "resistor", {"resistance": 2e3, "tolerance": 0.05}), ("g", "ground", {})], ["V1.p R1.p", "R1.n R2.p", "V1.n R2.n g.t"], "R2.v", stop_s=1e-3)
+
+
+@pytest.mark.parametrize("options, field", [
+    ({"seed": -1}, "seed"), ({"seed": 2.5}, "seed"), ({"seed": None}, "seed"), ({"seed": 2**60}, "seed"), ({"runs": 0}, "runs"), ({"distribution": "triangle"}, "distribution"),
+    *(({"limits": bad}, "limits") for bad in ([1], [[7, 3]], [[7, 7]], [], [[1, 2], [3, 4]], [[1]], [[1, 2, 3]], [[math.nan, 1]], [[0, math.inf]], [["a", "b"]], [[None, 1]], [None], ["ab"], "ab", 5, {}, {"R2.v": [1, 2]}, [[True, 2]], [[2 + 0j, 3]], object(), [[10**400, 3]]))])
+def test_a_wrong_option_of_a_tolerance_study_is_named(options, field):
+    """The parts have real tolerances, so every option is used. A reversed or halved interval is never counted as a result."""
+    r = studies.tolerance(LOOSE, [{"signal": "R2.v"}], **{"runs": 2, **options})
+    assert r["status"] == "failed" and r["diagnostics"][0]["element_ref"]["field"] == field and validate_result(r) == []
+
+
+def test_right_options_of_a_tolerance_study_keep_their_result():
+    """On paper: 10 V times 2 / 3 is 6.667 V, and 5 % of both resistors moves it by at most 0.22 V."""
+    def share(limits, **options):
+        r = studies.tolerance(LOOSE, [{"signal": "R2.v"}], runs=40, limits=limits, **options)
+        assert r["status"] == "complete" and validate_result(r) == [], r["diagnostics"]
+        return r["values"]["readings"][0]
+    assert share([[0, 10]])["yield"] == share(((0, 10),))["yield"] == share(np.array([[0, 10]]))["yield"] == 1 and share([(0, 1)])["yield"] == 0
+    middle = share([(6.6667, 10)], seed=3)
+    assert 0 < middle["yield"] < 1 and middle == share([(6.6667, 10)], seed=3) and middle["values"] != share([(6.6667, 10)], seed=0)["values"]
+    assert "yield" not in share(None)
+
+
+@pytest.mark.parametrize("field", ["signal", "study", "take", "start", "frequency", "label"])
 def test_a_measure_with_a_field_of_the_wrong_kind_is_named(field):
     for bad in (None, math.nan, "x", [], {}, True, -1, 1e308, [1], object()):
         want = {"signal": "v(4)", "study": "ac" if field == "frequency" else "transient" if field != "study" else "rest", field: bad}
-        r = studies.sweep(SMALL | {"solver": SMALL["solver"] | {"stop_s": 1e-4}}, "R1.resistance", [1e3], [want])
-        assert validate_result(r) == [], (field, bad)
+        for w in (want, {"signal": "v(4)", field: bad}):
+            r = studies.sweep(SMALL | {"solver": SMALL["solver"] | {"stop_s": 1e-4}}, "R1.resistance", [1e3], [w])
+            assert validate_result(r) == [], (field, bad)
+            json.dumps(r, allow_nan=False)

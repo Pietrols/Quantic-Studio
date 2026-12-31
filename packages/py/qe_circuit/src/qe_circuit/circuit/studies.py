@@ -529,6 +529,7 @@ def reading(b, want, trace=None, title=""):
     """
     names = [p.label for p in b.probes]
     for field, good, text in (("signal", isinstance(want.get("signal"), str), "the name of a signal"), ("take", isinstance(want.get("take", ""), str), "a text"), ("study", isinstance(want.get("study", ""), str), "a text"),
+                              ("label", want.get("label") is None or isinstance(want["label"], str), "a text"),
                               ("frequency", want.get("study") != "ac" or (number(want.get("frequency")) or 0) > 0, "a number above 0")):
         if not good:
             raise CircuitError("ARGUMENT", f"The field {field} of a measure must be {text}", "study", field, "study")
@@ -578,7 +579,23 @@ def sweep(model, target, values, wants, *, temperature=27.0):
 
 def _title(want):
     study = want.get("study", "rest")
-    return want.get("label") or want["signal"] + {"rest": " at rest", "ac": f" at {want.get('frequency', 0):g} Hz"}.get(study, f", {want.get('take', 'last').replace('_', ' ')}")
+    if want.get("label"):
+        return want["label"]
+    if study == "ac":
+        return f"{want['signal']} at {want['frequency']:g} Hz"
+    return want["signal"] + (" at rest" if study == "rest" else f", {want.get('take', 'last').replace('_', ' ')}")
+
+
+def _intervals(limits, count):
+    """[(low, high)] for each reading. An interval that nothing can lie in would give a share that means nothing."""
+    pairs = [tuple(p) if isinstance(p, (list, tuple, np.ndarray)) else () for p in limits] if isinstance(limits, (list, tuple, np.ndarray)) else []
+    try:
+        pairs = [tuple(number(v) for v in p) for p in pairs]
+    except OverflowError:                                         # a whole number beyond the range of a computer number
+        pairs = []
+    if len(pairs) != count or any(len(p) != 2 or None in p or p[0] >= p[1] for p in pairs):
+        raise CircuitError("SWEEP_VALUES", f"Limits need one pair (low, high) of finite numbers with low below high for each reading; there {'is 1 reading' if count == 1 else f'are {count} readings'}", "study", "limits", "study")
+    return pairs
 
 
 @guarded("sweep")
@@ -589,8 +606,10 @@ def tolerance(model, wants, *, runs=500, seed=1, distribution="uniform", tempera
     uniform: every value within the tolerance is equally likely. normal: the tolerance is three standard deviations, cut there.
     The same seed gives the same runs. `limits` is a list of (low, high) per reading, for the share of circuits that pass.
     """
-    if not 1 <= runs <= LIMIT or distribution not in ("uniform", "normal"):
-        raise CircuitError("SWEEP_VALUES", f"Expected 1 to {LIMIT} runs and a uniform or normal distribution", "study", "runs", "study")
+    for field, good, text in (("runs", 1 <= runs <= LIMIT, f"a number from 1 to {LIMIT}"), ("seed", 0 <= seed < 2**53, "a whole number from 0 to 2^53 - 1"), ("distribution", distribution in ("uniform", "normal"), "uniform or normal")):
+        if not good:
+            raise CircuitError("SWEEP_VALUES", f"The field {field} of a tolerance study must be {text}", "study", field, "study")
+    limits = None if limits is None else _intervals(limits, len(wants))
     base = Bench(model, temperature)
     fields = {"resistor": "resistance", "capacitor": "capacitance", "inductor": "inductance"}
     loose = [(short(p.path), fields[p.type], p.p[fields[p.type]], p.p["tolerance"]) for p in base.system.parts if p.type in fields and p.p["tolerance"] > 0]
