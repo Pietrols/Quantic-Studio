@@ -105,6 +105,10 @@ describe("the model", () => {
     const next = removeTag(doc, "tag-tank-raw") as AutomationDoc;
     expect(JSON.stringify(next)).not.toContain("tag-tank-raw");
     expect(JSON.stringify(removeVariable(doc, "tank", "tank-hand"))).not.toContain('"tank-hand"');
+    // A variable with the ID of a port of a motor starter: only the event of the running program goes.
+    const trips = doc.studies[0]!.events.filter((e) => e.port === "overload_event"), own = { time_ms: 0, target_id: "horn-run", port: "overload_event", value: true };
+    const odd = JSON.parse(JSON.stringify({ ...doc, studies: [doc.studies[0], { ...doc.studies[2], events: [own] }] }).replaceAll('"horn-ack"', '"overload_event"')) as AutomationDoc, left = removeVariable(odd, "horn", "overload_event");
+    expect(trips.length).toBeGreaterThan(0); expect(left.studies[0]!.events).toEqual(doc.studies[0]!.events); expect(left.studies[1]!.events).toEqual([]);
     expect(doc).toEqual(example());
   });
   it("knows which changes make a result old", () => {

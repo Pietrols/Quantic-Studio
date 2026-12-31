@@ -145,7 +145,9 @@ export function removeTag(doc: AutomationDoc, id: string): AutomationDoc | Error
 export function removeVariable(doc: AutomationDoc, unitId: string, id: string): AutomationDoc {
   const model = { ...doc.model, program_units: doc.model.program_units.map((u) => (u.id === unitId ? { ...u, variables: without(u.variables, id) } : u)),
     controllers: doc.model.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => ({ ...r, program_instances: r.program_instances.map((i) => ({ ...i, connections: i.connections.filter((x) => x.variable_id !== id) })) })) })) };
-  return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id && e.port !== id) })) };
+  // The port of an event is a variable only when its target is a running program. A motor starter has ports of its own.
+  const mine = new Set(places(doc.model).flatMap((p) => p.resource.program_instances).filter((i) => i.unit_id === unitId).map((i) => i.id));
+  return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id && !(e.port === id && mine.has(e.target_id))) })) };
 }
 
 export function taskOf(model: Model, id: string | undefined) {
