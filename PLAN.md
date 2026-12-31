@@ -1297,7 +1297,7 @@ Change record: none
 
 ### WP-3.62 Phase 3 rework after the sweep of 31 December
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 0b7ed9f | 2026-12-31
 Lane: Product owner (Claude), reviewed by ChatGPT
 Depends on: WP-4.91
 Owned paths: `packages/py/qe_power/**`, `packages/py/qe_core/src/qe_core/power/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/src/qe_core/migrate/**`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/tests/**`, `packages/py/qe_api/src/qe_api/v1/**`, `packages/py/qe_api/tests/v1/**`, `apps/web/src/power/**`, `apps/web/tests/power/**`, `docs/learning/transient-stability.md`, `docs/learning/study-api.md`, `docs/release/**`
