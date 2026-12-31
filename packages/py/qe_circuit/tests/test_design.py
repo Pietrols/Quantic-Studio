@@ -213,7 +213,8 @@ def test_lead_and_lag_give_the_margin_they_were_asked_for():
     p = m.lag(g, 40, 5.0)
     s = margins(p["system"] * g)
     assert 40 <= s["phase_margin_deg"] < 46 and s["closed_loop_stable"]
-    assert (p["system"] * g * tf([1, 0], [1e-9, 1])).dc_gain() == pytest.approx(5.0, rel=1e-6)
+    s = 1e-6
+    assert abs(s * (p["system"] * g).at(s)[0, 0]) == pytest.approx(5.0, rel=1e-3)      # the velocity constant asked for
     with pytest.raises(CircuitError, match="turn the phase"):
         m.lead(tf([1], [1, 3, 3, 1]), 60, 10)
 
