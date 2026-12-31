@@ -1,5 +1,6 @@
 """SPICE netlists and the part library (WP-6.27)."""
 import json
+import math
 import time
 
 import pytest
@@ -223,3 +224,50 @@ def test_a_run_at_the_limit_starts_and_a_stopped_run_is_partial(tmp_path):
     m["solver"] |= {"max_steps": 1000, "stop_s": 7, "max_step_s": 0.01}
     r = studies.transient(m, tmp_path / "c", progress=brief(2))
     assert r["status"] == "partial" and r["diagnostics"][0]["code"] == "RUN_STOPPED" and 0 < r["reached_s"] < 7 and validate_result(r) == []
+
+
+def test_lengths_and_frequencies_beyond_every_use_are_named(tmp_path):
+    parts = [("V1", "voltage_source", {"shape": "sine", "amplitude": 1, "frequency": 1.7e308}), ("R1", "resistor", {"resistance": 1e3}), ("C1", "capacitor", {"capacitance": 1e-6}), ("g", "ground", {})]
+    nodes = ["V1.p R1.p", "R1.n C1.p", "V1.n C1.n g.t"]
+    assert studies.transient(circuit(parts, nodes, "C1.v", stop_s=1e-3), tmp_path / "a")["diagnostics"][0]["element_ref"]["field"] == "frequency"
+    parts[0] = ("V1", "voltage_source", {"dc": 1})
+    assert studies.transient(circuit(parts, nodes, "C1.v", stop_s=1e300, max_step_s=1e300), tmp_path / "b")["diagnostics"][0]["code"] == "RUN_TOO_LONG"
+
+
+@pytest.mark.parametrize("stop", [5e-324, 1e-323, 1e-300])
+def test_a_run_too_short_to_be_divided_is_named(tmp_path, stop):
+    m = circuit([("V1", "voltage_source", {"dc": 10}), ("R1", "resistor", {"resistance": 1e3}), ("R2", "resistor", {"resistance": 2e3}), ("g", "ground", {})], ["V1.p R1.p", "R1.n R2.p", "V1.n R2.n g.t"], "R2.v", stop_s=stop)
+    r = studies.transient(m, tmp_path)
+    assert r["status"] == "failed" and r["diagnostics"][0]["code"] == "RUN_TOO_SHORT" and validate_result(r) == []
+
+
+BASE = {"operating_point": {}, "dc_sweep": {"target": "V1.dc", "values": [0, 1]}, "ac": {"frequencies_hz": [10.0, 1e4]}, "noise": {"output": "4", "source": "V1", "frequencies_hz": [10.0, 1e4]}, "transient": {"folder": None, "start": "rest", "name": "w"},
+        "fourier": {"frequency": 1e4, "signal": None, "count": 9, "start": "rest"}, "sweep": {"target": "R1.resistance", "values": [1e3], "wants": [{"signal": "v(4)"}]},
+        "tolerance": {"wants": [{"signal": "v(4)"}], "runs": 2, "seed": 1, "distribution": "uniform"}}
+
+
+@pytest.mark.parametrize("study", BASE)
+def test_options_of_the_wrong_kind_are_named_and_never_crash(tmp_path, study):
+    """Every option of every study with 22 values that do not belong there gives a valid result: an answer or a named fault."""
+    m = json.loads(json.dumps(SMALL))
+    m["solver"]["stop_s"] = 1e-4
+    base = {**BASE[study], "temperature": 27.0}
+    wrong = (None, math.inf, -math.inf, math.nan, 2 + 0j, "x", "", [], {}, True, -1, 0, 2.5, 5e-324, 1e308, 10**400, [1, 2], [2, 1], [math.nan], ["a"], [1e308], object())
+    for name in base:
+        for k, bad in enumerate(wrong):
+            fields = {**base, name: bad}
+            if study == "transient" and name != "folder":
+                fields["folder"] = tmp_path / f"{name}{k}"
+            elif isinstance(fields.get("folder"), str):
+                continue
+            r = getattr(studies, study)(m, **fields)
+            assert validate_result(r) == [] and (r["status"] != "failed" or r["diagnostics"]), (name, bad)
+            json.dumps(r, allow_nan=False)
+
+
+@pytest.mark.parametrize("field", ["signal", "study", "take", "start", "frequency"])
+def test_a_measure_with_a_field_of_the_wrong_kind_is_named(field):
+    for bad in (None, math.nan, "x", [], {}, True, -1, 1e308, [1], object()):
+        want = {"signal": "v(4)", "study": "ac" if field == "frequency" else "transient" if field != "study" else "rest", field: bad}
+        r = studies.sweep(SMALL | {"solver": SMALL["solver"] | {"stop_s": 1e-4}}, "R1.resistance", [1e3], [want])
+        assert validate_result(r) == [], (field, bad)

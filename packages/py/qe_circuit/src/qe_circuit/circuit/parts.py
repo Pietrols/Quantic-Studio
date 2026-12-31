@@ -281,7 +281,7 @@ class Shape:
 def source_fields(unit):
     return {"dc": P(0.0, unit, help="Constant value, and the offset of a sine"),
             "shape": P("constant", kind="choice", choices=("constant", "sine", "pulse", "table")),
-            "amplitude": P(0.0, unit), "frequency": P(50.0, "hertz", low=0), "phase": P(0.0, "rad"), "damping": P(0.0, "1/s", low=0),
+            "amplitude": P(0.0, unit), "frequency": P(50.0, "hertz", low=0, high=1e20), "phase": P(0.0, "rad"), "damping": P(0.0, "1/s", low=0),
             "low": P(0.0, unit), "high": P(0.0, unit), "delay": P(0.0, "s", low=0), "rise": P(0.0, "s", low=0), "fall": P(0.0, "s", low=0),
             "width": P(math.inf, "s", low=0), "period": P(math.inf, "s", above=0), "points": P([[0.0, 0.0]], kind="matrix", help="Rows [time value]"),
             "ac": P(0.0, unit, help="Size in the frequency study"), "ac_phase": P(0.0, "rad")}
