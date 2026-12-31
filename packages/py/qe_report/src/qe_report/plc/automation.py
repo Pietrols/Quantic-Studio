@@ -2,7 +2,7 @@
 
 import json
 
-MOST_CHANGES, MOST_WORKED = 400, 30
+MOST_CHANGES, MOST_WORKED, MOST_RUNS = 400, 30, 100
 
 
 def _cell(value):
@@ -22,8 +22,8 @@ def _statement(step):
     return f"{where}{step['target']}", step["expression"], step["value"]
 
 
-def _working(rows):
-    lines = ["| Scan | Line | Statement | Expression or inputs | Result |", "|---|---|---|---|---|"]
+def _working(rows, word="Scan"):
+    lines = [f"| {word} | Line | Statement | Expression or inputs | Result |", "|---|---|---|---|---|"]
     for scan, step, *program in rows:
         name, source, value = _statement(step)
         name = f"{program[0]}: {name}" if program and program[0] else name
@@ -33,7 +33,7 @@ def _working(rows):
 
 def _parts(result, scan):
     """The programs that ran in a detailed scan, as (name, part). A study of one program has no names to tell apart."""
-    if result.get("kind") != "controller":
+    if result.get("kind") not in ("controller", "resource"):
         return [("", scan)]
     names = {p["instance_id"]: p["instance_name"] for p in result["programs"]}
     return [(names[part["instance"]], part) for part in scan["programs"]]
@@ -41,27 +41,52 @@ def _parts(result, scan):
 
 def _changed(result, scans):
     """The first detailed scan and every one that leaves an output or the process different from before."""
-    before = None
+    before = {}  # of each task: with several tasks two scans in a row need not belong together
     for scan in scans:
         state = [part["outputs"] for _, part in _parts(result, scan)], {k: p["after"] for k, p in scan["processes"].items()}
-        if state != before:
+        if state != before.get(scan.get("task")):
             yield scan
-        before = state
+        before[scan.get("task")] = state
+
+
+def _tasks(r):
+    """Tasks, their answer times and the first runs of a CPU."""
+    names = {p["instance_id"]: p["instance_name"] for p in r["programs"]}
+    lines = ["## Tasks", "", "| Task | Starts | Priority | Programs, in their order | Assumed time of a run | Releases | Runs | Skipped | Interrupted | Longest run (ms) | Worst answer time (ms) | Released at (ms) |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for t in r["tasks"]:
+        starts = f"every {t['period_ms']} ms" if t["kind"] == "cyclic" else f"when {_cell(t['trigger'])} becomes TRUE"
+        lines.append(f"| {_cell(t['name'])} | {starts} | {t['priority']} | {_cell(', '.join(names[i] for i in t['programs']))} | {t['run_us']} us and {t['statement_ns']} ns for each statement | {t['releases']} | {t['runs']} | {t['skipped']} "
+                     f"| {t['interrupted']} | {t['longest_run_ms']} | {'' if t['worst_response_ms'] is None else t['worst_response_ms']} | {'' if t['worst_at_ms'] is None else t['worst_at_ms']} |")
+    busy = " + ".join(str(t["busy_ms"]) for t in r["tasks"])
+    lines += ["", f"Load of the CPU: ({busy}) ms / {r['reached_ms']} ms = {r['load_percent']} %." if r["reached_ms"] else "The CPU did not run.", "",
+              "A smaller priority number is more urgent. A more urgent task interrupts. The answer time goes from the release of a task to its end. The execution times are assumptions of this study, not times of a real controller.", "",
+              "## Schedule", "", "| Task | Released (ms) | Started (ms) | Ended (ms) | On the CPU (ms) | Statements |", "|---|---|---|---|---|---|"]
+    rows = r["schedule"]["rows"]
+    for task, release, start, end, executed, parts in rows[:MOST_RUNS]:
+        lines.append(f"| {_cell(r['tasks'][task]['name'])} | {release} | {'waited' if start is None else start} | {'not ended' if end is None else end} | {', '.join(f'{a} to {b}' for a, b in parts) or 'no time'} | {executed} |")
+    if len(rows) > MOST_RUNS or r["schedule"]["listed_to_ms"] is not None:
+        lines += ["", f"The first {min(len(rows), MOST_RUNS)} of {r['scans'] + r['unfinished']} runs."]
+    return [*lines, ""]
 
 
 def render_automation(result, trace, envelope, freshness):
     r = result
     profile = f"{r['profile']['profile_id']} {r['profile']['version']}"
-    task = r.get("kind") == "controller"
+    task, cpu = r.get("kind") == "controller", r.get("kind") == "resource"
+    word = "Run" if cpu else "Scan"
     lines = [
         f"# PLC study: {_cell(r['study_name'])}", "",
-        f"Task {_cell(r['task_name'])} on controller {_cell(r['controller_name'])}, all programs together." if task
+        f"All tasks of CPU {_cell(r['resource_name'])} on controller {_cell(r['controller_name'])}." if cpu
+        else f"Task {_cell(r['task_name'])} on controller {_cell(r['controller_name'])}, all programs together." if task
         else f"Program {_cell(r['program_name'])}, instance {_cell(r['instance_name'])} on controller {_cell(r['controller_name'])}.", "",
         "| Quantity | Value | Unit |", "|---|---|---|",
-        f"| Outcome | {'every scan completed' if r['status'] == 'complete' else 'stopped by a fault'} | |",
+        f"| Outcome | {('the whole time simulated' if cpu else 'every scan completed') if r['status'] == 'complete' else 'stopped by a fault' if r['stopped'].get('steps') is not None else 'stopped, the schedule could not go on'} | |",
         f"| Simulated time asked | {r['duration_ms']} | ms |", f"| Simulated time reached | {r['reached_ms']} | ms |",
-        f"| Task period | {r['period_ms']} | ms |", f"| Completed scans | {r['scans']} of {r['scans_asked']} | |", f"| Language | {profile} | |", "",
-        "Inputs are read at the start of a scan. Outputs count from its end, one period later. Then the motor starter moves, when there is one.", ""]
+        *([f"| Completed task runs | {r['scans']} | |"] if cpu else [f"| Task period | {r['period_ms']} | ms |", f"| Completed scans | {r['scans']} of {r['scans_asked']} | |"]), f"| Language | {profile} | |", "",
+        "A task copies the tags it reads when it starts, and gives its outputs when it ends. Then the motor starter that it drives moves, when there is one." if cpu
+        else "Inputs are read at the start of a scan. Outputs count from its end, one period later. Then the motor starter moves, when there is one.", ""]
+    if cpu:
+        lines += _tasks(r)
     if task:
         lines += ["## Programs in their order", "", "| Order | Program | Program unit | Most statements in one scan | At scan | Limit |", "|---|---|---|---|---|---|"]
         lines += [f"| {k + 1} | {_cell(p['instance_name'])} | {_cell(p['program_name'])} | {w['most_statements']} | {w['at_scan']} | {w['limit'] or 'none'} |" for k, (p, w) in enumerate(zip(r["programs"], r["work"]))]
@@ -81,12 +106,18 @@ def render_automation(result, trace, envelope, freshness):
         lines.append("No signal changed.")
     if r["stopped"]:
         stop = r["stopped"]
-        lines += ["", "## The scan that stopped", "", f"Scan {stop['scan']} at {stop['time_ms']} ms. Its outputs do not count.", ""]
-        if task:
+        if cpu:
+            who = next(t["name"] for t in r["tasks"] if t["task_id"] == stop["task"])
+            lines += ["", "## The run that stopped", "", f"Task {_cell(who)}, {'not started' if stop['started_ms'] is None else 'started at ' + str(stop['started_ms']) + ' ms'}, stopped the controller at {stop['time_ms']} ms. Its outputs do not count, and no other task goes on.", ""]
+        else:
+            lines += ["", "## The scan that stopped", "", f"Scan {stop['scan']} at {stop['time_ms']} ms. Its outputs do not count.", ""]
+        if (task or cpu) and "program" in stop:
             names = {p["instance_id"]: _cell(p["instance_name"]) for p in r["programs"]}
             before = ", ".join(names[i] for i in stop["finished"])
             lines += [f"Stopped by {names[stop['program']]}. {f'Before it ran: {before}. What they wrote in this scan does not count either.' if before else 'It was the first program of the scan.'}", ""]
-        lines += ["| Input | Value |", "|---|---|", *(f"| {_cell(k)} | {_cell(v)} |" for k, v in stop["inputs"].items()), ""]
+        if "steps" not in stop:
+            stop = {**stop, "inputs": {}, "steps": [], "steps_before": 0}
+        lines += ["| Input | Value |", "|---|---|", *(f"| {_cell(k)} | {_cell(v)} |" for k, v in stop["inputs"].items()), ""] if stop["inputs"] else []
         if stop["steps_before"]:
             lines += [f"{stop['steps_before']} earlier statements of this scan are not listed.", ""]
         lines += _working((stop["scan"], step) for step in stop["steps"]) if stop["steps"] else ["No statement was completed."]
@@ -94,15 +125,15 @@ def render_automation(result, trace, envelope, freshness):
     lines += ["", "## Working", ""]
     if worked:
         lines += [f"Each executed statement with its value, for the first detailed scan and every one that changed an output or the process{f' (the first {MOST_WORKED} of {len(worked)})' if len(worked) > MOST_WORKED else ''}. "
-                  f"Detailed scans kept: {r['detail']['scans']}, from scan {r['detail']['from_scan']}.", ""]
-        lines += _working((scan["scan"], step, name) for scan in worked[:MOST_WORKED] for name, part in _parts(r, scan) for step in part["steps"])
+                  f"Detailed {word.lower()}s kept: {r['detail']['scans']}, from {word.lower()} {r['detail']['from_scan']}.", ""]
+        lines += _working(((scan["scan"], step, name) for scan in worked[:MOST_WORKED] for name, part in _parts(r, scan) for step in part["steps"]), word)
     else:
         lines.append("No scan was kept in detail. Choose an earlier start of the details in the study.")
     lines += ["", "## Messages", ""]
     lines += [f"- {d['severity']} {d['code']}: {_cell(d['message'])}" for d in envelope["diagnostics"]] or ["None."]
     lines += ["", "## What this study leaves out", "",
-              "- Program execution time, watchdog and jitter: every scan takes exactly one period.",
-              f"- Other {'' if task else 'programs, '}tasks and controllers. Tags they write keep their initial value and the events of the study.",
+              "- The execution time of a real controller, a watchdog and jitter. The times here follow from the assumptions above." if cpu else "- Program execution time, watchdog and jitter: every scan takes exactly one period.",
+              "- Other CPUs and controllers. Tags they write keep their initial value and the events of the study." if cpu else f"- Other {'' if task else 'programs, '}tasks and controllers. Tags they write keep their initial value and the events of the study.",
               "- A real controller. This is a simulation for learning and checking. It is no proof of functional safety and no claim of conformity with a standard.", "",
               "## Origin", "", f"- Run: {envelope['run_id']}", f"- Engine: {envelope['engine']} {envelope['engine_version']}, program form {r['ir_version']}",
               f"- Input SHA-256: {envelope['input_hash']}", f"- Result state at export: {freshness}"]
