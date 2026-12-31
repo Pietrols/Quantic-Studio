@@ -126,15 +126,35 @@ def margins(loop):
         nearest, at = float(best.fun), float(best.x)
     else:
         nearest, at = float(distance[k]), float(w[k])
-    stable = closed_loop_stable(loop)
+    with np.errstate(all="ignore"):
+        rest = complex(frequency_response(loop, 0.0)[0])
+    if np.isfinite(rest) and abs(1 + rest) < nearest:       # the curve begins at w = 0, below the first frequency of the list
+        nearest, at = abs(1 + rest), 0.0
+    state = closed_loop_state(loop)
     first = min(phases, key=lambda m: abs(m["margin_deg"]), default=None)
     near = min(gains, key=lambda m: abs(m["margin_db"]), default=None)
     return {"gain_margins": gains, "phase_margins": phases, "gain_margin_db": near and near["margin_db"], "phase_margin_deg": first and first["margin_deg"],
-            "phase_crossover": near and near["frequency"], "gain_crossover": first and first["frequency"], "modulus_margin": nearest, "modulus_frequency": at, "closed_loop_stable": stable}
+            "phase_crossover": near and near["frequency"], "gain_crossover": first and first["frequency"], "modulus_margin": nearest, "modulus_frequency": at, "closed_loop_stable": state == "stable", "closed_loop_state": state}
 
 
 def closed_loop_stable(loop):
-    """From the poles of the closed loop; with dead time from the Nyquist count of the open loop."""
+    """True only when every pole of the closed loop is clearly inside the region of stability. A pole on its edge is not stable."""
+    return closed_loop_state(loop) == "stable"
+
+
+def _state(depth, scale):
+    """depth: how far each pole lies inside the region, negative outside; scale: what counts as rounding is a trillionth of it."""
+    if not len(depth) or depth.min() > 1e-12 * scale:
+        return "stable"
+    return "limit" if depth.min() >= -1e-9 * scale else "unstable"
+
+
+def closed_loop_state(loop):
+    """"stable", "limit" (a pole on the edge within rounding, a swing that neither grows nor dies) or "unstable".
+
+    From the poles of the closed loop; with dead time from the Nyquist count of the open loop. A count is a rounded number and says nothing
+    when the curve passes through -1, so that is looked for first.
+    """
     if not loop.delay or loop.dt:
         g = loop
         if loop.dt and loop.delay:
@@ -146,11 +166,62 @@ def closed_loop_stable(loop):
         if len(num) == len(den) and abs(char[0]) <= 1e-12 * max(abs(den[0]), abs(num[0])):
             fault("The closed loop has no solution or infinitely many: 1 + D = 0, so there is nothing whose stability could be told", "ALGEBRAIC_LOOP_NONE")
         roots = np.roots(char)
-        return bool(np.all(np.abs(roots) < 1 - 1e-12)) if loop.dt else bool(np.all(roots.real < -1e-12 * max(1.0, np.abs(roots).max(initial=0))))
+        return _state(1 - np.abs(roots), 1.0) if loop.dt else _state(-roots.real, max(1.0, np.abs(roots).max(initial=0)))
     p = loop.poles()
     scale = max(1.0, np.abs(p).max(initial=0))
     unstable = int(np.sum(p.real > 1e-9 * scale))
-    return encirclements(loop) == -unstable
+    count = encirclements(loop)
+    if count > -unstable:            # a pole beyond the edge decides, wherever others lie
+        return "limit" if count + unstable <= 2 and on_the_limit(loop) else "unstable"
+    return "limit" if on_the_limit(loop) else "stable"
+
+
+def on_the_limit(loop):
+    """True when 1 + G(s) = 0 for an s on the imaginary axis, within rounding: the curve passes through -1.
+
+    From every dip of |1 + G(jw)| Newton's method goes to the pole of the closed loop beside it. The place of that pole is told exactly.
+    """
+    num, den = loop.polynomials()
+    dn, dd, wait = np.polyder(num), np.polyder(den), loop.delay
+    p = loop.poles()
+    scale = np.abs(np.concatenate([p, loop.zeros()])).max(initial=1.0)
+    w = np.concatenate([[0.0], _dense(0.0, _top(loop, scale), loop)])
+
+    def f(s):
+        return np.polyval(den, s) + np.polyval(num, s) * np.exp(-s * wait)      # the numerator of 1 + G: no poles, the same zeros
+
+    def slope(s):
+        return np.polyval(dd, s) + (np.polyval(dn, s) - wait * np.polyval(num, s)) * np.exp(-s * wait)
+
+    def size(s):
+        return np.polyval(np.abs(den), abs(s)) + np.polyval(np.abs(num), abs(s))
+    share = np.abs(f(1j * w)) / (np.polyval(np.abs(den), w) + np.polyval(np.abs(num), w))
+    dips = [k for k in range(len(w)) if share[k] < 0.1 and share[k] <= share[max(k - 1, 0)] and share[k] <= share[min(k + 1, len(w) - 1)]]
+    for k in dips:
+        s = 1j * w[k]
+        for _ in range(60):
+            d = slope(s)
+            if d == 0:
+                break
+            move = f(s) / d
+            s -= move
+            if abs(move) <= 1e-15 * max(abs(s), 1e-3 * scale):
+                break
+        near = abs(s - 1j * w[k]) <= 0.1 * max(w[k], scale)
+        if near and abs(f(s)) <= 1e-12 * size(s) and abs(s.real) <= 1e-10 * max(abs(s), 1e-3 * scale):
+            return True
+    return False
+
+
+def _top(loop, big):
+    """A frequency beyond which a loop with dead time stays below 1/2."""
+    top = big * 1e4
+    if loop.delay:
+        while abs(loop._at(1j * top)[0, 0]) > 0.5 and top < 1e12 * big:
+            top *= 10
+        if abs(loop._at(1j * top)[0, 0]) > 0.5:
+            fault("The loop does not fall below 1 at high frequency, so a dead time makes it unstable or leaves the count open", "DEAD_TIME")
+    return top
 
 
 def _tf_parts(num, den):
@@ -170,12 +241,7 @@ def encirclements(loop):
     small = size[size > 1e-9 * big].min(initial=big)
     on_axis = sorted({round(abs(r.imag), 12) for r in p if abs(r.real) <= 1e-9 * big})
     radius = 1e-4 * small
-    top = big * 1e4
-    if loop.delay:                                          # beyond this frequency the loop is smaller than 1/2 for good
-        while abs(loop._at(1j * top)[0, 0]) > 0.5 and top < 1e12 * big:
-            top *= 10
-        if abs(loop._at(1j * top)[0, 0]) > 0.5:
-            fault("The loop does not fall below 1 at high frequency, so a dead time makes it unstable or leaves the count open", "DEAD_TIME")
+    top = _top(loop, big)
     edges, s = [0.0], []
     if on_axis and on_axis[0] == 0.0:
         s.append(radius * np.exp(1j * np.linspace(0, math.pi / 2, 400)))
@@ -187,7 +253,18 @@ def encirclements(loop):
     s.append(1j * _dense(edges[-1], top, loop))
     path = np.concatenate(s)
     num, den = loop.polynomials()
-    h = 1 + np.polyval(num, path) / np.polyval(den, path) * np.exp(-path * loop.delay)
+
+    def curve(s):
+        return 1 + np.polyval(num, s) / np.polyval(den, s) * np.exp(-s * loop.delay)
+    h = curve(path)
+    # Close to -1 the direction turns within a tiny piece of the path. Points are added until no step turns by more than half a radian;
+    # otherwise half a turn could be counted the wrong way round.
+    for _ in range(60):
+        wide = np.flatnonzero(np.abs(np.angle(h[1:] / h[:-1])) > 0.5)
+        if not len(wide):
+            break
+        between = (path[wide] + path[wide + 1]) / 2
+        path, h = np.insert(path, wide + 1, between), np.insert(h, wide + 1, curve(between))
     turned = np.unwrap(np.angle(h))
     # The lower half mirrors the upper one; at infinity a proper loop stands still.
     return int(round(-2 * (turned[-1] - turned[0]) / (2 * math.pi)))
@@ -206,9 +283,12 @@ def _dense(a, b, loop):
 
 
 def nyquist(loop, w=None):
-    """Frequencies and complex values for the upper half of the curve, with the count of turns for a continuous loop."""
+    """Frequencies and complex values for the upper half of the curve, with the count of turns for a continuous loop.
+
+    The count is None for a sampled loop, and for a curve through -1, which turns around nothing.
+    """
     w = frequencies(loop, 1000) if w is None else np.asarray(w, dtype=float)
-    return w, frequency_response(loop, w), None if loop.dt else encirclements(loop)
+    return w, frequency_response(loop, w), None if loop.dt or on_the_limit(loop) else encirclements(loop)
 
 
 def bandwidth(g):
@@ -275,6 +355,9 @@ def _time_axis(g, stop, points):
         slow = rate[rate > 1e-9 * max(size.max(initial=0), 1e-300)]
         stop = 8 / slow.min() if slow.size and (rate > -1e-9).all() else 10 / size[size > 0].min(initial=1.0) if size.size and size.any() else 1.0
         stop += g.delay
+    if isinstance(points, (bool, str)) or points != points or points != int(points) or points < 2:
+        fault("The number of points must be a whole number from 2 on", "RESPONSE_LENGTH")
+    points = int(points)
     if not math.isfinite(stop) or stop < 0:
         fault("The end of the response must be a time from 0 on", "RESPONSE_LENGTH")
     count = math.floor(stop / g.dt + 1e-9) + 1 if g.dt else points

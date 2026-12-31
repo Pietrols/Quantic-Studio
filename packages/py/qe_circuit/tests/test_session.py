@@ -219,3 +219,8 @@ def test_long_work_inside_one_command_meets_the_limits():
     begin = time.monotonic()
     fails("a = -diag(1:250); g = ss(a, ones(250, 1), ones(1, 250), 0); h = freqresp(g, linspace(1, 9, 20000));", "TIME_LIMIT", max_seconds=1)
     assert time.monotonic() - begin < 4
+
+
+def test_the_window_names_the_limit_of_stability():
+    s = run("g = delayed(tf(sqrt(2), [1 1]), 3*pi/4); margin(g)\nmargin(delayed(tf(sqrt(2), [1 1]), 2))")
+    assert "closed loop: at the limit of stability, not stable" in s.outputs[0].text and s.outputs[1].text.endswith("closed loop: stable")

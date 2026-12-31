@@ -41,6 +41,10 @@ this". A single number then reads as safe when it is not. `margin` lists all cro
 
 *Try it:* `g = tf(10, [1 3 2 0]); margin(g)`. By hand: the phase is -180 where `w^2 = 2`, and the size there is `10 / (3 w^2) = 10/6`.
 
+**What the review found.** `sqrt(2) e^(-sT) / (s + 1)` with `T = 3 pi / 4` is exactly -1 at `w = 1`: the size is `sqrt(2)/sqrt(2)` and the phase `-45 - 135` degrees. This loop swings for ever, and the
+program called it stable. It counted the turns of the curve around -1 and rounded the number. But a curve that runs through a point does not turn around it, so there is nothing to round. Now the program
+first looks for the pole itself, and says `at the limit of stability, not stable`. A limit is never a yes.
+
 ## 4. A straight line at a point (6.18)
 
 A pendulum obeys `J a'' = T - m g l sin(a)`. Near an angle a0 a small movement sees only the slope: `sin(a) -> cos(a0) (a - a0)`. The computer

@@ -28,7 +28,12 @@ from qe_circuit.design import (
     zpk,
 )
 from qe_circuit.design import methods as m
-from qe_circuit.design.analysis import breakaway, closed_loop_stable, encirclements
+from qe_circuit.design.analysis import (
+    breakaway,
+    closed_loop_stable,
+    closed_loop_state,
+    encirclements,
+)
 from qe_circuit.design.linear import pade
 from qe_circuit.design.linearise import linearise, operating_point
 
@@ -348,3 +353,36 @@ def test_the_length_of_a_response_is_bounded():
             call()
         assert e.value.code == "RESPONSE_LENGTH"
     assert time.monotonic() - begin < 1
+
+
+TAU = 3 * math.pi / 4          # sqrt(2) e^(-TAU s) / (s + 1) is -1 at s = j, by hand: size sqrt(2)/sqrt(2), phase -45 - 135 degrees
+
+
+@pytest.mark.parametrize("loop, before, after", [
+    (lambda e: tf([math.sqrt(2)], [1, 1], 0, TAU + e), "stable", "unstable"),
+    (lambda e: tf([1 + e], [1, 0], 0, math.pi / 2), "stable", "unstable"),                   # integrator with dead time: K T = pi/2
+    (lambda e: tf([-1 - e], [1, 1], 0, 0.5), "stable", "unstable"),                          # G(0) = -1: a pole at 0
+    (lambda e: tf([6 + e], [1, 3, 2, 0]), "stable", "unstable"),                             # without dead time, by Routh: K = 6
+    (lambda e: tf([0.5 + e], [1, 0.5], 0.1), "stable", "unstable"),                          # sampled, pole at -1
+    (lambda e: tf([1 - e], [1, -1], 0.1, 0.1), "stable", "unstable"),                        # sampled with dead time: z^2 - z + 1 has size 1
+])
+def test_the_limit_of_stability_is_not_stable(loop, before, after):
+    for e in (1e-4, 1e-7):
+        sides = {closed_loop_state(loop(-e)), closed_loop_state(loop(e))}
+        assert sides == {before, after}
+    at = loop(0.0)
+    assert closed_loop_state(at) == "limit" and closed_loop_stable(at) is False
+    m_ = margins(at)
+    assert m_["closed_loop_stable"] is False and m_["closed_loop_state"] == "limit" and m_["modulus_margin"] < 1e-6
+    if not at.dt:
+        assert nyquist(at)[2] is None
+
+
+def test_the_points_of_a_response_are_a_whole_number_from_two_on():
+    for call in (step, impulse):
+        for points in (1, 0, -3, 2.5, float("nan"), True, "5"):
+            with pytest.raises(CircuitError) as e:
+                call(tf([1], [1, 1]), 1, points)
+            assert e.value.code == "RESPONSE_LENGTH" and "whole number" in e.value.message
+        assert len(call(tf([1], [1, 1]), 1, 2)[0]) == 2
+    assert len(step(tf([1], [1, 0.5], 0.1), 0)[0]) == 1

@@ -400,7 +400,7 @@ def _margin(session, wanted, g):
         return Multi((gm["margin"], math.inf if s["phase_margin_deg"] is None else s["phase_margin_deg"], gm["frequency"], math.nan if s["gain_crossover"] is None else s["gain_crossover"]))
     rows = [f"gain margin {number(m['margin'])} ({number(m['margin_db'])} dB) at {number(m['frequency'])} rad/s" for m in s["gain_margins"]]
     rows += [f"phase margin {number(m['margin_deg'])} deg at {number(m['frequency'])} rad/s" for m in s["phase_margins"]]
-    session.write("\n".join([*(rows or ["no crossing"]), f"least distance to -1: {number(s['modulus_margin'])}", f"closed loop: {'stable' if s['closed_loop_stable'] else 'NOT stable'}"]))
+    session.write("\n".join([*(rows or ["no crossing"]), f"least distance to -1: {number(s['modulus_margin'])}", f"closed loop: {dict(stable='stable', limit='at the limit of stability, not stable', unstable='NOT stable')[s['closed_loop_state']]}"]))
 
 
 @command("stepinfo(g)", "overshoot, rise and settling time of a unit step")
