@@ -1,0 +1,17 @@
+id: circuit-signal-engine-2026-12-31
+title: "Methods and readings of the signal engine"
+sources:
+  - id: ogata-2002-modern-control-engineering
+    pages: "section 5-3 (definitions of rise, peak and settling time), Example 5-2 from p. 236 (private check), section 11-2 (canonical form)"
+  - id: franklin-1998-digital-control
+    pages: "section 4.1, p. 77 (rules of discrete integration)"
+  - citation: "J. R. Dormand and P. J. Prince, A family of embedded Runge-Kutta formulae, J. Comput. Appl. Math. 6 (1980) 19-26"
+    access: "Not read. The coefficients are proven by the 17 order conditions in packages/py/qe_circuit/tests/test_signal_ode.py."
+  - citation: "L. F. Shampine and M. W. Reichelt, The MATLAB ODE Suite, SIAM J. Sci. Comput. 18 (1997) 1-22"
+    access: "Not read. Order and damping are checked in the same test file."
+  - citation: "R. Tarjan, Depth-first search and linear graph algorithms, SIAM J. Comput. 1 (1972) 146-160"
+    access: "Not read. Standard algorithm for strongly connected groups."
+accessed: 2026-12-31
+purpose: WP-6.91 signal engine
+terms: Methods cited, no text, figures or example data copied.
+evidence: packages/py/qe_circuit/tests; docs/specs/circuit/simulation-semantics.md

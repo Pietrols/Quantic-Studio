@@ -209,6 +209,11 @@ class Linear(Block):
         if self.small:
             self.rows = [(r.tolist(), float(bb)) for r, bb in zip(self.a, self.b[:, 0], strict=True)]
             self.cr, self.dr = self.c[0].tolist(), float(self.d_[0, 0])
+            if self.n == 1 and not self.sampled:
+                (a1,), b1 = self.rows[0]
+                c1, d1 = self.cr[0], self.dr
+                self.out = (lambda t, x, d, u: (c1 * x[0] + d1 * u[0],)) if d1 else (lambda t, x, d, u: (c1 * x[0],))
+                self.der = lambda t, x, d, u: (a1 * x[0] + b1 * u[0],)
 
     def shape(self, widths):
         if widths[0] not in (None, self.m):

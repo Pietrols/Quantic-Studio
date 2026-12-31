@@ -53,6 +53,10 @@ class Engine:
         self.rates = sorted({b.rate for b in self.sampled})
         self.due = {r: frozenset(b.index for b in self.sampled if b.rate == r) for r in self.rates}
         self.evaluations, self.checked = 0, set()
+        # What the inner loop needs, looked up once: this loop runs millions of times.
+        self.plan = [(item, *((b.out, b.xs, b.xe, b.ins, b.outs, b.outs[0] if len(b.outs) == 1 else None, b.sampled)
+                              if item >= 0 and (b := self.blocks[item]) is not None else (None,) * 7)) for item in ir["schedule"]]
+        self.slopes = [(b.der, b.xs, b.xe, b.index, b.ins) for b in self.dynamic]
 
     # ---- values of all signals -------------------------------------------------------------------------------------------
 
@@ -77,15 +81,18 @@ class Engine:
         x = (s.x if x is None else x).tolist()
         y = [None] * self.count
         self.evaluations += 1
-        for item in self.ir["schedule"]:
+        d, held = s.d, s.held
+        for item, out, xs, xe, ins, outs, single, sampled in self.plan:
             if item >= 0:
-                b = self.blocks[item]
-                if b.sampled and item not in active:
-                    values = s.held[item]
+                if sampled and item not in active:
+                    values = held[item]
                 else:
-                    values = b.out(t, x[b.xs:b.xe], s.d[item], [y[i] for i in b.ins])
-                for i, v in zip(b.outs, values, strict=True):
-                    y[i] = v
+                    values = out(t, x[xs:xe], d[item], [y[i] for i in ins])
+                if single is not None:
+                    y[single] = values[0]
+                else:
+                    for i, v in zip(outs, values, strict=True):
+                        y[i] = v
             else:
                 solution = self._loop(-1 - item, t, x, s, active, y)
                 if guesses is not None:
@@ -162,10 +169,10 @@ class Engine:
         def f(t, x):
             y = self.signals(s, t, x)
             values = x.tolist()
-            out = np.empty(self.size)
-            for b in self.dynamic:
-                out[b.xs:b.xe] = b.der(t, values[b.xs:b.xe], s.d[b.index], [y[i] for i in b.ins])
-            return out
+            out, d = [], s.d
+            for der, xs, xe, index, ins in self.slopes:
+                out += der(t, values[xs:xe], d[index], [y[i] for i in ins])
+            return np.array(out)
         return f
 
     # ---- one instant -----------------------------------------------------------------------------------------------------

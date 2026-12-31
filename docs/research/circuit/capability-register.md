@@ -1,0 +1,58 @@
+# Capability register for circuits and control
+
+Opened by WP-6.00 on 31 December 2026. Every gap of the WP-2.27 dossiers and every requirement that the private studies of a block
+simulator and of a circuit and microcontroller simulator gave has a status and an owner. `supported` means built and tested here; it
+never means the same as another product. No commercial program was run.
+
+## Gaps of the block simulator dossier
+
+| Gap | Status | Where it is handled |
+| --- | --- | --- |
+| SG1 lawful copy with exact release | missing | Peter: comparison runs on licensed copies of the sister companies |
+| SG2 complete block and default coverage | limited | the catalogue of 6.05, 6.11, 6.13, 6.14; `python -m qe_circuit blocks` lists it |
+| SG3 parameters of devices, machines, heat | limited | 6.24, 6.32, 6.33: the user gives values with their source; nothing is invented |
+| SG4 independent references for equations, events, start values | supported | 6.10 to 6.13: exact solutions, SciPy, matrix exponential |
+| SG5 conversion of old projects | deferred | outside Phase 6 (plan, section 7) |
+| SG6 model exchange (FMI) | deferred | 6.46, optional |
+| SG7 user evidence, hardware in the loop | deferred | outside Phase 6 |
+| SG8 page checks of owned books | supported | section 6 of the plan; private fixtures |
+
+## Gaps of the circuit and converter dossier
+
+| Gap | Status | Where it is handled |
+| --- | --- | --- |
+| CG1 exact installed copies | missing | as SG1 |
+| CG2 licence of a free circuit simulator and its models | deferred | not used; users load their own models (6.27) |
+| CG3 audit of ngspice components | limited | separate process, only to make reference files (6.24) |
+| CG4 terms of a compiler for physical models | deferred | not used |
+| CG5 versions of an open block simulator | deferred | not used |
+| CG6 modes of model exchange | deferred | 6.46 |
+| CG7 microcontroller timing, firmware formats | limited | 6.39 to 6.42, from the public manual; one device |
+| CG8 independent benchmarks | limited | per package; no ranking of products |
+| CG9 page checks | supported | as SG8 |
+
+## Requirements from the private studies
+
+| Requirement | Status | WP |
+| --- | --- | --- |
+| Compile in phases, each with a stable input | supported | 6.02 |
+| Separate graphs for direct dependence and for wires | supported | 6.01, 6.02 |
+| Loops found as strongly connected groups and lowered to a residual | supported | 6.02, 6.12 |
+| Unique, contradictory and undetermined loops told apart | supported | 6.12 |
+| Exact fractions for sample times | supported | 6.11 |
+| Declared snapshot rule for samples that coincide | supported | 6.11 |
+| Trial steps store nothing and write nothing | supported | 6.10 |
+| Events located, with the limit of the method stated | supported | 6.13 |
+| Rest and motion as different modes for friction | supported | 6.13 |
+| Both values at a jump kept in the record | supported | 6.03 |
+| Node equations keep the name of their parts | planned | 6.22 |
+| Floating circuit and contradictory sources told apart | planned | 6.22 |
+| Rows scaled before rank is judged | supported | 6.12; planned 6.22 |
+| Start targets kept apart from equations | planned | 6.23 |
+| Exchange of signals and circuit inside one trial step | planned | 6.29 |
+| Category of a part is a label, the model decides the engine | planned | 6.27 |
+| Nine drive levels of a logic pin | planned | 6.35 |
+| Logic families as thresholds, resistances and edge times | planned | 6.37 |
+| Firmware loaded before reset, clock and pins as run inputs | planned | 6.39 |
+| Units through long expressions | missing | recorded in the specification, section 8 |
+| Code generation, real-time run | deferred | outside Phase 6 |
