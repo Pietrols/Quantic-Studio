@@ -81,6 +81,10 @@ class Pulse(Source):
     P = {"period": P(1.0, "s", above=0), "duty": P(0.5, low=0, high=1), "delay": P(0.0, "s"), "high": P(1.0), "low": P(0.0)}
     d0 = (0, False)     # (pulse number, high)
 
+    def rhythm(self):
+        """(period, first instant): at least one step falls into every period."""
+        return (self.p["period"], self.p["delay"]) if 0 < self.p["duty"] < 1 else None
+
     def _edge(self, d):
         k, high = d
         return self.p["delay"] + (k + (self.p["duty"] if high else 0.0)) * self.p["period"]

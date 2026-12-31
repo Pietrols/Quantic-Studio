@@ -147,3 +147,10 @@ def test_samples_that_cannot_all_be_taken_are_refused_as_well(tmp_path):
     begin = time.monotonic()
     r = transient(m, tmp_path)
     assert time.monotonic() - begin < 1 and r["diagnostics"][0]["code"] == "RUN_TOO_LONG" and "sample" in r["diagnostics"][0]["message"]
+
+
+def test_a_pulse_with_more_periods_than_steps_is_refused(tmp_path):
+    m = model([("u", "pulse", {"period": 1e-8}), ("s", "scope", {})], [("u", "s")], method="rk45", stop_s=10)
+    begin = time.monotonic()
+    r = transient(m, tmp_path)
+    assert time.monotonic() - begin < 1 and r["diagnostics"][0]["code"] == "RUN_TOO_LONG" and "period" in r["diagnostics"][0]["message"]
