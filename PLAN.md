@@ -1823,7 +1823,7 @@ Change record: none
 
 ### WP-6.22 Linear circuit solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.02
 Owned paths: those of WP-6.93
@@ -1835,7 +1835,7 @@ Change record: none
 
 ### WP-6.23 Circuit transients
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.10, WP-6.22
 Owned paths: those of WP-6.93
@@ -1847,7 +1847,7 @@ Change record: none
 
 ### WP-6.24 Nonlinear devices
 
-Status: [ ] Not started
+Status: [~] In progress | Claude | branch wp-6.93-circuit-engine | started 2026-12-31 | blocked by leave to install ngspice for the comparison
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.23
 Owned paths: those of WP-6.93
@@ -1859,7 +1859,7 @@ Change record: none
 
 ### WP-6.27 SPICE netlists and part library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
@@ -1871,7 +1871,7 @@ Change record: none
 
 ### WP-6.28 Sweeps, tolerance, noise and distortion
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
