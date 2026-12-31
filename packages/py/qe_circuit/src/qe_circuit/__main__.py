@@ -68,6 +68,116 @@ def run(args):
     return 0 if result["status"] == "complete" else 1
 
 
+def study(args):
+    """One study of a circuit, from a model file or a SPICE netlist."""
+    from qe_core.simulation import validate_result
+
+    from .circuit import studies
+    from .circuit.netlist import read
+    from .errors import CircuitError
+    from .report import markdown, svg
+
+    try:
+        text = Path(args.model).read_text(encoding="utf-8")
+        if args.model.lower().endswith(".json"):
+            model, temperature = json.loads(text), 27.0
+        else:
+            found = read(text, Path(args.model).stem)
+            model, temperature = found.model, found.temperature
+            for line, note in found.notes:
+                print(f"warning: line {line}: {note}", file=sys.stderr)
+    except (OSError, ValueError) as exc:
+        message = exc.message if isinstance(exc, CircuitError) else exc
+        print(f"{args.model} cannot be read: {message}", file=sys.stderr)
+        return 2
+    temperature = args.temperature if args.temperature is not None else temperature
+    folder = Path(args.out or f"{Path(args.model).stem}-{args.study}")
+    if (folder / "result.json").exists():
+        print(f"{folder} already holds a result; choose another folder with --out", file=sys.stderr)
+        return 2
+    lacks = {"dc": ("target", "values"), "ac": ("range",), "noise": ("range", "output", "source"), "fourier": ("frequency",)}.get(args.study, ())
+    missing = [f"--{name}" for name in lacks if getattr(args, name) is None]
+    if missing:
+        print(f"The study {args.study} needs {' and '.join(missing)}", file=sys.stderr)
+        return 2
+    try:
+        frequencies = studies.frequencies(*args.range[:2], int(args.range[2]) if len(args.range) > 2 else 20) if args.range else None
+    except CircuitError as exc:
+        print(exc.message, file=sys.stderr)
+        return 2
+    k = {"temperature": temperature}
+    if args.study == "op":
+        result = studies.operating_point(model, **k)
+    elif args.study == "dc":
+        a, b, n = args.values
+        result = studies.dc_sweep(model, args.target, [a + (b - a) * j / max(int(n) - 1, 1) for j in range(int(n))], **k)
+    elif args.study == "ac":
+        result = studies.ac(model, frequencies, **k)
+    elif args.study == "noise":
+        result = studies.noise(model, args.output, args.source, frequencies, **k)
+    elif args.study == "fourier":
+        result = studies.fourier(model, args.frequency, **k)
+    else:
+        result = studies.transient(model, folder, start="given" if args.given_start else "rest", **k)
+    folder.mkdir(parents=True, exist_ok=True)
+    assert not validate_result(result), validate_result(result)
+    (folder / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    rows, values = [], result.get("values", {})
+    for p in values.get("points", []):
+        rows.append((p["label"], "at rest", f"{p['value']:.6g} {p['unit']}"))
+    for name, found in values.get("devices", {}).items():
+        rows += [(name, key, f"{v:.6g}" if isinstance(v, float) else v) for key, v in found.items()]
+    for s in values.get("signals", []):
+        rows.append((s["label"], "THD", "none" if s["thd"] is None else f"{100 * s['thd']:.4g} %"))
+        rows += [(s["label"], f"harmonic {n}", f"{a:.6g} {s['unit']} at {q:.4g} deg") for n, (a, q) in enumerate(zip(s["amplitudes"], s["phases_deg"], strict=True), 1)]
+    if "output_rms_v" in values:
+        rows.append(("output", "noise over the range", f"{values['output_rms_v']:.6g} V rms"))
+        rows += [(s["part"], "share of the noise", f"{100 * s['share']:.4g} %") for s in values["shares"][:10]]
+    if "axis" in values:
+        axis, log = values["axis"], args.study in ("ac", "noise")
+        for key, unit, file in (("decibel", "dB", "size"), ("phase_deg", "degrees", "phase"), ("values", "", "plot")):
+            curves = [(c["label"], [(x, y) for x, y in zip(axis["values"], c[key], strict=True) if y is not None]) for c in values["curves"] if key in c]
+            if curves:
+                (folder / f"{file}.svg").write_text(svg(f"{model['name']}: {args.study}", curves, x_label=f"{axis['label']} in {axis['unit']}", y_label=unit or curves[0][0], log_x=log), encoding="utf-8")
+    if result["waveforms"]:
+        from .waveforms import WaveformReader
+        reader = WaveformReader(folder / result["waveforms"])
+        (folder / "plot.svg").write_text(svg(model["name"], [(s["label"], [tuple(p) for p in reader.view(s["label"], 1000)]) for s in reader.header["signals"]]), encoding="utf-8")
+    (folder / "working.md").write_text(markdown(result, model.get("name", "Circuit"), rows), encoding="utf-8")
+    for d in result["diagnostics"]:
+        ref = d.get("element_ref")
+        print(f"{d['severity']}: {ref['element_id'] + ', ' + ref['field'] + ': ' if ref else ''}{d['message']} [{d['code']}]", file=sys.stderr)
+    for signal, name, value in rows:
+        print(f"{signal}: {name} = {value}")
+    print(f"{result['status']}: {folder}")
+    return 0 if result["status"] == "complete" else 1
+
+
+def netlist(args):
+    """A model as a SPICE netlist, or a netlist as a model."""
+    from .circuit.netlist import read, write
+    from .errors import CircuitError
+    source, target = Path(args.source), Path(args.target)
+    if target.exists():
+        print(f"{target} exists already", file=sys.stderr)
+        return 2
+    try:
+        text = source.read_text(encoding="utf-8")
+        if source.suffix.lower() == ".json":
+            out, notes = write(json.loads(text))
+        else:
+            found = read(text, source.stem)
+            out, notes = json.dumps(found.model, indent=1) + "\n", found.notes
+    except (OSError, ValueError) as exc:
+        print(f"{source} cannot be read: {exc.message if isinstance(exc, CircuitError) else exc}", file=sys.stderr)
+        return 2
+    target.write_text(out, encoding="utf-8")
+    for place, note in notes:
+        print(f"warning: {'line ' if isinstance(place, int) else ''}{place}: {note}", file=sys.stderr)
+    print(target)
+    return 0
+
+
 def blocks(args):
     from . import library  # noqa: F401
     from .base import REGISTRY, REQUIRED
@@ -91,6 +201,23 @@ def main(argv=None):
     p.add_argument("--step", action="append", metavar="SIGNAL[=FINAL]",
                    help="read this signal as a step response; give the final value when the run stops before it settles")
     p.set_defaults(call=run)
+    p = commands.add_parser("study", help="study a circuit: a model (.json) or a SPICE netlist")
+    p.add_argument("model")
+    p.add_argument("--study", choices=("op", "dc", "ac", "noise", "tran", "fourier"), default="op")
+    p.add_argument("--target", help="dc: what changes, such as V1.dc, R1.resistance, a parameter or temperature")
+    p.add_argument("--values", type=float, nargs=3, metavar=("FROM", "TO", "POINTS"), help="dc: the values")
+    p.add_argument("--range", type=float, nargs="+", metavar="HZ", help="ac, noise: lowest and highest frequency, then points per decade")
+    p.add_argument("--output", help="noise: a node, or two nodes 'a, b'")
+    p.add_argument("--source", help="noise: the source that counts as input")
+    p.add_argument("--frequency", type=float, help="fourier: the fundamental in Hz")
+    p.add_argument("--given-start", action="store_true", help="tran: begin from the initial values of capacitors and coils")
+    p.add_argument("--temperature", type=float, help="degrees Celsius")
+    p.add_argument("--out", help="folder of the result")
+    p.set_defaults(call=study)
+    p = commands.add_parser("netlist", help="turn a model into a SPICE netlist, or a netlist into a model")
+    p.add_argument("source")
+    p.add_argument("target")
+    p.set_defaults(call=netlist)
     p = commands.add_parser("blocks", help="list the element catalogue, or the fields of one element")
     p.add_argument("name", nargs="?")
     p.set_defaults(call=blocks)

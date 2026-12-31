@@ -1,0 +1,16 @@
+id: circuit-engine-2026-12-31
+title: "Methods and readings of the circuit engine"
+sources:
+  - id: najm-2010-circuit-simulation
+    pages: "pp. 186-190 (helping conductance, growing sources), section 5.5, pp. 257-259 (trapezoidal ringing)"
+  - id: sedra-2004-microelectronic-circuits
+    pages: "Example 4.3 and Example 5.4 (private checks); section 3.7 (charge carriers and temperature); appendix A (relative permittivity 3.9 of silicon dioxide)"
+  - citation: "SPICE3 User Manual, University of California at Berkeley, chapter on circuit elements and models (diode, bipolar transistor)"
+    url: "https://www.eecg.utoronto.ca/~johns/spice/part3.html"
+    access: "Read as search extract: default values EG 1.11 eV, XTI 3, VJ 1 V, M 0.5, FC 0.5, VJE and VJC 0.75 V, MJE and MJC 0.33, nominal temperature 27 degrees Celsius, and the law of the saturation current."
+  - citation: "SI Brochure, 9th edition: exact values of the Boltzmann constant and of the elementary charge"
+    access: "Defined constants."
+accessed: 2026-12-31
+purpose: WP-6.93 circuit engine
+terms: Methods and default values cited, no text, figures or example data copied. No code of another simulator was read or used.
+evidence: packages/py/qe_circuit/tests/test_circuit_linear.py, test_circuit_devices.py, test_circuit_netlist.py; tests/integration/circuit

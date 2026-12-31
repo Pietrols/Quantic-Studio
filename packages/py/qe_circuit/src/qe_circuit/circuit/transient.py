@@ -1,0 +1,276 @@
+"""Circuits over time.
+
+    G z + dQ/dt + i(z) + s(t) = 0,   Q = C z + q(z)
+
+The change of the charges Q (charges at nodes, magnetic flux in branches) is replaced by a formula on the last points:
+
+    start      Q' = (Q1 - Q0) / h                          backward Euler, two half steps against one whole step
+    trapezoidal Q' = 2 (Q1 - Q0) / h - Q0'                  order 2, no damping of its own
+    gear2      Q' from the parabola through three points    order 2, damps
+
+Every corner of a source is a point of the grid and starts anew, because the formulas assume a smooth past. The error of a step
+comes from the third difference of Q. It is turned into volts and amperes with the matrix of the step.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from qe_circuit.errors import CircuitError
+
+from .solve import NotFound, factor, newton, operating_point
+
+STEP_LIMIT = 5_000_000
+
+
+class Transient:
+    def __init__(self, system, solver, emit, progress=None, given_start=False, smooth_start=True):
+        self.system, self.emit, self.progress = system, emit, progress
+        self.method = solver["method"]
+        if self.method not in ("trapezoidal", "gear2"):
+            raise CircuitError("METHOD", f"Circuits are solved with trapezoidal or gear2, not with {self.method}", "solver", "method", "solver")
+        self.start, self.stop = float(solver.get("start_s", 0.0)), float(solver["stop_s"])
+        span = self.stop - self.start
+        self.fixed = solver.get("step_s")
+        self.rtol, self.atol = float(solver.get("relative_tolerance", 1e-4)), float(solver.get("absolute_tolerance", 1e-6))
+        longest = [p.shape_.longest_step() for p in system.source_parts]
+        self.h_max = float(solver.get("max_step_s", min([span / 50, *(h for h in longest if h)])))
+        if self.fixed:
+            self.h_max = float(self.fixed)
+        self.h_min = float(solver.get("min_step_s", max(1e-15 * span, 16 * np.spacing(max(abs(self.start), abs(self.stop))))))
+        self.max_steps = int(solver.get("max_steps", STEP_LIMIT))
+        self.given_start, self.smooth_start = given_start, smooth_start
+        self.steps = self.rejected = self.turns = self.restarts = 0
+        self.cache, self.behind = {}, None
+        n = system.size
+        # Tolerances: volts for voltages, amperes a thousandth of that.
+        self.floor = np.full(n, self.atol * 1e-3)
+        self.floor[: system.voltages] = self.atol
+        self.peak = np.zeros(n)
+
+    # ---- one instant -----------------------------------------------------------------------------------------------------------
+
+    def charge(self, z, q=None):
+        return self.system.C @ z + (q if q is not None else 0.0)
+
+    def solve(self, t, a0, past, z, used, after=False):
+        """Q1' = a0 Q1 + past. Returns (z, used, Q1, LU)."""
+        s = self.system
+        constant = s.driven(t, after) + past
+        if s.linear:
+            lu = self.cache.get(a0)
+            if lu is None:
+                if len(self.cache) > 20:
+                    self.cache.clear()
+                lu = self.cache[a0] = factor(s, (s.G + a0 * s.C)[: s.size, : s.size])
+            x = lu.solve(-constant[: s.size])
+            self.turns += 1
+            z = np.append(x, 0.0)
+            return z, None, s.C @ z, lu
+        z, used, _, q, _, _, turns, lu = newton(s, z, s.G + a0 * s.C, constant, charge=a0, used=used, turns=40)
+        self.turns += turns
+        return z, used, self.charge(z, q), lu
+
+    def slope_of_charge(self, z, used, t, after):
+        s = self.system
+        i = s.load(z, used)[0] if not s.linear else 0.0
+        return -(s.G @ z + i + s.driven(t, after))
+
+    def begin(self):
+        s = self.system
+        if not self.given_start:
+            s.check_structure()
+            z, used, self.how = operating_point(s, t=self.start, after=False)
+        else:
+            z, used = self._given()
+            self.how = "from given values"
+        return z, used
+
+    def _given(self):
+        """Voltages of capacitors and currents of coils hold as asked (0 where nothing is given); all else follows."""
+        s = self.system
+        s.check_structure(given_start=True)
+        n = s.size
+        extra = []                       # rows: capacitor voltages, coil currents
+        g, b = s.G.copy(), s.driven(self.start, False)
+        for part in s.parts:
+            index = s.index[part.path]
+            if part.type == "capacitor":
+                want = part.p["initial"]
+                extra.append(((index["p"], 1.0), (index["n"], -1.0), 0.0 if math.isnan(want) else want))
+            for branch, field in (("i", "initial"),) if part.type == "inductor" else (("i1", "initial_1"), ("i2", "initial_2")) if part.type == "coupled_inductors" else ():
+                k, want = index[branch], part.p[field]
+                g[k, :] = 0.0
+                g[k, k] = 1.0
+                b[k] = 0.0 if math.isnan(want) else -want
+        # A capacitor becomes a source with a small resistance, so that rings of capacitors stay solvable.
+        small = 1e-6
+        for (p, _), (m, _), want in extra:
+            for r, c, sign in ((p, p, 1), (m, m, 1), (p, m, -1), (m, p, -1)):
+                g[r, c] += sign / small
+            b[p] -= want / small
+            b[m] += want / small
+        try:
+            z, used, *_ = newton(s, np.zeros(n + 1), g, b, shunt=1e-12)
+        except NotFound as exc:
+            raise CircuitError("NO_START", f"No start was found from the given values; the search moved most at {s.name(exc.worst)}", s.unknowns[exc.worst][1], "initial", "nodes") from None
+        return z, used
+
+    # ---- the run -----------------------------------------------------------------------------------------------------------------------
+
+    def run(self):
+        s = self.system
+        t = self.start
+        z, used = self.begin()
+        self.z, self.t = z, t
+        q = s.load(z, used)[1] if not s.linear else None
+        charge = self.charge(z, q)
+        self.emit(t, z[:-1], np.zeros(s.size))
+        self._after_jump(t, z, used, charge)
+        history = [(t, charge)]
+        fresh, h = True, self.h_max if self.fixed else min(self.h_max, 1e-3 * (self.stop - self.start))
+        rate = np.zeros(s.size + 1)
+        swing = None
+        while t < self.stop:
+            if self.steps >= self.max_steps:
+                raise CircuitError("STEP_LIMIT", f"{self.max_steps} steps were used up at t = {t:.9g} s", "solver", "max_steps", "solver")
+            if self.progress and self.steps % 128 == 0 and self.progress((t - self.start) / (self.stop - self.start)) is False:
+                return "partial"
+            corner = self._corner(t)
+            end = min(t + h, corner)
+            if corner - end < 0.05 * h:
+                end = corner
+            try:
+                if fresh and self.smooth_start:
+                    found = self._start_step(t, end, z, used, charge)
+                else:
+                    found = self._step(t, end, z, used, charge, rate, history, fresh)
+            except NotFound as exc:
+                found = None
+                error = 100.0
+                worst = exc.worst
+            else:
+                error = found[-1]
+            if error > 1 and not (self.fixed and found):
+                self.rejected += 1
+                h = (end - t) * max(0.1, min(0.5, 0.9 * error ** (-1 / (2 if fresh else 3))))
+                if h < self.h_min:
+                    name = s.name(worst if found is None else 0)
+                    raise CircuitError("STEP_TOO_SMALL", f"At t = {t:.9g} s even a step of {self.h_min:.3g} s is not accurate enough" + (f"; the search moved most at {name}" if found is None else "")
+                                       + ". Usual reasons: a jump without any capacitance or resistance to slow it, or a wrong value.", "solver", "min_step_s", "solver")
+                continue
+            before, self.behind = rate, (t, z)
+            points, (z, used, charge, rate) = found[0], found[1]
+            for at, zi, slope in points:
+                self.emit(at, zi[:-1], slope)
+                self.steps += 1
+            history = [*history, *found[2]][-3:] if not fresh else [(t, history[-1][1]), *found[2]][-3:]
+            np.maximum(self.peak, np.abs(z[:-1]), out=self.peak)
+            was_fresh, fresh, taken = fresh, False, end - t
+            t = self.t = end
+            self.z = z
+            if not self.fixed:
+                grow = 0.9 * max(error, 1e-6) ** (-1 / (2 if was_fresh else 3))
+                h = min(self.h_max, taken * min(grow, 2.0)) if grow > 1.25 or grow < 1 else min(self.h_max, taken)
+            if t == corner and t < self.stop:
+                # The jump itself: capacitor voltages and coil currents stay, everything else may change at once.
+                fresh, history = True, [(t, charge)]
+                if not self.fixed:
+                    h = min(h, 0.01 * (self._corner(t) - t))
+                self.restarts += 1
+                swing = None
+                self._after_jump(t, z, used, charge)
+            elif self.method == "trapezoidal" and self.smooth_start and not self.fixed:
+                swing = self._ringing(before, rate, swing)
+                if swing is not None and swing[1] >= 4:
+                    fresh, history, swing = True, [(t, charge)], None
+                    self.restarts += 1
+        return "complete"
+
+    def _corner(self, t):
+        out = self.stop
+        for part in self.system.source_parts:
+            c = part.shape_.corner(t)
+            if c is not None and t < c < out:
+                out = c
+        return out
+
+    def _after_jump(self, t, z, used, charge):
+        """Records the values just after a jump of a source where the sources did jump."""
+        s = self.system
+        if np.array_equal(s.driven(t, True), s.driven(t, False)):
+            return
+        h = max(1e-9 * (self._corner(t) - t), self.h_min)
+        try:
+            after = self._instant(t, h, z, used, charge)
+        except NotFound:
+            return
+        self.emit(t, after[:-1], np.zeros(s.size), True)
+
+    def _instant(self, t, h, z, used, charge):
+        s = self.system
+        constant = s.driven(t, True) - charge / h
+        z, *_ = newton(s, z, s.G + s.C / h, constant, charge=1 / h, used=used, turns=60)
+        return z
+
+    def _error(self, dz, z):
+        scale = self.floor + self.rtol * np.maximum(self.peak, np.abs(z[:-1]))
+        return float(np.max(np.abs(dz) / scale, initial=0.0))
+
+    def _start_step(self, t, end, z, used, charge):
+        """Backward Euler: one whole step against two halves. The halves are kept."""
+        h, mid = end - t, t + (end - t) / 2
+        if not self.system.dynamic:
+            z1, used1, q1, _ = self.solve(end, 0.0, np.zeros(len(z)), z, used)
+            return [(end, z1, np.zeros(len(z) - 1))], (z1, used1, q1, np.zeros(len(z))), [(end, q1)], 0.0
+        whole = self.solve(end, 1 / h, -charge / h, z, used)[0]
+        a = 2 / h
+        zm, um, qm, _ = self.solve(mid, a, -a * charge, z, used)
+        z1, u1, q1, _ = self.solve(end, a, -a * qm, zm, um)
+        error = self._error(z1[:-1] - whole[:-1], z1)
+        points = [(mid, zm, (zm - z)[:-1] * a), (end, z1, (z1 - zm)[:-1] * a)]
+        return points, (z1, u1, q1, a * (q1 - qm)), [(mid, qm), (end, q1)], error
+
+    def _step(self, t, end, z, used, charge, rate, history, fresh):
+        s, h = self.system, end - t
+        if not s.dynamic:
+            z1, used1, q1, _ = self.solve(end, 0.0, np.zeros(len(z)), z, used)
+            return [(end, z1, np.zeros(len(z) - 1))], (z1, used1, q1, np.zeros(len(z))), [(end, q1)], 0.0
+        if self.method == "gear2" and len(history) > 1:
+            older, k = history[-2][1], (end - t) / (t - history[-2][0])
+            a0 = (1 + 2 * k) / (1 + k) / h
+            past = -(1 + k) / h * charge + k * k / (1 + k) / h * older
+        else:
+            if fresh:
+                rate = self.slope_of_charge(z, used, t, True) if self.method == "trapezoidal" else rate
+            a0 = 2 / h
+            past = -a0 * charge - rate
+        guess = z if s.linear or fresh or self.behind is None else z + (z - self.behind[1]) * (h / (t - self.behind[0]))
+        z1, used1, q1, lu = self.solve(end, a0, past, guess, used)
+        new_rate = a0 * q1 + past
+        error = 0.0
+        if len(history) >= 3 and not self.fixed:
+            # Third divided difference of Q: a sixth of its third derivative.
+            (t0, qa), (t1, qb), (t2, qc) = history[-3:]
+            d1, d2, d3 = (qb - qa) / (t1 - t0), (qc - qb) / (t2 - t1), (q1 - qc) / (end - t2)
+            e1, e2 = (d2 - d1) / (t2 - t0), (d3 - d2) / (end - t1)
+            third = (e2 - e1) / (end - t0)
+            if self.method == "gear2":
+                back = t - history[-2][0]
+                lost = third * h * h * (h + back) ** 2 / (2 * h + back)        # of Q1, from the remainder of the parabola
+            else:
+                lost = third * h**3 / 2
+            error = self._error(lu.solve(a0 * lost[:-1]), z1)
+        return [(end, z1, (z1 - z)[:-1] / h)], (z1, used1, q1, new_rate), [(end, q1)], error
+
+    def _ringing(self, before, rate, swing):
+        """Counts steps in which the change of a charge jumps up and down with the same size: the mark of the trapezoidal rule, not of the circuit."""
+        jump = (rate - before)[:-1]
+        size = np.abs(jump)
+        k = int(np.argmax(size))
+        if size[k] <= 1e-9 * max(np.abs(rate).max(), 1e-300) or swing is None:
+            return jump, 0
+        old = swing[0]
+        turned = jump[k] * old[k] < 0 and size[k] > 0.7 * abs(old[k])
+        return jump, swing[1] + 1 if turned else 0

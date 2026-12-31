@@ -45,12 +45,13 @@ never means the same as another product. No commercial program was run.
 | Events located, with the limit of the method stated | supported | 6.13 |
 | Rest and motion as different modes for friction | supported | 6.13 |
 | Both values at a jump kept in the record | supported | 6.03 |
-| Node equations keep the name of their parts | planned | 6.22 |
-| Floating circuit and contradictory sources told apart | planned | 6.22 |
-| Rows scaled before rank is judged | supported | 6.12; planned 6.22 |
-| Start targets kept apart from equations | planned | 6.23 |
+| Node equations keep the name of their parts | supported | 6.22 |
+| Floating circuit and contradictory sources told apart | supported | 6.22 |
+| Rows scaled before rank is judged | supported | 6.12, 6.22 |
+| Start targets kept apart from equations | supported | 6.23 |
 | Exchange of signals and circuit inside one trial step | planned | 6.29 |
-| Category of a part is a label, the model decides the engine | planned | 6.27 |
+| Category of a part is a label, the model decides the engine | supported | 6.27 |
+| Comparison with ngspice on the same netlist | missing | 6.24: waits for leave to install ngspice in the work environment |
 | Nine drive levels of a logic pin | planned | 6.35 |
 | Logic families as thresholds, resistances and edge times | planned | 6.37 |
 | Firmware loaded before reset, clock and pins as run inputs | planned | 6.39 |
