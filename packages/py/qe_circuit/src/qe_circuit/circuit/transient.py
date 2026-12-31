@@ -154,17 +154,14 @@ class Transient:
             end = min(t + h, corner)
             if corner - end < 0.05 * h:
                 end = corner
+            found, error, worst = None, 100.0, 0
             try:
-                if fresh and self.smooth_start:
-                    found = self._start_step(t, end, z, used, charge)
-                else:
-                    found = self._step(t, end, z, used, charge, rate, history, fresh)
-            except NotFound as exc:
-                found = None
-                error = 100.0
-                worst = exc.worst
-            else:
+                found = self._start_step(t, end, z, used, charge) if fresh and self.smooth_start else self._step(t, end, z, used, charge, rate, history, fresh)
                 error = found[-1]
+                if error <= 1 or self.fixed:
+                    end, found, event = self._watch(t, end, z, used, charge, rate, history, fresh, found)       # may look at shorter steps, and these may fail as well
+            except NotFound as exc:
+                found, error, worst = None, 100.0, exc.worst
             if error > 1 and not (self.fixed and found):
                 self.rejected += 1
                 h = (end - t) * max(0.1, min(0.5, 0.9 * error ** (-1 / (2 if fresh else 3))))
@@ -173,7 +170,6 @@ class Transient:
                     raise CircuitError("STEP_TOO_SMALL", f"At t = {t:.9g} s even a step of {self.h_min:.3g} s is not accurate enough" + (f"; the search moved most at {name}" if found is None else "")
                                        + ". Usual reasons: a jump without any capacitance or resistance to slow it, or a wrong value.", "solver", "min_step_s", "solver")
                 continue
-            end, found, event = self._watch(t, end, z, used, charge, rate, history, fresh, found)
             before, self.behind = rate, (t, z)
             points, (z, used, charge, rate) = found[0], found[1]
             for at, zi, slope in points:
