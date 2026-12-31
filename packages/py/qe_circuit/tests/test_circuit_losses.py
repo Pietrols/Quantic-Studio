@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 import pytest
-from circuit_models import mixed
+from circuit_models import damaged, mixed
 from qe_circuit.circuit import losses as L
 from qe_core.simulation import validate_result
 from test_circuit_mixed import G, V, part
@@ -129,3 +129,12 @@ def test_energy_of_an_inverter_with_a_motor_like_load():
     assert r["status"] == "complete", r["diagnostics"]
     b = r["values"]["balance"]
     assert abs(b["unexplained_w"]) < 2e-3 * b["given_w"] and abs(b["stored_w"]) > 1e-3 * b["given_w"]
+
+
+def test_no_damage_to_the_cooling_ends_in_an_exception():
+    m = leg()
+    m["solver"]["stop_s"] = 2 / F
+    for path, bad, cooling in damaged({"S": {"stages": [[0.2, 1e-3]], "to_sink": 0.1, "limit": 125.0}}):
+        r = L.losses(m, 1 / F, 2 / F, cooling=cooling)
+        assert validate_result(r) == [] and (r["status"] == "complete" or r["diagnostics"]), (path, bad)
+        json.dumps(r, allow_nan=False)

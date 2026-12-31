@@ -189,7 +189,7 @@ def largest_sink(ambient, loss, growth, own, limits):
 
 
 def number(value, name, least=0.0):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < least:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not -1e300 < value < 1e300 or value < least:
         raise CircuitError("THERMAL_VALUE", f"{name} must be a number of at least {least:g}", "study", name.split()[-1], "study")
     return float(value)
 
@@ -201,6 +201,8 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
     cooling: {path of a switch: {"stages": [[K/W, s], ...], "to_sink": K/W, "limit": degree Celsius}}. All of them sit on one sink.
     sink: its resistance to the air in K/W. Without it the largest one that keeps every limit is computed.
     """
+    if cooling and not (isinstance(cooling, dict) and all(isinstance(c, dict) for c in cooling.values())):
+        raise CircuitError("THERMAL_VALUE", 'cooling must be {"switch": {"stages": [[K/W, s], ...], "to_sink": K/W, "limit": degrees}, ...}', "study", "cooling", "study")
     b = Bench(model, REFERENCE, mixed=True)
     solver, s = b.ir["solver"], b.system
     begin, end = number(begin, "begin", -math.inf), number(end, "end", -math.inf)
