@@ -198,6 +198,69 @@ def test_preview_without_weather():
     assert preview(resolve(bare, "S"))[0]["module_count"] == 500
 
 
+PUMP = {"name": "P", "use": "fill", "tank_m3": 100, "first_percent": 50, "alarm_percent": 20, "flow_m3_h": [5] * 24, "month_factor": [1] * 12, "static_head_m": 20, "friction_head_m": 5, "rated_m3_h": 30, "curve": [[0, 45, 0], [20, 40, 60], [40, 20, 60]], "count": 1, "motor_efficiency_percent": 90, "speed": "variable", "own_drive": True}
+
+
+def _two_networks(d):
+    d["inverters"].append(d["inverters"][0] | {"id": "DC", "output": "dc"})
+    d["designs"][0]["segments"].append(d["designs"][0]["segments"][0] | {"id": "B"})
+    d["designs"][0]["zones"].append(d["designs"][0]["zones"][0] | {"id": "Y", "segment_ids": ["B"], "inverter_id": "DC"})
+
+
+def test_a_pump_alone_needs_no_grid(weather):
+    """No grid, no battery: only the pump runs, straight from the sun. A pump that must run beyond its curve is refused with its field."""
+    d = document(operation=OPERATION | {"grid": None, "battery": None, "generator": None, "pump": PUMP, "money": None, "tariff": None})
+    assert validate_solar(d, None) == []
+    result, _ = run(resolve(d, "S"), weather)
+    o = result["operation"]
+    assert o["water"]["moved_m3"] > 0 and o["water"]["before"]["moved_m3"] == 0 and o["energy"]["served_kwh"] == 0
+    assert o["energy"]["pump_direct_kwh"] == pytest.approx(o["water"]["pump_kwh"]) and o["energy"]["sun_kwh"] == pytest.approx(o["energy"]["pump_direct_kwh"] + o["energy"]["no_voltage_kwh"])
+    assert [p.to_dict() for p in validate(result, "pv/solar-result")] == []
+    d["operations"][0]["pump"] = PUMP | {"static_head_m": 1, "friction_head_m": 0.1}
+    refused, notes = run(resolve(d, "S"), weather)
+    assert refused is None and notes[0]["element_ref"]["field"] == "pump.curve" and "end of its curve" in notes[0]["message"]
+
+
+def test_all_extras_together_can_be_followed(weather):
+    """The stored calculation repeats the engine step by step, and stops the study when it does not. So it must hold with every extra switched on."""
+    d = document({"extra_dust_percent": 4}, keepouts=[wall(20, 15, 5, 5, 4)], operation=OPERATION | {"pump": PUMP | {"own_drive": False}})
+    d["designs"][0]["ground"] = [[0, 0, 0], [60, 0, 5], [60, 40, 5], [0, 40, 1]]
+    d["designs"][0]["zones"][0]["optimizer"] = {"efficiency_percent": 98}
+    c = d["conditions"][0]
+    c["heat"]["capacity_kj_per_m2k"], c["yearly_spread_percent"], c["year"] = 12, 0.3, 8
+    c["delivery"] |= {"power_factor": 0.95, "grid_limit_kva": 180, "reactive": "give"}
+    d["inverters"][0]["s_ac_max_kva"] = 100
+    assert validate_solar(d, None) == []
+    result, notes = run(resolve(d, "S"), weather)
+    assert result is not None, notes
+    assert [p.to_dict() for p in validate(result, "pv/solar-result")] == []
+    assert any(x["equation"].startswith("T_mean") for x in result["working"]) and max(result["series"]["columns"]["meter_kw"]) <= 171 + 1e-6
+    assert result["losses"][-1]["before"] - result["losses"][-1]["lost"] == pytest.approx(result["totals"]["energy_kwh"])
+
+
+@pytest.mark.parametrize(("site", "critical", "own", "expected"), [(0, 50, True, None), (0, 50, False, None), (0, 0, False, None), (20, 0, False, None), (20, 50, False, "share")])
+def test_shares_without_a_site_or_a_critical_part(weather, site, critical, own, expected):
+    """A plant that only drives a pump has no critical demand, so there is no share of it: nothing, and neither an error nor a number."""
+    o = OPERATION | {"pump": PUMP | {"own_drive": own}, "money": None, "demand": OPERATION["demand"] | {"weekday_kw": [float(site)] * 24, "critical_percent": critical}}
+    result, notes = run(resolve(document(operation=o), "S"), weather)
+    assert result is not None, notes
+    share = result["operation"]["shares"]["critical_covered_percent"]
+    assert share is None if expected is None else 0 <= share <= 100
+    covered = result["operation"]["shares"]["covered_percent"]
+    assert covered is None or 0 <= covered <= 100
+    assert result["operation"]["water"]["moved_m3"] > 0 and [p.to_dict() for p in validate(result, "pv/solar-result")] == []
+
+
+def test_a_direct_current_plant(weather):
+    d = document(operation=None, inverter={"output": "dc", "v_ac_v": 750})
+    refused, notes = run(resolve(d, "S"), weather)
+    assert refused is None and notes[0]["code"] == "NOT_SUPPORTED"
+    d["conditions"][0]["delivery"]["transformer"] = None
+    result, _ = run(resolve(d, "S"), weather)
+    cable = [m for m in result["material"] if "to the network" in m["item"]]
+    assert cable and cable[0]["detail"].endswith("each of 2 conductors") and cable[0]["quantity"] == pytest.approx(2 * sum(i["ac_cable_m"] for i in result["inverters"]), abs=1)
+
+
 def test_a_corner_that_is_given_twice_changes_nothing():
     """Many programs close a ring by repeating the first corner (review of PR 103)."""
     once, twice = document(keepouts=[wall(20, 15, 5, 5, 4)]), document(keepouts=[wall(20, 15, 5, 5, 4)])
@@ -213,7 +276,9 @@ def test_a_corner_that_is_given_twice_changes_nothing():
     (lambda d: d["designs"][0]["segments"][0].update(module_id="X"), "UNKNOWN_REFERENCE"), (lambda d: d["designs"][0]["segments"][0]["row_spacing"].pop("pitch_m"), "MISSING_FIELD"), (lambda d: d["modules"][0].update(v_mpp_v=60), "EQUIPMENT_DATA"),
     (lambda d: d["inverters"][0].update(v_mpp_max_v=1200), "EQUIPMENT_DATA"), (lambda d: d["studies"][0].update(weather_id="none"), "UNKNOWN_FILE"), (lambda d: d["designs"].append(copy.deepcopy(d["designs"][0])), "DUPLICATE_ID"),
     (lambda d: d["designs"][0]["zones"].append(d["designs"][0]["zones"][0] | {"id": "Y"}), "DOUBLE_OWNER"), (lambda d: d["operations"][0].update(grid=None, generator=None, battery=d["operations"][0]["battery"] | {"forms_island": False}), "NO_VOLTAGE"),
-    (lambda d: d["operations"][0].update(tariff=None), "MISSING_FIELD"), (lambda d: d["site"].update(latitude_deg=120), "SCHEMA_INVALID"), (lambda d: d["inverters"][0]["efficiency"][0].update(points=[[50, 90], [51, 99]]), "EQUIPMENT_DATA")])
+    (lambda d: d["operations"][0].update(tariff=None), "MISSING_FIELD"), (lambda d: d["site"].update(latitude_deg=120), "SCHEMA_INVALID"), (lambda d: d["inverters"][0]["efficiency"][0].update(points=[[50, 90], [51, 99]]), "EQUIPMENT_DATA"),
+    (lambda d: d["operations"][0]["battery"].update(use="export_peak"), "MISSING_FIELD"), (lambda d: d["operations"][0].update(pump=PUMP | {"curve": [[0, 30, 0], [10, 35, 50]]}), "PUMP_CURVE"), (lambda d: d["operations"][0].update(pump=PUMP | {"static_head_m": 70}), "PUMP_CURVE"),
+    (lambda d: d["inverters"][0].update(output="dc", s_ac_max_kva=100), "EQUIPMENT_DATA"), (_two_networks, "MIXED_OUTPUT")])
 def test_documents_that_make_no_sense(change, code):
     d = document()
     change(d)

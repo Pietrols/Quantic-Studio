@@ -14,7 +14,7 @@ from qe_pv.plant.operation import (
     evaluate,
     exceedance,
     outages_of,
-    sun_to_demand,
+    ways_of_the_sun,
 )
 
 ALL, YEAR = list(range(7)), list(range(1, 13))
@@ -276,7 +276,7 @@ def test_demand_covered_by_the_sun():
     closed = {"import_limit_kw": 0, "export_limit_kw": 0, "outages": []}
     def covered(sun, demand, on, **change):
         f, state = solve(sun, demand, on, **change)
-        return sun_to_demand(copy.deepcopy(BASE) | change, f, state, np.ones(len(sun)))
+        return ways_of_the_sun(copy.deepcopy(BASE) | change, f, state, np.ones(len(sun)))[0]
     assert covered([0], [5], [1], generator=GENERATOR | {"with_grid": True}, grid=closed).tolist() == [0]
     assert covered([30, 50], [40, 20], [1, 1]).tolist() == [30, 20]
     # The battery starts with 50 kWh that are not from the sun and takes 40 x 0.9 = 36 kWh of sun. So 36 / 86 of what it gives is sun.

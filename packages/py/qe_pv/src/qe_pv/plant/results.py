@@ -60,6 +60,8 @@ def checks(plant):
             say("INPUT_CURRENT", "warning", f"{strings} strings on one input give {row['working_current_a']:.1f} A and the input takes {row['current_limit_a']:.1f} A. The rest is lost")
         if row["short_circuit_limit_a"] and row["short_circuit_a"] > row["short_circuit_limit_a"]:
             say("SHORT_CIRCUIT_CURRENT", "error", f"{strings} strings on one input give {row['short_circuit_a']:.1f} A in a short circuit. The input is made for {row['short_circuit_limit_a']:.1f} A")
+        if zone.get("optimizer"):
+            say("OPTIMIZERS", "info", "Every module works at its own best point. Whether the optimisers can hold the voltage and the power of these strings must be checked with the tool of their maker")
         if strings > 2:
             say("STRING_FUSES", "info", f"{strings} strings share one input. Check fuses or diodes against the reverse current that the module allows")
     owned = {s for z in design["zones"] for s in z["segment_ids"]}
@@ -92,6 +94,9 @@ def material(plant):
         rows.append({"item": "Module", "detail": name, "quantity": n, "unit": "pieces"})
     for kind, n in Counter(i.kind for i in plant.inverters).items():
         rows.append({"item": "Inverter", "detail": kinds[kind], "quantity": n, "unit": "pieces"})
+    many = sum(len(s.modules) for s in plant.strings if design["zones"][s.zone].get("optimizer"))
+    if many:
+        rows.append({"item": "Optimiser", "detail": "one for each module", "quantity": many, "unit": "pieces"})
     boxes = Counter(len(b.strings) for b in plant.combiners)
     rows += [{"item": "Combiner box", "detail": f"{size} strings", "quantity": n, "unit": "pieces"} for size, n in sorted(boxes.items())]
     cables = Counter()
@@ -104,7 +109,8 @@ def material(plant):
         cables["Main direct-current cable", c["material"], c["mm2"], "1 core"] += b.cable_m
     for i in plant.inverters:
         c = design["zones"][i.zone]["ac_cable"]
-        cables["Alternating-current cable", c["material"], c["mm2"], "each of 3 phases"] += 3 * i.cable_m
+        cores = 2 if next(k for k in design["inverters"] if k["id"] == i.kind).get("output") == "dc" else 3
+        cables["Alternating-current cable" if cores == 3 else "Direct-current cable to the network", c["material"], c["mm2"], "each of 3 phases" if cores == 3 else "each of 2 conductors"] += cores * i.cable_m
     rows += [{"item": item, "detail": f"{metal}, {size:g} mm2, {cores}", "quantity": round(metres), "unit": "m"} for (item, metal, size, cores), metres in cables.items() if metres > 0.5]
     if design["conditions"]["delivery"]["transformer"]:
         rows.append({"item": "Transformer", "detail": f"{design['conditions']['delivery']['transformer']['rated_kva']:g} kVA", "quantity": 1, "unit": "pieces"})
@@ -191,7 +197,7 @@ def summary(plant, run, weather, complete):
         dc = sum(len(plant.strings[k].modules) * _type(plant, plant.strings[k].modules[0])["p_mpp_w"] for k in x.strings) / 1000
         inverters.append({"number": number + 1, "zone": plant.design["zones"][x.zone]["id"], "inverter_id": x.kind, "strings": len(x.strings), "dc_kw": dc, "dc_ac_ratio": dc / sizes[x.kind]["p_ac_kw"], "energy_kwh": float(np.sum(out * hours)), "lost_at_limit_kwh": float(np.sum(off * hours)),
                           "hours_at_limit": float(np.sum(hours[off > 1e-9])), "efficiency_percent": 100 * float(np.sum(out * hours)) / float(np.sum(used * hours)) if used.any() else None, "ac_cable_m": x.cable_m,
-                          "ac_drop_percent": 100 * 3 ** 0.5 * sizes[x.kind]["p_ac_kw"] * 1000 / (3 ** 0.5 * sizes[x.kind]["v_ac_v"]) * resistance(plant.design["zones"][x.zone]["ac_cable"], x.cable_m) / sizes[x.kind]["v_ac_v"]})
+                          "ac_drop_percent": _output_drop(sizes[x.kind], plant.design["zones"][x.zone]["ac_cable"], x.cable_m)})
     strings = []
     for number, s in enumerate(plant.strings):
         kind = _type(plant, s.modules[0])
@@ -205,6 +211,14 @@ def summary(plant, run, weather, complete):
     return {"totals": totals, "plant": {"modules": len(plant.wired), "modules_left": len(plant.idle), "strings": len(plant.strings), "inverters": len(plant.inverters), "dc_kw": rated, "ac_kw": ac, "dc_ac_ratio": rated / ac, "module_area_m2": float(area)},
             "months": months, "losses": losses, "areas": areas, "zones": table, "inverters": inverters, "strings": strings, "best_plane": {"tilt_deg": float(tilt), "azimuth_deg": float(azimuth), "light_kwh_m2": best}, "material": material(plant),
             "modules": {"light_left_percent": [round(100 * float(x), 2) for x in left], "orientation_percent": [round(100 * float(x), 2) for x in look], "string": [owner.get(m, -1) for m in range(len(plant.modules))]}}, notes
+
+
+def _output_drop(kind, cable, metres):
+    """Voltage drop to the meter at rated power in percent: sqrt(3) I R between two phases, 2 I R in a direct-current network."""
+    from .simulate import output_current
+
+    amps, cores = output_current(kind, kind["p_ac_kw"])
+    return 100 * (3 ** 0.5 if cores == 3 else 2) * amps * resistance(cable, metres) / kind["v_ac_v"]
 
 
 def _pitch_of(plant, number):

@@ -16,7 +16,7 @@ SERIES = {"weather": {"ghi": (0, 2000), "dhi": (0, 1500), "air_c": (-90, 70), "w
 
 def validate_solar_file(value):
     kind = value.get("kind") if isinstance(value, dict) else None
-    if kind not in FILES:
+    if not isinstance(kind, str) or kind not in FILES:
         return [diagnostic("SCHEMA_INVALID", "A solar file holds weather, a profile or a picture", "solar_file", "file", "kind")]
     # A year of minutes has half a million values. The schema checks the form with one of each, a plain loop checks the rest.
     short = {k: v[:1] if isinstance(v, list) and k != "notes" else v for k, v in value.items()}
@@ -59,6 +59,7 @@ def validate_solar(value, files=None):
     names = {}
     for kind in ("modules", "inverters", "designs", "conditions", "operations", "studies"):
         names[kind] = _unique(value[kind], kind, issue)
+    names["output"] = {i["id"]: i.get("output", "ac") for i in value["inverters"]}
     for module in value["modules"]:
         _module(module, lambda message, field, name=module["id"]: issue("EQUIPMENT_DATA", message, "module", name, field))
     for inverter in value["inverters"]:
@@ -116,6 +117,8 @@ def _inverter(i, wrong):
         wrong("The tracking range must rise and end at or below the largest input voltage", "v_mpp_max_v")
     if i.get("p_ac_max_kw") and i["p_ac_max_kw"] < i["p_ac_kw"]:
         wrong("The largest output must not be smaller than the rated output", "p_ac_max_kw")
+    if i.get("output") == "dc" and i.get("s_ac_max_kva"):
+        wrong("A converter for direct current has no apparent power", "s_ac_max_kva")
     if i.get("i_sc_max_a") and i.get("i_dc_max_a") and i["i_sc_max_a"] < i["i_dc_max_a"]:
         wrong("The largest short-circuit current must not be smaller than the largest working current", "i_sc_max_a")
     volts = [c["v_dc_v"] for c in i["efficiency"]]
@@ -160,6 +163,9 @@ def _design(design, names, issue):
     for k in design["keepouts"]:
         if k.get("clear") and k["clear"]["from_h"] >= k["clear"]["to_h"]:
             issue("RANGE", "The hours without shade must rise", "obstacle", k["id"], "clear.to_h")
+    kinds_of = {names["output"].get(z["inverter_id"]) for z in design["zones"]} - {None}
+    if len(kinds_of) > 1:
+        issue("MIXED_OUTPUT", "One design feeds either an alternating-current or a direct-current network. Make a second design for the other", "design", name, "zones")
     owner = {}
     for z in design["zones"]:
         if z["inverter_id"] not in names["inverters"]:
@@ -183,10 +189,21 @@ def _operation(o, files, issue):
     if battery:
         if battery["lowest_percent"] >= 100 or battery["reserve_percent"] < battery["lowest_percent"]:
             issue("RANGE", "The reserve must not lie below the lowest state of charge", "operation", name, "battery.reserve_percent")
+        if battery["use"] == "export_peak" and battery.get("export_peak_kw") is None:
+            issue("MISSING_FIELD", "Give the export above which the battery takes the sun", "operation", name, "battery.export_peak_kw")
         if battery["use"] == "hours" and not battery["discharge_hours"]:
             issue("MISSING_FIELD", "Choose the hours in which the battery gives energy", "operation", name, "battery.discharge_hours")
-    if o["grid"] is None and not (battery and battery["forms_island"]) and not generator:
-        issue("NO_VOLTAGE", "Without a grid the solar inverters need a battery that forms the voltage, or a generator", "operation", name, "grid")
+    pump = o.get("pump")
+    if pump:
+        points = sorted(pump["curve"])
+        if len({p[0] for p in points}) < len(points) or any(b[1] >= a[1] for a, b in zip(points, points[1:], strict=False)):
+            issue("PUMP_CURVE", "The head of a pump must fall when its flow rises", "operation", name, "pump.curve")
+        if any(not 0 <= p[2] <= 100 for p in points) or all(p[2] == 0 for p in points):
+            issue("PUMP_CURVE", "The efficiency of the pump lies between 0 and 100 percent and is not always 0", "operation", name, "pump.curve")
+        if points[0][1] <= pump["static_head_m"]:
+            issue("PUMP_CURVE", f"The pump reaches {points[0][1]:g} m and the water must rise {pump['static_head_m']:g} m", "operation", name, "pump.static_head_m")
+    if o["grid"] is None and not (battery and battery["forms_island"]) and not generator and not (pump and pump["own_drive"]):
+        issue("NO_VOLTAGE", "Without a grid the solar inverters need a battery that forms the voltage, a generator, or a pump with a drive of its own", "operation", name, "grid")
     if o["money"] and not o["tariff"]:
         issue("MISSING_FIELD", "Savings need a tariff", "operation", name, "tariff")
 
@@ -215,4 +232,4 @@ def resolve_design(value, design_id):
     design = pick(value["designs"], design_id)
     return {"site": {k: v for k, v in value["site"].items() if k != "underlay"} | {"meter_at": design["meter_at"]}, "segments": [_ring(s) for s in design["segments"]], "keepouts": [_ring(k) for k in design["keepouts"]], "zones": design["zones"],
             "modules": [m for m in value["modules"] if m["id"] in {s["module_id"] for s in design["segments"]}],
-            "inverters": [i for i in value["inverters"] if i["id"] in {z["inverter_id"] for z in design["zones"]}]}
+            "inverters": [i for i in value["inverters"] if i["id"] in {z["inverter_id"] for z in design["zones"]}]} | ({"ground": design["ground"]} if design.get("ground") else {})

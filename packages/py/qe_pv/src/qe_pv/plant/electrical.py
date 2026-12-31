@@ -121,12 +121,12 @@ def energy_points(light, cell_c, power, hours, count=5):
     return [(float(g), float(t), float(w)) for g, t, w in zip(mean(light), mean(cell_c), parts / parts.sum(), strict=True) if w > 0]
 
 
-def spread_loss(model, size, strings, settings, seed, points=STANDARD):
+def spread_loss(model, size, strings, settings, seed, points=STANDARD, ageing=0.0):
     """Part of the energy that is lost because no two modules are alike.
 
     `points` say in which light and heat the energy is made: (light, cell temperature, part of the energy). `energy_points` takes them from
     the study itself. Each module gets its own light (normal spread), its own temperature (even spread) and its own current (even spread within the
-    tolerance). One input is then solved twice: module by module each at its own best point, and all together with their real wiring.
+    tolerance). `ageing` is the standard deviation of what the years have taken from each module. One input is then solved twice: module by module each at its own best point, and all together with their real wiring.
     """
     rng = np.random.default_rng(seed)
     strings = min(strings, 24)
@@ -135,6 +135,8 @@ def spread_loss(model, size, strings, settings, seed, points=STANDARD):
     heat = rng.uniform(-0.5, 0.5, n) * settings["temperature_spread_k"]
     low, high = settings["tolerance_percent"]
     rated = 1 + rng.uniform(low, high, n) / 100
+    if ageing:
+        rated = rated * np.maximum(0.05, 1 + rng.normal(0, ageing, n))
     lost, whole = 0.0, 0.0
     for level, cell, weight in points:
         g, t = level * light * rated, cell + heat

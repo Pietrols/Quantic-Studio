@@ -4,7 +4,8 @@ export type Item = { id: string; name: string } & Record<string, any>;
 export type Segment = Item & { polygon: XY[]; module_id: string; racking: "fixed" | "flush" | "east_west" | "tracker"; tilt_deg: number; azimuth_deg: number; removed?: string[] };
 export type Keepout = Item & { polygon: XY[]; height_m: number };
 export type Zone = Item & { segment_ids: string[]; inverter_id: string };
-export type Design = Item & { segments: Segment[]; keepouts: Keepout[]; zones: Zone[]; meter_at: XY | null; terminal_id: string | null };
+export type Design = Item & { segments: Segment[]; keepouts: Keepout[]; zones: Zone[]; meter_at: XY | null; terminal_id: string | null; ground?: [number, number, number][] };
+export type Sketch = { unit_m: number; unit_known: boolean; shapes: { layer: string; closed: boolean; points: XY[] }[]; skipped: Record<string, number> };
 export type Study = Item & { design_id: string; conditions_id: string; weather_id: string; operation_id: string | null };
 export type Site = { name: string; latitude_deg: number; longitude_deg: number; altitude_m: number; time_zone: string; albedo: number[]; horizon: XY[]; design_temperatures: { cold_cell_c: number; hot_cell_c: number }; underlay: { picture_id: string; width_m: number; at: XY; turn_deg: number } | null };
 export type SolarDoc = { schema_version: string; site: Site; modules: Item[]; inverters: Item[]; designs: Design[]; conditions: Item[]; operations: Item[]; studies: Study[] };
@@ -108,6 +109,19 @@ export function aligned(from: XY, to: XY, before?: XY): XY {
   const base = before ? Math.atan2(from[1] - before[1], from[0] - before[0]) : 0, step = Math.PI / 12;
   const angle = base + Math.round((Math.atan2(to[1] - from[1], to[0] - from[0]) - base) / step) * step, long = distance(from, to);
   return [from[0] + long * Math.cos(angle), from[1] + long * Math.sin(angle)];
+}
+/** Survey coordinates can lie millions of metres away. The first drawing, and any that is too far, moves to the start of the plan as a whole. */
+export function onPlan(shapes: XY[][], others: boolean): XY[][] {
+  const all = shapes.flat(), [x, y] = bounds(all), far = all.some((p) => Math.abs(p[0]) > 9e4 || Math.abs(p[1]) > 9e4);
+  return others && !far ? shapes.map((s) => s.map(tidy)) : shapes.map((s) => s.map(([a, b]) => tidy([a - x, b - y])));
+}
+/** A table of east, north, height; a first line with words is skipped. Gives back the points or what is wrong. */
+export function heights(text: string): [number, number, number][] | string {
+  const rows = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => l.split(/[;,\t]|\s+/).map((c) => c.trim()).filter(Boolean)), first = rows[0]?.some((c) => !Number.isFinite(Number(c))) ? 1 : 0, points = rows.slice(first).map((r) => r.slice(0, 3).map(Number));
+  const bad = points.findIndex((p) => p.length < 3 || p.some((v) => !Number.isFinite(v) || Math.abs(v) > 1e5));
+  if (!points.length) return "The table has no points. Each line needs east, north and height in metres";
+  if (bad >= 0) return `Line ${bad + first + 1} is not east, north, height in metres of the plan (at most 100 km from its start)`;
+  return points.length > 5000 ? `The table has ${points.length} points. Thin it out to at most 5000` : (points as [number, number, number][]);
 }
 export const tidy = (p: XY): XY => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100];
 /** [left, low, right, high]. Point by point, because a drawing can hold more corners than a function takes arguments. */

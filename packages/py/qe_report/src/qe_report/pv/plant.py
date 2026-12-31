@@ -3,6 +3,8 @@
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 RACKING = {"fixed": "fixed", "flush": "in the roof", "east_west": "east-west", "tracker": "tracker"}
 
+RIGHTS = {"may_share": "may be passed on", "own_use": "for own use only, so tables of hours leave it out", "unknown": "nobody has stated whether it may be passed on"}
+
 
 def _n(value, digits=0, empty="-"):
     # Adding zero turns the minus zero of a rounded small number into zero.
@@ -53,6 +55,9 @@ def render_solar(result, project, study, envelope, freshness):
     lines += _table(("Item", "Detail", "Quantity", "Unit"), [(m["item"], m["detail"], _n(m["quantity"]), m["unit"]) for m in result["material"]])
     if conditions and freshness == "current":
         lines += ["## Conditions", ""] + _conditions(conditions)
+    if design and design.get("ground") and freshness == "current":
+        heights = [p[2] for p in design["ground"]]
+        lines += [f"The ground is given by {len(heights)} points between {min(heights):.1f} m and {max(heights):.1f} m.", ""]
     notes = envelope["diagnostics"]
     lines += ["## Notices", ""] + ([f"- **{d['severity']}** {d['message']}" for d in notes] or ["None."]) + [""]
     lines += ["## What this study leaves out", ""] + [f"- {x}" for x in result["left_out"]] + [""]
@@ -60,7 +65,7 @@ def render_solar(result, project, study, envelope, freshness):
     for x in result["working"]:
         numbers = ", ".join(f"{n} = {v['value']:.6g} {v['unit']}" for n, v in x["substitutions"].items())
         lines += [f"- {x['equation']}: {numbers}; result {x['result']['value']:.6g} {x['result']['unit']}. {x['source']['citation']}, {x['source']['locator']}."]
-    lines += ["", "## Origin", "", f"- Engine: {result['engine']} {result['engine_version']}", f"- Input hash: {envelope['input_hash']}", f"- Run: {envelope['run_id']}", f"- Weather: {about['weather']} ({about['weather_id']}), {about['weather_source']}", f"- Result state at export: {freshness}"]
+    lines += ["", "## Origin", "", f"- Engine: {result['engine']} {result['engine_version']}", f"- Input hash: {envelope['input_hash']}", f"- Run: {envelope['run_id']}", f"- Weather: {about['weather']} ({about['weather_id']}), {about['weather_source']}. {RIGHTS[result.get('weather_rights', 'unknown')].capitalize()}", f"- Result state at export: {freshness}"]
     return "\n".join(lines) + "\n"
 
 
@@ -70,7 +75,9 @@ def _conditions(c):
     return _table(("Setting", "Value"), [("Sky", sky), ("Glass", glass), ("Dust, each month %", ", ".join(f"{x:g}" for x in c["soiling_percent"])), ("Heat loss W/m2K", f"{c['heat']['u_constant']:g} + {c['heat']['u_wind']:g} x wind"), ("Module quality loss %", f"{c['module_quality_loss_percent']:g}"),
                                          ("Loss in the first hours of light %", f"{c['first_light_loss_percent']:g}"), ("Loss each year %, year of operation", f"{c['yearly_loss_percent']:g}, {c['year']}"),
                                          ("Differences between modules", f"light {c['spread']['light_spread_percent']:g} %, temperature {c['spread']['temperature_spread_k']:g} K, tolerance {c['spread']['tolerance_percent'][0]:g} to {c['spread']['tolerance_percent'][1]:g} %"),
-                                         ("Plant not available %", f"{c['delivery']['unavailable_percent']:g}"), ("Limit of the grid kW", "none" if c["delivery"]["grid_limit_kw"] is None else f"{c['delivery']['grid_limit_kw']:g}")])
+                                         ("Plant not available %", f"{c['delivery']['unavailable_percent']:g}"), ("Limit of the grid kW", "none" if c["delivery"]["grid_limit_kw"] is None else f"{c['delivery']['grid_limit_kw']:g}"),
+                                         *([("Limit of the grid kVA", f"{c['delivery']['grid_limit_kva']:g}")] if c["delivery"].get("grid_limit_kva") is not None else []), *([("Power factor of the inverters", f"{c['delivery']['power_factor']:g}, {'take' if c['delivery'].get('reactive') == 'take' else 'give'} reactive power")] if c["delivery"].get("power_factor", 1) < 1 else []),
+                                         *([("Heat that the modules store kJ/m2K", f"{c['heat']['capacity_kj_per_m2k']:g}")] if c["heat"].get("capacity_kj_per_m2k") else []), *([("Modules age apart, one standard deviation each year %", f"{c['yearly_spread_percent']:g}")] if c.get("yearly_spread_percent") else [])])
 
 
 def _operation(o):
@@ -81,6 +88,10 @@ def _operation(o):
         ("Into the grid", _n(e["exported_kwh"]), "kWh"), ("Sun that is not made", _n(e["not_made_kwh"] + e["no_voltage_kwh"]), "kWh"), ("Generator", _n(e["generated_kwh"]), "kWh"), ("Fuel, before and after", f"{_n(o['before']['fuel_l'])}, {_n(e['fuel_l'])}", "litres"),
         ("Hours without supply from the grid", _n(o["outage_hours"]), "h"), ("Hours with missing power, before and after", f"{_n(o['dark_hours_before'])}, {_n(o['dark_hours'])}", "h"), ("Critical demand covered", _n(s["critical_covered_percent"], 2), "%"),
         ("Highest import, before and after", f"{_n(o['highest_import_kw']['before'], 1)}, {_n(o['highest_import_kw']['after'], 1)}", "kW"), ("Full cycles of the battery", _n(o["battery"]["cycles"], 0) if o["battery"] else "-", "")])
+    if o.get("water"):
+        w, b = o["water"], o["water"]["before"]
+        lines += ["### Water", ""] + _table(("Quantity", "Without the plant", "With the plant", "Unit"), [("Pumped", _n(b["moved_m3"]), _n(w["moved_m3"]), "m3"), ("Missing for the users", _n(b["missing_m3"]), _n(w["missing_m3"]), "m3"), ("Overflow of the sump", _n(b["overflow_m3"]), _n(w["overflow_m3"]), "m3"), ("Energy of the pump", _n(b["pump_kwh"]), _n(w["pump_kwh"]), "kWh")])
+        lines += [f"At full speed the pump moves {_n(w['rated_m3_h'], 1)} m3/h with {_n(w['rated_kw'], 1)} kW. On average it needs {_n(w['kwh_per_m3'], 3)} kWh for each m3.", ""]
     if o["bill"]:
         b = o["bill"]
         names = {"energy": "Energy", "demand": "Highest import of each month", "fixed": "Fixed", "export": "Paid for export", "fuel": "Fuel", "total": "Total"}

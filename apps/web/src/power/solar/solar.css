@@ -16,6 +16,8 @@
 .site .modules.old { opacity: .35; }
 .site .chain { fill: none; stroke: var(--ink); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 .site .sketch { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.site .height-mark path { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.site .height-mark text { fill: var(--muted); }
 .site .corner { fill: var(--canvas); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .site .inverter-mark rect, .site .meter-mark circle { fill: var(--ink); stroke: var(--canvas); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .site .inverter-mark text, .site .meter-mark text { fill: var(--canvas); font-weight: 700; }

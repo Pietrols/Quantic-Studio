@@ -6,9 +6,10 @@ import { api, ApiError, follow } from "../../../src/power/api";
 import { Equipment } from "../../../src/power/solar/Equipment";
 import { NumberBox } from "../../../src/power/solar/Form";
 import { Solar } from "../../../src/power/solar/Solar";
+import { CadImport, ROOM } from "../../../src/power/solar/Terrain";
 import { solar } from "../../../src/power/solar/store";
 import { bench } from "../../../src/power/store";
-import { aligned, area, bounds, compass, fresh, identifier, inputKey, inside, moduleAt, newSegment, number, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
+import { aligned, area, bounds, compass, fresh, heights, identifier, inputKey, inside, moduleAt, newSegment, number, onPlan, outline, put, withOwnCurve, withRacking, type Drawing, type SolarDoc, type XY } from "../../../src/power/solar/model";
 
 afterEach(cleanup);
 const field: XY[] = [[0, 0], [10, 0], [10, 4], [0, 4]];
@@ -25,6 +26,7 @@ describe("the plan", () => {
   it("measures drawings with more corners than a function takes arguments", () => {
     const many = Array.from({ length: 300000 }, (_, k): XY => [k % 700, (k % 300) - 100]);
     expect(bounds(many)).toEqual([0, -100, 699, 199]);
+    expect(onPlan([many], false)[0]![0]).toEqual([0, 0]);
   });
   it("draws a module where the engine put it, north up", () => {
     const row = ["A/0/0-0", 1, 2, 3, 0, 0, 4, 0, 1] as Drawing["modules"][number];
@@ -37,6 +39,19 @@ describe("the plan", () => {
     expect(newSegment("a", field, "m", 48)).toMatchObject({ azimuth_deg: 180, tilt_deg: 35 });
     expect(withRacking(newSegment("a", field, "m", 5), "tracker").tracker).toEqual({ largest_angle_deg: 55, backtrack: true });
     expect(compass(-10)).toBe("N"); expect(compass(225)).toBe("SW");
+  });
+});
+describe("drawings and heights from outside", () => {
+  it("brings survey coordinates to the start of the plan and keeps them together", () => {
+    const far: XY[][] = [[[600000, 8590000], [600010, 8590000], [600010, 8590004]], [[600020, 8590001], [600021, 8590001], [600021, 8590002]]];
+    expect(onPlan(far, true)).toEqual([[[0, 0], [10, 0], [10, 4]], [[20, 1], [21, 1], [21, 2]]]);
+    expect(onPlan([field], true)).toEqual([field]);
+    expect(onPlan([[[5, 5], [9, 5], [9, 7]]], false)).toEqual([[[0, 0], [4, 0], [4, 2]]]);
+  });
+  it("reads heights with and without a heading and names the bad line", () => {
+    expect(heights("east,north,height\n0,0,1.5\n10;20;3\n")).toEqual([[0, 0, 1.5], [10, 20, 3]]);
+    expect(heights("1 2 3\n4\t5\t-6")).toEqual([[1, 2, 3], [4, 5, -6]]);
+    expect(heights("x,y,z\n1,2,3\n4,5")).toContain("Line 3"); expect(heights("")).toContain("no points"); expect(heights("600000,8590000,1")).toContain("Line 1");
   });
 });
 describe("small helpers", () => {
@@ -160,6 +175,38 @@ describe("screens of the project that was open before", () => {
     bench.state = { ...bench.state, project: "second" };
     arrive({ envelope: {}, result: { rows: [] } } as never); await asked;
     expect(done).not.toHaveBeenCalled(); vi.unstubAllGlobals();
+  });
+});
+describe("the unit of a drawing", () => {
+  it("is the one that the outlines on the screen were read with, also for a second file", async () => {
+    const read = vi.spyOn(api.solar, "sketch").mockImplementation(({ unit_m }) => Promise.resolve({ unit_m: unit_m ?? 1, unit_known: false, skipped: {}, shapes: [{ layer: "ROOF", closed: true, points: [[0, 0], [30, 0], [30, 12]] }] }));
+    render(<CadImport design={{ id: "d", segments: [], keepouts: [], zones: [] } as never} />);
+    const choose = (name: string) => fireEvent.change(screen.getByLabelText("DXF file"), { target: { files: [Object.assign(new File(["0"], name), { text: () => Promise.resolve("0") })] } });
+    choose("first.dxf");
+    const unit = await screen.findByLabelText<HTMLSelectElement>("Unit of the drawing"); expect(unit.value).toBe("1");
+    fireEvent.change(unit, { target: { value: "0.001" } });
+    expect((await screen.findByLabelText<HTMLSelectElement>("Unit of the drawing")).value).toBe("0.001");
+    choose("second.dxf"); await screen.findByText(/second.dxf/);
+    expect(read.mock.lastCall![0].unit_m).toBeNull(); expect(screen.getByLabelText<HTMLSelectElement>("Unit of the drawing").value).toBe("1");
+    read.mockRestore();
+  });
+});
+describe("a drawing with many outlines", () => {
+  it("adds no more than a design can hold, and says so", async () => {
+    const limits = (JSON.parse(readFileSync(resolve(__dirname, "../../../../../contracts/pv/solar.schema.json"), "utf-8"))).properties.designs.items.properties;
+    expect(ROOM).toEqual({ segments: limits.segments.maxItems, zones: limits.zones.maxItems, keepouts: limits.keepouts.maxItems });
+    const square = { closed: true, points: [[0, 0], [30, 0], [30, 12], [0, 12]] as XY[] };
+    const read = vi.spyOn(api.solar, "sketch").mockResolvedValue({ unit_m: 1, unit_known: true, skipped: {}, shapes: [...Array.from({ length: 199 }, () => ({ layer: "ROOF", ...square })), { layer: "SHED", ...square }, { layer: "SHED", ...square }] });
+    render(<CadImport design={{ id: "d", segments: [{ id: "one", module_id: "m" }], keepouts: [], zones: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("DXF file"), { target: { files: [Object.assign(new File(["0"], "many.dxf"), { text: () => Promise.resolve("0") })] } });
+    const use = async (layer: string, as: string) => fireEvent.change(await screen.findByLabelText(`Use of layer ${layer}`), { target: { value: as } });
+    await use("ROOF", "area");
+    expect(screen.getByRole("button", { name: "Add 199 outlines" })).toHaveProperty("disabled", false);
+    await use("SHED", "area");
+    expect(screen.getByRole("alert").textContent).toContain("201 areas are chosen and this design has room for 199"); expect(screen.getByRole("button", { name: "Add 201 outlines" })).toHaveProperty("disabled", true);
+    await use("SHED", "obstacle"); // the choice is still there, and obstacles have room of their own
+    expect(screen.getByRole("button", { name: "Add 201 outlines" })).toHaveProperty("disabled", false);
+    read.mockRestore();
   });
 });
 describe("following a job", () => {

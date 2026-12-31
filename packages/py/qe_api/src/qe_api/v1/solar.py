@@ -3,8 +3,11 @@
 solar/<id>.json   weather, demand profile or picture; written once, never changed
 results/solar.<study>/   runs of one study, beside the runs of the network
 """
+import base64
+import binascii
 import hashlib
 import json
+import math
 import re
 import sys
 import urllib.error
@@ -18,11 +21,22 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from qe_core.power import validate_network_v1
 from qe_core.results import ResultStore
-from qe_core.solar import resolve, resolve_design, validate_solar, validate_solar_file
+from qe_core.solar import (
+    resolve,
+    resolve_design,
+    validate_solar,
+    validate_solar_file,
+    zone_of,
+)
 from qe_core.studies import canonical_input_hash
 from qe_pv.adapters.pvlib import library
 from qe_pv.adapters.pvlib.weather import average_days, read_profile, read_weather
+from qe_pv.plant.cad import DrawingError, read_dxf
+from qe_pv.plant.measured import MeasuredError, compare
+from qe_pv.plant.operation import through_inverters
+from qe_pv.plant.replay import ReplayError, pack, report, unpack
 from qe_pv.plant.series import MOST, refuse_values, run_series
+from qe_pv.plant.simulate import grid_limit
 from qe_pv.plant.study import ENGINE, preview, run
 from qe_pv.plant.weather import WeatherError, arrays, check, thin
 from qe_report import PDFRenderError, render_pdf
@@ -38,7 +52,8 @@ from .store import NAME, StoreError, fail
 # Headings of the table of hours, in the order of the energy.
 COLUMNS = {"ghi": "light_level_ground_w_m2", "plane": "light_modules_w_m2", "air_c": "air_deg_c", "cell_c": "cells_deg_c", "dc_kw": "modules_kw", "inverter_kw": "inverters_kw", "meter_kw": "meter_kw", "demand_kw": "demand_kw", "grid_on": "grid_on", "served_kw": "served_kw", "imported_kw": "from_grid_kw",
            "exported_kw": "into_grid_kw", "charged_kw": "into_battery_kw", "discharged_kw": "from_battery_kw", "charge_kwh": "battery_kwh", "generated_kw": "generator_kw", "fuel_l_per_h": "fuel_l_per_h", "not_made_kw": "sun_not_made_kw", "no_voltage_kw": "sun_lost_in_outage_kw", "dumped_kw": "generator_surplus_kw",
-           "battery_loss_kw": "battery_loss_kw", "unmet_kw": "missing_kw", "critical_unmet_kw": "missing_critical_kw"}
+           "battery_loss_kw": "battery_loss_kw", "unmet_kw": "missing_kw", "critical_unmet_kw": "missing_critical_kw", "pump_kw": "pump_kw", "pump_direct_kw": "pump_straight_from_sun_kw", "water_m3_h": "water_m3_per_h", "tank_m3": "tank_m3"}
+WEATHER = ("ghi", "plane", "air_c")  # what comes from the weather file; the light on the modules leads straight back to it
 PVGIS = "https://re.jrc.ec.europa.eu/api/v5_3/tmy"
 MOST_FILES, MOST_BYTES = 60, 24_000_000
 
@@ -55,6 +70,7 @@ class NewFile(Strict):
     time_zone: str | None = None
     mark: Literal["start", "middle", "end"] = "start"
     source: str | None = None
+    rights: Literal["may_share", "own_use", "unknown"] = "unknown"
 
 
 class Averages(Strict):
@@ -78,6 +94,11 @@ class Equipment(Strict):
     text: str
 
 
+class Sketch(Strict):
+    text: str = Field(max_length=MOST_BYTES)
+    unit_m: float | None = Field(default=None, gt=0, le=10000)
+
+
 class Draft(Strict):
     data: Any
 
@@ -95,6 +116,15 @@ class Series(Study):
     values: list[float] = Field(min_length=2, max_length=MOST)
 
 
+class Compare(Study):
+    run_id: str
+    profile_id: str
+
+
+class Archive(Strict):
+    data: str = Field(max_length=2 * MOST_BYTES)
+
+
 class ToNetwork(Strict):
     study_id: str
     run_id: str
@@ -107,7 +137,11 @@ def execute(payload):
     def progress(part, text):
         print(PROGRESS + json.dumps({"done": round(part * 100), "total": 100, "text": text}), file=sys.stderr, flush=True)
 
-    if payload.get("series"):
+    if payload.get("replay"):
+        result, notes = run(payload["design"], payload["weather"], payload["profiles"], progress)
+        if result is not None:
+            result = report(payload["replay"]["result"], result, payload["replay"]["manifest"])
+    elif payload.get("series"):
         result, notes = run_series(payload["design"], payload["weather"], payload["profiles"], payload["series"]["parameter"], payload["series"]["values"], progress)
     else:
         result, notes = run(payload["design"], payload["weather"], payload["profiles"], progress)
@@ -120,6 +154,7 @@ def digest(design, files):
 
 class SolarJob(Job):
     study_type, engine, package = "solar.v1", ENGINE, "qe-pv"
+    parts = 5  # times the limit of a normal study: a large field on a hill takes minutes. The user sees the progress and can stop it
 
     def __init__(self, project, folder, payload, revision, study_id, files):
         self.study_id, self.files = study_id, files
@@ -139,7 +174,7 @@ class SolarJob(Job):
 class SeriesJob(SolarJob):
     def __init__(self, *args):
         super().__init__(*args)
-        self.parts = len(self.payload["series"]["values"])
+        self.parts = SolarJob.parts * len(self.payload["series"]["values"])
 
     def names(self):
         design = {"design": self.payload["design"], "series": self.payload["series"]}
@@ -149,6 +184,18 @@ class SeriesJob(SolarJob):
         envelope.update(lifecycle="completed", convergence="converged", diagnostics=answer["diagnostics"], limit_assessment="not_evaluated", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
         # The calculation of one interval and the bill of each value lie in the trace.
         return answer["result"], {"working": answer["result"].pop("working")}
+
+
+class ReplayJob(SolarJob):
+    """An archive calculated again. Its answer belongs to no study of the project."""
+
+    def names(self):
+        return "replay.solar", self.study_id, digest(self.payload["design"], self.files)
+
+    def judge(self, envelope, answer):
+        same = answer["result"]["same"]
+        envelope.update(lifecycle="completed", convergence="converged", diagnostics=answer["diagnostics"], limit_assessment="passed" if same else "violated", valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
+        return answer["result"], []
 
 
 class Files:
@@ -184,7 +231,7 @@ class Files:
                 row = {"id": path.stem, "kind": d["kind"], "name": d["name"], "source": d["source"]}
                 if d["kind"] == "weather":
                     hours = d["step_minutes"] / 60
-                    row |= {"nature": d["nature"], "start_utc": d["start_utc"], "step_minutes": d["step_minutes"], "days": len(d["ghi"]) * hours / 24, "ghi_kwh_m2": sum(d["ghi"]) * hours / 1000, "mean_air_c": sum(d["air_c"]) / len(d["air_c"]), "latitude_deg": d["latitude_deg"], "longitude_deg": d["longitude_deg"], "notes": d["notes"]}
+                    row |= {"nature": d["nature"], "start_utc": d["start_utc"], "step_minutes": d["step_minutes"], "days": len(d["ghi"]) * hours / 24, "ghi_kwh_m2": sum(d["ghi"]) * hours / 1000, "mean_air_c": sum(d["air_c"]) / len(d["air_c"]), "latitude_deg": d["latitude_deg"], "longitude_deg": d["longitude_deg"], "notes": d["notes"], "rights": d.get("rights", "unknown")}
                 elif d["kind"] == "profile":
                     row |= {"start_utc": d["start_utc"], "step_minutes": d["step_minutes"], "days": len(d["kw"]) * d["step_minutes"] / 1440, "energy_kwh": sum(d["kw"]) * d["step_minutes"] / 60, "highest_kw": max(d["kw"])}
                 else:
@@ -285,6 +332,14 @@ def register(api, store, jobs, lock):
             raise refuse(exc, body.kind, "equipment") from exc
         return {"value": value, "notes": notes}
 
+    @api.post("/solar/sketch")
+    def sketch(body: Sketch):
+        """Outlines of a drawing in DXF, in metres. Nothing is stored; the user chooses what becomes an area or an obstacle."""
+        try:
+            return read_dxf(body.text, body.unit_m)
+        except (DrawingError, ValueError, OverflowError, KeyError) as exc:
+            raise fail(422, "DRAWING_REFUSED", str(exc) if isinstance(exc, DrawingError) else "The drawing is damaged: a coordinate is no number", "drawing", "text", "drawing") from exc
+
     @api.get("/projects/{project}/solar/files")
     def files(project: str):
         return {"files": Files(store.folder(project)).list()}
@@ -301,7 +356,7 @@ def register(api, store, jobs, lock):
             if body.kind == "picture":
                 value = read_picture(body)
             else:
-                value = thin(read_weather(body.name, body.text, body.id, options)) if body.kind == "weather" else read_profile(body.name, body.text, body.id, options)
+                value = thin(read_weather(body.name, body.text, body.id, options)) | {"rights": body.rights} if body.kind == "weather" else read_profile(body.name, body.text, body.id, options)
         except (library.FileProblem, KeyError, ValueError, StopIteration) as exc:
             raise refuse(exc if str(exc) else "The file could not be read", body.id) from exc
         with lock:
@@ -428,18 +483,28 @@ def register(api, store, jobs, lock):
         return stored(project, identifier, run_id)[1]
 
     @api.get("/projects/{project}/solar/studies/{identifier}/runs/{run_id}/export")
-    def export(project: str, identifier: str, run_id: str, format: Literal["markdown", "pdf", "csv", "dxf", "svg"] = "pdf", allow_stale: bool = False):
-        """Report, hours as a table, layout as DXF, or the single-line diagram as SVG."""
+    def export(project: str, identifier: str, run_id: str, format: Literal["markdown", "pdf", "csv", "dxf", "svg", "archive"] = "pdf", allow_stale: bool = False):
+        """Report, hours as a table, layout as DXF, the single-line diagram as SVG, or inputs and result together to calculate again elsewhere."""
         value, found = stored(project, identifier, run_id)
         if found["result"] is None:
             raise fail(409, "NO_RESULT", "This run has no result to export", run_id, "run_id", "run")
         if found["freshness"] == "stale" and not allow_stale:
             raise fail(409, "STALE_RESULT", "The inputs changed after this run; confirm to export the historical result", run_id, "allow_stale", "run")
         r, row = found["result"], study(value, identifier)
-        ending = {"markdown": "md", "svg": "svg"}.get(format, format)
+        ending = {"markdown": "md", "archive": "zip"}.get(format, format)
         head = {"Content-Disposition": f'attachment; filename="{project}-{identifier}-{run_id}.{ending}"'}
+        if format == "archive":
+            if found["freshness"] != "current":
+                raise fail(409, "STALE_RESULT", "The inputs of this run are gone, so nobody could calculate it again. Run the study and take the new result", run_id, "format", "run")
+            folder = Files(store.folder(project))
+            needed = {n: folder.raw(n) for n in folder.hashes(row, resolve(value, identifier)["operation"])}
+            try:
+                return Response(pack(value, identifier, needed, r, found["envelope"]), media_type="application/zip", headers=head)
+            except ReplayError as exc:
+                raise fail(409, "WEATHER_RIGHTS", str(exc), identifier, "weather_id", "study") from exc
         if format == "csv":
-            columns = {title: r["series"]["columns"][k] for k, title in COLUMNS.items() if k in r["series"]["columns"]}
+            closed = WEATHER if r.get("weather_rights") == "own_use" else ()
+            columns = {title: r["series"]["columns"][k] for k, title in COLUMNS.items() if k in r["series"]["columns"] and k not in closed}
             first, step = datetime.fromisoformat(r["series"]["start_utc"].replace("Z", "+00:00")), timedelta(minutes=r["series"]["step_minutes"])
             lines = [",".join(["start_utc", *columns])]
             lines += [",".join([(first + k * step).isoformat().replace("+00:00", "Z"), *("" if v is None else f"{v:g}" for v in values)]) for k, values in enumerate(zip(*columns.values(), strict=True))]
@@ -456,6 +521,48 @@ def register(api, store, jobs, lock):
             return Response(render_pdf(text), media_type="application/pdf", headers=head)
         except PDFRenderError as exc:
             raise fail(500, "REPORT_EXPORT", str(exc), run_id, "format", "run") from exc
+
+    @api.post("/projects/{project}/solar/replay", status_code=202)
+    def replay(project: str, body: Archive):
+        """Calculates the run of an archive again and compares every number. The project itself is not touched."""
+        folder = store.folder(project)
+        try:
+            found = unpack(base64.b64decode(body.data, validate=True))
+        except (ReplayError, binascii.Error) as exc:
+            raise fail(422, "ARCHIVE_REFUSED", str(exc) if isinstance(exc, ReplayError) else "The archive did not arrive whole", "archive", "data", "archive") from exc
+        weather = found["files"][found["weather_id"]]
+        payload = {"design": found["design"], "weather": weather, "profiles": {n: f for n, f in found["files"].items() if f["kind"] == "profile"}, "replay": {"result": found["result"], "manifest": found["manifest"]}}
+        if digest(found["design"], found["hashes"]) != found["manifest"].get("input_hash"):
+            raise fail(422, "ARCHIVE_REFUSED", "The inputs of this archive are not those of the run that it names, or another method made it", "archive", "input_hash", "archive")
+        job = ReplayJob(project, folder, payload, "archive", found["manifest"]["study_id"], found["hashes"])
+        try:
+            jobs.start(job)
+        except WorkerError as exc:
+            raise fail(exc.status, exc.code, exc.message, "archive", "execution", "archive") from exc
+        return {"run_id": job.id}
+
+    @api.get("/projects/{project}/solar/replay/{run_id}")
+    def replayed(project: str, run_id: str):
+        try:
+            found = ResultStore(store.folder(project)).get("replay.solar", run_id, None)
+        except (OSError, ValueError) as exc:
+            raise fail(404, "UNKNOWN_RUN", "No stored check with this id", run_id, "run_id", "run") from exc
+        return {"envelope": found["envelope"], "result": found["result"]}
+
+    @api.post("/projects/{project}/solar/compare")
+    def beside_the_meter(project: str, body: Compare):
+        """The stored result beside a meter. Hour by hour only when weather and meter belong to the same dates."""
+        value, found = stored(project, body.study_id, body.run_id)
+        if found["result"] is None or found["freshness"] != "current":
+            raise fail(409, "STALE_RESULT", "Run the study again before it is compared", body.run_id, "run_id", "run")
+        folder = Files(store.folder(project))
+        meter, weather = folder.read(body.profile_id), folder.read(study(value, body.study_id)["weather_id"])
+        if meter["kind"] != "profile":
+            raise fail(422, "NOT_A_METER", "Choose a file with the power of a meter", body.profile_id, "profile_id", "solar_file")
+        try:
+            return compare(found["result"]["series"], meter, zone_of(value["site"]["time_zone"]), weather["nature"] in ("measured", "satellite")) | {"weather_nature": weather["nature"]}
+        except MeasuredError as exc:
+            raise fail(422, "NOT_COMPARABLE", str(exc), body.profile_id, "profile_id", "solar_file") from exc
 
     @api.post("/projects/{project}/solar/to-network")
     def to_network(project: str, body: ToNetwork):
@@ -479,14 +586,24 @@ def register(api, store, jobs, lock):
             raise fail(422, "NO_SUCH_HOUR", "The result has no such interval", str(k), "moment", "study")
         # With an operation: what sun, battery and generator together put in at the terminal, beside the demand that the network has as a load.
         # The demand that is met, not all that is served: the own use of the plant at night never leaves it.
-        net = columns["demand_kw"][k] - columns["unmet_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] if "served_kw" in columns else kw[k]
+        # A pump that takes its power from the network of the site is a load of that network as well.
+        load = columns["demand_kw"][k] + (columns["pump_kw"][k] - columns["pump_direct_kw"][k] if "pump_kw" in columns else 0.0) if "demand_kw" in columns else None
+        net = load - columns["unmet_kw"][k] + columns["exported_kw"][k] - columns["imported_kw"][k] if "served_kw" in columns else kw[k]
         plant = found["result"]["plant"]
+        row, design = study(value, body.study_id), resolve(value, body.study_id)
+        delivery = design["conditions"]["delivery"]
+        factor = delivery.get("power_factor", 1)
+        # The power factor belongs to what really leaves the inverters, in the direction that the conditions name.
+        battery = (design["operation"] or {}).get("battery")
+        reactive = through_inverters({name: values[k] for name, values in columns.items()}, battery and battery["coupling"], grid_limit(delivery)) * math.tan(math.acos(factor)) * (-1 if delivery.get("reactive") == "take" else 1)
+        if any(i.get("output") == "dc" for i in design["inverters"]):
+            raise fail(422, "DIRECT_CURRENT", "This plant feeds a direct-current network. The load flow of the workbench is for alternating current", body.study_id, "terminal_id", "study")
         identifier = f"solar-{body.study_id}"
-        row = {"id": identifier, "name": study(value, body.study_id)["name"], "bus": {"terminal": body.terminal_id}, "p_mw": round(net / 1000, 6), "q_mvar": 0.0, "control": "pq", "sn_mva": round(plant["ac_kw"] / 1000, 6),
+        row = {"id": identifier, "name": row["name"], "bus": {"terminal": body.terminal_id}, "p_mw": round(net / 1000, 6), "q_mvar": round(reactive / 1000, 6), "control": "pq", "sn_mva": round(plant["ac_kw"] / 1000, 6),
                "description": f"Solar plant, run {body.run_id}, interval {k}"}
         network = network | {"static_generators": [g for g in network["static_generators"] if g["id"] != identifier] + [row]}
         problems = validate_network_v1(network)
         if problems:
             raise StoreError(422, problems)
         start = found["result"]["series"]["start_utc"]
-        return {"network": network, "generator": row, "interval": k, "start_utc": start, "step_minutes": found["result"]["series"]["step_minutes"], "demand_kw": columns["demand_kw"][k] if "demand_kw" in columns else None, "sun_kw": kw[k], "grid_on": bool(columns.get("grid_on", [1] * len(kw))[k])}
+        return {"network": network, "generator": row, "interval": k, "start_utc": start, "step_minutes": found["result"]["series"]["step_minutes"], "demand_kw": load, "sun_kw": kw[k], "grid_on": bool(columns.get("grid_on", [1] * len(kw))[k])}

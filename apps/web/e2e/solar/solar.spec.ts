@@ -247,3 +247,69 @@ test("find the best row distance and make a design of it", async ({ page }) => {
   await page.getByRole("button", { name: /^Field/ }).click();
   await expect(page.getByLabel("Row to row")).toHaveValue("8");
 });
+
+test("a real site: outlines from CAD, a hill, optimisers, a pump and a meter", async ({ page }) => {
+  const seen = errors(page), shape = (layer: string, p: number[][]) => ["0", "LWPOLYLINE", "8", layer, "70", "1", ...p.flatMap(([x, y]) => ["10", String(x! * 1000 + 6e8), "20", String(y! * 1000 + 8.59e9)])];
+  const dxf = ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "4", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES", ...shape("PAD", [[0, 0], [60, 0], [60, 40], [0, 40]]), ...shape("TANK", [[25, 18], [31, 18], [31, 24], [25, 24]]), ...shape("NOTES", [[0, 0], [1, 0], [1, 1]]), "0", "TEXT", "8", "NOTES", "1", "hello", "0", "ENDSEC", "0", "EOF", ""].join("\n");
+  await open(page, "solar_site", "3 Plan");
+  await page.locator("aside").getByRole("button", { name: "New", exact: true }).click();
+  await page.getByText("Outlines from a CAD file").click();
+  await page.getByLabel("DXF file").setInputFiles({ name: "yard.dxf", mimeType: "image/vnd.dxf", buffer: Buffer.from(dxf) });
+  await expect(page.getByText("yard.dxf: 3 outlines. Not read: 1 TEXT.")).toBeVisible();
+  await page.getByLabel("Use of layer PAD").selectOption("area"); await page.getByLabel("Use of layer TANK").selectOption("obstacle");
+  await page.getByRole("button", { name: "Add 2 outlines" }).click();
+  await expect(page.getByRole("button", { name: /^PAD 1/ })).toContainText("2,400 m2"); await expect(page.getByRole("button", { name: /^TANK 2/ })).toContainText("36 m2");
+  await page.getByText("Heights of the ground").click();
+  await page.getByLabel(/Table with east, north, height/).setInputFiles({ name: "bad.csv", mimeType: "text/csv", buffer: Buffer.from("east,north,height\n0,0\n") });
+  await expect(page.getByRole("alert")).toContainText("Line 2");
+  await page.getByLabel(/Table with east, north, height/).setInputFiles({ name: "hill.csv", mimeType: "text/csv", buffer: Buffer.from("east,north,height\n0,0,0\n60,0,6\n60,40,6\n0,40,0\n") });
+  await expect(page.getByText("From 0.0 m to 6.0 m.")).toBeVisible();
+  await page.getByRole("button", { name: "Set height" }).click();
+  await page.getByRole("application", { name: /Site plan/ }).click({ position: { x: 300, y: 300 } });
+  await expect(page.getByText("Heights of the ground (5 points)")).toBeVisible();
+  await page.getByRole("button", { name: "Remove point 5" }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: /^PAD 1/ }).click();
+  await page.getByLabel("An optimiser on every module").check();
+  await expect(page.getByText("must be checked with the tool of their maker")).toBeVisible();
+
+  await page.getByRole("tab", { name: "4 Conditions" }).click();
+  await fill(page, "Power factor of the inverters", "0.95"); await page.getByLabel("Reactive power").selectOption("take");
+  await page.getByRole("tab", { name: "5 Operation" }).click();
+  await page.getByLabel("Pump and water").check();
+  await fill(page, "Lift", "50");
+  await page.getByRole("tab", { name: "6 Studies and results" }).click();
+  await page.getByRole("button", { name: "New study" }).click();
+  await page.getByRole("row").last().getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByText(/The pump reaches 45 m and the water must rise 50 m/)).toBeVisible();
+  await page.getByRole("tab", { name: "5 Operation" }).click();
+  await fill(page, "Lift", "20");
+  await page.getByRole("tab", { name: "6 Studies and results" }).click();
+  await page.getByRole("row").last().getByRole("button", { name: "Run", exact: true }).click();
+  const result = page.getByRole("region", { name: /^Result of Study/ });
+  await expect(result.getByRole("heading", { name: "Water" })).toBeVisible({ timeout: 90000 });
+  await expect(result.getByRole("rowheader", { name: "Conversion in the optimisers" })).toBeVisible();
+  await expect(result.getByRole("row", { name: /^Pumped/ })).toContainText("m3");
+
+  // A meter that reads the same for ten weeks. The weather is no real year, so only months are compared.
+  await page.getByRole("tab", { name: "1 Site and weather" }).click();
+  const hours = Array.from({ length: 24 * 70 }, (_, k) => `${new Date(Date.UTC(2025, 0, 1, k)).toISOString().slice(0, 16)},20`);
+  await page.getByLabel("Demand file").setInputFiles({ name: "meter.csv", mimeType: "text/csv", buffer: Buffer.from(["time,kw", ...hours].join("\n")) });
+  await page.locator("section").filter({ hasText: "Add a demand file" }).getByRole("button", { name: "Import" }).click();
+  await expect(page.getByRole("cell", { name: "meter", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "6 Studies and results" }).click();
+  await page.getByText("Compare with a meter").click();
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  const beside = page.getByRole("region", { name: "Comparison with the meter" });
+  await expect(beside).toContainText("only whole months are compared"); await expect(beside.getByRole("row")).toHaveCount(3);
+  await expect(beside.getByRole("row", { name: /^2025-02/ })).toContainText("13,440");
+
+  // The run goes into an archive and is calculated again from it.
+  const [file] = await Promise.all([page.waitForEvent("download"), result.getByRole("button", { name: "Archive (ZIP)" }).click()]);
+  await page.getByText("Check an archive").click();
+  await page.getByLabel("Archive (ZIP)", { exact: true }).setInputFiles((await file.path())!);
+  await expect(page.getByRole("region", { name: "Answer of the check" })).toContainText("The same result.", { timeout: 90000 });
+  await page.getByLabel("Archive (ZIP)", { exact: true }).setInputFiles({ name: "x.zip", mimeType: "application/zip", buffer: Buffer.from("no archive") });
+  await expect(page.getByRole("alert")).toContainText("damaged or is no ZIP file");
+  expect(seen).toEqual([]);
+});

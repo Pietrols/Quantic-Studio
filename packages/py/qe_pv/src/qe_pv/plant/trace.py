@@ -56,10 +56,16 @@ def working(plant, run, weather):
     after = step("G_cell = G_shaded_and_reflected (1 - dust) + G_rear", "W/m2", face["glass"][j] * dust + face["rear"][j], face["dust"][j] + face["rear"][j], "ledger of the light: horizon, shadows, glass, dust", ENTRY,
                  G_shaded_and_reflected=(face["glass"][j], "W/m2"), glass_factor_direct=(glass, "1"), dust=(1 - dust, "1"), G_rear=(face["rear"][j], "W/m2"))
     heat, air, wind = conditions["heat"], float(weather["air_c"][k]), float(weather["wind_ms"][k])
-    power = float(models.best_point(model, after, face["cell"][j])[0])
+    power = float(models.best_point(model, after, face.get("steady", face["cell"])[j])[0])
     area = module["length_m"] * module["width_m"]
-    cell = step("T_cell = T_air + absorption G_cell (1 - P / (G_cell A)) / (U0 + U1 wind)", "degC", air + heat["absorption"] * after * (1 - power / (after * area)) / (heat["u_constant"] + heat["u_wind"] * wind), face["cell"][j], "balance of heat with loss factors U", ENTRY,
+    cell = step("T_cell = T_air + absorption G_cell (1 - P / (G_cell A)) / (U0 + U1 wind)", "degC", air + heat["absorption"] * after * (1 - power / (after * area)) / (heat["u_constant"] + heat["u_wind"] * wind), face.get("steady", face["cell"])[j], "balance of heat with loss factors U", ENTRY,
                 T_air=(air, "degC"), absorption=(heat["absorption"], "1"), G_cell=(after, "W/m2"), P=(power, "W"), A=(area, "m2"), U0=(heat["u_constant"], "W/m2K"), U1=(heat["u_wind"], "W/m2K per m/s"), wind=(wind, "m/s"))
+    if "late" in face:
+        # Turned round: the temperature at the start of the interval follows from the mean that the engine used.
+        x, mean = float(face["late"][j]), float(face["cell"][j])
+        part = (1 - math.exp(-x)) / x
+        begin = cell + (mean - cell) / part
+        cell = step("T_mean = T_cell + (T_start - T_cell) (1 - exp(-x)) / x,  x = t U / C", "degC", cell + (begin - cell) * part, mean, "one heat store, exact for a constant light", ENTRY, T_cell=(cell, "degC"), T_start=(begin, "degC"), x=(x, "1"), C=(heat["capacity_kj_per_m2k"], "kJ/m2K"))
     bright = look["light"][j]
     il, io, rs, rsh, a = (float(x) for x in models.diode(model, np.array(bright), np.array(cell)))
     _, volts, amps = (float(x) for x in models.best_point(model, bright, cell))
@@ -87,7 +93,7 @@ def _inverter(step, plant, run, number, k, air):
     out, taken, away = (float(x[k]) for x in run["per_inverter"][number])
     if out <= 0:
         return
-    machine = Converter(next(i for i in plant.design["inverters"] if i["id"] == plant.inverters[number].kind))
+    machine = Converter(next(i for i in plant.design["inverters"] if i["id"] == plant.inverters[number].kind), plant.design["conditions"]["delivery"].get("power_factor", 1))
     if away > 0:
         most = float(machine.rating(air))
         step("P_ac = largest output at this air temperature", "kW", most, out, "limits of the data sheet", "inverters[].p_ac_max_kw, derating", P_limit=(most, "kW"), T_air=(air, "degC"), P_turned_away=(away, "kW"))

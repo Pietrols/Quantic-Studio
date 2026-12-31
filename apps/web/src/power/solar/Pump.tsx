@@ -1,0 +1,17 @@
+/** The pump of an operation: its tank, its pipe and its curve. */
+import { Form, Hours, Months, NumberBox, type F } from "./Form";
+import { at, put, type Item } from "./model";
+
+export const PUMP = { name: "Pump", use: "fill", tank_m3: 500, first_percent: 50, alarm_percent: 20, flow_m3_h: Array(24).fill(20), month_factor: Array(12).fill(1), static_head_m: 20, friction_head_m: 5, rated_m3_h: 60, curve: [[0, 45, 0], [30, 42, 60], [60, 35, 74], [90, 22, 62]], count: 1, motor_efficiency_percent: 92, speed: "variable", own_drive: false };
+
+export function PumpForm({ value: o, onChange: set }: { value: Item; onChange: (next: Item) => void }) {
+  const p = o.pump, drain = p.use === "drain", curve = p.curve as number[][];
+  const top: F[] = [{ path: "pump.name", label: "Name", kind: "text" }, { path: "pump.use", label: "Work", kind: "select", options: [["fill", "fills a tank that users empty"], ["drain", "empties a sump that water runs into"]] }, { path: "pump.tank_m3", label: drain ? "Size of the sump" : "Size of the tank", unit: "m3", min: 0.1 }, { path: "pump.first_percent", label: "Full at the start", unit: "%", min: 0, max: 100 },
+    { path: "pump.alarm_percent", label: drain ? "Must run above" : "Must run below", unit: "%", min: 0, max: 100, hint: "Then the pump takes power from any source, not only from the sun" }];
+  const pipe: F[] = [{ path: "pump.static_head_m", label: "Lift", unit: "m", min: 0, max: 3000, hint: "From water level to water level" }, { path: "pump.rated_m3_h", label: "Rated flow of the pipe", unit: "m3/h", min: 0.1 }, { path: "pump.friction_head_m", label: "Friction at that flow", unit: "m", min: 0, max: 3000 }, { path: "pump.count", label: "Pumps side by side", whole: true, min: 1, max: 50 }, { path: "pump.motor_efficiency_percent", label: "Motor and drive", unit: "% efficiency", min: 1, max: 100 },
+    { path: "pump.speed", label: "Speed", kind: "select", options: [["variable", "follows the sun"], ["fixed", "one speed"]] }, { path: "pump.own_drive", label: "Runs straight from the sun, without a grid", kind: "check" }];
+  return <><Form fields={top} value={o} onChange={set} />
+    <Hours label={drain ? "Water that runs in" : "Water that users take"} unit="m3/h" values={p.flow_m3_h} min={0} onChange={(v) => set(put(o, "pump.flow_m3_h", v))} /><Months label="Factor of each month for the water" unit="" values={at(o, "pump.month_factor")} min={0} max={10} onChange={(v) => set(put(o, "pump.month_factor", v))} />
+    <Form fields={pipe} value={o} onChange={set} />
+    <fieldset><legend>Curve of one pump at full speed</legend><p className="note">From the data sheet of the pump. The starting values are only an example.</p><table><thead><tr><th>Flow m3/h</th><th>Head m</th><th>Efficiency %</th><th /></tr></thead><tbody>{curve.map((row, k) => <tr key={k}>{([0, 1, 2] as const).map((a) => <td key={a}><NumberBox label={`Point ${k + 1} of the pump, ${["flow", "head", "efficiency"][a]}`} value={row[a]!} min={0} max={a === 2 ? 100 : undefined} onChange={(v) => set(put(o, `pump.curve.${k}.${a}`, v))} /></td>)}<td><button className="plain" aria-label={`Remove point ${k + 1} of the pump`} disabled={curve.length < 3} onClick={() => set(put(o, "pump.curve", curve.filter((_, j) => j !== k)))}>x</button></td></tr>)}</tbody></table><button disabled={curve.length >= 30} onClick={() => { const [a, b] = [curve.at(-2)!, curve.at(-1)!]; set(put(o, "pump.curve", [...curve, [2 * b[0]! - a[0]!, Math.max(0, 2 * b[1]! - a[1]!), b[2]!]])); }}>Add a point</button></fieldset></>;
+}

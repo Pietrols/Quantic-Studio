@@ -1547,7 +1547,7 @@ Change record: none
 
 ### WP-4.91 Contract Change CC-22 and the remaining solar capabilities
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 3018352 | 2026-12-30
 Lane: Product owner (Claude), reviewed by ChatGPT
 Depends on: WP-4.90
 Owned paths: `contracts/pv/solar*.schema.json`, `packages/py/qe_pv/**`, `packages/py/qe_core/src/qe_core/solar.py`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_api/**`, `packages/py/qe_report/src/qe_report/pv/**`, `apps/web/**`, `examples/solar_mine/**`, `docs/api/v1.md`, `docs/contracts/solar-v1.md`, `docs/plan/PHASE-4-SOLAR.md`, `README.md`
@@ -1557,4 +1557,4 @@ What the coverage table of WP-4.90 names as missing: pumping, comparison with me
 Acceptance: each capability is tested against a reference that shares no code with it; every CI check passes on the PR head, the ownership check included; Peter merges.
 
 Learning note: `docs/learning/solar-water-and-measurement.md`
-Change record: none
+Change record: [!] Changed design | due to CC-22 being the number of the automation model of WP-5.01, while original was CC-22 for these additions, as it was better for one number to mean one change: they are CC-23 | Claude | 2026-12-30

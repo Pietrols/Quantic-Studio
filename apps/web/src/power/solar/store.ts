@@ -5,7 +5,7 @@ import { bench, describe } from "../store";
 import { EMPTY_SOLAR, fresh, inputKey, newZone, type Design, type Drawing, type Item, type SolarDoc, type SolarFile } from "./model";
 
 export type Tab = "plan" | "place" | "equipment" | "conditions" | "operation" | "studies";
-export type Tool = "select" | "area" | "obstacle" | "module" | "meter" | "inverter" | "measure" | "scale";
+export type Tool = "select" | "area" | "obstacle" | "module" | "meter" | "inverter" | "measure" | "scale" | "height";
 export type SolarRun = { envelope: Envelope; result: Record<string, any> | null; freshness: "current" | "stale" };
 export type Listed = { envelope: Envelope; freshness: string; totals?: Record<string, number> };
 type State = {
@@ -115,6 +115,13 @@ class Solar {
       const found = await this.finished(run_id, () => api.solar.series(project, study, run_id));
       if (found) done({ ...found, key });
     } catch (e) { this.complain(e); }
+  }
+  /** Calculates the run of an archive again. Gives back the answer, or null when another project was opened meanwhile. */
+  async replay(data: string): Promise<{ envelope: Envelope; result: Record<string, any> | null } | null> {
+    const project = this.project, still = this.stay(), { run_id } = await api.solar.startReplay(project, data);
+    if (!still()) return null;
+    this.set({ running: { id: run_id, study: "", done: 0, text: "waiting" } });
+    return this.finished(run_id, () => api.solar.replay(project, run_id));
   }
   /** `fresh` is the result of a run that has just ended. It is reported in the messages as well. */
   async show(study: string, run: string, fresh?: Awaited<ReturnType<typeof api.solar.result>>) {

@@ -8,7 +8,7 @@ from qe_core.validation import contract_root, validate
 from qe_pv.adapters.pvlib.weather import average_days
 from qe_pv.plant.series import LIMITS, changed, refuse_values, run_series
 from qe_pv.plant.study import run
-from test_plant_study import document
+from test_plant_study import OPERATION, PUMP, document
 from test_plant_weather import AIR, GHI
 
 
@@ -49,13 +49,15 @@ def test_a_value_that_breaks_a_limit_is_no_candidate(weather):
 
 
 def test_a_series_refuses_what_a_study_refuses(weather):
-    """No zone, and a demand file of ten days: the same reason, code and field from both."""
+    """No zone, a demand file of ten days, a transformer on direct current, a pump beyond its curve: the same reason, code and field from both."""
     bare = document()
     bare["designs"][0]["zones"] = []
     short = document()
     short["operations"][0]["demand"] = {"kind": "file", "profile_id": "meter", "critical_percent": 0}
     meter = {"meter": {"id": "meter", "start_utc": "2025-01-01T00:00:00Z", "step_minutes": 60, "kw": [5.0] * 240}}
-    for d, code in ((bare, "NOTHING_TO_STUDY"), (short, "OPERATION_INPUT")):
+    direct = document(operation=None, inverter={"output": "dc", "v_ac_v": 750})
+    pump = document(operation=OPERATION | {"pump": PUMP | {"static_head_m": 1, "friction_head_m": 0.1}})
+    for d, code in ((bare, "NOTHING_TO_STUDY"), (short, "OPERATION_INPUT"), (direct, "NOT_SUPPORTED"), (pump, "PUMP_CURVE")):
         single, why = run(resolve(d, "S"), weather, meter)
         many, reason = run_series(resolve(d, "S"), weather, meter, "tilt_deg", [10, 20])
         assert single is None and many is None and why == reason and why[0]["code"] == code
