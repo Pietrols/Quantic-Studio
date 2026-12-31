@@ -1448,8 +1448,8 @@ Change record: none
 
 Status: [ ] Not started
 Lane: D (Claude), integration with Phase 4
-Depends on: WP-5.01, WP-5.02, the merge of the Phase 4 workbench (PR #94)
-Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/src/qe_cli/plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `docs/api/v1.md`
+Depends on: WP-5.01, WP-5.02, WP-5.07, the merge of the Phase 4 workbench (PR #102 and #103, which replaced #94)
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/__init__.py`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`
 
 Automation runs through the merged `/api/v1` jobs and result store, with explicit dispatch by domain, an immutable snapshot, bounded trace pages, cancellation and replay.
 
@@ -1458,6 +1458,7 @@ Acceptance:
 - An unknown command and a stale revision are refused before any engine runs; a cancelled run never looks successful.
 - Every power and solar v1 test passes unchanged.
 - The same run through CLI and API gives the same result and input hash.
+- Review by ChatGPT (`@codex review`): no open P0 or P1 finding on the head commit.
 
 Learning note: none.
 Change record: none
@@ -1467,7 +1468,7 @@ Change record: none
 Status: [ ] Not started
 Lane: U (Claude), integration with Phase 4
 Depends on: WP-5.02, WP-5.03
-Owned paths: `apps/web/**`, `examples/automation/**`
+Owned paths: `apps/web/**`, `examples/automation/**`, `packages/py/qe_api/**`, `docs/api/v1.md`
 
 The automation workspace inside the merged workbench shell: controller, tag and task editors, typed validation, save, open and undo. Every dialog also has a JSON tab.
 
@@ -1475,6 +1476,7 @@ Acceptance:
 
 - A browser journey builds a minimal program from fields, runs the legacy example, follows an error to its source and keeps unsaved changes while moving around.
 - Every power and solar journey passes unchanged; the old PLC page keeps working until WP-5.10.
+- Review by ChatGPT (`@codex review`): no open P0 or P1 finding on the head commit.
 
 Learning note: none.
 Change record: none
