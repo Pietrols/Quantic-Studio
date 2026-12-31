@@ -73,7 +73,7 @@ def test_step_over_keeps_the_level_and_step_out_leaves_it():
     assert s.at[2:] == ("Main", 1, 1)
     assert s("over").at[2:] == ("Main", 2, 1) and s("over").at[2:4] == ("Main", 2) and s("over").at[2:4] == ("Main", 3)
     s = Session(NESTED, study(200, [event(0, "t-Run", True)]))("into")("into")
-    assert s.at[2:4] == ("Inner", 1) and [f["path"] for f in s.now["frames"]] == ["Main_1", "Main_1.Block"]
+    assert s.at[2:4] == ("Inner", 1) and [(f["path"], f["span"][0]) for f in s.now["frames"]] == [("Main_1", 1), ("Main_1.Block", 1)]
     assert s("out").at[2:4] == ("Main", 2)
     assert s("out").at == ("boundary", 1)  # the program is the last one of its task
 

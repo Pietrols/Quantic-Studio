@@ -58,11 +58,13 @@ class _Walk:
         self.command, self.start, self.stops = command, start, stops
         self.count, self.total, self.origin, self.depth = 0, 0, None, float("inf") if command != "out" else 0
         self.until = time.monotonic() + SLOWEST_CYCLE
+        self.nodes = {}  # depth of a call -> its statement that has begun or is next
 
     def __call__(self, machine, frame, node):
         self.count += 1
         self.total += 1
-        if self.count % 4096 == 0 and time.monotonic() > self.until:
+        self.nodes[len(machine.stack)] = node
+        if self.count % 256 == 0 and time.monotonic() > self.until:
             raise Refused("DEBUG_LIMIT", "command", f"One scan needs more than {SLOWEST_CYCLE:.0f} s here. Run the study instead")
         if self.count < self.start:
             return
@@ -429,11 +431,11 @@ def _answer(model, study, ready, state, command, breakpoints, forces, watch):
         if status != "finished" and (walk.total >= MOST_STATEMENTS or time.monotonic() - began > MOST_SECONDS or sum(map(len, trail)) > MOST_CHANGES):
             status = "working"
             break
-    return _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all=(programs, names), held=held, total=total) | {
+    return _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all=(programs, names), held=held, total=total, nodes=walk.nodes) | {
         "state": None if fault else _pack(checkpoint, count, before if count else {}, held), "diagnostics": [d.to_dict() for d in ready.diagnostics]}
 
 
-def _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all, held, total):
+def _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all, held, total, nodes):
     run, about, seen = prepared["run"], prepared["about"], _Shown()
     ids = {u["name"].upper(): u["id"] for u in model["program_units"]}
     owner = {id(m): p for p, (_, m) in zip(about["programs"], controller.programs)}
@@ -446,8 +448,8 @@ def _report(model, prepared, controller, status, pause, fault, watch, trail, bou
     answer = {"debug_version": VERSION, "status": status, "scan": controller.cycles, "scans": total, "period_ms": run["period_ms"], "time_ms": controller.time_ms,
               "reason": pause.reason if pause else None, "place": None, "fault": None, "program": owner[id(machine)] | {"number": [m for _, m in controller.programs].index(machine) + 1} if machine else None}
     if machine:  # the open calls, the program first
-        frames = [{**place(frame), "path": owner[id(machine)]["instance_name"] + ("." + frame.path[:-1] if frame.path else ""), "variables": seen.frame(frame, True), "beside": _beside(machine, frame.path[:-1])}
-                  for frame in machine.stack]
+        frames = [{**place(frame, nodes.get(depth)), "path": owner[id(machine)]["instance_name"] + ("." + frame.path[:-1] if frame.path else ""), "variables": seen.frame(frame, True), "beside": _beside(machine, frame.path[:-1])}
+                  for depth, frame in enumerate(machine.stack, 1)]
         answer["statement"] = pause.count if pause else None
     else:  # between two scans: every program with its memory
         frames = [{**place(m.frame), "path": owner[id(m)]["instance_name"], "variables": seen.frame(m.frame, False), "beside": _beside(m, "")} for _, m in controller.programs]
