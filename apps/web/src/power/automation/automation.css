@@ -49,3 +49,4 @@
 p.scan-view { min-height: 260px; }
 .scan-view .columns { display: flex; flex-wrap: wrap; gap: 6px 40px; }
 .scan-view .pair { display: contents; }
+.program-part { border-top: 1px solid var(--line); padding: 4px 0 10px; }

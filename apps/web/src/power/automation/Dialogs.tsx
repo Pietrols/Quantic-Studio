@@ -4,7 +4,7 @@ import { api, ApiError } from "../api";
 import { Modal } from "../dialogs/Modal";
 import { bench } from "../store";
 import { Check, Parsed, Pick, Text, Whole, having } from "./Fields";
-import { SECTIONS, duration, followLinks, freshId, freshName, inResource, instanceOf, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, targetsOf, typeText, valueText, type AutomationDoc, type Controller, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
+import { SECTIONS, duration, followLinks, freshId, freshName, inResource, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, runAs, runsOf, targetsOf, taskOf, typeText, valueText, type AutomationDoc, type Controller, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
 import { RowDialog, useOpen } from "./RowDialog";
 import { plc, usePlc } from "./store";
 
@@ -83,7 +83,7 @@ export const newVariable = (m: Model, unit: Unit, section: Variable["section"] =
 function InstanceDialog({ row, parent, wanted }: { row: Instance | undefined; parent: string; wanted: string | undefined }) {
   const m = plc.doc.model, place = places(m).find((p) => p.resource.id === parent)!, programs = m.program_units.filter((u) => u.kind === "program");
   const start = (): Instance => { const u = programs.find((p) => p.id === wanted) ?? programs.find((p) => !places(m).some((x) => x.resource.program_instances.some((i) => i.unit_id === p.id))) ?? programs[0]; return { id: freshId(m, "instance"), name: u ? freshName(place.resource.program_instances.map((i) => i.name), `${u.name}_`) : "Program_1", unit_id: u?.id ?? "", task_id: place.resource.tasks[0]?.id ?? "", connections: [] }; };
-  return <RowDialog title={heading(row, "Running program")} isNew={!row} initial={row ?? start()} draft={(i) => ({ ...withModel(inResource(m, parent, (r) => ({ ...r, program_instances: putIn(r.program_instances, i) }))), studies: followLinks(plc.doc.studies, m.program_units.find((u) => u.id === i.unit_id), row, i) })}>{(i, set, error) => {
+  return <RowDialog title={heading(row, "Running program")} isNew={!row} initial={row ?? start()} draft={(i) => ({ ...withModel(inResource(m, parent, (r) => ({ ...r, program_instances: putIn(r.program_instances, i) }))), studies: followLinks(plc.doc.studies, m, row, i) })}>{(i, set, error) => {
     const unit = m.program_units.find((u) => u.id === i.unit_id), ports = unit?.variables.filter((v) => ["input", "output", "in_out"].includes(v.section)) ?? [];
     const connect = (variable: string, tag: string) => set({ ...i, connections: [...i.connections.filter((c) => c.variable_id !== variable), ...(tag ? [{ variable_id: variable, tag_id: tag }] : [])] });
     return <><Pick label="Program" value={i.unit_id} error={error("unit_id")} options={programs.map((u) => [u.id, u.name])} onChange={(unit_id) => set({ ...i, unit_id, connections: [] })} />
@@ -125,15 +125,19 @@ function TypeDialog({ row }: { row: DataType | undefined }) {
 }
 
 export const newStudy = (doc: AutomationDoc): Study => { // Stored runs stay when a study is deleted, so a new study does not take the ID of one that has runs.
-  const taken = new Set([...doc.studies.map((s) => s.id), ...Object.keys(plc.state.runs)]); let n = 1; while (taken.has(`study-${n}`)) n += 1; return { id: `study-${n}`, name: `Study ${n}`, kind: "scan", instance_id: places(doc.model).flatMap((p) => p.resource.program_instances)[0]?.id ?? "", duration_ms: 1000, detail_from_ms: 0, events: [] }; };
+  const taken = new Set([...doc.studies.map((s) => s.id), ...Object.keys(plc.state.runs)]); let n = 1; while (taken.has(`study-${n}`)) n += 1; const first = places(doc.model).flatMap((p) => p.resource.program_instances)[0], task = taskOf(doc.model, first?.task_id);
+  // Programs of one task work together in a controller, so more than one is best looked at together.
+  return { id: `study-${n}`, name: `Study ${n}`, ...(task && task.instances.length > 1 && task.task.kind === "cyclic" ? { kind: "controller", task_id: task.task.id } : { kind: "scan", instance_id: first?.id ?? "" }), duration_ms: 1000, detail_from_ms: 0, events: [] }; };
 function StudyDialog({ row }: { row: Study | undefined }) {
-  const { doc } = usePlc(), m = doc.model, all = places(m).flatMap((p) => p.resource.program_instances.map((i) => [i.id, `${i.name} (${p.controller.name})`] as [string, string]));
+  const { doc } = usePlc(), m = doc.model, all = [
+    ...places(m).flatMap((p) => p.resource.tasks.map((t) => [t, p.resource.program_instances.filter((i) => i.task_id === t.id).length, p.controller.name] as const)).filter(([, count]) => count).map(([t, count, name]) => [`t|${t.id}`, `Task ${t.name}: ${count === 1 ? "its program" : `its ${count} programs together`} (${name})`] as [string, string]),
+    ...places(m).flatMap((p) => p.resource.program_instances.map((i) => [`i|${i.id}`, `${i.name} alone (${p.controller.name})`] as [string, string]))];
   return <RowDialog title={heading(row, "Study")} isNew={!row} taken={(id) => doc.studies.some((s) => s.id === id)} initial={row ?? newStudy(doc)} draft={(s) => ({ ...doc, studies: putIn(doc.studies, s) })}>{(s, set, error) => {
-    const targets = targetsOf(m, s.instance_id), period = instanceOf(m, s.instance_id)?.task?.period_ms, put = (k: number, e: StudyEvent) => set({ ...s, events: s.events.map((x, j) => (j === k ? e : x)) });
+    const targets = targetsOf(m, s), period = runsOf(m, s)?.task?.period_ms, put = (k: number, e: StudyEvent) => set({ ...s, events: s.events.map((x, j) => (j === k ? e : x)) });
     const zero = (type: TypeRef) => (typeText(type).toUpperCase() === "BOOL" ? true : /^STRING/i.test(typeText(type)) ? "" : 0), at = Math.max(0, ...s.events.map((e) => e.time_ms));
     const add = () => { const t = targets[0]!; set({ ...s, events: [...s.events, { time_ms: at, target_id: t.id, ...(t.port ? { port: t.port } : {}), value: zero(t.type) }] }); };
     return <><Text live label="Name" value={s.name} error={error("name")} onChange={(name) => set({ ...s, name: name! })} />
-      <Pick label="Running program" value={s.instance_id} options={all} error={error("instance_id")} hint={period ? `One scan every ${period} ms` : ""} onChange={(instance_id) => set({ ...s, instance_id })} />
+      <Pick label="What runs" value={s.kind === "controller" ? `t|${s.task_id}` : `i|${s.instance_id}`} options={all} error={error("instance_id", "task_id")} hint={`${period ? `One scan every ${period} ms. ` : ""}${s.kind === "controller" ? "The programs run one after the other in each scan and share their tags" : "Tags that other programs write keep their start value"}`} onChange={(choice) => { if (choice) set(runAs(s, m, choice)); }} />
       <Parsed<number> live label="Simulated time" unit="ms" value={s.duration_ms} show={(v) => String(v)} parse={duration} error={error("duration_ms")} hint="Milliseconds, or a time such as T#5s" onChange={(v) => set({ ...s, duration_ms: v! })} />
       <Parsed<number> live label="Details from" unit="ms" value={s.detail_from_ms} show={(v) => String(v)} parse={duration} error={error("detail_from_ms")} hint="From here each scan is kept with every statement, as long as there is room" onChange={(v) => set({ ...s, detail_from_ms: v! })} />
       <fieldset><legend>What happens</legend>{s.events.length > 0 && <table aria-label="Events"><thead><tr><th>Time, ms</th><th>What</th><th>New value</th><th /></tr></thead><tbody>{s.events.map((e, k) => { const t = targets.find((x) => x.key === keyOf(e)), bool = t && typeText(t.type).toUpperCase() === "BOOL"; return <tr key={k}>
@@ -141,7 +145,7 @@ function StudyDialog({ row }: { row: Study | undefined }) {
         <td><Pick hidden label={`Target of event ${k + 1}`} value={keyOf(e)} error={t ? error(`events.${k}.target_id`) : "gone"} options={targets.map((x) => [x.key, x.label])} onChange={(v) => { const n = targets.find((x) => x.key === v); if (n) put(k, { time_ms: e.time_ms, target_id: n.id, ...(n.port ? { port: n.port } : {}), value: t && typeText(t.type) === typeText(n.type) ? e.value : zero(n.type) }); }} /></td>
         <td>{!t ? valueText(e.value) : bool ? <Pick hidden label={`Value of event ${k + 1}`} value={String(e.value)} options={[["true", "TRUE"], ["false", "FALSE"]]} onChange={(v) => put(k, { ...e, value: v === "true" })} /> : <Parsed<unknown> key={keyOf(e)} live hidden label={`Value of event ${k + 1}`} value={e.value} show={valueText} parse={(x) => parseValue(x, t.type, m)} error={error(`events.${k}.value`)} onChange={(v) => put(k, { ...e, value: v })} />}</td>
         <td><button aria-label={`Delete event ${k + 1}`} onClick={() => set({ ...s, events: s.events.filter((_, j) => j !== k) })}>Delete</button></td></tr>; })}</tbody></table>}
-        <button disabled={!targets.length} onClick={add}>Add event</button><small>{targets.length ? "The program sees an event in the first scan that starts at this time or later. A pushbutton needs two events: pressed and released." : "This program has no inputs, so nothing can happen to it from outside."}</small></fieldset></>; }}</RowDialog>;
+        <button disabled={!targets.length} onClick={add}>Add event</button><small>{targets.length ? "A program sees an event in the first scan that starts at this time or later. A pushbutton needs two events: pressed and released." : "Nothing here has an input, so nothing can happen from outside."}</small></fieldset></>; }}</RowDialog>;
 }
 
 /** Files of the first PLC workspace, or a model or document of this one. The kind is read from the content, not from the name. */

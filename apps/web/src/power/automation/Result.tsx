@@ -50,12 +50,18 @@ export function Result({ study, name, run }: { study: Study | undefined; name: s
     {same && (same.same ? <p className="message" role="status">Calculated again: every value is the same.</p> : <div className="message" role="alert">Calculated again: {same.differences.length} or more values differ.<ul>{same.differences.map((d) => <li key={d.where}>{d.where}: stored {JSON.stringify(d.stored)}, now {JSON.stringify(d.now)}</li>)}</ul></div>)}
     <div className="tiles"><div className="tile"><b>{r.scans} of {r.scans_asked}</b><span>scans completed</span></div><div className="tile"><b>{r.reached_ms} ms</b><span>simulated</span></div><div className="tile"><b>{r.period_ms} ms</b><span>from scan to scan</span></div></div>
     {e.diagnostics.length > 0 && <Problems rows={e.diagnostics} />}
-    {r.stopped && <Stopped stopped={r.stopped} unit={r.program_unit_id} />}
+    {r.kind === "controller" && <Programs r={r} current={!old} />}
+    {r.stopped && <Stopped stopped={r.stopped} r={r} current={!old} />}
     {r.scans > 0 && <Timeline r={r} study={name} run={e.run_id} current={!old} />}
   </section>;
 }
-function Stopped({ stopped, unit }: { stopped: Record<string, any>; unit: string }) {
-  return <><h3>The scan that stopped: scan {stopped.scan}, at {stopped.time_ms} ms</h3><p className="note">Its outputs do not count.{stopped.steps_before ? ` ${stopped.steps_before} earlier statements are not listed.` : ""}</p><Statements steps={stopped.steps} unit={unit} /></>;
+/** The programs of a task in their order, with the work of their heaviest scan. */
+function Programs({ r, current }: { r: Record<string, any>; current: boolean }) {
+  return <><h3>Programs of task {r.task_name}, in their order</h3><table aria-label="Programs of the run"><thead><tr><th>Order</th><th>Name</th><th>Program</th><th>Most statements in a scan</th><th>In scan</th></tr></thead><tbody>{(r.programs as Record<string, any>[]).map((p, k) => <tr key={p.instance_id}><td className="number">{k + 1}</td><td>{p.instance_name}</td><td>{current ? <button className="link" onClick={() => plc.set({ tab: "programs", unitId: p.program_unit_id })}>{p.program_name}</button> : p.program_name}</td><td className="number">{r.work[k].most_statements}{r.work[k].limit ? ` of ${r.work[k].limit.toLocaleString("en-GB")}` : ""}</td><td className="number">{r.work[k].at_scan}</td></tr>)}</tbody></table></>;
+}
+function Stopped({ stopped, r, current }: { stopped: Record<string, any>; r: Record<string, any>; current: boolean }) {
+  const name = (id: string) => (r.programs as Record<string, any>[]).find((p) => p.instance_id === id), who = stopped.program ? name(stopped.program) : null, unit = !current ? null : who ? who.program_unit_id : r.program_unit_id;
+  return <><h3>The scan that stopped: scan {stopped.scan}, at {stopped.time_ms} ms{who ? `, in ${who.instance_name}` : ""}</h3><p className="note">{stopped.finished?.length ? `${stopped.finished.map((id: string) => name(id)?.instance_name).join(", ")} had finished, but nothing of this scan counts outside.` : "Its outputs do not count."}{stopped.steps_before ? ` ${stopped.steps_before} earlier statements are not listed.` : ""}</p><Statements steps={stopped.steps} unit={unit} /></>;
 }
 
 function Timeline({ r, study, run, current }: { r: Record<string, any>; study: string; run: string; current: boolean }) {
@@ -108,6 +114,11 @@ function Scan({ r, study, run, scan, current }: { r: Record<string, any>; study:
   // The store sorts names; people look for them in the order of the program.
   const place = new Map((r.signals as Signal[]).map((s, k) => [s.name, k])), rank = (name: string) => place.get(name) ?? Infinity;
   const values = (rows: Record<string, unknown>) => <dl>{Object.entries(rows).sort(([a], [b]) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b))).map(([k, v]) => <div key={k} className="pair"><dt>{k}</dt><dd>{cell(v)}</dd></div>)}</dl>;
+  if (r.kind === "controller") return <section aria-label={`Scan ${found.scan}`} className="scan-view"><h3>Scan {found.scan}, from {found.time_ms} to {found.time_ms + r.period_ms} ms</h3>
+    {Object.keys(found.sampled).length > 0 && <><h4>From outside at {found.time_ms} ms</h4><div className="columns"><div>{values(found.sampled)}</div></div></>}
+    {(found.programs as Record<string, any>[]).map((p, k) => { const about = r.programs[k], mine = (rows: Record<string, unknown>) => <dl>{Object.entries(rows).sort(([a], [b]) => about.ports.indexOf(a) - about.ports.indexOf(b)).map(([n, v]) => <div key={n} className="pair"><dt>{n}</dt><dd>{cell(v)}</dd></div>)}</dl>;
+      return <section key={p.instance} aria-label={`${about.instance_name} in scan ${found.scan}`} className="program-part"><h4>{k + 1} {about.instance_name}</h4><div className="columns"><div><b>Read</b>{mine(p.inputs)}</div><div><b>Wrote</b>{mine(p.outputs)}</div></div><Statements steps={p.steps} unit={current ? about.program_unit_id : null} />{p.steps_omitted > 0 && <p className="note">{p.steps_omitted} more statements ran and are not listed.</p>}</section>; })}
+    {Object.keys(found.processes).length > 0 && <><h4>Motor starters from {found.time_ms + r.period_ms} ms</h4><div className="columns">{Object.entries(found.processes as Record<string, any>).map(([k, p]) => <div key={k}><b>{k}</b>{values(p.after)}</div>)}</div></>}</section>;
   return <section aria-label={`Scan ${found.scan}`} className="scan-view"><h3>Scan {found.scan}, from {found.time_ms} to {found.time_ms + r.period_ms} ms</h3>
     <div className="columns"><div><h4>1 Inputs</h4>{values(found.inputs)}</div><div><h4>3 Outputs</h4>{values(found.outputs)}</div>{Object.keys(found.processes).length > 0 && <div><h4>4 Motor starters</h4>{Object.entries(found.processes as Record<string, any>).map(([k, p]) => <div key={k}>{Object.keys(found.processes).length > 1 && <b>{k}</b>}{values(p.after)}</div>)}</div>}</div>
     <h4>2 Statements in their order</h4><Statements steps={found.steps} unit={current ? r.program_unit_id : null} />{found.steps_omitted > 0 && <p className="note">{found.steps_omitted} more statements ran and are not listed.</p>}</section>;
