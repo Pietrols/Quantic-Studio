@@ -6,6 +6,7 @@ Containers are the dictionaries and lists of one instance, so two instances can 
 from __future__ import annotations
 
 import math
+from collections import deque
 
 from qe_core.automation.types import BITS, INTEGERS, RANGES, REALS
 
@@ -19,6 +20,7 @@ from .model import LIBRARIES, SUBSET_LIBRARY, SYMBOLS, load_ir
 
 SHOWN = 64  # a larger array or structure is reported by its size in a step
 STEPS_IN_SCAN, STEPS_IN_RUN = 2000, 200_000  # steps of the working that are kept; the others are counted
+TAIL = 100  # last steps of a scan, for the scan that a fault stops
 COMPARISONS = {
     "eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "lt": lambda a, b: a < b,
     "gt": lambda a, b: a > b, "le": lambda a, b: a <= b, "ge": lambda a, b: a >= b,
@@ -65,13 +67,27 @@ class Frame:
         self.values = {row["key"]: code.new(row, path) for row in code.unit["variables"] if row["section"] != "in_out"}
 
     def outputs(self):
-        return {self.code.rows[key]["name"]: T.copy(self.values[key]) for key in self.code.output_keys}
+        return {self.code.rows[key]["name"]: shown(self.values[key]) for key in self.code.output_keys}
+
+
+def _parts(value):
+    """Number of single values in a value; the count stops soon after the limit of what is shown."""
+    if not isinstance(value, (list, dict)):
+        return 1
+    if len(value) > SHOWN:
+        return len(value)
+    count = 0
+    for part in value.values() if isinstance(value, dict) else value:
+        count += _parts(part)
+        if count > SHOWN:
+            break
+    return count
 
 
 def shown(value):
     """The value as a step reports it. Structures are copied, because the program may change them later."""
     if isinstance(value, (list, dict)):
-        return T.copy(value) if len(value) <= SHOWN else {"elements": len(value)}
+        return T.copy(value) if _parts(value) <= SHOWN else {"elements": len(value)}
     return value
 
 
@@ -85,6 +101,7 @@ class Machine:
         self.document, self.types, self.units = load_ir(document), document["types"], document["units"]
         self.period_ms, self.time_ms, self.scan_count = period_ms, 0, 0
         self.step_limit, self.executed, self.steps, self.recorded, self.omitted = document["step_limit"], 0, [], 0, 0
+        self.recording, self.tail = True, deque(maxlen=TAIL)  # a run may keep only the last steps of a scan
         self.codes = {}
         code = self.code(document["entry"])
         self.frame = Frame(code, "")
@@ -112,11 +129,13 @@ class Machine:
 
     def record(self, frame, step):
         """Keep a step of the working, up to the limits of a scan and of a run. The rest is counted."""
-        if self.step_limit is not None and (len(self.steps) >= STEPS_IN_SCAN or self.recorded >= STEPS_IN_RUN):
+        step = {**step, "in": frame.path[:-1]} if frame.path else step
+        self.tail.append(step)
+        if not self.recording or self.step_limit is not None and (len(self.steps) >= STEPS_IN_SCAN or self.recorded >= STEPS_IN_RUN):
             self.omitted += 1
             return
         self.recorded += 1
-        self.steps.append({**step, "in": frame.path[:-1]} if frame.path else step)
+        self.steps.append(step)
 
     def accept(self, port, value):
         """An input value in the form of its type, or None when it is not one."""
@@ -138,6 +157,7 @@ class Machine:
                     raise ValueError(f"The value of input {port.name} does not fit {T.text(port.type)}")
             image[port.name] = T.copy(values[key])
         self.steps, self.executed, self.omitted = [], 0, 0
+        self.tail.clear()
         self.frame.code.run(self.frame)
         trace = {"scan": self.scan_count, "time_ms": self.time_ms, "inputs": image, "steps": self.steps,
                  "outputs": {name: T.copy(values[key]) for key, name in self.output_names.items()},
@@ -557,7 +577,7 @@ class Code:
                 code.run(instance)
                 move(f, instance.values)
                 machine.record(f, {**fixed, "instance": instance.path[len(f.path):-1], "block": code.unit["name"],
-                                   "inputs": {code.rows[k]["name"]: shown(v) for k, v in values.items()}, "outputs": {k: shown(v) for k, v in instance.outputs().items()}})
+                                   "inputs": {code.rows[k]["name"]: shown(v) for k, v in values.items()}, "outputs": instance.outputs()})
             return run
 
         move_outputs = self.results(node, LIBRARIES[kind["library"]][0][kind["block"]][1])

@@ -1467,7 +1467,7 @@ Change record: none
 
 ### WP-5.03 Automation studies in the shared job system
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6327ead | 2026-12-31
 Lane: D (Claude), integration with Phase 4
 Depends on: WP-5.01, WP-5.02, WP-5.07, the merge of the Phase 4 workbench (PR #102 and #103, which replaced #94)
 Owned paths: `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/__init__.py`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `tests/integration/plc/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`

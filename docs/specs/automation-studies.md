@@ -1,0 +1,80 @@
+# Automation studies: document, run and result (WP-5.03)
+
+A study runs one program instance of a CC-22 model over simulated time. It lives beside the network of a v1 project and uses the
+same runs, events, cancel address and result store as the power and solar studies.
+
+## The document `automation.json`
+
+```json
+{
+  "schema_version": "1.0.0",
+  "model": { "...": "CC-22 project, contracts/automation/project.schema.json" },
+  "studies": [{
+    "id": "start", "name": "Start and trip", "kind": "scan", "instance_id": "i1",
+    "duration_ms": 1000, "detail_from_ms": 0,
+    "events": [
+      { "time_ms": 50, "target_id": "tag-start", "value": true },
+      { "time_ms": 250, "target_id": "motor-1", "port": "overload_event", "value": true }
+    ]
+  }]
+}
+```
+
+The envelope is checked in `qe_core.automation.study`, as `studies.json` of the power side is checked in Python. The model inside it
+follows its contract. A document with errors cannot be saved. A program that does not compile, or a study that names something that is
+gone, can be saved, because people save half-finished work. The check and the run refuse it and name the field.
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `scan` today. Any other word is refused with `UNKNOWN_COMMAND` before an engine starts |
+| `instance_id` | the program instance; it must be in a cyclic task |
+| `duration_ms` | simulated time. A part of a period needs a whole scan. At most 100,000 scans |
+| `detail_from_ms` | from this time each scan is kept with its working, up to about 16 MB |
+| `events` | a new value from the first scan that starts at or after `time_ms` |
+
+The target of an event is a tag, an open input of the program (an input without a tag), or a motor starter with the port
+`overload_event` or `overload_reset`.
+
+## Rules of a run
+
+1. An input that is connected to a tag starts with the initial value of the tag, or zero. An open input starts with its own initial value.
+2. Inputs are read at the start of a scan, at $t_k = k\,T$. Outputs count from its end, $t_{k+1}$.
+3. Every motor starter whose coil this program drives moves after the outputs, so its feedback arrives one scan later. A program can
+   have several starters, for example forward and reverse. Their signals carry the ID of the process.
+4. Refused with `NEEDS_RUNTIME`, because one program alone would give a wrong answer: an event task, a tag that the program both writes
+   and reads, a motor starter whose coil this program does not drive, and a coil or feedback tag with a second writer. They come with the runtime (WP-5.08).
+5. A tag that another program writes gives the warning `OTHER_WRITER`. The run does not contain that program.
+
+## What comes back
+
+| Situation | `lifecycle` | `convergence` | `valid_result` | Result |
+| --- | --- | --- | --- | --- |
+| every scan completed | `completed` | `converged` | true | whole |
+| the program stopped with a fault, such as a division by zero | `completed` | `not_converged` | false | the scans before it, and the working of the scan that stopped |
+| cancelled | `cancelled` | `not_evaluated` | false | none |
+| time limit or a worker that broke | `failed` | `not_evaluated` | false | none |
+
+For a program "converged" means that every scan asked for was completed. `limit_assessment` stays `not_evaluated`: nothing is compared
+with a limit.
+
+The result names each signal with its first and last value and its number of changes. The trace holds the inputs of the run, the
+changes and the detailed scans. Changes are kept up to about 8 MB; `kept_to_ms` says where the list of a signal ends, and the counts
+stay complete. A structure or array with more than 64 values is shown by its size. A whole number beyond $2^{53}-1$ is a decimal
+string, because a browser would round it.
+
+## Identity of a calculation
+
+The input hash covers the built program with its line numbers, the events in engine values, period, duration, detail start, process
+and engine. Renaming a tag, moving a symbol or renaming the study does not make a result stale. Changing a value, a time or the
+program does. The API and `qe automation run` build the run with the same function (`qe_plc.run.prepare`), so both give the same hash.
+
+A replay takes the inputs stored with a run, calculates again and compares every value, detailed scans included.
+
+## Command line
+
+```
+qe automation check <project-folder>
+qe automation run <project-folder> --study start --out out --report-format pdf
+```
+
+Exit codes: 0 every scan completed, 1 the program stopped with a fault, 2 invalid input or a report that could not be written.
