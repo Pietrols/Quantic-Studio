@@ -27,23 +27,29 @@ export interface ProtectionCommandV1 {
        * End of the element where the device sits
        */
       side: "from" | "to" | "hv" | "lv" | "tv" | "bus";
+      /**
+       * Overcurrent curve, or null for a relay without a phase overcurrent element
+       */
       curve:
-        | "iec_standard_inverse"
-        | "iec_very_inverse"
-        | "iec_extremely_inverse"
-        | "iec_long_time"
-        | "ieee_moderately_inverse"
-        | "ieee_very_inverse"
-        | "ieee_extremely_inverse"
-        | "definite_time";
+        | (
+            | "iec_standard_inverse"
+            | "iec_very_inverse"
+            | "iec_extremely_inverse"
+            | "iec_long_time"
+            | "ieee_moderately_inverse"
+            | "ieee_very_inverse"
+            | "ieee_extremely_inverse"
+            | "definite_time"
+          )
+        | null;
       /**
-       * Setting current on the primary side
+       * Setting current on the primary side, or null without the element
        */
-      pickup_a: number;
+      pickup_a: number | null;
       /**
-       * Time multiplier (IEC), time dial (IEEE), or seconds for definite time
+       * Time multiplier (IEC), time dial (IEEE), or seconds for definite time; null without the element
        */
-      time_setting: number;
+      time_setting: number | null;
       /**
        * Instantaneous element on the primary side, or null
        */
@@ -78,6 +84,248 @@ export interface ProtectionCommandV1 {
          */
         instantaneous_a: number | null;
       } | null;
+      /**
+       * Distance element with mho zones, or null
+       */
+      distance?: {
+        /**
+         * Angle of the reach, usually the angle of the positive-sequence impedance of the line
+         */
+        line_angle_degree: number;
+        /**
+         * Residual compensation (Z0 - Z1) / (3 Z1), magnitude
+         */
+        k0_magnitude: number;
+        /**
+         * Residual compensation, angle
+         */
+        k0_degree: number;
+        /**
+         * @minItems 1
+         * @maxItems 5
+         */
+        zones:
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ];
+      } | null;
     },
     ...{
       id: string;
@@ -90,23 +338,29 @@ export interface ProtectionCommandV1 {
        * End of the element where the device sits
        */
       side: "from" | "to" | "hv" | "lv" | "tv" | "bus";
+      /**
+       * Overcurrent curve, or null for a relay without a phase overcurrent element
+       */
       curve:
-        | "iec_standard_inverse"
-        | "iec_very_inverse"
-        | "iec_extremely_inverse"
-        | "iec_long_time"
-        | "ieee_moderately_inverse"
-        | "ieee_very_inverse"
-        | "ieee_extremely_inverse"
-        | "definite_time";
+        | (
+            | "iec_standard_inverse"
+            | "iec_very_inverse"
+            | "iec_extremely_inverse"
+            | "iec_long_time"
+            | "ieee_moderately_inverse"
+            | "ieee_very_inverse"
+            | "ieee_extremely_inverse"
+            | "definite_time"
+          )
+        | null;
       /**
-       * Setting current on the primary side
+       * Setting current on the primary side, or null without the element
        */
-      pickup_a: number;
+      pickup_a: number | null;
       /**
-       * Time multiplier (IEC), time dial (IEEE), or seconds for definite time
+       * Time multiplier (IEC), time dial (IEEE), or seconds for definite time; null without the element
        */
-      time_setting: number;
+      time_setting: number | null;
       /**
        * Instantaneous element on the primary side, or null
        */
@@ -140,6 +394,248 @@ export interface ProtectionCommandV1 {
          * Instantaneous element for 3 I0, or null
          */
         instantaneous_a: number | null;
+      } | null;
+      /**
+       * Distance element with mho zones, or null
+       */
+      distance?: {
+        /**
+         * Angle of the reach, usually the angle of the positive-sequence impedance of the line
+         */
+        line_angle_degree: number;
+        /**
+         * Residual compensation (Z0 - Z1) / (3 Z1), magnitude
+         */
+        k0_magnitude: number;
+        /**
+         * Residual compensation, angle
+         */
+        k0_degree: number;
+        /**
+         * @minItems 1
+         * @maxItems 5
+         */
+        zones:
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ]
+          | [
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              },
+              {
+                /**
+                 * Forward looks into the element, reverse looks away from it
+                 */
+                direction: "forward" | "reverse";
+                /**
+                 * Reach in ohm on the primary side
+                 */
+                reach_ohm: number;
+                /**
+                 * Time of the zone, without the breaker
+                 */
+                time_s: number;
+              }
+            ];
       } | null;
     }[]
   ];
@@ -238,26 +734,48 @@ export const protectionCommandV1Schema = {
             "description": "End of the element where the device sits"
           },
           "curve": {
-            "enum": [
-              "iec_standard_inverse",
-              "iec_very_inverse",
-              "iec_extremely_inverse",
-              "iec_long_time",
-              "ieee_moderately_inverse",
-              "ieee_very_inverse",
-              "ieee_extremely_inverse",
-              "definite_time"
-            ]
+            "anyOf": [
+              {
+                "enum": [
+                  "iec_standard_inverse",
+                  "iec_very_inverse",
+                  "iec_extremely_inverse",
+                  "iec_long_time",
+                  "ieee_moderately_inverse",
+                  "ieee_very_inverse",
+                  "ieee_extremely_inverse",
+                  "definite_time"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Overcurrent curve, or null for a relay without a phase overcurrent element"
           },
           "pickup_a": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Setting current on the primary side"
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Setting current on the primary side, or null without the element"
           },
           "time_setting": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time"
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time; null without the element"
           },
           "instantaneous_a": {
             "anyOf": [
@@ -329,6 +847,76 @@ export const protectionCommandV1Schema = {
               }
             ],
             "description": "Earth-fault element, or null"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "line_angle_degree": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 90,
+                    "description": "Angle of the reach, usually the angle of the positive-sequence impedance of the line"
+                  },
+                  "k0_magnitude": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Residual compensation (Z0 - Z1) / (3 Z1), magnitude"
+                  },
+                  "k0_degree": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180,
+                    "description": "Residual compensation, angle"
+                  },
+                  "zones": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "direction": {
+                          "enum": [
+                            "forward",
+                            "reverse"
+                          ],
+                          "description": "Forward looks into the element, reverse looks away from it"
+                        },
+                        "reach_ohm": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "Reach in ohm on the primary side"
+                        },
+                        "time_s": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "Time of the zone, without the breaker"
+                        }
+                      },
+                      "required": [
+                        "direction",
+                        "reach_ohm",
+                        "time_s"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "line_angle_degree",
+                  "k0_magnitude",
+                  "k0_degree",
+                  "zones"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distance element with mho zones, or null"
           }
         },
         "required": [

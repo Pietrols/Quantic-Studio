@@ -64,7 +64,15 @@ export interface StudyResultV1 {
       name: string;
       x: number[];
       y: number[];
+      /**
+       * Single points instead of a line
+       */
+      points?: boolean;
     }[];
+    /**
+     * Both axes have the same scale, as in an R-X diagram
+     */
+    equal?: boolean;
   }[];
   limits_checked: boolean;
   violations: {
@@ -105,7 +113,7 @@ export interface StudyResultV1 {
       /**
        * Element of the relay that trips
        */
-      stage: "phase" | "earth";
+      stage: "phase" | "earth" | "zone_1" | "zone_2" | "zone_3" | "zone_4" | "zone_5";
       relay_s: number;
       open_s: number;
       /**
