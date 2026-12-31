@@ -185,7 +185,12 @@ def netlist(args):
             out, notes = write(json.loads(text))
         else:
             found = read(text, source.stem)
-            out, notes = json.dumps(found.model, indent=1) + "\n", found.notes
+            out, notes = json.dumps(found.model, indent=1) + "\n", list(found.notes)
+            # A model holds no study, and these two change its numbers without a word.
+            if found.temperature != 27.0:
+                notes.append((".temp", f"the model does not hold the temperature; run its studies with --temperature {found.temperature:g}"))
+            if any(s.get("start") == "given" for s in found.studies if s["study"] == "transient"):
+                notes.append(("UIC", "the model does not hold the kind of start; run it with --given-start"))
     except (OSError, ValueError) as exc:
         print(f"{source} cannot be read: {exc.message if isinstance(exc, CircuitError) else exc}", file=sys.stderr)
         return 2
