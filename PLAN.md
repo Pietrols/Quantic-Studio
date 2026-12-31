@@ -1435,6 +1435,56 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.67 A timeout test that does not depend on the speed of the machine
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: none
+Owned paths: `tests/integration/test_phase2_routing.py`, `docs/learning/worker-timeouts.md`
+
+Approved by Peter on 1 January 2027. `test_worker_timeout_kills_and_releases_slot` gives Python 0.05 s to start and answer. On a busy machine that is not enough, and a good commit turns red.
+
+1. Only the part that must run into the limit keeps the short limit. The part that must succeed gets a generous one.
+
+Acceptance:
+
+- `uv run pytest tests/integration/test_phase2_routing.py` passes 20 times in a row while every processor core is busy.
+- The test still fails when the runner does not release its slot after a timeout.
+
+Learning note: `docs/learning/worker-timeouts.md`
+
+Change record:
+
+### WP-3.68 Fuses and breakers from data sheet points
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.66
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-33-curves-from-points.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. Half of a plant is protected by fuses and moulded case breakers. Their curves are drawings in a data sheet, not formulas.
+
+Contract Change CC-33, additions only.
+
+1. A phase or earth element may have a curve of points (current in A, time in s) typed from a data sheet, with straight lines between them on logarithmic scales. No device data comes with the program.
+2. A device may have a second line of points for the end of clearing: melting and total clearing of a fuse, or the two edges of the band of a breaker. Then the device acts at the first line, the current stops at the second, and grading compares the slow edge of the near device with the fast edge of the far one.
+3. What must not trip: load points and lines that the protection has to let pass, such as the start of a motor (current and seconds) or the inrush of a transformer. The study checks every device against the ones given for its element and shows them in the chart.
+4. Dialog, chart, tables and reports show the same.
+
+Limits, stated in every result: let-through energy of current-limiting fuses below the shortest time in the data is not known; ambient temperature and preloading are left out.
+
+Acceptance:
+
+- Interpolation equals a hand calculation; at a point it gives the point; below the smallest current the device does not act.
+- A fuse behind a relay and a relay behind a fuse give the hand-worked margins, with the band on the right side.
+- A points curve sampled from a formula curve gives the same times and the same order of tripping as the formula.
+- A device that would trip during the start of a motor is named, one that lets it pass is not.
+- Browser journey: type a fuse, see the band in the chart, see that it saves the cable.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
