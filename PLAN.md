@@ -1375,6 +1375,35 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.65 Distance protection
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.64
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-31-distance-protection.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. Second of three steps of the protection work. A relay on the drawing may measure impedance: set its zones, put a fault along a line, and see in which zone the relay sees it and when it trips.
+
+Contract Change CC-31, additions only. A relay may hold a distance element with up to five zones, each with direction, reach in ohm on the primary side and time; line angle; residual compensation. A relay may do without the overcurrent element when it has another one.
+
+1. Engine: voltages of all sequences at every relay. Six loops, three between phases and three to earth with residual compensation k0 = (Z0 - Z1) / (3 Z1). Mho characteristic. Direction from the voltage before the fault, so that a fault right in front of or behind the relay is told apart.
+2. Zones are timers in the same run of events as the overcurrent elements, so mixed schemes work and backup is found in the same way.
+3. Results: measured resistance and reactance, loop, zone and time for each fault; an R-X diagram per relay with its zones, the line and the faults, drawn with equal axes.
+4. Dialog: zones can be filled from the data of the line by the rules of the Alstom guide, 80 percent and 120 percent, which the user can change. Times are always given by the user.
+
+Limits, stated in every result: all six loops measure without phase selection; load, transformer errors, power swings and parallel-line coupling are left out.
+
+Acceptance:
+
+- The measured impedance of a bolted fault at x percent of a line fed from one end is x percent of the line impedance for all fault types; behind a second source it shows the infeed error by hand calculation.
+- Faults at 79, 81, 119 and 121 percent fall in the right zone of a relay set to 80 and 120 percent; faults behind the relay never start a forward zone, also at zero distance.
+- Two lines in a row with distance relays trip in the right order; the last 20 percent of a line in zone 2 time.
+- Browser journey: a distance relay from the line data, a fault in zone 1 and one in zone 2, the R-X diagram.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
@@ -1716,6 +1745,35 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/plc-deadlines-and-watchdog.md`, explaining deadline, margin, budget and watchdog, why the watchdog is no safety function, and what a queue can and cannot repair.
+Change record: none
+
+### WP-5.13 Restart and retained values
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.11, WP-5.12
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-restart.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+A study of all tasks can switch the controller off and on again. A warm restart keeps the values that are marked `retain`, a cold restart keeps nothing. No contract changes: `retain` of tags and variables is in CC-22 already, restarts and kept values belong to the study. A study without restarts keeps its meaning and its results. Whether a real controller keeps a value also depends on its battery and its settings; nothing is claimed about one.
+
+1. Restart in a study: time, warm or cold, and how long the controller is off. Off means that no task runs, runs that had not ended are gone, and the contactors open. The world outside goes on.
+2. What is kept, per running program and tag: variables marked `retain` with everything inside them, such as a timer or a function block, as of the last completed run of their task. Everything else starts again with its start value.
+3. A controller that stopped by a fault or a watchdog goes on at its next restart. The result names each stop and each restart with its kind.
+4. The kept values of a run as a document with a version. Another study can begin with it as a warm start. A changed program takes what still fits, by name and type, and the result names what was new, gone or of another type. A damaged document, or one of an unknown version, is refused.
+5. Report, API, command line and screens show restarts, the time off, kept values and what did not fit.
+
+Acceptance:
+
+- Hand cases, warm and cold: a counter, a timer, an edge, a nested function block, an array, a structure, inputs and outputs, and tags with and without `retain`; two running copies of one program keep their own values.
+- Switched off in the middle of a run, at its end, with waiting tasks and queued events, during an event from outside, twice in a row, and after a fault and a watchdog.
+- A motor does not start by itself after a warm restart unless the program says so; a case where it does is shown and named.
+- A run that begins with the kept values of another run goes on like the restarted run would. A stored run calculates again to the same values.
+- Changed programs: a new, a removed and a renamed variable, another type, another function block, a structure with a new field. Damaged documents never raise an exception.
+- Without restarts, results are the same as before, value by value.
+- A browser journey marks a variable, sees its value after a warm and a cold restart, and starts another study with the kept values.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-restart-and-retain.md`, explaining memory of a controller, warm and cold restart, what to retain and what never to retain, and why a machine must not start by itself.
 Change record: none
 
 ---
@@ -2243,7 +2301,7 @@ Authorized by Peter on 2026-12-31: build WP-6.04, WP-6.07, WP-6.08 and WP-6.09, 
 Status: [ ] Not started
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.02, WP-6.03, WP-5.03
-Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `tools/ci/check_repository.py` (the API may use the circuit engine, as it may use the other engines), `pyproject.toml`, `uv.lock`
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `tools/ci/check_repository.py` and `tools/ci/tests/test_guards.py` (the API may use the circuit engine, as it may use the other engines), `pyproject.toml`, `uv.lock`
 
 A project holds circuits: `circuits.json` with models and drawings of CC-24. A run of one circuit goes through the `/api/v1` jobs and the result store, with progress, cancel, input hash and paged waveforms.
 
@@ -2262,4 +2320,32 @@ Acceptance:
 - Measurements over a page range equal those from the file.
 
 Learning note: `docs/learning/circuit/simulation-in-the-workbench.md`
+Change record: none
+
+### WP-6.07 Block diagram editor
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.04, WP-5.04
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/circuits.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/store.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`
+
+A view "Circuits" in the workbench: draw a control loop from an empty sheet, give every block its values, save it, and see what is still missing at the block itself.
+
+1. Circuits of the project in the tree: new, rename, copy, delete. The document `circuits.json` takes part in save, undo, redo and the question about unsaved changes like every other document.
+2. Library with search over names and equations, by group, from the engine's catalogue. Place a block by a click, by dragging, or with the keyboard.
+3. Drawing: connect an output with one or more inputs, routes with right angles, branch points, move, turn, mirror, name, copy and paste, delete. A block whose number of inputs follows from a field changes its ports, and lines to a port that is gone are named before they go.
+4. Dialog on double click: fields with unit, limits and help of the engine, expressions with parameters of the circuit, the equation of the block, and a tab with the same data as JSON.
+5. Parameters of the circuit and settings of the solver in dialogs of their own.
+6. The draft is checked a moment after each change. A problem is written at its block, in a list, and in the output window, and leads to its field.
+7. Every step can be done with the keyboard alone.
+
+Acceptance:
+
+- The servo loop of `examples/circuit/` drawn from an empty sheet has the same input hash as the example, saved by the browser.
+- Undo and redo restore model and drawing together. Moving or turning a block does not change the model.
+- An output cannot be joined to an output, nor two outputs to one input, and the reason is said.
+- The same loop drawn with the keyboard alone in an end-to-end test.
+- No blue hue, no information by colour alone, every field with its unit, every control with a name.
+
+Learning note: `docs/learning/circuit/block-diagram-editor.md`
 Change record: none
