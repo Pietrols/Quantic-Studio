@@ -2383,7 +2383,7 @@ Change record: none
 
 ### WP-6.08 Scope and signal viewer
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 5e357be | 2027-01-01
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.03, WP-6.04, WP-6.07
 Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/scope.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`
