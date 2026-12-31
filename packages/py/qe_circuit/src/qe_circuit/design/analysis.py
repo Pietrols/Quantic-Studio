@@ -6,7 +6,9 @@ import math
 import numpy as np
 from scipy import linalg, optimize
 
-from .linear import LTI, _number, _whole, fault, takes, tick
+from qe_circuit.arguments import number, whole
+
+from .linear import LTI, fault, takes, tick
 
 MAX_SAMPLES, MAX_VALUES = 200_000, 4_000_000
 
@@ -373,10 +375,10 @@ def _time_axis(g, stop, points):
         slow = rate[rate > 1e-9 * max(size.max(initial=0), 1e-300)]
         stop = 8 / slow.min() if slow.size and (rate > -1e-9).all() else 10 / size[size > 0].min(initial=1.0) if size.size and size.any() else 1.0
         stop += g.delay
-    points = _whole(points)
+    points = whole(points)
     if points is None or points < 2:
         fault("The number of points must be a whole number from 2 on", "RESPONSE_LENGTH")
-    stop = _number(stop)
+    stop = number(stop)
     if stop is None or stop < 0:
         fault("The end of the response must be a time from 0 on", "RESPONSE_LENGTH")
     count = math.floor(stop / g.dt + 1e-9) + 1 if g.dt else points

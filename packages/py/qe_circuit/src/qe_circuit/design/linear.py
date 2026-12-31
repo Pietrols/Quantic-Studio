@@ -6,15 +6,13 @@ accuracy says so in `warnings`. Dead time is kept exact beside the matrices and 
 """
 from __future__ import annotations
 
-import functools
-import inspect
 import math
-import numbers
 from contextvars import ContextVar
 
 import numpy as np
 from scipy import linalg
 
+from qe_circuit.arguments import KINDS, array, checked
 from qe_circuit.errors import CircuitError
 
 # The command window puts its counter here, so that long work inside one command still meets the limits of the window.
@@ -32,73 +30,7 @@ def fault(message, code="LINEAR_SYSTEM"):
     raise CircuitError(code, message, "system", "$", "design")
 
 
-# ---- what a function takes ----------------------------------------------------------------------------------------------------
-
-
-def _number(value, finite=True):
-    if isinstance(value, np.ndarray) and value.size == 1:
-        value = value.item()
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
-        return None
-    value = float(value)
-    return value if math.isfinite(value) or not finite else None
-
-
-def _whole(value):
-    value = _number(value)
-    return int(value) if value is not None and value == int(value) else None
-
-
-def _array(value, kind=float):
-    if isinstance(value, (str, bytes, dict)) or value is None:
-        return None
-    out = np.asarray(value)
-    if out.dtype.kind not in ("biufc" if kind is complex else "biuf"):      # texts, objects and numbers beyond the range are none of these
-        out = np.asarray(value, dtype=kind) if out.dtype == object and all(isinstance(v, numbers.Real) for v in out.ravel()) else None
-    return None if out is None or not np.isfinite(out).all() else out.astype(kind)
-
-
-TAKES = {
-    "system": (lambda v: v if isinstance(v, LTI) else None, "a linear system, made with tf, ss or zpk"),
-    "path": (lambda v: v if isinstance(v, LTI) else _array(v), "a linear system, a number or a matrix"),
-    "number": (_number, "a finite real number"),
-    "time": (lambda v: _number(v, False), "a real number"),
-    "whole": (_whole, "a whole number"),
-    "reals": (_array, "a matrix or list of finite real numbers"),
-    "roots": (lambda v: _array(v, complex), "a list of finite numbers"),
-    "text": (lambda v: v if isinstance(v, str) else None, "a text"),
-}
-
-
-def takes(**kinds):
-    """Checks the values that a function is given before it calculates with them. None is allowed where it is the default.
-
-    What still divides by zero or leaves the range of numbers inside is told as such, and never as an exception of Python."""
-    def wrap(function):
-        signature = inspect.signature(function)
-
-        @functools.wraps(function)
-        def checked(*args, **named):
-            given = signature.bind(*args, **named)
-            for name, kind in kinds.items():
-                if name not in given.arguments or (given.arguments[name] is None and signature.parameters[name].default is None):
-                    continue
-                read, text = TAKES[kind]
-                try:
-                    value = read(given.arguments[name])
-                except (ValueError, TypeError, OverflowError):
-                    value = None
-                if value is None:
-                    fault(f"{function.__name__}: {name} must be {text}", "ARGUMENT")
-                given.arguments[name] = value
-            try:
-                return function(*given.args, **given.kwargs)
-            except ZeroDivisionError:
-                fault(f"{function.__name__} divides by zero with these values", "NOT_COMPUTABLE")
-            except (OverflowError, np.linalg.LinAlgError) as exc:
-                fault(f"{function.__name__} cannot be computed with these values: {exc}", "NOT_COMPUTABLE")
-        return checked
-    return wrap
+# ---- shapes ----------------------------------------------------------------------------------------------------------------
 
 
 def square(a):
@@ -382,6 +314,11 @@ def _sorted(values):
 def _trim(p):
     p = np.trim_zeros(np.atleast_1d(np.asarray(p, dtype=float)).ravel(), "f")
     return p if p.size else np.array([0.0])
+
+
+takes = checked("design")
+KINDS["system"] = (lambda v: v if isinstance(v, LTI) else None, "a linear system, made with tf, ss or zpk")
+KINDS["path"] = (lambda v: v if isinstance(v, LTI) else array(v), "a linear system, a number or a matrix")
 
 
 def _system(value, like):
