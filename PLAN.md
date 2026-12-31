@@ -2460,3 +2460,29 @@ Acceptance:
 
 Learning note: `docs/learning/circuit/schematic-editor.md`
 Change record: none
+
+### WP-6.26 Virtual instruments
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.08, WP-6.24, WP-6.25
+Owned paths: `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `tests/integration/circuit/**`, `examples/circuit_filter/**`, `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/instruments.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/sources/entries/**`
+
+Instruments that are parts of the drawing: placed, joined and read like those on a bench, with the load that a real one puts on the circuit.
+
+1. Voltmeter and ammeter with inner resistance and capacitance, oscilloscope with up to four channels, signal generator with output resistance, power meter, Bode plotter.
+2. Loading is part of the calculation and can be switched off for each instrument, so that both answers can be compared. Usual values carry their source.
+3. Two ways to measure: at rest, and over a run. Over a run: mean, effective value, frequency and peak to peak over the last whole periods, so that the beginning does not count; the power meter also gives active power, apparent power and power factor.
+4. Bode plotter: size and phase of the answer over frequency, with the corner frequencies.
+5. Readings stand beside the instrument on the sheet, and on a page with all instruments. They are marked as old as soon as the circuit changes.
+
+Acceptance:
+
+- A voltmeter of 10 megohm on a divider of two resistors of 10 megohm reads a third and not a half of the voltage; without loading it reads the half.
+- Power, power factor and frequency of a resistor with a coil at 50 Hz equal the closed formulas, whatever the beginning of the run was.
+- The corner frequency of a low pass equals 1 / (2 pi R C), and with the load of the plotter the value of the loaded circuit.
+- An instrument without a circuit, or a study that does not suit the circuit, is refused with the name of the element.
+- Browser and terminal give the same readings; end-to-end test with keys alone.
+
+Learning note: `docs/learning/circuit/virtual-instruments.md`
+Change record: none
