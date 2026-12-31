@@ -3,7 +3,6 @@ import math
 import numpy as np
 import pytest
 from circuit_models import model, simulate, system
-
 from qe_circuit import CircuitError, compile_model
 
 

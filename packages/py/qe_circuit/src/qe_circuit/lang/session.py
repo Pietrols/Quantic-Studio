@@ -15,9 +15,12 @@ from scipy import linalg
 from qe_circuit.errors import CircuitError
 
 from .evaluate import (
+    CONSTANTS,
     FUNCTIONS,
     MAX_ELEMENTS,
     LanguageError,
+    _count,
+    _plain,
     binary,
     dense,
     index,
@@ -30,7 +33,6 @@ from .evaluate import (
     simplify,
     truth,
 )
-from .evaluate import CONSTANTS, _count, _plain
 from .program import parse_program
 
 MAX_CALLS, MAX_OUTPUTS, MAX_TEXT = 60, 2000, 200_000

@@ -7,9 +7,25 @@ from pathlib import Path
 import numpy as np
 import pytest
 from circuit_models import model, simulate, system
-
 from qe_circuit import CircuitError
-from qe_circuit.design import LTI, bandwidth, bode, c2d, d2c, feedback, frequency_response, impulse, margins, nyquist, root_locus, series, ss, step, tf, zpk
+from qe_circuit.design import (
+    LTI,
+    bandwidth,
+    bode,
+    c2d,
+    d2c,
+    feedback,
+    frequency_response,
+    impulse,
+    margins,
+    nyquist,
+    root_locus,
+    series,
+    ss,
+    step,
+    tf,
+    zpk,
+)
 from qe_circuit.design import methods as m
 from qe_circuit.design.analysis import breakaway, closed_loop_stable, encirclements
 from qe_circuit.design.linear import pade
