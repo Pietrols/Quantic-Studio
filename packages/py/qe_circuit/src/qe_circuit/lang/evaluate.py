@@ -11,7 +11,7 @@ import numpy as np
 
 from .parser import LanguageError
 
-MAX_ELEMENTS = 4_000_000
+MAX_ELEMENTS, MAX_DENSE = 4_000_000, 1000
 CONSTANTS = {"pi": math.pi, "e": math.e, "true": True, "false": False, "inf": math.inf, "Inf": math.inf, "eps": 2.0**-52,
              "i": 1j, "j": 1j, "nan": math.nan, "NaN": math.nan}
 
@@ -60,6 +60,7 @@ def _elementwise(name, function):
             fits = all(x == y or 1 in (x, y) for x, y in zip(a.shape, b.shape, strict=True))
             if not fits:
                 raise LanguageError(f"Sizes {_size(a)} and {_size(b)} do not fit operator {name!r}", position)
+            _fits(max(a.shape[0], b.shape[0]), max(a.shape[1], b.shape[1]), position)
         return function(a, b)
     return run
 
@@ -106,12 +107,25 @@ def solve(a, b, position=(1, 1)):
     a, b = matrix(a), matrix(b)
     if a.shape[0] != b.shape[0]:
         raise LanguageError(f"Sizes {_size(a)} and {_size(b)} do not fit a division", position)
+    dense(a, position)
     if a.shape[0] != a.shape[1]:
         return np.linalg.lstsq(a, b, rcond=None)[0]
     scale = np.abs(a).max(axis=1, keepdims=True)
     if not a.size or not scale.all() or np.linalg.cond(a / scale) > 1 / np.finfo(float).eps:
         raise LanguageError("The matrix is singular", position, "SINGULAR")
     return np.linalg.solve(a, b)
+
+
+def dense(a, position=(1, 1)):
+    """Work that grows with the cube of the size cannot be stopped half way, so the size has a limit."""
+    if min(a.shape, default=0) > MAX_DENSE:
+        raise LanguageError(f"This operation takes matrices up to {MAX_DENSE} by {MAX_DENSE}", position, "SIZE_LIMIT")
+    return a
+
+
+def _fits(rows, columns, position):
+    if rows * columns > MAX_ELEMENTS:
+        raise LanguageError(f"The result would have more than {MAX_ELEMENTS} elements", position)
 
 
 def binary(op, a, b, position=(1, 1)):
@@ -122,15 +136,17 @@ def binary(op, a, b, position=(1, 1)):
         if op == "*" and both:
             if a.shape[1] != b.shape[0]:
                 raise LanguageError(f"Sizes {_size(a)} and {_size(b)} do not fit a matrix product", position)
+            _fits(a.shape[0], b.shape[1], position)
             return simplify(_plain(a) @ _plain(b))
         if op == "/" and is_matrix(b):
             return simplify(solve(_plain(b).T, _plain(matrix(a)).T, position).T)
         if op == "\\" and is_matrix(a):
             return simplify(solve(_plain(a), _plain(matrix(b)), position))
         if op == "^" and (is_matrix(a) or is_matrix(b)):
-            if is_matrix(b) or b != int(np.real(b)) or a.shape[0] != a.shape[1]:
+            if is_matrix(b) or not np.isfinite(b) or b != int(np.real(b)) or a.shape[0] != a.shape[1]:
                 raise LanguageError("A matrix power needs a square matrix and a whole exponent", position)
             base = a if b >= 0 else solve(a, np.eye(len(a)), position)
+            dense(a, position)
             return simplify(np.linalg.matrix_power(_plain(base), abs(int(b))))
         name = {"*": ".*", "/": "./", "\\": ".\\", "^": ".^"}.get(op, op)
         try:
@@ -278,6 +294,7 @@ def make_range(first, step, last, position):
 def join(rows, position):
     if not rows:
         return np.zeros((0, 0))
+    _fits(sum(matrix(numeric(c, position)).size for row in rows for c in row), 1, position)
     try:
         parts = [np.hstack([m for m in (matrix(numeric(c, position)) for c in row) if m.size or len(row) == 1]) for row in rows]
         return simplify(np.vstack([p for p in parts if p.size or len(parts) == 1]))
@@ -296,7 +313,7 @@ def selection(node, size, compute, position):
             raise LanguageError(f"Index beyond the {size} elements", position, "INDEX")
         return np.flatnonzero(array.ravel(order="F"))
     whole = np.round(np.real(array))
-    if np.any(whole != array) or np.any(whole < 1):
+    if np.any(whole != array) or np.any(whole < 1) or np.any(whole > 1e15):
         raise LanguageError("An index must be a whole number from 1", position, "INDEX")
     return whole.ravel(order="F").astype(int) - 1
 

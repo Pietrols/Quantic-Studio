@@ -54,5 +54,10 @@ never means the same as another product. No commercial program was run.
 | Nine drive levels of a logic pin | planned | 6.35 |
 | Logic families as thresholds, resistances and edge times | planned | 6.37 |
 | Firmware loaded before reset, clock and pins as run inputs | planned | 6.39 |
+| Subsystems that run on a condition, with a declared rule for their states | supported | 6.14 |
+| Dead time that keeps jumps | supported | 6.14 |
+| Linear model between two lines of a drawing, with the blocks that have none named | supported | 6.18 |
+| Script language without access to the computer | supported | 6.20 |
+| Import of scripts of another product | missing | the language is familiar, not compatible; unknown commands are named |
 | Units through long expressions | missing | recorded in the specification, section 8 |
 | Code generation, real-time run | deferred | outside Phase 6 |

@@ -15,7 +15,7 @@ TOKEN = re.compile(r"""
   | (?P<number>(?:\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[ij]?(?![A-Za-z_0-9]))
   | (?P<name>[A-Za-z][A-Za-z0-9_]*)
   | (?P<string>"(?:[^"\n]|"")*")
-  | (?P<op>\.\*|\./|\.\\|\.\^|\.'|==|~=|!=|<=|>=|&&|\|\||[-+*/\\^'()\[\],;:=<>&|~.!])
+  | (?P<op>\.\*|\./|\.\\|\.\^|\.'|==|~=|!=|<=|>=|&&|\|\||[-+*/\\^'()\[\],;:=<>&|~.!@])
 """, re.VERBOSE)
 KEYWORDS = {"if", "elseif", "else", "end", "for", "while", "break", "continue", "function", "return"}
 BINARY = [["||"], ["&&"], ["|"], ["&"], ["==", "~=", "<", "<=", ">", ">="], [":"], ["+", "-"], ["*", "/", "\\", ".*", "./", ".\\"]]
@@ -202,8 +202,29 @@ class Parser:
             return ("group", position, inner)
         if self.at("["):
             return self.matrix_literal()
+        if self.at("@"):
+            return self.handle()
         found = {"eof": "the end of the text", "newline": "the end of the line"}.get(kind, repr(value))
         raise LanguageError(f"Expected a value, found {found}", position)
+
+    def handle(self):
+        """@name, or @(x, y) expression with the variables of this moment."""
+        position = self.expect("@")[2]
+        if self.token[0] == "name":
+            return ("handle", position, None, self.take()[1])
+        self.expect("(")
+        names = []
+        while not self.at(")"):
+            if self.token[0] != "name":
+                raise LanguageError("Expected a name", self.token[2])
+            names.append(self.take()[1])
+            if not self.at(")"):
+                self.expect(",")
+        self.expect(")")
+        matrix, self.matrix = self.matrix, 0
+        body = self.expression()
+        self.matrix = matrix
+        return ("handle", position, tuple(names), body)
 
     def matrix_literal(self):
         position = self.expect("[")[2]
