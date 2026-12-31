@@ -2263,3 +2263,31 @@ Acceptance:
 
 Learning note: `docs/learning/circuit/simulation-in-the-workbench.md`
 Change record: none
+
+### WP-6.07 Block diagram editor
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.04, WP-5.04
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/circuits.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/store.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`
+
+A view "Circuits" in the workbench: draw a control loop from an empty sheet, give every block its values, save it, and see what is still missing at the block itself.
+
+1. Circuits of the project in the tree: new, rename, copy, delete. The document `circuits.json` takes part in save, undo, redo and the question about unsaved changes like every other document.
+2. Library with search over names and equations, by group, from the engine's catalogue. Place a block by a click, by dragging, or with the keyboard.
+3. Drawing: connect an output with one or more inputs, routes with right angles, branch points, move, turn, mirror, name, copy and paste, delete. A block whose number of inputs follows from a field changes its ports, and lines to a port that is gone are named before they go.
+4. Dialog on double click: fields with unit, limits and help of the engine, expressions with parameters of the circuit, the equation of the block, and a tab with the same data as JSON.
+5. Parameters of the circuit and settings of the solver in dialogs of their own.
+6. The draft is checked a moment after each change. A problem is written at its block, in a list, and in the output window, and leads to its field.
+7. Every step can be done with the keyboard alone.
+
+Acceptance:
+
+- The servo loop of `examples/circuit/` drawn from an empty sheet has the same input hash as the example, saved by the browser.
+- Undo and redo restore model and drawing together. Moving or turning a block does not change the model.
+- An output cannot be joined to an output, nor two outputs to one input, and the reason is said.
+- The same loop drawn with the keyboard alone in an end-to-end test.
+- No blue hue, no information by colour alone, every field with its unit, every control with a name.
+
+Learning note: `docs/learning/circuit/block-diagram-editor.md`
+Change record: none
