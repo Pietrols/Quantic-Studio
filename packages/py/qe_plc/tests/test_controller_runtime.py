@@ -382,3 +382,11 @@ def test_the_kind_decides_the_fields_of_a_study():
     for change in ({"instance_id": "i1"}, {"kind": "scan"}):
         assert [d.code for d in validate_automation({**document, "studies": [{**study(), **change}]}) if d.severity == "error"] == ["SCHEMA_INVALID"]
     assert R.check_document(document) == []
+
+
+@pytest.mark.parametrize("order,at", [(["C", "B", "A"], 300), (["A", "B", "C"], 200)])
+def test_the_exercise_of_the_learning_note(order, at):
+    units = [program(name, "Y := X;", In_X="INT", Out_Y="INT") for name in "ABC"]
+    links = {"A/X": "Sensor", "A/Y": "X1", "B/X": "X1", "B/Y": "Y1", "C/X": "Y1", "C/Y": "Valve"}
+    _, trace, _ = R.run_study(model(units, links, dict.fromkeys(("Sensor", "X1", "Y1", "Valve"), "INT"), order=order, period=50), study(events=[event(120, "t-Sensor", 7)]))
+    assert signals(trace)["Valve"] == [[0, 0], [at, 7]]
