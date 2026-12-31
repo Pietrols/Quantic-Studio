@@ -154,3 +154,23 @@ def test_a_pulse_with_more_periods_than_steps_is_refused(tmp_path):
     begin = time.monotonic()
     r = transient(m, tmp_path)
     assert time.monotonic() - begin < 1 and r["diagnostics"][0]["code"] == "RUN_TOO_LONG" and "period" in r["diagnostics"][0]["message"]
+
+
+@pytest.mark.parametrize("solver", [-1.0, {"method": 0, "stop_s": 8}, {"method": [], "stop_s": 8}])
+def test_the_terminal_refuses_a_damaged_solver_with_a_valid_result(tmp_path, capsys, solver):
+    m = json.loads((EXAMPLES / "servo-position-loop.json").read_text()) | {"solver": solver}
+    (tmp_path / "m.json").write_text(json.dumps(m))
+    assert main(["run", str(tmp_path / "m.json"), "--out", str(tmp_path / "out")]) == 1
+    out = capsys.readouterr()
+    assert "error" in out.err and "Traceback" not in out.err
+    r = json.loads((tmp_path / "out" / "result.json").read_text())
+    assert validate_result(r) == [] and r["status"] == "failed" and r["diagnostics"]
+
+
+def test_a_run_of_exactly_the_allowed_steps_is_not_refused(tmp_path):
+    """1 / 0.1 and 3 / 0.3 are not whole numbers in a computer; that must not cost a step."""
+    for k, (stop, step, limit) in enumerate(((1, 0.1, 10), (3, 0.3, 10), (0.7, 0.1, 7))):
+        m = model([("u", "constant", {}), ("x", "integrator", {}), ("s", "scope", {})], [("u", "x"), ("x", "s")], method="rk4", step_s=step, stop_s=stop, max_steps=limit)
+        r = transient(m, tmp_path / str(k))
+        assert r["status"] == "complete" and r["solver"]["steps"] == limit, r["diagnostics"]
+        assert transient(m | {"solver": m["solver"] | {"max_steps": limit - 1}}, tmp_path / f"{k}b")["diagnostics"][0]["code"] == "RUN_TOO_LONG"
