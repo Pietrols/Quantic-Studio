@@ -297,3 +297,18 @@ def test_sweeps_and_tolerance_studies_show_their_calculation():
     r = studies.tolerance(m, wants[:1], runs=50, limits=[(4.9, 5.1)])
     text = " ".join(f"{w['title']} {w['equation']} {w['substituted']} {w['result']}" for w in r["working"])
     assert validate_result(r) == [] and "nominal values" in text and "mean = sum(y) / n" in text and "R1 -5 %, R2 +5 % 5.25" in text and "of 50" in text
+
+
+def test_a_transistor_makes_the_same_noise_from_either_side():
+    """Drain and source are the same thing with other names. With them exchanged the noise, the region and the size of the current stay."""
+    def study(d, s, body, fields):
+        m = circuit([("VG", "voltage_source", {"dc": 2, "ac": 1}), ("V", "voltage_source", {"dc": 1}), ("R", "resistor", {"resistance": 1e4}), ("M", "mosfet", {"threshold": 0.7, "transconductance": 1e-4, **fields}), ("g", "ground", {})],
+                    ["VG.p M.g", "V.p R.p", f"R.n M.{d}", f"VG.n V.n M.{s} {body} g.t"], "R.i")
+        n = studies.noise(m, "n_2", "VG", [1e3, 1e4])
+        assert n["status"] == "complete", n["diagnostics"]
+        point = studies.operating_point(m)["values"]["devices"]["M"]
+        return next(x["share"] for x in n["values"]["shares"] if x["part"].startswith("M")), n["values"]["output_rms_v"], point
+    for fields in ({}, {"body_factor": 0.4, "surface_potential": 0.65}, {"threshold": 0.1}):
+        (one, all_one, a), (two, all_two, b) = study("d", "s", "M.b", fields), study("s", "d", "M.b", fields)
+        assert one > 0.01 and one == pytest.approx(two, rel=1e-6) and all_one == pytest.approx(all_two, rel=1e-6)
+        assert a["id_a"] == pytest.approx(-b["id_a"], rel=1e-6) and b["region"] == a["region"] + ", drain and source reversed" and a["threshold_v"] == pytest.approx(b["threshold_v"])
