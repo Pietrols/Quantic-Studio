@@ -1404,6 +1404,37 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.66 Directional and differential protection, damage curves
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.65
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-32-directional-differential.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. Third of three steps of the protection work.
+
+Contract Change CC-32, additions only.
+
+1. Directional elements: the phase and the earth element of a relay may look one way only, into the element or away from it, with a characteristic angle given by the user. Phase elements compare each phase current with the voltage between the two other phases, earth elements the residual current with the residual or the negative-sequence voltage. A dead voltage uses the value from before the fault.
+2. Differential zones: a line, a transformer or a busbar with the relays at all its ends. Difference and bias current of every phase, two slopes, smallest setting and time. For a transformer the ratio and the vector group are corrected and the zero sequence is taken out. A trip opens every end. The zone works in the same run of events, so its backup is found in the same way.
+3. Damage: a short-time withstand (current and seconds, given by the user) of a line or transformer as an I2t line in the time-current chart, and for every fault the heat that the element took until the fault was cleared against what it can take.
+4. Drawing, dialogs, tables and reports show the same.
+
+Limits, stated in every result: current transformer errors, inrush and charging current compensation are left out; a zone with a tap changer away from its middle position shows a real difference current.
+
+Acceptance:
+
+- Two parallel feeders with directional relays at the far ends trip only the faulty one, for all fault types; the same relays without direction trip both.
+- Direction is right in random networks for faults in front of and behind the relay, including zero distance.
+- The difference current of a healthy zone is zero for every fault outside it, for lines, busbars and transformers of every vector group in the network contract; for a fault inside it equals the fault current by hand calculation.
+- The bias characteristic equals a hand calculation on both slopes and at the corner.
+- The heat of a fault that is cleared in steps equals the sum of I2t worked by hand.
+- Browser journey: directional relays on parallel feeders; a differential zone on a transformer with one fault inside and one outside.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
