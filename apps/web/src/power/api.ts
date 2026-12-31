@@ -70,6 +70,7 @@ export type Reading = {
   step: { final: number; overshoot_percent: number | null; peak: number | null; peak_time_s: number | null; rise_time_s: number | null; settling_time_s: number | null } | null;
   at: { t: number; before: number | null; after: number | null }[];
 };
+export type BillRow = { quantity: number; names: string[]; title: string; type: string; value: string; name: string; tolerance: number; fields: string };
 export type Same = { same: boolean; differences: { where: string; stored: unknown; now: unknown }[] };
 export type CircuitRun = { envelope: Envelope; result: SimulationResultV1 | null; waveforms: { signals: { label: string; source: string; unit: string }[]; rows: number; status: string; start_s: number | null; stop_s: number | null } | null; freshness: "current" | "stale" };
 type Found = { total: number; rows: { name: string; watt: number; note: string }[] };
@@ -119,6 +120,8 @@ const query = (rows: [string, string | number | null | undefined][]) => rows.fil
 const circuits = {
   elements: () => call<{ elements: CircuitKind[] }>("/circuits/elements"),
   ports: (model: CircuitModel, elements: CircuitElement[]) => call<{ ports: CircuitPort[][] }>("/circuits/ports", "POST", { model, elements }),
+  bill: (model: CircuitModel) => call<{ parts: BillRow[] }>("/circuits/bill", "POST", { model }),
+  billFile: async (model: CircuitModel) => (await send("/circuits/bill?format=csv", "POST", { model })).blob(),
   check: (name: string, data: CircuitsDoc) => call<{ circuits: { id: string; ports: Record<string, Record<string, CircuitPort[]>>; diagnostics: Diagnostic[] }[]; diagnostics: Diagnostic[] }>(`/projects/${p(name)}/circuits/check`, "POST", { data }),
   run: (name: string, circuit_id: string, etag: string) => call<{ run_id: string }>(`/projects/${p(name)}/circuits/runs`, "POST", { circuit_id, etag }),
   runs: (name: string, circuit: string) => call<{ runs: { envelope: Envelope; freshness: string }[] }>(runAt(name, circuit)),

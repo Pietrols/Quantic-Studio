@@ -1,5 +1,6 @@
 /** Where blocks, ports and lines are on the sheet. Pure functions in units of the drawing: one unit is one pixel at 100 %. */
-import { endKey, valueText, type Element, type End, type Port, type Sym, type System } from "./model";
+import { LOOKS, boxSides, isGate } from "./parts";
+import { endKey, labelled, valueText, type Sheet, type Element, type End, type Port, type Sym, type System } from "./model";
 
 export const GRID = 10, STUB = 20;
 export type Point = { x: number; y: number };
@@ -48,13 +49,23 @@ export function polynomial(value: unknown, variable: string, empty: string): str
   });
   return terms.length ? terms.map((t, k) => (k ? (t.sign ? " - " : " + ") : t.sign ? "-" : "") + t.text).join("") : "0";
 }
+/** A part without a symbol of its own: a box with its terminals by name. */
+export const isBox = (e: Element, ports: Port[]) => !LOOKS[e.type] && !isGate(e.type) && ports.some((p) => p.kind !== "input" && p.kind !== "output");
 const SHORT: Record<string, string> = { setpoint: "r", measurement: "y", row: "row", column: "col", control: "on" };
 /** Names written inside at the ports, where the place alone does not say which input is which. */
 export function portNames(e: Element, ports: Port[]): Map<string, string> {
+  if (isBox(e, ports)) return new Map(ports.map((p) => [p.id, p.id]));
   if (!["pid", "discrete_pid", "function", "subsystem", "lookup_table_2d", "switch"].includes(e.type) || ports.length < 3) return new Map();
   return new Map(ports.filter((p) => p.kind !== "output" || e.type === "subsystem").map((p) => [p.id, SHORT[p.id] ?? p.id]));
 }
 export function shapeOf(e: Element, ports: Port[], title: string): Shape {
+  const own = LOOKS[e.type];
+  if (own) return { w: own.w, h: own.h, round: false };
+  if (isGate(e.type)) return { w: 60, h: Math.max(40, even(20 * (ports.length - 1))), round: false };
+  if (isBox(e, ports)) {
+    const [left, right] = boxSides(ports), wide = (list: Port[]) => Math.max(0, ...list.map((p) => p.id.length)) * 6.5, text = faceText(e, title);
+    return { w: Math.max(80, even(wide(left) + wide(right) + 30), even(Math.min(150, 6.5 * text.length + 12))), h: Math.max(40, even(20 * Math.max(left.length, right.length) + 20)), round: false };
+  }
   const ins = ports.filter((p) => p.kind !== "output").length, outs = ports.filter((p) => p.kind === "output").length, rows = Math.max(ins, outs, 1);
   if (e.type === "sum" && ins <= 3) return { w: 40, h: 40, round: true };
   if (e.type === "mux") return { w: 20, h: Math.max(40, 20 * rows), round: false };
@@ -71,7 +82,11 @@ export function turned(p: Point, s: Pick<Sym, "rotation" | "mirrored">): Point {
 export function spotsOf(e: Element, ports: Port[], sym: Sym, title: string): Spot[] {
   const { w, h, round } = shapeOf(e, ports, title), ins = ports.filter((p) => p.kind !== "output"), outs = ports.filter((p) => p.kind === "output");
   const at = (p: Port, x: number, y: number, dx: number, dy: number): Spot => { const a = turned({ x, y }, sym), d = turned({ x: dx, y: dy }, sym); return { ...p, x: sym.x + a.x, y: sym.y + a.y, dx: d.x, dy: d.y }; };
-  const row = (k: number, n: number) => (k - (n - 1) / 2) * 20;
+  const row = (k: number, n: number) => (k - (n - 1) / 2) * 20, own = LOOKS[e.type];
+  if (own) return ports.map((p, k) => { const [px, py, dx, dy] = own.pins[p.id] ?? [-w / 2, row(k, ports.length), -1, 0]; return at(p, px, py, dx, dy); });
+  if (isGate(e.type)) { const inputs = ports.filter((p) => p.id !== "out"); return ports.map((p) => (p.id === "out" ? at(p, 30, 0, 1, 0) : at(p, -30, row(inputs.indexOf(p), inputs.length), -1, 0))); }
+  // The title of a box stands above its rows of terminals.
+  if (isBox(e, ports)) return boxSides(ports).flatMap((list, s) => list.map((p, k) => at(p, s ? w / 2 : -w / 2, row(k, Math.round((h - 20) / 20)) + 10, s ? 1 : -1, 0)));
   return [
     ...ins.map((p, k) => (round && k === 1 ? at(p, 0, h / 2, 0, 1) : round && k === 2 ? at(p, 0, -h / 2, 0, -1) : at(p, -w / 2, round ? 0 : row(k, ins.length), -1, 0))),
     ...outs.map((p, k) => at(p, w / 2, row(k, outs.length), 1, 0)),
@@ -110,7 +125,14 @@ const shared = ([a, b]: Leg, others: Leg[]) => others.reduce((sum, [c, d]) => {
 }, 0);
 /** A line with right angles from one port to another. Of the simple shapes the one that crosses the fewest blocks, lies on no other line, and is short. */
 export function route(from: Spot, to: Spot, blocks: Box[], own: Leg[] = [], others: Leg[] = []): Point[] {
-  const a = { x: from.x + from.dx * STUB, y: from.y + from.dy * STUB }, b = { x: to.x + to.dx * STUB, y: to.y + to.dy * STUB };
+  // Ports that stand close to each other get short leads, so that no wire has to go back.
+  const tries = Math.abs(from.x - to.x) + Math.abs(from.y - to.y) < 5 * STUB ? [STUB, 10, 0] : [STUB];
+  let best: Point[] = [], least = Infinity;
+  for (const stub of tries) { const found = attempt(from, to, blocks, own, others, stub, least - (stub < STUB && best.length ? 45 : 0)); if (found) { best = found.path; least = found.cost; } }
+  return best;
+}
+function attempt(from: Spot, to: Spot, blocks: Box[], own: Leg[], others: Leg[], stub: number, limit: number): { path: Point[]; cost: number } | null {
+  const a = { x: from.x + from.dx * stub, y: from.y + from.dy * stub }, b = { x: to.x + to.dx * stub, y: to.y + to.dy * stub };
   const near = blocks.filter((r) => r.x < Math.max(a.x, b.x) + 60 && r.x + r.w > Math.min(a.x, b.x) - 60);
   const xs = new Set([a.x, b.x, snap((a.x + b.x) / 2), ...near.flatMap((r) => [r.x - STUB, r.x + r.w + STUB])]), ys = new Set([a.y, b.y, snap((a.y + b.y) / 2), ...near.flatMap((r) => [r.y - STUB, r.y + r.h + STUB, r.y - 30, r.y + r.h + 30])]);
   // A track beside each of them, for when another line is already there.
@@ -118,7 +140,7 @@ export function route(from: Spot, to: Spot, blocks: Box[], own: Leg[] = [], othe
   const ways: Point[][] = [[{ x: b.x, y: a.y }], [{ x: a.x, y: b.y }], ...[...xs].map((x) => [{ x, y: a.y }, { x, y: b.y }]), ...[...ys].map((y) => [{ x: a.x, y }, { x: b.x, y }])];
   // The shortest first: as soon as the length alone costs more than the best, nothing better follows. Sharing its own line saves at most half of the length.
   const tried = ways.map((way) => { const path = tidy([from, a, ...way, b, to].map(({ x, y }) => ({ x, y }))); return { path, length: legs(path).reduce((n, [p, q]) => n + Math.abs(q.x - p.x) + Math.abs(q.y - p.y), 0) }; }).sort((p, q) => p.length - q.length);
-  let best: Point[] = [], least = Infinity;
+  let best: Point[] | null = null, least = limit;
   for (const { path, length } of tried) {
     if (length * (own.length ? 0.5 : 1) >= least) break;
     const all = legs(path);
@@ -128,11 +150,15 @@ export function route(from: Spot, to: Spot, blocks: Box[], own: Leg[] = [], othe
       const back = last && (leg[1].x - leg[0].x) * (last[1].x - last[0].x) + (leg[1].y - leg[0].y) * (last[1].y - last[0].y) < 0;
       cost += Math.abs(leg[1].x - leg[0].x) + Math.abs(leg[1].y - leg[0].y) + 30 + (back ? 4000 : 0) + 2000 * blocks.filter((r) => through(leg, r)).length + 40 * shared(leg, others) - 0.5 * shared(leg, own);
     }
+    // A line leaves and enters a port in its own direction, also with a short lead.
+    const first = all[0], last = all[all.length - 1];
+    if (!stub && first && last && ((first[1].x - first[0].x) * from.dx + (first[1].y - first[0].y) * from.dy <= 0 || (last[0].x - last[1].x) * to.dx + (last[0].y - last[1].y) * to.dy <= 0)) cost += 500;
     if (cost < least) { least = cost; best = path; }
   }
-  return best;
+  return best && { path: best, cost: least };
 }
-export type Wire = { line: string; from: End; to: End; path: Point[]; forks: Point[] };
+/** `net` says that the wire joins terminals and has no direction. */
+export type Wire = { line: string; from: End; to: End; path: Point[]; forks: Point[]; net?: boolean };
 /** The last point that a path has in common with lines drawn before: there the line branches. */
 export function fork(path: Point[], before: Leg[]): Point | null {
   let last: Point | null = null;
@@ -147,7 +173,29 @@ export function fork(path: Point[], before: Leg[]): Point | null {
   }
   return last;
 }
-export function wiresOf(system: System, spots: Map<string, Spot[]>, boxes: Map<string, Box>): Wire[] {
+/** The wires of a net: each terminal is led to the nearest one that is joined already, along wires that are there. */
+function netWires(id: string, ends: { e: End; spot: Spot }[], blocks: Box[], drawn: Leg[]): { wires: Wire[]; legs: Leg[] } {
+  const wires: Wire[] = [], own: Leg[] = [], far = (a: Spot, b: Spot) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y), touched = new Map<string, number>();
+  const inside = ends.slice(0, 1), rest = ends.slice(1);
+  while (rest.length) {
+    let best = [0, 0], least = Infinity;
+    rest.forEach((r, i) => inside.forEach((n, j) => { const d = far(r.spot, n.spot); if (d < least) { least = d; best = [i, j]; } }));
+    const [next] = rest.splice(best[0]!, 1), from = inside[best[1]!]!, path = route(from.spot, next!.spot, blocks, own, drawn), forks: Point[] = [], split = own.length ? fork(path, own) : null;
+    const start = `${from.spot.x},${from.spot.y}`, met = touched.get(start) ?? 0;
+    // A dot where three ways meet: a branch in the middle of a wire, or the second wire at one terminal.
+    if (split && (split.x !== from.spot.x || split.y !== from.spot.y)) forks.push(split); else if (met) forks.push({ x: from.spot.x, y: from.spot.y });
+    touched.set(start, met + 1); touched.set(`${next!.spot.x},${next!.spot.y}`, 1);
+    wires.push({ line: id, from: from.e, to: next!.e, path, forks, net: true });
+    own.push(...legs(path)); inside.push(next!);
+  }
+  return { wires, legs: own };
+}
+export type Label = { net: string; end: End; spot: Spot };
+/** Nets that are drawn as labels: one at each terminal. */
+export function labelsOf(system: System, sheet: Sheet, spots: Map<string, Spot[]>): Label[] {
+  return (system.nodes ?? []).flatMap((n) => (labelled(sheet, n.id) || n.terminals.length < 2 ? n.terminals.flatMap((end) => { const spot = spots.get(end.element)?.find((p) => p.id === end.port); return spot ? [{ net: n.id, end, spot }] : []; }) : []));
+}
+export function wiresOf(system: System, spots: Map<string, Spot[]>, boxes: Map<string, Box>, sheet?: Sheet): Wire[] {
   const blocks = [...boxes.values()], out: Wire[] = [], drawn: Leg[] = [];
   for (const line of system.lines ?? []) {
     const from = spots.get(line.from.element)?.find((p) => p.id === line.from.port), own: Leg[] = [];
@@ -161,6 +209,11 @@ export function wiresOf(system: System, spots: Map<string, Spot[]>, boxes: Map<s
     }
     drawn.push(...own);
   }
+  for (const node of system.nodes ?? []) {
+    if (sheet && labelled(sheet, node.id)) continue;
+    const ends = node.terminals.flatMap((e) => { const spot = spots.get(e.element)?.find((p) => p.id === e.port); return spot ? [{ e, spot }] : []; }), net = netWires(node.id, ends, blocks, drawn);
+    out.push(...net.wires); drawn.push(...net.legs);
+  }
   return out;
 }
 export const wireKey = (w: Wire) => endKey(w.to);
@@ -173,6 +226,8 @@ export function arrange(system: System, have: Sym[], size: (e: Element) => Shape
   if (!rest.length) return have;
   const next = new Map<string, string[]>(), column = new Map<string, number>(), open = new Set<string>();
   for (const l of system.lines ?? []) next.set(l.from.element, [...(next.get(l.from.element) ?? []), ...l.to.map((e) => e.element)]);
+  // A net has no direction: its first part comes before the others.
+  for (const n of system.nodes ?? []) if (n.terminals.length > 1) next.set(n.terminals[0]!.element, [...(next.get(n.terminals[0]!.element) ?? []), ...n.terminals.slice(1).map((e) => e.element).filter((id) => id !== n.terminals[0]!.element)]);
   const fed = new Set((system.lines ?? []).flatMap((l) => l.to.map((e) => e.element)));
   // Depth first gives the order; an end that is still open closes a loop.
   const order: string[] = [], back = new Set<string>();

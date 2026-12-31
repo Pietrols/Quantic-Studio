@@ -1,7 +1,8 @@
 /** The sheet: blocks, lines and ports. Everything the mouse can do here has a key as well. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { boundsOf, boxOf, pathText, snap, spotsOf, wireKey, wiresOf, type Box, type Point, type Spot } from "./geometry";
-import { endKey, systemOf, words, type End, type PortKind, type Sym } from "./model";
+import { LOOKS, isGate } from "./parts";
+import { boundsOf, boxOf, labelsOf, pathText, snap, spotsOf, wireKey, wiresOf, type Box, type Point, type Spot } from "./geometry";
+import { endKey, nodeAt, numbered, sheetOf, systemOf, valueLine, words, type End, type PortKind, type Sym } from "./model";
 import { Face } from "./Symbol";
 import { circ, useCircuits } from "./store";
 
@@ -11,7 +12,7 @@ type Drag = { kind: "move"; start: Point; dx: number; dy: number } | { kind: "bo
 const REACH = 14;
 
 export function Canvas() {
-  const { state } = useCircuits(), c = circ.circuit!, system = systemOf(c), svg = useRef<SVGSVGElement>(null);
+  const { state } = useCircuits(), c = circ.circuit!, system = circ.sheet, sheet = sheetOf(c, circ.system), svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag>(null), [held, setHeld] = useState<{ from: From; end: Point } | null>(null); // held: a port was clicked, the next click joins
   const symbols = circ.symbols(c), chosen = new Set(state.selected), marked = new Set(state.wires);
   const shown = drag?.kind === "move" ? symbols.map((s) => (chosen.has(s.element) ? { ...s, x: snap(s.x + drag.dx), y: snap(s.y + drag.dy) } : s)) : symbols;
@@ -24,15 +25,15 @@ export function Canvas() {
       spots.set(element.id, spotsOf(element, ports, sym, title));
       return [{ element, sym, title, ports }];
     });
-    return { rows, boxes, spots, wires: wiresOf(system, spots, boxes) };
-  }, [system, JSON.stringify(shown), state.ports, state.kinds]);
-  const { rows, boxes, spots, wires } = placed, driven = new Set(wires.map(wireKey)), used = new Set(wires.map((w) => endKey(w.from)));
+    return { rows, boxes, spots, wires: wiresOf(system, spots, boxes, sheet), labels: labelsOf(system, sheet, spots) };
+  }, [system, sheet.routes, JSON.stringify(shown), state.ports, state.kinds]);
+  const { rows, boxes, spots, wires, labels } = placed, driven = new Set([...wires.map(wireKey), ...labels.map((l) => endKey(l.end))]), used = new Set(wires.map((w) => endKey(w.from)));
 
   const whole = () => boundsOf([...boxes.values()]);
   const [view, setView] = useState<Box>(whole);
   // The sheet follows its contents until the user moves the view or draws.
   const fitted = useRef("");
-  useLayoutEffect(() => { const key = `${circ.id}|${state.kinds.length > 0}`; if (fitted.current !== key) { fitted.current = key; setView(whole()); } }, [c.model.model_id, state.kinds]);
+  useLayoutEffect(() => { const key = `${circ.id}/${circ.path.join("/")}|${state.kinds.length > 0}`; if (fitted.current !== key) { fitted.current = key; setView(whole()); } }, [c.model.model_id, circ.path.join("/"), state.kinds]);
   const zoom = (factor: number, at?: Point) => setView((v) => { const w = Math.min(Math.max(v.w * factor, 150), 40000), k = w / v.w, m = at ?? { x: v.x + v.w / 2, y: v.y + v.h / 2 }; return { x: m.x - (m.x - v.x) * k, y: m.y - (m.y - v.y) * k, w, h: v.h * k }; });
   const point = (e: { clientX: number; clientY: number }): Point => { const m = svg.current?.getScreenCTM?.(); return m ? { x: (e.clientX - m.e) / m.a, y: (e.clientY - m.f) / m.d } : { x: 0, y: 0 }; };
   useEffect(() => {
@@ -49,7 +50,7 @@ export function Canvas() {
     setView((v) => (box.x >= v.x && box.y >= v.y && box.x + box.w <= v.x + v.w && box.y + box.h + 20 <= v.y + v.h ? v : { ...v, x: box.x + box.w / 2 - v.w / 2, y: box.y + box.h / 2 - v.h / 2 }));
     if (!circ.state.dialog) svg.current?.querySelector<SVGGElement>(`[data-block="${CSS.escape(id)}"]`)?.focus();
   }, [state.focus, placed]);
-  useEffect(() => { setHeld(null); setDrag(null); }, [c.model.model_id]);
+  useEffect(() => { setHeld(null); setDrag(null); }, [c.model.model_id, circ.path.join("/")]);
 
   const capture = (e: PointerEvent) => svg.current?.setPointerCapture?.(e.pointerId);
   const portAt = (p: Point): Spot & End | null => {
@@ -62,8 +63,8 @@ export function Canvas() {
   const land = (from: From, at: Point): boolean => {
     const port = portAt(at);
     if (port && endKey(port) !== endKey(from)) { circ.join(from, { element: port.element, port: port.port, kind: port.kind }); return true; }
-    const wire = !port && from.kind === "input" ? wireAt(at) : undefined;
-    if (wire) { circ.join(from, { ...wire.from, kind: "output" }); return true; }
+    const wire = port ? undefined : wireAt(at);
+    if (wire && wire.net === (from.kind !== "input" && from.kind !== "output")) { circ.join(from, { ...wire.from, kind: spots.get(wire.from.element)!.find((s) => s.id === wire.from.port)!.kind }); return true; }
     return false;
   };
   const down = (e: PointerEvent, block?: string) => {
@@ -101,12 +102,16 @@ export function Canvas() {
     }
     setDrag(null);
   };
-  const open = (e: React.MouseEvent) => { const id = !state.placing && document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-block]")?.getAttribute("data-block"); if (id) circ.set({ dialog: { kind: "element", id } }); };
+  const open = (e: React.MouseEvent) => { const id = !state.placing && document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-block]")?.getAttribute("data-block"); if (id) { if (system.elements.find((x) => x.id === id)?.system) circ.enterSheet(id); else circ.set({ dialog: { kind: "element", id } }); return; } const wire = !state.placing && wireAt(point(e)); if (wire && wire.net) circ.set({ dialog: { kind: "net", ends: [wire.to] } }); };
   /** Keys that work on what is chosen, wherever the focus is on the sheet. */
   const common = (e: React.KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); circ.remove(); svg.current?.focus(); }
+    const far = e.shiftKey ? 50 : 10, step = { ArrowUp: [0, -far], ArrowDown: [0, far], ArrowLeft: [-far, 0], ArrowRight: [far, 0] }[e.key];
+    if (step && chosen.size) { e.preventDefault(); circ.move(chosen, step[0]!, step[1]!, `move ${[...chosen].join()}`); }
+    else if ((e.key === "F2" || (e.key === "Enter" && e.target === svg.current)) && state.selected.length === 1) { e.preventDefault(); circ.set({ dialog: { kind: "element", id: state.selected[0]! } }); }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); circ.remove(); svg.current?.focus(); }
     else if (e.key === "Escape") { setHeld(null); setDrag(null); circ.set({ placing: null, selected: [], wires: [] }); }
+    else if (e.key.toLowerCase() === "u" && circ.path.length) circ.open(circ.path.slice(0, -1));
     else if (e.key.toLowerCase() === "r") circ.turn("rotate");
     else if (e.key.toLowerCase() === "m") circ.turn("mirror");
   };
@@ -117,31 +122,39 @@ export function Canvas() {
     if (step) { e.preventDefault(); e.stopPropagation(); circ.move(chosen.has(id) ? chosen : new Set([id]), step[0]!, step[1]!, `move ${chosen.has(id) ? [...chosen].join() : sym.element}`); }
     else if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); own(); circ.set({ dialog: { kind: "element", id } }); }
     else if (e.key === " ") { e.preventDefault(); e.stopPropagation(); circ.set({ selected: chosen.has(id) ? state.selected.filter((s) => s !== id) : [...state.selected, id], wires: [] }); }
-    else if (e.key.toLowerCase() === "c") { e.preventDefault(); e.stopPropagation(); own(); const out = circ.ports(system.elements.find((x) => x.id === id)!).find((p) => p.kind === "output"); circ.set({ dialog: { kind: "connect", from: out ? { element: id, port: out.id } : null } }); }
+    else if (e.key.toLowerCase() === "c") { e.preventDefault(); e.stopPropagation(); own(); const all = circ.ports(system.elements.find((x) => x.id === id)!), out = all.find((p) => p.kind === "output") ?? all.find((p) => p.kind !== "input" && !nodeAt(system, { element: id, port: p.id })) ?? all.find((p) => p.kind !== "input"); circ.set({ dialog: { kind: "connect", from: out ? { element: id, port: out.id } : null } }); }
+    else if (e.key.toLowerCase() === "n") { const ends = circ.ports(system.elements.find((x) => x.id === id)!).filter((p) => p.kind !== "input" && p.kind !== "output").map((p) => ({ element: id, port: p.id })); if (ends.length) { e.preventDefault(); e.stopPropagation(); own(); circ.set({ dialog: { kind: "net", ends } }); } }
+    else if (e.key.toLowerCase() === "o") { e.stopPropagation(); circ.enterSheet(id); }
     else if (["Delete", "Backspace", "r", "m", "R", "M"].includes(e.key)) own();
   };
-  const problems = new Map<string, string[]>();
-  for (const p of circ.problems) if (p.element) problems.set(p.element, [...(problems.get(p.element) ?? []), p.message]);
+  const problems = new Map<string, string[]>(), faulty = new Set<string>();
+  for (const p of circ.problems) if (p.element) { problems.set(p.element, [...(problems.get(p.element) ?? []), p.message]); if (p.severity === "error") faulty.add(p.element); }
   const rubber = drag?.kind === "wire" ? drag : held && { from: held.from, end: held.end }, start = rubber && spots.get(rubber.from.element)?.find((s) => s.id === rubber.from.port), goal = rubber && portAt(rubber.end);
   const box = drag?.kind === "box" ? drag : null, percent = svg.current?.clientWidth ? Math.round((100 * Math.min(svg.current.clientWidth / view.w, svg.current.clientHeight / view.h))) : 100;
   return <div className={`canvas circuit${state.placing ? " drawing" : ""}`} onDragOver={(e) => { if (e.dataTransfer.types.includes(LIBRARY_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={(e) => { const type = e.dataTransfer.getData(LIBRARY_DRAG); if (type) { e.preventDefault(); circ.add(type, point(e), true); } }}>
-    <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} tabIndex={0} role="group" aria-label={`Sheet of ${c.model.name}`} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onDoubleClick={open} onKeyDown={common}>
+    <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} tabIndex={0} role="group" aria-label={`Sheet of ${c.model.name}${circ.path.map((p) => `, ${p}`).join("")}`} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onDoubleClick={open} onKeyDown={common}>
       <defs><pattern id="circuit-grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1" /><circle cx="20" cy="0" r="1" /><circle cx="0" cy="20" r="1" /><circle cx="20" cy="20" r="1" /></pattern></defs>
       <rect className="paper" x={view.x - view.w} y={view.y - view.h} width={3 * view.w} height={3 * view.h} fill="url(#circuit-grid)" />
       {rows.map(({ element: e, sym, title, ports }) => {
-        const b = boxes.get(e.id)!, own = spots.get(e.id)!, wrong = problems.get(e.id), below = !own.some((s) => s.dy > 0), above = !own.some((s) => s.dy < 0), text = e.name || e.id;
-        const name = e.type === "inport" || e.type === "outport" ? null : below ? { x: 0, y: b.h / 2 + 13, a: "middle" as const } : above ? { x: 0, y: -b.h / 2 - 5, a: "middle" as const } : { x: b.w / 2 - 4, y: b.h / 2 + 10, a: "start" as const };
-        return <g key={e.id} data-block={e.id} className={["block", chosen.has(e.id) && "selected", wrong && "wrong"].filter(Boolean).join(" ")} transform={`translate(${sym.x} ${sym.y})`} tabIndex={0} role="button" aria-pressed={chosen.has(e.id)}
-          aria-label={`${title} ${text}${wrong ? `, ${wrong.length} problem${wrong.length > 1 ? "s" : ""}: ${wrong.join("; ")}` : ""}`} onPointerDown={(x) => down(x, e.id)} onKeyDown={(x) => keys(x, e.id, sym)}>
-          <rect className="hit" x={-b.w / 2 - 5} y={-b.h / 2 - 5} width={b.w + 10} height={b.h + 10} /><Face element={e} ports={ports} sym={sym} title={title} />
+        const b = boxes.get(e.id)!, own = spots.get(e.id)!, wrong = problems.get(e.id), below = !own.some((s) => s.dy > 0), above = !own.some((s) => s.dy < 0), part = !!LOOKS[e.type] || isGate(e.type), text = part ? e.id : e.name || e.id, under = part ? valueLine(e, circ.kind(e.type).fields) : "", standing = !below || !above;
+        const name = e.type === "inport" || e.type === "outport" || e.type === "ground" ? null : part ? (standing ? { x: b.w / 2 + 5, y: under ? -2 : 4, a: "start" as const } : { x: 0, y: -b.h / 2 - 5, a: "middle" as const }) : below ? { x: 0, y: b.h / 2 + 13, a: "middle" as const } : above ? { x: 0, y: -b.h / 2 - 5, a: "middle" as const } : { x: b.w / 2 - 4, y: b.h / 2 + 10, a: "start" as const };
+        return <g key={e.id} data-block={e.id} className={["block", chosen.has(e.id) && "selected", wrong && (faulty.has(e.id) ? "wrong" : "doubt")].filter(Boolean).join(" ")} transform={`translate(${sym.x} ${sym.y})`} tabIndex={0} role="button" aria-pressed={chosen.has(e.id)}
+          aria-label={`${title} ${text}${under ? `, ${under}` : ""}${wrong ? `, ${wrong.length} ${faulty.has(e.id) ? "problem" : "warning"}${wrong.length > 1 ? "s" : ""}: ${wrong.join("; ")}` : ""}`} onPointerDown={(x) => down(x, e.id)} onKeyDown={(x) => keys(x, e.id, sym)}>
+          <rect className="hit" x={-b.w / 2 - 5} y={-b.h / 2 - 5} width={b.w + 10} height={b.h + 10} /><Face element={e} ports={ports} sym={sym} title={title} style={state.style} />
           {name && <text className="name" x={name.x} y={name.y} textAnchor={name.a}>{text}</text>}
-          {wrong && <g className="flag" transform={`translate(${b.w / 2} ${-b.h / 2})`}><circle r="8" /><text textAnchor="middle" y="4">!</text><title>{wrong.join("\n")}</title></g>}</g>;
+          {name && under && <text className="value" x={name.x} y={standing ? 11 : b.h / 2 + 13} textAnchor={name.a}>{under}</text>}
+          {wrong && <g className="flag" transform={`translate(${b.w / 2} ${-b.h / 2})`}>{faulty.has(e.id) ? <circle r="8" /> : <path d="M0-9L9 7H-9Z" />}<text textAnchor="middle" y="4.5">!</text><title>{wrong.join("\n")}</title></g>}</g>;
       })}
-      {wires.map((w) => { const key = wireKey(w), last = w.path[w.path.length - 1]!, spot = spots.get(w.to.element)!.find((s) => s.id === w.to.port)!, name = system.lines?.find((l) => l.id === w.line)?.name; return <g key={key} data-wire={key} className={`line${marked.has(key) ? " selected" : ""}`} tabIndex={0} role="button" aria-pressed={marked.has(key)} aria-label={`Line from ${w.from.element} to ${words(w.to.port).toLowerCase()} of ${w.to.element}`}
-        onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); circ.set({ wires: [key], selected: [] }); } else if (e.key === "Delete" || e.key === "Backspace") circ.set({ wires: [key], selected: [] }); }}>
-        <path d={pathText(w.path)} />{name && <text className="name" x={w.path[0]!.x + 6} y={w.path[0]!.y - 5}>{name}</text>}<path className="tip" transform={`translate(${last.x} ${last.y}) rotate(${(Math.atan2(-spot.dy, -spot.dx) * 180) / Math.PI})`} d="M0 0L-8-4V4Z" />{w.forks.map((f) => <circle key={`${f.x},${f.y}`} className="fork" cx={f.x} cy={f.y} r="3" />)}</g>; })}
-      <g className="ports" aria-hidden="true">{rows.flatMap(({ element: e }) => spots.get(e.id)!.map((s) => { const key = endKey({ element: e.id, port: s.id }), free = s.kind === "output" ? !used.has(key) : !driven.has(key), near = goal && goal.element === e.id && goal.port === s.id;
-        return <g key={key} data-port={key} className={`port${near ? " near" : ""}`} transform={`translate(${s.x} ${s.y})`}><circle className="grip" r="9" />{free && <path transform={`rotate(${(Math.atan2(s.dy, s.dx) * 180) / Math.PI})`} d={s.kind === "output" ? "M0-4L6 0L0 4" : "M6-4L0 0L6 4"} />}<title>{`${words(s.id)} of ${e.id}`}</title></g>; }))}</g>
+      {wires.map((w) => { const key = wireKey(w), last = w.path[w.path.length - 1]!, spot = spots.get(w.to.element)!.find((s) => s.id === w.to.port)!, name = system.lines?.find((l) => l.id === w.line)?.name; return <g key={key} data-wire={key} className={`line${marked.has(key) ? " selected" : ""}`} tabIndex={0} role="button" aria-pressed={marked.has(key)} aria-label={w.net ? `Net ${w.line}, from ${words(w.from.port).toLowerCase()} of ${w.from.element} to ${words(w.to.port).toLowerCase()} of ${w.to.element}` : `Line from ${w.from.element} to ${words(w.to.port).toLowerCase()} of ${w.to.element}`}
+        onKeyDown={(e) => { if (w.net && (e.key === "Enter" || e.key.toLowerCase() === "n")) { e.preventDefault(); e.stopPropagation(); circ.set({ wires: [key], selected: [], dialog: { kind: "net", ends: [w.to] } }); } else if (e.key === " " || e.key === "Enter") { e.preventDefault(); circ.set({ wires: [key], selected: [] }); } else if (e.key === "Delete" || e.key === "Backspace") circ.set({ wires: [key], selected: [] }); }}>
+        <path d={pathText(w.path)} />{name && <text className="name" x={w.path[0]!.x + 6} y={w.path[0]!.y - 5}>{name}</text>}{!w.net && <path className="tip" transform={`translate(${last.x} ${last.y}) rotate(${(Math.atan2(-spot.dy, -spot.dx) * 180) / Math.PI})`} d="M0 0L-8-4V4Z" />}{w.forks.map((f) => <circle key={`${f.x},${f.y}`} className="fork" cx={f.x} cy={f.y} r="3" />)}</g>; })}
+      {[...new Map(wires.filter((w) => w.net && !numbered(w.line)).map((w) => [w.line, w])).values()].map((w) => { const [a, b] = [w.path[0]!, w.path[1]!]; return <text key={w.line} className="net-name" x={(a.x + b.x) / 2 + (a.x === b.x ? 5 : 0)} y={(a.y + b.y) / 2 - (a.x === b.x ? 0 : 4)} textAnchor={a.x === b.x ? "start" : "middle"}>{w.line}</text>; })}
+      {labels.map((l) => { const { x, y, dx, dy } = l.spot, tail = dx ? 8 : 10, long = 7 * l.net.length + 10; return <g key={endKey(l.end)} className={`label${marked.has(endKey(l.end)) ? " selected" : ""}`} data-label={l.net} tabIndex={0} role="button" aria-pressed={marked.has(endKey(l.end))} aria-label={`Label ${l.net} at ${words(l.end.port).toLowerCase()} of ${l.end.element}`} transform={`translate(${x} ${y})`}
+        onPointerDown={(e) => { if (e.button === 0 && !state.placing && !held && Math.hypot(point(e).x - x, point(e).y - y) > 9) { e.stopPropagation(); circ.set({ wires: [endKey(l.end)], selected: [] }); } }} onDoubleClick={(e) => { e.stopPropagation(); circ.set({ dialog: { kind: "net", ends: [l.end] } }); }}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key.toLowerCase() === "n") { e.preventDefault(); e.stopPropagation(); circ.set({ dialog: { kind: "net", ends: [l.end] } }); } else if (e.key === " " || e.key === "Delete" || e.key === "Backspace") { if (e.key === " ") e.preventDefault(); circ.set({ wires: [endKey(l.end)], selected: [] }); } }}>
+        <path d={`M0 0L${dx * tail} ${dy * tail}`} /><g transform={dx ? `translate(${dx * tail} 0)` : `translate(${-long / 2} ${dy > 0 ? tail + 8 : -tail - 8})`}><path className="tag" d={dx < 0 ? `M0 0L-5-8H${-long}V8H-5Z` : `M0 0L5-8H${long}V8H5Z`} /><text x={dx < 0 ? -long + 5 : 8} y="4">{l.net}</text></g></g>; })}
+      <g className="ports" aria-hidden="true">{rows.flatMap(({ element: e }) => spots.get(e.id)!.map((s) => { const key = endKey({ element: e.id, port: s.id }), plain = s.kind !== "input" && s.kind !== "output", free = plain ? !used.has(key) && !driven.has(key) : s.kind === "output" ? !used.has(key) : !driven.has(key), near = goal && goal.element === e.id && goal.port === s.id;
+        return <g key={key} data-port={key} className={`port${near ? " near" : ""}`} transform={`translate(${s.x} ${s.y})`}><circle className="grip" r="9" />{free && plain && <circle className="open" r="3" />}{free && !plain && <path transform={`rotate(${(Math.atan2(s.dy, s.dx) * 180) / Math.PI})`} d={s.kind === "output" ? "M0-4L6 0L0 4" : "M6-4L0 0L6 4"} />}<title>{`${words(s.id)} of ${e.id}`}</title></g>; }))}</g>
       {start && rubber && <path className="rubber" d={`M${start.x} ${start.y}L${(goal ?? rubber.end).x} ${(goal ?? rubber.end).y}`} />}
       {box && <rect className="marquee" x={Math.min(box.start.x, box.end.x)} y={Math.min(box.start.y, box.end.y)} width={Math.abs(box.end.x - box.start.x)} height={Math.abs(box.end.y - box.start.y)} />}
     </svg>

@@ -1,13 +1,14 @@
 /** Dialogs of the circuit screens. Each change of the document is one step of undo. */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Diagnostic } from "../api";
+import { api, type BillRow, type Diagnostic } from "../api";
 import { Modal, Tabs } from "../dialogs/Modal";
 import { describe } from "../store";
-import { ID, NAME, limitFault, limitsText, parseValue, systemOf, valueText, words, type Element, type End, type Field, type Parameter, type Port, type Solver, type Value } from "./model";
+import { boxSides } from "./parts";
+import { ID, NAME, SYMBOLS, endKey, groups, labelled, nodeAt, numbered, sheetOf, limitFault, limitsText, parseValue, systemOf, valueText, words, type Element, type End, type Field, type Parameter, type Port, type PortKind, type Solver, type Value } from "./model";
 import { circ, useCircuits } from "./store";
 
 const close = () => circ.set({ dialog: null });
-const unitText = (u: string) => (u === "1" ? "" : u.replaceAll("*", " "));
+const unitText = (u: string) => (u === "1" ? "" : SYMBOLS[u] ?? u.replaceAll("**", "^").replaceAll("*", " "));
 const textOf = (e: unknown) => (e && typeof e === "object" && "diagnostics" in e ? (e.diagnostics as Diagnostic[]).map(describe).join("; ") : (e as Error).message);
 
 /** One labelled box. The message stands under it and is tied to it for a screen reader. */
@@ -30,13 +31,17 @@ export function CircuitDialogs() {
     case "parameters": return <ParametersDialog />;
     case "solver": return <SolverDialog />;
     case "connect": return <ConnectDialog from={d.from} />;
-    case "element": { const e = systemOf(c).elements.find((x) => x.id === d.id); return e ? <ElementDialog key={e.id} element={e} field={d.field} /> : null; }
+    case "net": return <NetDialog ends={d.ends} />;
+    case "bus": return <BusDialog />;
+    case "bill": return <BillDialog />;
+    case "sheet": return <NameDialog title="New sheet" value="" action="Create" hint="A part of the circuit on a sheet of its own, for example input-filter" check={(id) => (!ID.test(id) ? "Letters, digits, spaces, dots and dashes" : circ.sheet.elements.some((e) => e.id === id) ? "This name is taken" : null)} done={(name) => circ.addSheet(name)} />;
+    case "element": { const e = circ.sheet.elements.find((x) => x.id === d.id); return e ? <ElementDialog key={e.id} element={e} field={d.field} /> : null; }
   }
 }
-function NameDialog({ title, value, action, done }: { title: string; value: string; action: string; done: (name: string) => void }) {
-  const [name, setName] = useState(value), go = () => { if (name.trim()) done(name.trim()); };
-  return <Modal title={title} onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!name.trim()} onClick={go}>{action}</button></>}>
-    <Box label="Name" first hint="What the circuit does, for example Servo position loop">{(p) => <input {...p} type="text" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }} />}</Box></Modal>;
+function NameDialog({ title, value, action, done, hint = "What the circuit does, for example Servo position loop", check = () => null }: { title: string; value: string; action: string; done: (name: string) => void; hint?: string; check?: (name: string) => string | null }) {
+  const [name, setName] = useState(value), fault = name.trim() ? check(name.trim()) : null, go = () => { if (name.trim() && !fault) done(name.trim()); };
+  return <Modal title={title} onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!name.trim() || !!fault} onClick={go}>{action}</button></>}>
+    <Box label="Name" first fault={fault} hint={hint}>{(p) => <input {...p} type="text" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }} />}</Box></Modal>;
 }
 function ImportDialog() {
   const [file, setFile] = useState<File | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
@@ -47,15 +52,52 @@ function ImportDialog() {
 
 /** Lines without a mouse: choose the output and the input. */
 function ConnectDialog({ from }: { from: End | null }) {
-  const system = systemOf(circ.circuit!), driven = new Set((system.lines ?? []).flatMap((l) => l.to.map((e) => `${e.element}/${e.port}`)));
-  const list = (kind: "input" | "output") => system.elements.flatMap((e) => circ.ports(e).filter((p) => p.kind === kind).map((p) => ({ element: e.id, port: p.id, key: `${e.id}/${p.id}` })));
-  const outputs = list("output"), inputs = list("input").filter((p) => !driven.has(p.key));
-  const [a, setA] = useState(from ? `${from.element}/${from.port}` : outputs[0]?.key ?? ""), [b, setB] = useState(inputs.find((p) => p.element !== from?.element)?.key ?? inputs[0]?.key ?? ""), [error, setError] = useState("");
-  const go = () => { const x = outputs.find((p) => p.key === a), y = inputs.find((p) => p.key === b); if (!x || !y) return; const fault = circ.join({ ...x, kind: "output" }, { ...y, kind: "input" }); if (fault) setError(fault); else { const back = x.element; close(); circ.set({ selected: [back], wires: [] }); } };
-  const choice = (rows: typeof outputs) => rows.map((p) => <option key={p.key} value={p.key}>{p.element}: {words(p.port).toLowerCase()}</option>);
+  type Row = End & { key: string; kind: PortKind; net: string | undefined };
+  const system = circ.sheet, driven = new Set((system.lines ?? []).flatMap((l) => l.to.map(endKey)));
+  const all: Row[] = system.elements.flatMap((e) => circ.ports(e).map((p) => ({ element: e.id, port: p.id, key: `${e.id}/${p.id}`, kind: p.kind, net: nodeAt(system, { element: e.id, port: p.id })?.id })));
+  const outputs = all.filter((p) => p.kind !== "input"), [a, setA] = useState(from ? endKey(from) : outputs[0]?.key ?? ""), start = outputs.find((p) => p.key === a);
+  // From an output to a free input; from a terminal to any terminal of its kind on another net, those of other parts and without a net first.
+  const inputs = !start ? [] : start.kind === "output" ? all.filter((p) => p.kind === "input" && !driven.has(p.key)) : all.filter((p) => p.kind === start.kind && p.key !== start.key && (!start.net || p.net !== start.net)).sort((x, y) => Number(x.element === start.element) - Number(y.element === start.element) || Number(!!x.net) - Number(!!y.net));
+  const [chosen, setB] = useState(""), b = inputs.some((p) => p.key === chosen) ? chosen : inputs.find((p) => p.element !== start?.element)?.key ?? inputs[0]?.key ?? "", [error, setError] = useState("");
+  const go = () => { const x = outputs.find((p) => p.key === a), y = inputs.find((p) => p.key === b); if (!x || !y) return; const fault = circ.join(x, y); if (fault) setError(fault); else { const back = x.element; close(); circ.set({ selected: [back], wires: [] }); } };
+  const choice = (rows: typeof outputs) => rows.map((p) => <option key={p.key} value={p.key}>{p.element}: {words(p.port).toLowerCase()}{p.net ? ` (net ${p.net})` : ""}</option>);
   return <Modal title="Draw a line" onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!a || !b} onClick={go}>Join</button></>}>
-    {inputs.length ? <><Box label="From output">{(p) => <select {...p} value={a} onChange={(e) => setA(e.target.value)}>{choice(outputs)}</select>}</Box>
-      <Box label="To input" first hint="Only inputs without a line are listed">{(p) => <select {...p} value={b} onChange={(e) => setB(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }}>{choice(inputs)}</select>}</Box></> : <p>Every input has a line.</p>}{error && <p className="error" role="alert">Error: {error}</p>}</Modal>;
+    {outputs.length ? <><Box label="From">{(p) => <select {...p} value={a} onChange={(e) => setA(e.target.value)}>{choice(outputs)}</select>}</Box>
+      <Box label={start && start.kind !== "output" ? "To terminal" : "To input"} first hint={start && start.kind !== "output" ? "Terminals of the same kind on other nets" : "Only inputs without a line are listed"}>{(p) => <select {...p} value={b} onChange={(e) => setB(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }}>{choice(inputs)}</select>}</Box></> : <p>No block has an output or a terminal yet.</p>}
+    {outputs.length > 0 && !inputs.length && <p>Nothing is left to join with this one.</p>}{error && <p className="error" role="alert">Error: {error}</p>}</Modal>;
+}
+
+/** The net at a terminal: its name, and whether it is drawn as wires or as labels. */
+function NetDialog({ ends }: { ends: End[] }) {
+  const system = circ.sheet, sheet = sheetOf(circ.circuit!, circ.system), kindOf = (e: End) => circ.ports(system.elements.find((x) => x.id === e.element)!).find((p) => p.id === e.port)!.kind;
+  const [at, setAt] = useState(endKey(ends.find((e) => !nodeAt(system, e)) ?? ends[0]!)), end = ends.find((e) => endKey(e) === at)!, net = nodeAt(system, end), [typed, setTyped] = useState<string | null>(null), name = typed ?? (net && !numbered(net.id) ? net.id : "");
+  const [look, setLook] = useState<boolean | null>(null), labels = look ?? (net ? labelled(sheet, net.id) : true), [error, setError] = useState(""), others = (system.nodes ?? []).filter((n) => !numbered(n.id) && n.kind === kindOf(end) && n.id !== net?.id).map((n) => n.id);
+  const go = () => { const fault = circ.net({ ...end, kind: kindOf(end) }, name, labels); if (fault) setError(fault); };
+  return <Modal title={net ? `Net ${net.id}` : "Name a net"} onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" onClick={go}>OK</button></>}>
+    {ends.length > 1 && <Box label="Terminal">{(p) => <select {...p} value={at} onChange={(e) => { setAt(e.target.value); setTyped(null); setLook(null); setError(""); }}>{ends.map((e) => <option key={endKey(e)} value={endKey(e)}>{e.element}: {words(e.port).toLowerCase()}{nodeAt(system, e) ? ` (net ${nodeAt(system, e)!.id})` : ""}</option>)}</select>}</Box>}
+    <Box label="Name" first hint="The same name at two places joins them. Without a name the net gets a number">{(p) => <><input {...p} type="text" spellCheck={false} list="net-names" value={name} onChange={(e) => { setTyped(e.target.value); setError(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }} /><datalist id="net-names">{others.map((n) => <option key={n} value={n} />)}</datalist></>}</Box>
+    <label className="check"><input type="checkbox" checked={labels} onChange={(e) => setLook(e.target.checked)} /> Show as labels at the terminals, without wires</label>
+    {net && <p className="note">Joined here: {net.terminals.map((t) => `${t.element} ${words(t.port).toLowerCase()}`).join(", ")}</p>}{error && <p className="error" role="alert">Error: {error}</p>}</Modal>;
+}
+/** Many equal nets between two parts in one step. */
+function BusDialog() {
+  const system = circ.sheet, rows = system.elements.flatMap((e) => groups(circ.ports(e)).map((g) => ({ key: `${e.id}/${g.stem}`, element: e.id, ...g, kind: g.pins[0]!.port.kind, right: boxSides(circ.ports(e))[1].includes(g.pins[0]!.port) })));
+  const [a, setA] = useState(rows[0]?.key ?? ""), first = rows.find((r) => r.key === a), others = rows.filter((r) => r.key !== a && r.kind === first?.kind), [wish, setB] = useState(""), second = others.find((r) => r.key === wish) ?? others.find((r) => r.element !== first?.element), [name, setName] = useState("D"), [error, setError] = useState(""), n = Math.min(first?.pins.length ?? 0, second?.pins.length ?? 0);
+  const text = (r: (typeof rows)[number]) => `${r.element}: ${r.pins[0]!.port.id} to ${r.pins[r.pins.length - 1]!.port.id}`, ends = (r: (typeof rows)[number]) => r.pins.map((p) => ({ element: r.element, port: p.port.id }));
+  const go = () => { if (!first || !second || !name.trim()) return; const fault = circ.bus(ends(first), ends(second), first.kind, name.trim()); if (fault) setError(fault); };
+  return <Modal title="Join as a bus" onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={!first || !second || !name.trim()} onClick={go}>Join {n || ""} nets</button></>}>
+    {rows.length < 2 ? <p>A bus joins pins with the same letters and a number, such as d0 to d7. This sheet has no two parts with such pins.</p> : <>
+      <Box label="Pins of" first>{(p) => <select {...p} value={a} onChange={(e) => setA(e.target.value)}>{rows.map((r) => <option key={r.key} value={r.key}>{text(r)}</option>)}</select>}</Box>
+      <Box label="With pins of">{(p) => <select {...p} value={second?.key ?? ""} onChange={(e) => setB(e.target.value)}>{others.map((r) => <option key={r.key} value={r.key}>{text(r)}</option>)}</select>}</Box>
+      <Box label="Name" hint={`The nets are ${name}0 to ${name}${Math.max(0, n - 1)}, shown as labels`}>{(p) => <input {...p} type="text" value={name} onChange={(e) => { setName(e.target.value); setError(""); }} />}</Box></>}{error && <p className="error" role="alert">Error: {error}</p>}</Modal>;
+}
+function BillDialog() {
+  const model = circ.circuit!.model, [rows, setRows] = useState<BillRow[] | null>(null), [error, setError] = useState("");
+  useEffect(() => { let open = true; api.circuits.bill(model).then((r) => { if (open) setRows(r.parts); }, (e: unknown) => { if (open) setError(textOf(e)); }); return () => { open = false; }; }, []);
+  const save = async () => { try { const url = URL.createObjectURL(await api.circuits.billFile(model)), a = document.createElement("a"); a.href = url; a.download = `${model.model_id}-parts.csv`; a.click(); URL.revokeObjectURL(url); } catch (e) { setError(textOf(e)); } };
+  return <Modal wide title={`Parts of ${model.name}`} onClose={close} actions={<><button disabled={!rows?.length} onClick={() => void save()}>Save as CSV</button><button className="primary" onClick={close}>Close</button></>}>
+    {error ? <p className="error" role="alert">Error: {error}</p> : !rows ? <p>Counting the parts</p> : rows.length ? <table><thead><tr><th>Quantity</th><th>Names</th><th>Part</th><th>Value</th><th>Type</th><th>Further values</th></tr></thead><tbody>{rows.map((r) => <tr key={r.names[0]}><td>{r.quantity}</td><td>{r.names.join(", ")}</td><td>{r.title}</td><td>{r.value}{r.tolerance ? `, ${100 * r.tolerance} %` : ""}</td><td>{r.name}</td><td>{r.fields}</td></tr>)}</tbody></table> : <p>This circuit has signal blocks only. Nothing has to be bought.</p>}
+    <p className="note">Ground, meters and parts that exist only in the calculation are left out.</p></Modal>;
 }
 
 function FieldBox({ field, value, fault, first, onChange }: { field: Field; value: Value | undefined; fault: string | null | undefined; first?: boolean; onChange: (v: Value | undefined) => void }) {
@@ -71,12 +113,15 @@ function ElementDialog({ element, field }: { element: Element; field?: string | 
   const kind = circ.kind(element.type), inner = element.type === "subsystem" ? circ.circuit!.model.systems.find((s) => s.id === element.system) : null;
   const fields: Field[] = inner ? (inner.parameters ?? []).map((p) => ({ name: p.name, unit: p.unit ?? "1", kind: "any", required: false, help: p.description ?? "", default: p.value })) : kind.fields;
   const [row, setRow] = useState(element), [page, setPage] = useState<"form" | "json">(kind.type || inner ? "form" : "json"), [json, setJson] = useState(""), [error, setError] = useState(""), [lost, setLost] = useState<End[] | null>(null), [busy, setBusy] = useState(false), body = useRef<HTMLDivElement>(null);
-  const taken = systemOf(circ.circuit!).elements, older = circ.problems.filter((p) => p.element === element.id), names = new Set(fields.map((f) => f.name));
+  const taken = circ.sheet.elements, older = circ.problems.filter((p) => p.element === element.id), names = new Set(fields.map((f) => f.name));
   const start = field && names.has(field) ? field : fields[0]?.name;
   const set = (next: Element) => { setRow(next); setLost(null); setError(""); };
   const nameFault = (id: string) => (!ID.test(id) ? "Letters, digits, spaces, dots and dashes, beginning with a letter or digit" : id !== element.id && taken.some((e) => e.id === id) ? "This name is taken" : null);
   // A message of the last check counts as long as its field was not touched.
   const faultOf = (f: Field) => limitFault(f, row.parameters?.[f.name]) ?? (JSON.stringify(row.parameters?.[f.name]) === JSON.stringify(element.parameters?.[f.name]) ? older.find((p) => p.field === f.name)?.message : null);
+  // Many fields: those that are used come first, the others wait in a fold.
+  const [near] = useState(() => (fields.length <= 9 ? fields : fields.filter((f, k) => k < 6 || f.required || element.parameters?.[f.name] !== undefined || f.name === field))), far = fields.filter((f) => !near.includes(f));
+  const box = (f: Field) => <FieldBox key={f.name}field={f} value={row.parameters?.[f.name]} fault={faultOf(f)} first={f.name === start} onChange={(v) => { const { [f.name]: _, ...rest } = row.parameters ?? {}; set({ ...row, parameters: v === undefined ? rest : Object.fromEntries([...fields.map((x) => x.name), ...Object.keys(rest)].flatMap((n) => (n === f.name ? [[n, v]] : n in rest ? [[n, rest[n]!]] : []))) }); }} />;
   const read = (): Element | null => {
     try {
       const v = JSON.parse(json) as Element;
@@ -112,8 +157,9 @@ function ElementDialog({ element, field }: { element: Element; field?: string | 
       {page === "form" ? <>
         {(kind.equation || kind.fidelity) && <p className="equation">{kind.equation && <code>{kind.equation}</code>}{kind.fidelity && <small>{kind.fidelity}</small>}</p>}
         <Box label="Name" fault={nameFault(row.id)} first={!start} hint="Shown under the block. Results are listed by it">{(p) => <input {...p} type="text" spellCheck={false} value={row.id} onChange={(e) => set({ ...row, id: e.target.value })} />}</Box>
-        {fields.map((f) => <FieldBox key={f.name} field={f} value={row.parameters?.[f.name]} fault={faultOf(f)} first={f.name === start} onChange={(v) => { const { [f.name]: _, ...rest } = row.parameters ?? {}; set({ ...row, parameters: v === undefined ? rest : Object.fromEntries([...fields.map((x) => x.name), ...Object.keys(rest)].flatMap((n) => (n === f.name ? [[n, v]] : n in rest ? [[n, rest[n]!]] : []))) }); }} />)}
-        {fields.length > 0 && <p className="note">A number, a number with its unit such as 5 ms, or an expression with parameters of the circuit such as 2*K. An empty box takes the usual value.</p>}
+        {near.map(box)}
+        {far.length > 0 && <details open={far.some((f) => faultOf(f))}><summary>{far.length} more fields, all with their usual values</summary>{far.map(box)}</details>}
+        {fields.length > 0 && <p className="note">A number, a number with its unit such as 5 ms, a value as printed on a part such as 4k7 or 100n, or an expression with parameters of the circuit such as 2*K. An empty box takes the usual value.</p>}
         {older.filter((p) => !names.has(p.field)).map((p) => <p key={p.message} className="error">{p.message}</p>)}
       </> : <><label htmlFor="element-json">The same element as stored</label><textarea id="element-json" className="code" rows={16} spellCheck={false} value={json} aria-invalid={!!error} onChange={(e) => { setJson(e.target.value); setLost(null); setError(""); }} /></>}
       {error && <p className="error" role="alert">Error: {error}</p>}

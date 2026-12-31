@@ -29,7 +29,7 @@ def test_a_sound_circuit_has_nothing_to_say():
 
 def test_open_ends_are_warnings_and_stop_no_run():
     m = circuit({"V1": SOURCE, "R1": LOAD, "R2": LOAD, "G": GROUND, "G2": GROUND}, ["V1.p R1.p R2.p", "V1.n R1.n G.t"])
-    assert codes(m) == [("OPEN_TERMINAL", "warning", "main/R2", "n"), ("OPEN_TERMINAL", "warning", "main/G2", "t")] and refusals(m) == []
+    assert sorted(codes(m)) == [("OPEN_TERMINAL", "warning", "main/G2", "t"), ("OPEN_TERMINAL", "warning", "main/R2", "n")] and refusals(m) == []
 
 
 def test_both_ends_on_one_net():

@@ -44,7 +44,9 @@
 .circuits dialog .equation { display: flex; flex-direction: column; gap: 3px; margin: 0 0 8px; padding: 5px 8px; background: var(--panel); }
 .circuits dialog .equation code { font: 13px var(--mono); white-space: pre-wrap; }
 .circuits dialog textarea { width: 100%; font: 12px/1.45 var(--mono); }
-.library { display: grid; gap: 8px; }
+.library { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.library select { width: 100%; }
+.library section, .library label { grid-template-columns: minmax(0, 1fr); }
 .library label { display: grid; gap: 3px; }
 .library input { width: 100%; background: var(--canvas); border: 1px solid var(--line); border-radius: 2px; padding: 3px 5px; }
 .library section { display: grid; gap: 3px; }
@@ -72,3 +74,29 @@
 .circuit-results .notices { list-style: none; margin: 4px 8px; padding: 0; }
 .circuit-results .notices li { border-left: 3px solid var(--warning); padding-left: 8px; }
 .circuit-results .notices .error { border-color: var(--error); }
+.circuit .part text { transform-box: fill-box; transform-origin: center; transform: var(--back); }
+.circuit .part path, .circuit .part circle, .circuit .part rect, .circuit-icon .part path, .circuit-icon .part circle, .circuit-icon .part rect { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+.circuit .part .body, .circuit-icon .part .body { fill: var(--canvas); }
+.circuit .part .solid, .circuit-icon .part .solid { fill: var(--ink); }
+.circuit .part path[stroke-width], .circuit-icon .part path[stroke-width] { stroke-width: 3.4; }
+.circuit .block.selected .part path, .circuit .block.selected .part circle, .circuit .block.selected .part rect { stroke: var(--accent); stroke-width: 2.4; }
+.circuit .block.selected .hit { fill: var(--accent-soft); fill-opacity: .6; }
+.circuit .block.wrong .part path, .circuit .block.wrong .part circle, .circuit .block.wrong .part rect { stroke: var(--error); }
+.circuit .block .value { font-size: 11px; font-family: var(--mono); paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
+.circuit .small { font-size: 11px; }
+.circuit .block .flag path { fill: var(--canvas); stroke: var(--warning); stroke-width: 1.6; }
+.circuit .block.doubt .flag text { fill: var(--warning); }
+.circuit .port .open { fill: var(--canvas); stroke: var(--error); stroke-width: 1.6; }
+.circuit .net-name { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
+.circuit .label { cursor: pointer; }
+.circuit .label path { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.circuit .label .tag { fill: var(--canvas); }
+.circuit .label text { font-size: 11px; font-family: var(--mono); }
+.circuit .label:focus { outline: none; }
+.circuit .label.selected path, .circuit .label:focus-visible path { stroke: var(--accent); stroke-width: 2.6; }
+.circuits .sheets { flex: none; padding: 4px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.circuits .sheets button { border: 0; background: none; text-decoration: underline; padding: 1px 4px; }
+.circuits .sheets button[aria-current=true] { font-weight: 700; text-decoration: none; }
+.circuits .sheets .note { margin-left: 16px; }
+.circuit .part .solid { stroke-width: .8 !important; }
+.circuit .block.selected .part .solid { fill: var(--accent); }

@@ -1,0 +1,388 @@
+{
+  "schema_version": "1.0.0",
+  "circuits": [
+    {
+      "model": {
+        "schema_version": "1.0.0",
+        "model_id": "common-emitter-stage",
+        "name": "Common emitter stage",
+        "parameters": [],
+        "root_system": "main",
+        "systems": [
+          {
+            "id": "main",
+            "elements": [
+              {
+                "type": "voltage_source",
+                "parameters": {
+                  "dc": 0,
+                  "shape": "sine",
+                  "amplitude": 0.005,
+                  "frequency": 1000
+                },
+                "id": "V1"
+              },
+              {
+                "type": "resistor",
+                "parameters": {
+                  "resistance": 600
+                },
+                "id": "R1"
+              },
+              {
+                "type": "capacitor",
+                "parameters": {
+                  "capacitance": 1e-05
+                },
+                "id": "C1"
+              },
+              {
+                "type": "resistor",
+                "parameters": {
+                  "resistance": 47000
+                },
+                "id": "R2"
+              },
+              {
+                "type": "resistor",
+                "parameters": {
+                  "resistance": 10000
+                },
+                "id": "R3"
+              },
+              {
+                "type": "bjt",
+                "parameters": {
+                  "saturation_current": 1e-14,
+                  "forward_beta": 200
+                },
+                "id": "Q1"
+              },
+              {
+                "type": "resistor",
+                "parameters": {
+                  "resistance": 4700
+                },
+                "id": "R4"
+              },
+              {
+                "type": "resistor",
+                "parameters": {
+                  "resistance": 1000
+                },
+                "id": "R5"
+              },
+              {
+                "type": "capacitor",
+                "parameters": {
+                  "capacitance": 0.0001
+                },
+                "id": "C2"
+              },
+              {
+                "type": "voltage_source",
+                "parameters": {
+                  "dc": 12
+                },
+                "id": "V2"
+              },
+              {
+                "type": "ground",
+                "parameters": {},
+                "id": "GND1"
+              },
+              {
+                "type": "ground",
+                "parameters": {},
+                "id": "GND2"
+              },
+              {
+                "type": "ground",
+                "parameters": {},
+                "id": "GND3"
+              },
+              {
+                "type": "ground",
+                "parameters": {},
+                "id": "GND4"
+              },
+              {
+                "type": "ground",
+                "parameters": {},
+                "id": "GND5"
+              }
+            ],
+            "lines": [],
+            "nodes": [
+              {
+                "id": "n1",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "V1",
+                    "port": "p"
+                  },
+                  {
+                    "element": "R1",
+                    "port": "p"
+                  }
+                ]
+              },
+              {
+                "id": "n2",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "R1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "C1",
+                    "port": "p"
+                  }
+                ]
+              },
+              {
+                "id": "base",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "C1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "R2",
+                    "port": "n"
+                  },
+                  {
+                    "element": "R3",
+                    "port": "p"
+                  },
+                  {
+                    "element": "Q1",
+                    "port": "b"
+                  }
+                ]
+              },
+              {
+                "id": "supply",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "R2",
+                    "port": "p"
+                  },
+                  {
+                    "element": "R4",
+                    "port": "p"
+                  },
+                  {
+                    "element": "V2",
+                    "port": "p"
+                  }
+                ]
+              },
+              {
+                "id": "out",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "R4",
+                    "port": "n"
+                  },
+                  {
+                    "element": "Q1",
+                    "port": "c"
+                  }
+                ]
+              },
+              {
+                "id": "emitter",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "Q1",
+                    "port": "e"
+                  },
+                  {
+                    "element": "R5",
+                    "port": "p"
+                  },
+                  {
+                    "element": "C2",
+                    "port": "p"
+                  }
+                ]
+              },
+              {
+                "id": "n7",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "V1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND1",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n8",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "R3",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND2",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n9",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "R5",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND3",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n10",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "C2",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND4",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n11",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "V2",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND5",
+                    "port": "t"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "solver": {
+          "method": "trapezoidal",
+          "stop_s": 0.01
+        }
+      },
+      "diagram": {
+        "schema_version": "1.0.0",
+        "model_id": "common-emitter-stage",
+        "sheets": [
+          {
+            "system": "main",
+            "symbols": [
+              {
+                "element": "V1",
+                "x": -360,
+                "y": 60
+              },
+              {
+                "element": "R1",
+                "x": -300,
+                "y": 0
+              },
+              {
+                "element": "C1",
+                "x": -220,
+                "y": 0
+              },
+              {
+                "element": "R2",
+                "x": -150,
+                "y": -80,
+                "rotation": 90
+              },
+              {
+                "element": "R3",
+                "x": -150,
+                "y": 80,
+                "rotation": 90
+              },
+              {
+                "element": "Q1",
+                "x": -70,
+                "y": 0
+              },
+              {
+                "element": "R4",
+                "x": -60,
+                "y": -80,
+                "rotation": 90
+              },
+              {
+                "element": "R5",
+                "x": -60,
+                "y": 90,
+                "rotation": 90
+              },
+              {
+                "element": "C2",
+                "x": 20,
+                "y": 90,
+                "rotation": 90
+              },
+              {
+                "element": "V2",
+                "x": 120,
+                "y": -20
+              },
+              {
+                "element": "GND1",
+                "x": -360,
+                "y": 130
+              },
+              {
+                "element": "GND2",
+                "x": -150,
+                "y": 130
+              },
+              {
+                "element": "GND3",
+                "x": -60,
+                "y": 140
+              },
+              {
+                "element": "GND4",
+                "x": 20,
+                "y": 140
+              },
+              {
+                "element": "GND5",
+                "x": 120,
+                "y": 40
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

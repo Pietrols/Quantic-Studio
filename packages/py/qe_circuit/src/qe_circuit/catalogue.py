@@ -5,6 +5,7 @@ import math
 
 from . import library  # noqa: F401  (fills the registry)
 from .base import REGISTRY, REQUIRED, Block, Element
+from .digital.simulator import Logic
 
 GROUPS = {"sources": "Signal sources", "continuous": "Signals in continuous time", "discrete": "Sampled signals", "events": "Switching and limits", "functions": "Mathematics", "ports": "Subsystems and scopes",
           "modulation": "Pulse modulation", "coupling": "Between signals and circuit", "parts": "Circuit parts", "devices": "Semiconductors and amplifiers", "switches": "Switches", "machines": "Machines and shafts",
@@ -36,9 +37,22 @@ def _field(name, spec):
 
 
 def ports_of(cls, parameters):
-    """[{id, kind}] in the order of the class: inputs, outputs, terminals."""
-    inputs, outputs, terminals = cls.ports({k: s.default for k, s in cls.P.items()} | parameters)
-    return [*({"id": n, "kind": "input"} for n in inputs), *({"id": n, "kind": "output"} for n in outputs), *({"id": n, "kind": k} for n, k in dict(terminals).items())]
+    """[{id, kind}] in the order of the class: inputs, outputs, terminals. `way` is "out" for a terminal that only drives a level."""
+    given = {k: s.default for k, s in cls.P.items()} | parameters
+    inputs, outputs, terminals = cls.ports(given)
+    gives = _gives(cls, given)
+    return [*({"id": n, "kind": "input"} for n in inputs), *({"id": n, "kind": "output"} for n in outputs), *({"id": n, "kind": k} | ({"way": "out"} if n in gives else {}) for n, k in dict(terminals).items())]
+
+
+def _gives(cls, given):
+    """Terminals of a logic part that only drive: a drawing puts them on the right."""
+    if not issubclass(cls, Logic):
+        return set()
+    try:
+        part = cls("drawing", given)
+    except (TypeError, ValueError, KeyError, AttributeError):      # a field is still missing or wrong
+        part = cls
+    return set(part.drives) - set(part.reads)
 
 
 def catalogue():
