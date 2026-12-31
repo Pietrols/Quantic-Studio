@@ -11,7 +11,7 @@ SIDES = {"lines": ("from", "to"), "series_reactors": ("from", "to"), "transforme
 
 def validate_plant_command(command, network=None):
     study = command.get("study") if isinstance(command, dict) else None
-    if study not in SCHEMAS:
+    if not isinstance(study, str) or study not in SCHEMAS:
         return [diagnostic("SCHEMA_INVALID", f"Unknown study {study}", "command", "command", "study")]
     errors = validate(command, f"studies/{SCHEMAS[study]}")
     if errors:

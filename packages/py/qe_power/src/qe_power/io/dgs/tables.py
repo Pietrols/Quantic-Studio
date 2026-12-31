@@ -5,9 +5,10 @@ opens a table, fields are separated by semicolons, text with a semicolon stands 
 Versions 6 and 7 call the first column FID instead of ID. Some systems write a decimal comma.
 """
 import csv
+import math
 import re
 
-from qe_power.io.build import ImportProblem
+from qe_power.io.build import ImportProblem, whole_number
 
 HEAD = re.compile(r"\s*([^()\s]+)\s*\(\s*([a-zA-Z]+)(?::\d+)?\s*\)\s*")
 
@@ -34,15 +35,15 @@ class Thing:
         if not value:
             return default
         try:
-            return float(value.replace(",", ".") if "." not in value else value)
+            number = float(value.replace(",", ".") if "." not in value else value)
         except ValueError as exc:
             raise ImportProblem(f"line {self.line}: {field} of {self.name} should be a number, not {value[:30]}") from exc
+        if not math.isfinite(number):
+            raise ImportProblem(f"line {self.line}: {field} of {self.name} should be a finite number, not {value[:30]}")
+        return number
 
     def whole(self, field, default=0):
-        value = self.number(field, default)
-        if value != int(value):
-            raise ImportProblem(f"line {self.line}: {field} of {self.name} should be a whole number, not {value}")
-        return int(value)
+        return whole_number(self.number(field, default), f"line {self.line}: {field} of {self.name}")
 
     def ref(self, field):
         """The object this field points at, by ID or, after ##, by foreign key. None when it is empty or not in the file."""

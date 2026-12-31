@@ -16,6 +16,7 @@ from qe_core.studies.contingency import OUTAGE_KINDS, validate_contingency_comma
 from qe_core.validation import diagnostic
 
 from qe_power.native.core import compile_model
+from qe_power.native.guard import guarded
 from qe_power.native.loadflow.dc import solve_dc
 from qe_power.native.loadflow.register import options_from, provenance, solver_for
 from qe_power.native.loadflow.report import present, violations, without_supply
@@ -23,12 +24,13 @@ from qe_power.native.loadflow.report import present, violations, without_supply
 from .screening import outage_flows
 
 
+@guarded
 def run_contingencies(network, command, scenario_id=None, grid_ids=None, progress=None):
     """Return (result, diagnostics); result is None when nothing could be run.
 
     progress(done, total, outage id) is called after every outage.
     """
-    problems = validate_contingency_command(command, network) or validate_study(command["load_flow"], "command")
+    problems = validate_contingency_command(command) or validate_study(command["load_flow"], "command")
     if problems:
         return None, problems
     flow = command["load_flow"]
@@ -38,6 +40,7 @@ def run_contingencies(network, command, scenario_id=None, grid_ids=None, progres
     if refused:
         return None, [diagnostic("UNSUPPORTED_OPTION", text, "command", flow["id"], field) for field, text in refused]
     model, problems = apply_scenario(network, scenario_id)
+    problems = problems or validate_contingency_command(command, model)
     if problems:
         return None, problems
     outcome = compile_model(model, grid_ids)

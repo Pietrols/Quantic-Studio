@@ -19,6 +19,7 @@ from dataclasses import replace
 from qe_core.validation import diagnostic
 
 from qe_power.native.core.equipment import need, resolve
+from qe_power.native.guard import above
 from qe_power.native.protection.through import ThroughFault
 from qe_power.native.study import StudyError, column, table
 
@@ -156,7 +157,7 @@ def _ratings(command, kv, duties):
             if b["close_latch_peak_ka"] is not None:
                 compared.append(("close and latch, peak", duty["peak"], b["close_latch_peak_ka"]))
         for name, value, rating in compared:
-            over = value > rating
+            over = above(value, rating)
             checks.append((b["terminal_id"], [b["name"], b["terminal_id"], name, value, rating, 100 * value / rating, "too small" if over else "sufficient"]))
             if over:
                 violations.append({"element_id": b["terminal_id"], "kind": f"{b['name']}: {name}", "value": float(value), "limit": rating, "unit": "kA"})

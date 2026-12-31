@@ -9,6 +9,7 @@ Two curves can grade at the largest fault current and still cross at a smaller o
 import numpy as np
 from scipy.optimize import minimize_scalar
 
+from qe_power.native.guard import below
 from qe_power.native.study import axis, chart, column, table
 
 from .curves import operating_time
@@ -94,7 +95,7 @@ def protection_study(model, command, grid_ids, progress):
             silent = first if t1 is None else second
             verdict = f"{silent['name']} does not operate"
             violations.append({"element_id": silent["element_id"], "kind": f"does not operate: {name}", "value": None, "limit": needed, "unit": "s"})
-        elif worst[0] < needed:
+        elif below(worst[0], needed):
             crossed = worst[0] == -np.inf
             verdict = f"backup alone operates from {worst[1]:.4g} to {worst[2]:.4g} A in the primary" if crossed else "margin too short"
             violations.append({"element_id": second["element_id"], "kind": f"grading margin: {name}", "value": None if crossed else worst[0], "limit": needed, "unit": "s"})

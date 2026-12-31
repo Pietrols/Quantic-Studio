@@ -19,6 +19,7 @@ from scipy.sparse.linalg import splu
 
 from qe_power.native.core.network import CONNECTIONS, pi_branch
 from qe_power.native.fault.sources import sources_of
+from qe_power.native.guard import above
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
 from qe_power.native.study import StudyError, axis, chart, column, fact, prepared, table
@@ -179,7 +180,7 @@ def _present(model, net, command, first, solved, orders, amperes, voltages, flow
         thd = math.hypot(*shares) if shares else 0.0
         worst = orders[int(np.argmax(shares))] if shares and max(shares) > 0 else None
         rows.append((name, [name, float(abs(first[node])), thd, None if worst is None else str(worst), *shares]))
-        if limit is not None and thd > limit:
+        if limit is not None and above(thd, limit):
             violations.append({"element_id": name, "kind": "voltage distortion", "value": thd, "limit": limit, "unit": "%"})
     currents = []
     for k, b in enumerate(snapshot.branches):
