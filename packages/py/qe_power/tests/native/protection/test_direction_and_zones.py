@@ -228,3 +228,22 @@ def test_a_relay_in_front_of_a_faulty_winding():
     distance = {"line_angle_degree": 80, "k0_magnitude": 0, "k0_degree": 0, "zones": [{"direction": "forward", "reach_ohm": 5, "time_s": 0.05}]}
     seen_by = solve(network, [relay("HV", "T", "hv") | {"distance": distance, "curve": None, "pickup_a": None, "time_setting": None}, devices[1]], [at_winding("T", "hv")])
     assert next(t for t in seen_by["relay_operations"][0]["trips"] if t["device_id"] == "HV")["stage"] == "zone_1"
+
+
+def test_a_zone_on_everything_in_40_random_networks():
+    """Meshed networks with one or two sources. Only the zone with the fault inside opens, and that clears it."""
+    for seed in range(40):
+        draw = random.Random(seed)
+        lines = draw.randint(2, 5)
+        network = radial(lines, tuple(draw.sample("abcdef"[:lines + 1], draw.randint(1, 2))), draw.random() < 0.5)
+        places = [t["id"] for t in network["terminals"]]
+        for n in range(draw.randint(0, 3)):
+            start, end = draw.sample(places, 2)
+            network["lines"].append(copy.deepcopy(network["lines"][0]) | {"id": f"x{n}", "name": f"x{n}", "from": {"terminal": start}, "to": {"terminal": end}, "length_km": draw.uniform(0.5, 6)})
+        zones = [zone(name, f"Z {name}", pickup=20) for name in [row["id"] for row in network["lines"]] + places]
+        kind, on_line = draw.choice(KINDS), draw.random() < 0.6
+        asked = fault(draw.choice(network["lines"])["id"], draw.uniform(0.5, 99.5), kind) if on_line else fault(draw.choice(places), None, kind)
+        result, notes = run_plant_study(network, command([], [asked]) | {"differentials": zones})
+        assert result, [n.message for n in notes]
+        row, = result["relay_operations"]
+        assert row["verdict"] == "selective" and {t["device_id"] for t in row["trips"] if t["order"] == 1} == {f"Z {asked['element_id']}"}, seed
