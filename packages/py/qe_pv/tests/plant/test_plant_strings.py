@@ -4,10 +4,11 @@ import math
 import numpy as np
 import pytest
 from plant_cases import EAST_WEST, INVERTER, MODULE, TRACKER, plant
-from qe_pv.adapters.pvlib.models import best_point, fit_diode
+from qe_pv.adapters.pvlib.models import best_point, fit_diode, weak_light
 from qe_pv.plant.electrical import Curves, depths, energy_points, peak, side_by_side, spread_loss
 from qe_pv.plant.inverter import Converter
 from qe_pv.plant.layout import build
+from qe_pv.plant.results import checks
 from qe_pv.plant.simulate import Plant
 from qe_pv.plant.wiring import WiringError, bridges, connect, resistance
 from scipy.optimize import brentq, minimize_scalar
@@ -46,6 +47,30 @@ def test_fit_meets_the_data_sheet():
     assert power(1000, 25) == pytest.approx(MODULE["p_mpp_w"], rel=1e-4)
     assert (power(1000, 45) / power(1000, 25) - 1) / 20 * 100 == pytest.approx(MODULE["gamma_pmpp_percent_per_k"], abs=0.005)
     assert best_point(MODEL, 430.0, 61.0)[0] == pytest.approx(power(430, 61), rel=1e-5)
+
+
+@pytest.mark.parametrize("given", [None, 95.0, 97.5, 120.0])
+def test_weak_light_is_met_or_named(given, monkeypatch):
+    """The efficiency at 200 W/m2 by bisection of the diode equation, and what the study says about it."""
+    p = Plant(plant(module={"weak_light_efficiency_percent": given}))
+    model = p.diodes["M"]
+    monkeypatch.setitem(globals(), "MODEL", model)
+    def power(light):
+        return -minimize_scalar(lambda i: -i * module_voltage(i, light, 25), bounds=(0.6 * light / 1000 * 13.8, 0.99 * light / 1000 * 13.8), method="bounded", options={"xatol": 1e-7}).fun
+    reached = 500 * power(200) / power(1000)
+    assert weak_light(model) == pytest.approx(reached, abs=2e-3)
+    said = {code: text for code, _, text, *_ in checks(p)[1]}
+    assert ("WEAK_LIGHT" in said) == (given is None)
+    assert ("WEAK_LIGHT_FIT" in said) == (given == 120)
+    if given == 120:
+        assert reached < 110 and "120 percent" in said["WEAK_LIGHT_FIT"] and f"{reached:.1f} percent" in said["WEAK_LIGHT_FIT"]
+    elif given:
+        assert reached == pytest.approx(given, abs=0.05)
+
+
+def test_weak_light_of_a_stored_curve_is_compared_too():
+    said = lambda given: {n[0] for n in checks(Plant(plant(module={"diode": MODEL, "weak_light_efficiency_percent": given})))[1]}  # noqa: E731
+    assert "WEAK_LIGHT_FIT" not in said(round(weak_light(MODEL), 1)) and "WEAK_LIGHT_FIT" in said(99.0)
 
 
 def curves(direct, rest, cell):
@@ -126,6 +151,21 @@ def test_string_length_by_hand():
         connect(plant(inverter={"v_mpp_min_v": 900}), modules, VOLTS)
     with pytest.raises(WiringError, match="not enough"):
         connect(plant({"polygon": [[0, 0], [7, 0], [7, 7], [0, 7]]}), build(plant({"polygon": [[0, 0], [7, 0], [7, 7], [0, 7]]}))[0], VOLTS)
+
+
+@pytest.mark.parametrize(("inverter", "allowed"), [
+    ({"v_mpp_max_v": 700}, {15}),  # 700 / 44.7 = 15.7 in the cold and 500 / 35.5 = 14.1 when hot
+    ({"v_mpp_max_v": 800}, {15, 16, 17}),  # 800 / 44.7 = 17.9
+    ({"v_mpp_max_v": 1000}, set(range(15, 21))),  # 1000 / 44.7 = 22.4, so the open voltage decides: 1100 / 53 = 20.8
+    ({"v_mpp_max_v": 600}, {15}),  # 600 / 44.7 = 13.4 is less than 15: no length fits, and 15 leaves the range least
+])
+@pytest.mark.parametrize("count", [500, 487, 333])
+def test_automatic_strings_stay_in_the_tracking_range(inverter, allowed, count):
+    d = plant(inverter=inverter)
+    strings, *_ = connect(d, build(d)[0][:count], VOLTS)
+    assert {len(s.modules) for s in strings} <= allowed
+    d["zones"][0]["modules_per_string"] = 20  # a number that the user gives stays
+    assert {len(s.modules) for s in connect(d, build(d)[0][:count], VOLTS)[0]} == {20}
 
 
 def test_inputs_hold_strings_that_look_the_same_way():

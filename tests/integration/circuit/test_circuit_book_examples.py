@@ -55,6 +55,8 @@ def test_transistor_with_a_resistor_at_its_emitter():
     v = at_rest([("VB", "voltage_source", {"dc": book["vb"]}), ("VC", "voltage_source", {"dc": book["vcc"]}), ("RE", "resistor", {"resistance": book["re"]}), ("RC", "resistor", {"resistance": book["rc"]}),
                  ("Q", "bjt", {"forward_beta": book["beta"], "saturation_current": isat}), ("g", "ground", {})], ["VB.p Q.b", "VC.p RC.p", "RC.n Q.c", "Q.e RE.p", "VB.n VC.n RE.n g.t"], "Q.e Q.c RE.i RC.i")
     agree({"ve": v["Q.e"], "vc": v["Q.c"], "ie_a": v["RE.i"], "ic_a": v["RC.i"]}, book)
+
+
 def window(text, **values):
     session = Session()
     session.variables.update({k: np.array([v], dtype=float) if isinstance(v, list) else float(v) for k, v in values.items()})

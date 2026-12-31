@@ -57,12 +57,14 @@ export function inputKey(doc: Documents, caseId: string, commandId: string): str
 export class Workbench {
   state: State = EMPTY;
   private listeners = new Set<() => void>();
-  private session = 0;
+  private session = 0; // the project that is open: what was asked for an earlier one is dropped
+  private choice = 0; // the project that was asked for last: an earlier wish never comes after it
   private counter = 0;
   private painted = 0;
   private asked = 0; // counts the requests for a stored result or a list of runs, so that a late answer never replaces a newer one
   private listed = 0;
   private starting = false;
+  private opening = false; // a project is on its way
   private typing: string | null = null;
   private checking: ReturnType<typeof setTimeout> | undefined;
   private clipboard: { rows: { key: string; row: Row }[]; symbols: Sym[] } | null = null;
@@ -88,14 +90,14 @@ export class Workbench {
 
   // Projects -----------------------------------------------------------------
   async start() {
-    const session = this.session;
+    const choice = this.choice;
     try {
       const [{ projects }, { load_flow_methods }] = await Promise.all([api.projects(), api.capabilities()]);
       this.set({ projects, methods: load_flow_methods, online: true });
       const wanted = new URLSearchParams(location.search).get("project");
       const first = wanted && projects.includes(wanted) ? wanted : projects[0];
       // Only when no project was chosen while this waited: the choice of the user is the newer one.
-      if (first && !this.state.project && session === this.session) await this.load(first);
+      if (first && !this.state.project && choice === this.choice) await this.load(first);
     } catch (error) { this.report(error); }
   }
   get dirty() {
@@ -104,26 +106,36 @@ export class Workbench {
   }
   /** Run next at once, or ask first when edits would be lost. */
   guard(next: () => void) {
-    if (this.dirty) this.set({ dialog: { kind: "unsaved", next } });
-    else next();
+    if (!this.dirty) return next();
+    // The question is about the newest wish. A project still on its way would take its place when it arrives, so it is not waited for any more.
+    this.choice += 1;
+    this.opening = false;
+    this.set({ dialog: { kind: "unsaved", next } });
   }
-  open(name: string) { this.guard(() => void this.load(name)); }
+  open(name: string) {
+    if (name === this.state.project && !this.opening) return; // it is open; a second load would only put back what is on disk
+    this.guard(() => void this.load(name));
+  }
   async load(name: string) {
-    const session = (this.session += 1);
+    const choice = (this.choice += 1), before = this.state.doc;
     this.starting = false;
+    this.opening = true;
     try {
       const { documents } = await api.open(name);
-      if (session !== this.session) return; // A later choice of project wins over this late answer.
+      if (choice !== this.choice) return; // A later choice of project wins over this late answer.
       if (documents.automation?.etag) {
         // Somebody may have edited the file by hand. A damaged one is refused like a file that is no JSON, so that nothing overwrites it.
         const damage = (await api.validate(name, "automation", documents.automation.data)).diagnostics.filter((d) => SHAPE.has(d.code));
-        if (session !== this.session) return;
+        if (choice !== this.choice) return;
         if (damage.length) { this.say("error", `${name} was not opened: automation.json does not have the form of a PLC document. Correct the file or put it aside`); throw new ApiError(422, damage.slice(0, 20)); }
       }
+      // The old project stays usable until the new one is here. What was edited meanwhile is not thrown away without a question.
+      if (this.state.doc !== before && this.dirty) { this.guard(() => void this.load(name)); return; }
       const network = documents.network.data;
       let diagrams = documents.diagrams.data;
       if (!diagrams.diagrams.length) diagrams = { ...diagrams, diagrams: [autoLayout(network)] };
       const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR, automation: documents.automation?.data ?? EMPTY_AUTOMATION };
+      this.session += 1;
       this.set({
         ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc, dialog: FREE.has(this.state.dialog?.kind ?? "") ? this.state.dialog : null,
         etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "", automation: documents.automation?.etag ?? "" },
@@ -131,8 +143,9 @@ export class Workbench {
       });
       history.replaceState(null, "", `?project=${encodeURIComponent(name)}`);
       this.say("info", `Opened ${name}: ${network.terminals.length} terminals`);
+      this.opening = false;
       await this.refreshRuns();
-    } catch (error) { if (session === this.session) this.report(error); }
+    } catch (error) { if (choice === this.choice) this.report(error); } finally { if (choice === this.choice) this.opening = false; }
   }
   async create(name: string, frequency: number) {
     await api.create(name, frequency);
