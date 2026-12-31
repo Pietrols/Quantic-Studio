@@ -298,3 +298,31 @@ def test_an_old_study_comes_with_its_events_and_gives_the_old_result(client):
         assert not client.post(f"{BASE}/automation/check", json={"data": {"schema_version": "1.0.0", **{k: answer.json()[k] for k in ("model", "studies")}}}).json()["diagnostics"]
     events["samples"][0]["values"]["start"]["value"] = 5
     assert client.post(f"{BASE}/automation/import", json={"data": LEGACY, "request": request, "events": events}).status_code == 422
+
+
+def test_a_debug_session_walks_a_draft_and_leaves_the_project_alone(client, tmp_path):
+    before = client.get(BASE).json()
+    data = two_programs()
+
+    def ask(status=200, **more):
+        answer = client.post(f"{BASE}/automation/debug", json={"data": data, "study_id": data["studies"][0]["id"], "command": "start", **more})
+        assert answer.status_code == status, answer.text
+        return answer.json()
+
+    now = ask()
+    assert (now["status"], now["scan"], now["place"]) == ("boundary", 0, None)
+    now = ask(command="into", state=now["state"])
+    assert now["status"] == "statement" and now["place"]["span"][0] == 1 and now["program"]["number"] == 1
+    assert ask(command="continue", state=now["state"])["status"] == "finished"
+    refused = ask(422, command="into", state="x")["diagnostics"][0]
+    assert (refused["code"], refused["element_ref"]["field"]) == ("DEBUG_POSITION", "state")
+    ask(404, study_id="gone")
+    ask(422, breakpoints="x")
+    ask(422, data={"studies": 3})
+    ask(422, data=None)
+    assert client.get(BASE).json() == before
+
+
+def test_the_profiles_tell_an_editor_what_it_can_offer(client):
+    offers = {p["profile_id"]: p["symbols"] for p in client.get("/api/v1/automation/profiles").json()["profiles"]}
+    assert offers["quantic-st-1.0"]["blocks"]["CTU"]["inputs"] == {"CU": "BOOL", "R": "BOOL", "PV": "INT"}

@@ -122,13 +122,17 @@ def shown(value):
 
 class Machine:
     """One program with its memory. `scan` has the interface and the trace of ScanEngine; each step also
-    names the IR node that made it, and the instance or function when it is not the program itself."""
+    names the IR node that made it, and the instance or function when it is not the program itself.
 
-    def __init__(self, document: dict, period_ms: int):
+    `probe(machine, frame, node)` is called before each statement; the debugger leaves a scan there with an exception of its own.
+    `stack` then holds the frames of the open calls, the program first. Without a probe neither costs anything in a statement."""
+
+    def __init__(self, document: dict, period_ms: int, probe=None):
         if not isinstance(period_ms, int) or period_ms <= 0:
             raise ValueError("Scan period must be a positive whole number of milliseconds")
         self.document, self.types, self.units = load_ir(document), document["types"], document["units"]
         self.period_ms, self.time_ms, self.scan_count = period_ms, 0, 0
+        self.probe, self.stack = probe, []
         self.step_limit, self.executed, self.steps, self.recorded, self.omitted = document["step_limit"], 0, [], 0, 0
         self.recording, self.tail = True, deque(maxlen=TAIL)  # a run may keep only the last steps of a scan
         self.codes = {}
@@ -270,12 +274,17 @@ class Code:
     def run(self, frame):
         for row in self.fresh:
             frame.values[row["key"]] = T.copy(row["initial"])
+        probed = self.machine.probe is not None
+        if probed:
+            self.machine.stack.append(frame)  # stays there when a fault or the debugger leaves the scan
         try:
             self.body(frame)
         except PlcError as error:
             if error.unit is None:
                 error.unit = self.unit["name"].upper()  # the innermost unit: line and column are places in its text
             raise
+        if probed:
+            self.machine.stack.pop()
 
     # places: node -> function(frame) that returns (container, key)
     def place(self, node):
@@ -488,12 +497,30 @@ class Code:
     def block(self, body):
         machine, limit = self.machine, self.machine.step_limit
         actions = [(getattr(self, "do_" + node["op"])(node), node["span"][:2]) for node in body]
+        if machine.probe is not None:
+            return self.watched(actions, body)
 
         def run(f):
             for action, where in actions:
                 machine.executed += 1
                 if limit is not None and machine.executed > limit:
                     raise PlcError("EXECUTION_LIMIT", f"The scan needs more than {limit} statements; a loop may not end", *where)
+                left = action(f)
+                if left is not None:
+                    return left
+            return None
+        return run
+
+    def watched(self, actions, body):
+        """The same list of statements with the probe before each one."""
+        machine, limit, probe = self.machine, self.machine.step_limit, self.machine.probe
+
+        def run(f):
+            for (action, where), node in zip(actions, body):
+                machine.executed += 1
+                if limit is not None and machine.executed > limit:
+                    raise PlcError("EXECUTION_LIMIT", f"The scan needs more than {limit} statements; a loop may not end", *where)
+                probe(machine, f, node)
                 left = action(f)
                 if left is not None:
                     return left

@@ -33,12 +33,12 @@ class Stopped(Exception):
 class Controller:
     """`run` is the prepared run of qe_plc.controller: documents, programs with their links, tags and processes."""
 
-    def __init__(self, run: dict):
+    def __init__(self, run: dict, probe=None):
         self.run, self.period_ms, self.cycles, self.broken = run, run["period_ms"], 0, False
         self._identity = None
         self.tags = {tag["id"]: T.copy(tag["value"]) for tag in run["tags"]}
         self.types = {tag["id"]: (tag["type"], run["documents"][tag["document"]]["types"]) for tag in run["tags"]}
-        self.programs = [(p, Machine(run["documents"][p["document"]], self.period_ms)) for p in run["programs"]]
+        self.programs = [(p, Machine(run["documents"][p["document"]], self.period_ms, probe)) for p in run["programs"]]
         self.starters = [(p, MotorStarter(**p["initial"]), dict.fromkeys(PORTS, False)) for p in run["processes"]]
         self.outside = {p["id"]: held for p, _, held in self.starters}
 
@@ -51,8 +51,9 @@ class Controller:
         for _, machine in self.programs:
             machine.recording = on
 
-    def cycle(self, changes=()) -> dict:
-        """One cycle. `changes` are the values from outside that are due, as (tag, value) or ((process, port), value), in their order."""
+    def cycle(self, changes=(), forced=None) -> dict:
+        """One cycle. `changes` are the values from outside that are due, as (tag, value) or ((process, port), value), in their order.
+        `forced` holds tags at a value: it is written after the inputs were read and again after the last program."""
         if self.broken:
             raise RuntimeError("The controller stopped with a fault; start a new one or resume from a checkpoint")
         before, tags, trace = {}, self.tags, {"scan": self.cycles, "time_ms": self.time_ms, "programs": [], "processes": {}}
@@ -69,6 +70,8 @@ class Controller:
             for port, value in (("contactor_feedback", starter.contactor_closed), ("overload_ok", not starter.overload_tripped)):
                 if process[port] is not None:
                     write(process[port], value)
+        for tag, value in (forced or {}).items():
+            write(tag, T.copy(value))
         trace["sampled"] = {tag: T.copy(tags[tag]) for tag in before}
         for number, (program, machine) in enumerate(self.programs):
             image = {port: tags[tag] for port, tag in program["reads"]}
@@ -83,6 +86,8 @@ class Controller:
             for port, tag in program["writes"]:
                 write(tag, T.copy(scan["outputs"][port]))
             trace["programs"].append({"instance": program["id"], "executed": machine.executed} | {k: v for k, v in scan.items() if k not in ("scan", "time_ms")})
+        for tag, value in (forced or {}).items():
+            write(tag, T.copy(value))
         for process, starter, held in self.starters:
             trace["processes"][process["id"]] = starter.advance(tags[process["coil"]], **held)
         self.cycles += 1
@@ -104,9 +109,9 @@ class Controller:
                 "processes": [{"state": starter.state(), "held": dict(held)} for _, starter, held in self.starters]}
 
     @classmethod
-    def resume(cls, run: dict, state) -> Controller:
+    def resume(cls, run: dict, state, probe=None) -> Controller:
         """A controller that goes on where the checkpoint was made. DamagedState names what does not fit."""
-        new = cls(run)
+        new = cls(run, probe)
         if not isinstance(state, dict) or set(state) != {"checkpoint_version", "identity", "cycles", "tags", "programs", "processes"}:
             raise DamagedState("This is not a checkpoint")
         if state["checkpoint_version"] != CHECKPOINT:
