@@ -74,7 +74,7 @@ rows in `limits` changes nothing.
 ## Not modelled
 
 - What outputs do when a watchdog acts. On real hardware this is a setting of the output cards. Here the tags keep their last value.
-- Restart after a stop: WP-5.13.
+- A restart after a stop belongs to a study with [restarts](controller-restart.md).
 - A handler program that runs when a deadline is missed or a watchdog acts.
 - A watchdog in hardware, and one between controllers.
 

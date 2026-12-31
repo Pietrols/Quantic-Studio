@@ -374,3 +374,26 @@ test("a queue keeps pieces, a watchdog stops the controller, and the limits say 
   await page.getByRole("button", { name: "Run Four pieces, no queue" }).click(); await expect(result.getByRole("heading", { name: /^Limits/ })).toHaveCount(0);
   expect(seen).toEqual([]);
 });
+
+test("a warm and a cold restart, a motor that starts by itself, and a study that begins with kept values", async ({ page }) => {
+  const seen = watch(page), copy = resolve(import.meta.dirname, "../../.e2e-projects/plc_restart");
+  rmSync(copy, { recursive: true, force: true }); cpSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_restart"), copy, { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
+  await open(page, "plc_restart", "4 Studies and results");
+  const result = page.getByRole("region", { name: /^Result of / }), restarts = result.getByRole("table", { name: "Restarts of the run" }).getByRole("row").last(), kept = (name: string) => result.getByRole("table", { name: "Kept values" }).getByRole("row", { name: new RegExp(`^${name} `) });
+  const run = async (name: string) => { await page.getByRole("button", { name: `Run ${name}` }).click(); await expect(page.getByRole("region", { name: `Result of ${name}` })).toBeVisible(); };
+  await run("Power fails, warm restart");
+  await expect(restarts).toHaveText("1050 ms1450 mswarmrunning04none"); await expect(kept("PumpStarts")).toContainText("2"); await expect(kept("PumpControl_1.Starts")).toContainText("2");
+  await shot(page, "11-restart"); await result.getByRole("img", { name: /Tasks and signals/ }).scrollIntoViewIfNeeded(); await shot(page, "11-restart-chart");
+  await run("Cold restart"); await expect(restarts).toHaveText("1050 ms1450 mscoldrunning00none"); await expect(kept("PumpStarts")).toContainText("1");
+  // The output that holds the pump is marked as well: now the pump starts by itself.
+  await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: "More about Run", exact: true }).click(); await page.getByLabel("Keeps its value").check(); await ok(page);
+  await page.getByRole("tab", { name: "4 Studies and results" }).click(); await run("Power fails, warm restart");
+  await expect(restarts).toHaveText("1050 ms1450 mswarmrunning05pump-motor"); await expect(result.getByText(/a machine that starts by itself can hurt people/)).toBeVisible();
+  // Another study goes on with what this one kept.
+  await result.getByRole("button", { name: "New study that begins with these values" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Begins like after a warm restart, with 5 kept values of Power fails, warm restart, until 3000 ms"); await page.getByRole("button", { name: "Add restart" }).click();
+  await page.getByLabel("Kind of restart 1").selectOption("cold"); await page.getByLabel("Time of restart 1").fill("T#1s"); await shot(page, "11-restart-study"); await ok(page);
+  await run("Power fails, warm restart, continued"); await expect(restarts).toHaveText("1000 ms1000 mscoldrunning00none"); await expect(kept("PumpStarts")).toContainText("0");
+  await result.getByRole("button", { name: "Table of changes" }).click(); await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "PumpStarts" })).toHaveText(["100PumpStartsoutput3", "1000PumpStartsoutput0"]);
+  expect(seen).toEqual([]);
+});

@@ -84,6 +84,25 @@ def _limits(r):
             "This holds for the assumed times and the events of this study. It is no guarantee about a real controller.", ""]
 
 
+def _restarts(r):
+    """When the controller was off, what stopped it before, and what it kept to the end."""
+    names, lines = {t["task_id"]: t["name"] for t in r["tasks"]}, []
+    if r["stops"]:
+        lines += ["## Stops before a restart", "", "| Stopped (ms) | Task | Message |", "|---|---|---|", *(f"| {s['time_ms']} | {_cell(names[s['task']])} | {_cell(s['code'])}: {_cell(s['message'])} |" for s in r["stops"]), ""]
+    if r["restarts"]:
+        lines += ["## Restarts", "", "| Off (ms) | On again (ms) | Kind | Before it | Runs cut or waiting | Values kept | Contactors that closed again in the first run |", "|---|---|---|---|---|---|---|"]
+        lines += [f"| {o['time_ms']} | {'not in this study' if o['on_ms'] is None else o['on_ms']} | {o['mode']} | {o['was']} | {o['dropped']} | {o['kept']} | {_cell(', '.join(o['motors']) or 'none')} |" for o in r["restarts"]]
+        lines += ["", "A warm restart keeps the values marked retain, a cold restart keeps nothing. While the controller is off the contactors are open.", ""]
+    rows = [(t["name"], t["type"], t["value"]) for t in r["memory"]["tags"]]
+    called = {p["instance_id"]: p["instance_name"] for p in r["programs"]}
+    rows += [(f"{called[p['instance_id']]}.{v['path']}", v["type"], v.get("value", v.get("state", {}).get("block"))) for p in r["memory"]["programs"] for v in p["values"]]
+    lines += ["## Values that a warm restart would keep at the end", ""]
+    if not rows:
+        return [*lines, "Nothing is marked retain.", ""]
+    lines += ["| Name | Type | Value |", "|---|---|---|", *(f"| {_cell(n)} | {_cell(t)} | {_cell(json.dumps(v) if isinstance(v, (dict, list)) else v)[:300]} |" for n, t, v in rows[:MOST_RUNS]), ""]
+    return lines + ([f"The first {MOST_RUNS} of {len(rows)}.", ""] if len(rows) > MOST_RUNS else [])
+
+
 def render_automation(result, trace, envelope, freshness):
     r = result
     profile = f"{r['profile']['profile_id']} {r['profile']['version']}"
@@ -104,6 +123,8 @@ def render_automation(result, trace, envelope, freshness):
         lines += _tasks(r)
         if "limits" in r:
             lines += _limits(r)
+        if "restarts" in r:
+            lines += _restarts(r)
     if task:
         lines += ["## Programs in their order", "", "| Order | Program | Program unit | Most statements in one scan | At scan | Limit |", "|---|---|---|---|---|---|"]
         lines += [f"| {k + 1} | {_cell(p['instance_name'])} | {_cell(p['program_name'])} | {w['most_statements']} | {w['at_scan']} | {w['limit'] or 'none'} |" for k, (p, w) in enumerate(zip(r["programs"], r["work"]))]
