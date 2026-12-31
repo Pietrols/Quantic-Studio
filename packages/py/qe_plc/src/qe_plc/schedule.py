@@ -106,7 +106,7 @@ class Cpu:
         self.at_once += 1
         if self.at_once > MOST_AT_ONCE:
             raise Halt(job, "EVENT_LOOP", f"More than {MOST_AT_ONCE} task runs at {ms(self.now)} ms. Tasks release each other without an end; give them an execution time or break the chain")
-        self.program_runs += len(task.programs)
+        self.program_runs += max(1, len(task.programs))  # a run without a program is work too
         if self.program_runs > self.run["most_program_runs"]:
             raise Halt(job, "RUN_LIMIT", f"More than {self.run['most_program_runs']} program runs, reached at {ms(self.now)} ms. Make the study shorter")
         job.start = self.now

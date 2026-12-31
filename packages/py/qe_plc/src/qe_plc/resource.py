@@ -38,7 +38,7 @@ def prepare_resource(model, study, builds) -> Outcome:
     instances = resource["program_instances"]
     if not instances:
         return refuse("EMPTY_TASK", "resource_id", f"No program runs on {resource['name']}")
-    amount, total = {t["id"]: sum(i["task_id"] == t["id"] for i in instances) for t in resource["tasks"]}, 0
+    amount, total = {t["id"]: max(1, sum(i["task_id"] == t["id"] for i in instances)) for t in resource["tasks"]}, 0  # a task without a program still runs
     for task in resource["tasks"]:
         if task["kind"] == "cyclic":
             total += -(-study["duration_ms"] // task["period_ms"]) * amount[task["id"]]

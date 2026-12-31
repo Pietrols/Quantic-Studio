@@ -79,7 +79,7 @@ A finding of the study is no finding about a real controller. It shows what can 
 | --- | --- |
 | a fault of a program | the controller stops when the run would have ended. More urgent tasks go on until then. Nothing of the broken run counts |
 | `EVENT_LOOP` | more than 1,000 task runs at one moment: tasks that release each other without an end |
-| `RUN_LIMIT` | more than 100,000 program runs |
+| `RUN_LIMIT` | more than 100,000 program runs. A run of a task without a program counts as one |
 | `NEEDS_RUNTIME` | programs of several tasks write the coil of one motor starter |
 | `EMPTY_TASK` | no program runs on the CPU |
 | `MISSING_LINK`, `EVENT_TARGET`, `EVENT_VALUE` | the study names something that is gone, that nobody reads, or a value of a wrong type |

@@ -221,6 +221,16 @@ def test_a_study_of_events_has_a_limit_of_runs(monkeypatch):
     assert R.run_study(m, ask(100_000))[2][0].code == "RUN_LIMIT"
 
 
+def test_runs_of_a_task_without_a_program_count_too(monkeypatch):
+    monkeypatch.setattr("qe_plc.resource.MAX_SCANS", 30)
+    m = cpu({"Main": (100, 5, ["Tick"]), "Empty": (1, 1, [])}, [TICK])
+    assert [d.code for d in R.run_study(m, ask(40))[2]] == ["RUN_LIMIT"]
+    # Event tasks are counted while the study runs.
+    m = cpu({"Main": (100, 5, ["Count"]), "Empty": ("Trip", 0, [])}, [COUNT], {**TAGS, "Trip": "BOOL"}, {"Count/Go": "Go"})
+    result, *_ = go(m, ask(100, events=[event(k, "t-Trip", k % 2 == 0) for k in range(100)]))
+    assert result["stopped"]["code"] == "RUN_LIMIT" and result["tasks"][1]["runs"] == 29
+
+
 def test_a_value_that_no_task_reads_in_time_is_named():
     m = cpu({"Main": (100, 5, ["Count"])}, [COUNT], TAGS, {"Count/Go": "Go", "Count/N": "N"})
     _, _, found, _ = go(m, ask(300, events=[event(110, "t-Go", True), event(150, "t-Go", False), event(400, "t-Go", True)]))
