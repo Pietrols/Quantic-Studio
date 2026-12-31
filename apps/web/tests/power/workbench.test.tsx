@@ -215,6 +215,27 @@ describe("a run and the answers of the service", () => {
   const place = studies.cases.find((c: any) => c.command_ids.includes(command)).id as string;
   beforeEach(() => bench.set({ running: null, runs: [], messages: [], caseId: place, etags: { network: "1", diagrams: "1", studies: "1", solar: "1" } as any }));
 
+  it("keeps the project that was chosen while the first one was still being found", async () => {
+    const slow = later<Answer>(), opening = later<Answer>(), documentsOf = () => Object.fromEntries(Object.entries(documents()).map(([kind, data]) => [kind, { data, etag: "1" }]));
+    let lists = 0, opened = 0;
+    service((_, path) => {
+      if (path === "/projects") return ++lists === 2 ? slow.promise : { body: { projects: ["first", "chosen"] } };
+      if (path === "/capabilities") return { body: { load_flow_methods: [] } };
+      if (path.endsWith("/runs")) return { body: { runs: [] } };
+      if (path.startsWith("/projects/") && ++opened <= 2) return opening.promise; // the first project and the chosen one are both still on their way
+      return { body: path.endsWith("validate") ? { diagnostics: [] } : { documents: documentsOf() } };
+    });
+    bench.set({ project: null, projects: [] } as any);
+    const one = bench.start(), two = bench.start(); // React starts a page twice in development
+    await vi.waitFor(() => expect(opened).toBe(1));
+    const choice = bench.load("chosen");
+    slow.done({ body: { projects: ["first", "chosen"] } });
+    await new Promise((r) => setTimeout(r, 20));
+    opening.done({ body: { documents: documentsOf() } });
+    await Promise.all([one, two, choice]);
+    expect(bench.state.project).toBe("chosen");
+  });
+
   it("follows a run again after the connection was lost, until its result is stored", async () => {
     let asked = 0;
     const opened = connections([], ["finished"]);

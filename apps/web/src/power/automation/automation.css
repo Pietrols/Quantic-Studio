@@ -1,0 +1,51 @@
+/* PLC screens. They share the page, table and tile styles of the solar screens; colours come from the tokens. */
+.automation .buttons { white-space: nowrap; }
+.automation .buttons button { margin-right: 4px; }
+.automation .field:has(> .unit:not(:empty)) > input { grid-column: 2; }
+.automation h4 { font-size: 12px; margin: 8px 0 4px; color: var(--muted); }
+.automation .bar h2 { margin: 0; }
+.controller { border-top: 2px solid var(--tab); padding: 10px 0 14px; }
+.controller table { margin-bottom: 6px; }
+.programs { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px minmax(0, 1fr); }
+.programs aside { border-right: 1px solid var(--line); background: var(--panel); padding: 8px; overflow: auto; }
+.programs aside ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 2px; }
+.programs aside li button { width: 100%; display: flex; flex-wrap: wrap; gap: 0 8px; border: 0; background: none; text-align: left; }
+.programs aside li small { width: 100%; order: 3; }
+.programs aside li button.current { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.programs .editor { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; gap: 8px; overflow: auto; }
+.programs .editor details { flex: none; }
+.programs .variables { max-height: 24vh; min-height: 90px; overflow: auto; }
+.programs .variables thead th { position: sticky; top: 0; z-index: 1; }
+.programs summary { cursor: pointer; font-weight: 600; margin-bottom: 4px; }
+.automation td .box input { width: 100%; min-width: 80px; }
+.automation td .box small { max-width: 220px; }
+.automation td input[aria-invalid=false], .automation td select[aria-invalid=false] { border-color: transparent; }
+.automation td input:hover, .automation td select:hover { border-color: var(--line); }
+.automation dialog td input[aria-invalid=false], .automation dialog td select[aria-invalid=false] { border-color: var(--line); }
+.st { flex: 1 1 200px; min-height: 170px; display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid var(--strong-line); font: 13px/18px var(--mono); }
+.st .gutter { overflow: hidden; background: var(--panel); color: var(--muted); text-align: right; padding: 6px 8px 24px 10px; border-right: 1px solid var(--line); user-select: none; }
+.st .gutter .wrong { color: var(--error); font-weight: 700; }
+.st textarea { border: 0; border-radius: 0; resize: none; height: 100%; padding: 6px 8px; font: inherit; white-space: pre; overflow: auto; tab-size: 4; }
+.problems h3 { margin: 4px 0; }
+.problems ul { list-style: none; margin: 0; padding: 0; max-height: 170px; overflow: auto; }
+.problems li.error b { color: var(--error); }
+.problems li.warning b { color: var(--warning); }
+.automation .timing { max-width: none; margin: 6px 0; }
+.timing svg { cursor: pointer; }
+.timing text { font: 12px var(--font); fill: var(--text); dominant-baseline: middle; }
+.timing text.scale { font-size: 10px; fill: var(--muted); dominant-baseline: auto; }
+.timing text.now { font-family: var(--mono); font-weight: 600; }
+.timing .rule { stroke: var(--panel); }
+.timing .trace { fill: none; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+.timing .trace.input { stroke: var(--muted); }
+.timing .trace.output { stroke: var(--series-1); }
+.timing .trace.process { stroke: var(--series-2); }
+.timing .unknown rect { fill: var(--panel); }
+.timing .scan { fill: var(--accent-soft); stroke: var(--accent); stroke-width: .6; }
+.scanbar .field { grid-template-columns: auto 80px; margin: 0; max-width: none; }
+.scanbar .field input { width: 80px; }
+.scanbar .field .unit { display: none; }
+.scanbar input[type=range] { flex: 1; accent-color: var(--ink); }
+p.scan-view { min-height: 260px; }
+.scan-view .columns { display: flex; flex-wrap: wrap; gap: 6px 40px; }
+.scan-view .pair { display: contents; }

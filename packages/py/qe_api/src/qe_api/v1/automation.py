@@ -6,6 +6,7 @@ results/automation.<study>/    runs of one study, beside the runs of the network
 import csv
 import io
 import json
+import re
 import sys
 from functools import lru_cache
 from typing import Any, Literal
@@ -13,6 +14,7 @@ from typing import Any, Literal
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 from qe_core.automation import available_profiles, load_profile, migrate_plc_model
+from qe_core.plc_contracts import validate_plc_events, validate_plc_request
 from qe_core.results import ResultStore
 from qe_plc.run import (
     ENGINE,
@@ -40,6 +42,11 @@ class Strict(BaseModel):
 
 class Draft(Strict):
     data: Any
+
+
+class Import(Draft):
+    request: Any = None
+    events: Any = None
 
 
 class Start(Strict):
@@ -91,6 +98,30 @@ class ReplayJob(AutomationJob):
         envelope.update(lifecycle="completed", convergence="converged", diagnostics=answer["diagnostics"], limit_assessment="violated" if found else "passed",
                         valid_result=True, trace_ref=f"{envelope['run_id']}.trace.json")
         return {"same": not found, "differences": found, "run_id": self.stored["run_id"], "same_input": self.digest == self.stored["input_hash"]}, []
+
+
+def study_name(text):
+    """An ID of this contract from one of the old contract: it starts with a letter or digit and holds no other signs."""
+    return re.sub(r"[^A-Za-z0-9_.-]", "-", re.sub(r"\A[^A-Za-z0-9]+", "", text))[:100] or "study"
+
+
+def old_study(model, request, events):
+    """The study of a first PLC project (CC-6 request and its input series) as a study of the migrated model, or the reasons why not."""
+    problems = validate_plc_request(request, model=model) or validate_plc_events(events, request=request)
+    if problems:
+        return None, problems
+    targets = {b["signal_id"]: b["target"] for b in request["bindings"]}
+    rows, before = [], {}
+    for sample in sorted(events["samples"], key=lambda s: s["time"]):
+        for signal, cell in sample["values"].items():
+            if before.get(signal) != cell["value"]:
+                before[signal] = cell["value"]
+                target = targets[signal]
+                rows.append({"time_ms": round(sample["time"] * 1000), "value": cell["value"], **(
+                    {"target_id": f"tag:{target['variable']}"} if target["kind"] == "variable" else {"target_id": f"process:{model['process']['process_id']}", "port": target["port"]})})
+    run = request["execution"]
+    return {"id": study_name(run["study_id"]), "name": run["study_id"][:200], "kind": "scan", "instance_id": f"instance:{model['program']['program_id']}",
+            "duration_ms": round(run["stop_time_s"] * 1000), "detail_from_ms": 0, "events": rows}, []
 
 
 @lru_cache(maxsize=4)
@@ -171,13 +202,19 @@ def register(api, store, jobs, lock):
         return {"diagnostics": [d.to_dict() for d in check_document(body.data)]}
 
     @api.post("/projects/{project}/automation/import")
-    def import_model(project: str, body: Draft):
-        """A controller of the first PLC workspace (CC-6) as a model. Nothing is saved; the user looks at it first."""
+    def import_model(project: str, body: Import):
+        """A controller of the first PLC workspace (CC-6) as a model, with its study when request and events are given. Nothing is saved; the user looks at it first."""
         store.folder(project)
         outcome = migrate_plc_model(body.data)
         if outcome.value is None:
             raise StoreError(422, outcome.diagnostics)
-        return {"model": outcome.value, "diagnostics": [d.to_dict() for d in outcome.diagnostics]}
+        studies = []
+        if body.request is not None and body.events is not None:
+            row, problems = old_study(body.data, body.request, body.events)
+            if problems:
+                raise StoreError(422, problems)
+            studies.append(row)
+        return {"model": outcome.value, "studies": studies, "diagnostics": [d.to_dict() for d in outcome.diagnostics]}
 
     @api.post("/projects/{project}/automation/runs", status_code=202)
     def start(project: str, body: Start):
