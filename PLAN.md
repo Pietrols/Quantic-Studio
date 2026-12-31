@@ -1375,6 +1375,35 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.65 Distance protection
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.64
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-31-distance-protection.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. Second of three steps of the protection work. A relay on the drawing may measure impedance: set its zones, put a fault along a line, and see in which zone the relay sees it and when it trips.
+
+Contract Change CC-31, additions only. A relay may hold a distance element with up to five zones, each with direction, reach in ohm on the primary side and time; line angle; residual compensation. A relay may do without the overcurrent element when it has another one.
+
+1. Engine: voltages of all sequences at every relay. Six loops, three between phases and three to earth with residual compensation k0 = (Z0 - Z1) / (3 Z1). Mho characteristic. Direction from the voltage before the fault, so that a fault right in front of or behind the relay is told apart.
+2. Zones are timers in the same run of events as the overcurrent elements, so mixed schemes work and backup is found in the same way.
+3. Results: measured resistance and reactance, loop, zone and time for each fault; an R-X diagram per relay with its zones, the line and the faults, drawn with equal axes.
+4. Dialog: zones can be filled from the data of the line by the rules of the Alstom guide, 80 percent and 120 percent, which the user can change. Times are always given by the user.
+
+Limits, stated in every result: all six loops measure without phase selection; load, transformer errors, power swings and parallel-line coupling are left out.
+
+Acceptance:
+
+- The measured impedance of a bolted fault at x percent of a line fed from one end is x percent of the line impedance for all fault types; behind a second source it shows the infeed error by hand calculation.
+- Faults at 79, 81, 119 and 121 percent fall in the right zone of a relay set to 80 and 120 percent; faults behind the relay never start a forward zone, also at zero distance.
+- Two lines in a row with distance relays trip in the right order; the last 20 percent of a line in zone 2 time.
+- Browser journey: a distance relay from the line data, a fault in zone 1 and one in zone 2, the R-X diagram.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
