@@ -171,10 +171,11 @@ export function placeFor(key: string, terminals: string[], diagram: Diagram): Po
   while (diagram.symbols.some((s) => s.symbol !== "terminals" && Math.abs(s.x - x) < 60 && Math.abs(s.y - y) < 60)) x += SLOT;
   return { x: snap(x), y: snap(y) };
 }
-export function boundsOf(diagram: Diagram) {
+/** The corners of the drawing with room for the names, whose text is `k` times as large as the drawing. */
+export function boundsOf(diagram: Diagram, k = 1) {
   if (!diagram.symbols.length) return { x: -400, y: -250, w: 800, h: 500 };
-  const xs = diagram.symbols.flatMap((s) => (s.symbol === "terminals" ? [s.x - reach(s) - 90, s.x + reach(s) + 50] : [s.x - 60, s.x + 60]));
+  const xs = diagram.symbols.flatMap((s) => (s.symbol === "terminals" ? [s.x - reach(s) - 90 * k, s.x + reach(s) + 90 * k] : [s.x - 60 * k, s.x + 60 * k]));
   const ys = diagram.symbols.map((s) => s.y);
-  const x = Math.min(...xs) - 30, y = Math.min(...ys) - 40;
-  return { x, y, w: Math.max(...xs) + 60 - x, h: Math.max(...ys) + 45 - y };
+  const x = Math.min(...xs) - 10, y = Math.min(...ys) - 40;
+  return { x, y, w: Math.max(...xs) + 10 - x, h: Math.max(...ys) + 45 - y };
 }
