@@ -1361,6 +1361,20 @@ Acceptance: every CI check passes on the PR head, including the ownership check;
 Learning note: none.
 Change record: none
 
+### WP-6.90 Phase 6 plan: circuits and control
+
+Status: [ ] Not started
+Lane: PO (Claude)
+Depends on: none
+Owned paths: `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`
+
+Authorized by Peter on 2026-12-31: deliver the Phase 6 proposal from a branch of this WP, as WP-5.90 did for Phase 5, with the part that can be built independently while Phases 3 and 4 are confirmed. This WP covers the planning document only. It authorizes no implementation, contract change or queue entry: the Phase 6 WPs become buildable only when Peter approves them into this file.
+
+Acceptance: every CI check passes on the PR head, including the ownership check; every dependency in the plan comes earlier in its build order; Peter merges.
+
+Learning note: none.
+Change record: none
+
 ---
 
 ## 14. Milestone M5.0: Automation foundation
