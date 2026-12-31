@@ -19,9 +19,27 @@ changed. "Cost to change" is how much work it is to go the other way.
 | 12 | Packages with evidence are marked Done on the integration branch (WP-3.60) | the working rules ask for it; it counts only when the manager merges | none |
 | 13 | The new workbench is the start page now; the first workspace moved to `classic.html` (WP-3.59) | Peter approved the switch on 30 December; the old power files go after the audit | three lines |
 
+## Decided by Peter on 31 December 2026
+
+- No standard is bought before the product is built, tested and ready to release. IEC 60909-0 and IEEE 1584-2018 stay on the list for that
+  moment. Until then the engines rest on the books and studies we have, and every report names the source it used.
+- The licence of Quantic Studio waits as well.
+
+## Measured: where Python is too slow
+
+Transient stability with rotor circuits and the search for the critical time. The slowest case found has two machines and needs
+127,000 slopes, which took 65 s and takes 51 s after cutting repeated work. About half of a slope is one routine, `Rotors.currents`:
+a 4 by 4 system solved four to five times. The same equations in compiled code (gcc -O2, a throwaway test) gave the same currents to
+1e-15:
+
+| | Python with NumPy | compiled |
+| --- | --- | --- |
+| one call, two machines | 135 microseconds | 0.86 microseconds |
+
+NumPy is fast on large arrays; here the arrays have two to four numbers, so nearly all the time is overhead. With many machines the gap is
+smaller. This is the kind of measured bottleneck that D14 keeps for Rust. Not started: it needs its own package.
+
 ## Not decided, because they are yours
 
-- The licence of Quantic Studio.
-- Whether to buy IEC 60909-0 and IEEE 1584-2018.
 - Whether the dry run of WP-3.0 is still wanted.
-- The merge.
+- Whether a Rust kernel for the stability study is built now or later.

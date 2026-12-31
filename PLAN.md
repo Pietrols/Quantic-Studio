@@ -1297,7 +1297,7 @@ Change record: none
 
 ### WP-3.62 Phase 3 rework after the sweep of 31 December
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 0b7ed9f | 2026-12-31
 Lane: Product owner (Claude), reviewed by ChatGPT
 Depends on: WP-4.91
 Owned paths: `packages/py/qe_power/**`, `packages/py/qe_core/src/qe_core/power/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/src/qe_core/migrate/**`, `packages/py/qe_core/src/qe_core/validation.py`, `packages/py/qe_core/tests/**`, `packages/py/qe_api/src/qe_api/v1/**`, `packages/py/qe_api/tests/v1/**`, `apps/web/src/power/**`, `apps/web/tests/power/**`, `docs/learning/transient-stability.md`, `docs/learning/study-api.md`, `docs/release/**`
@@ -1330,7 +1330,7 @@ Change record: Status: [!] Changed design | due to Peter's request for a PowerFa
 
 ### WP-3.63 Tests in parallel on GitHub
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 214592e | 2026-12-31
 Lane: Product owner (Claude), reviewed by ChatGPT
 Depends on: none
 Owned paths: `.github/workflows/ci.yml`, `pyproject.toml`, `uv.lock`, `docs/learning/continuous-integration.md`
@@ -1520,7 +1520,7 @@ Change record: none
 
 ## 15. Milestone M5.1: PLC programming, engine part
 
-Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applies. The rest of M5.1 (runtime, editors, motor starter) is added after the integration step.
+Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applied until the integration step, which is Done. The rest of M5.1 is added one package at a time: WP-5.08 on 2026-12-31 with Peter's yes; editors and motor starter follow.
 
 ### WP-5.05 Structured Text types and expressions
 
@@ -1574,6 +1574,33 @@ Acceptance:
 - The register of WP-5.00 is updated for AF5 to AF8 and AG8.
 
 Learning note: `docs/learning/plc-instruction-library.md`, explaining edges, timers, counters and what happens when a call is skipped.
+Change record: none
+
+### WP-5.08 Controller runtime for one task
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.03, WP-5.04, WP-5.07
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+All programs of one cyclic task run together, in their order, over shared tags. A second kind of study, `controller`, runs a task; the kind `scan` for one program stays as it is. Several tasks with their own periods and priorities are WP-5.11, watchdog and missed deadlines WP-5.12, restart and retained values WP-5.13.
+
+1. One cycle has fixed parts: sample the outside, run each program (read tags, execute, write tags), commit to the outside, move the processes. The specification names the source of each rule or marks it as our choice.
+2. Fault model: a fault stops the controller in that cycle; the outside keeps what was committed before, and the result names the program, the line, the programs that had finished and the working.
+3. Checkpoint: the complete state between two cycles as JSON, from which another runtime continues with identical results. A damaged or foreign checkpoint is refused.
+4. Diagnostics of the runtime: statements per program and cycle against the limit, several writers of one tag, events that nothing can see.
+5. The study runs through the existing jobs, result store, replay, command line, report and screens. The work of a run is limited over all its programs.
+
+Acceptance:
+
+- A task with one program gives the scans of the kind `scan`; the motor starter gives the scans of the frozen CC-6 engine.
+- Events before, at and between boundaries, dependent assignments across programs, the order of programs and two writers of one tag are worked by hand.
+- A run that is stopped at any cycle and continued from its checkpoint equals the run without a stop, with timers, counters, edges, arrays and nested blocks.
+- A fault leaves nothing of its cycle outside; a stored run calculates again to the same values.
+- A browser journey runs two programs that share tags, follows a value from one program to the other and a fault to its line.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-controller-runtime.md`, explaining the scan cycle, the process image, the order of programs and why a value can arrive one cycle late.
 Change record: none
 
 ---

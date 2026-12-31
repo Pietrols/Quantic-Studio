@@ -8,6 +8,8 @@ import math
 
 import numpy as np
 
+from qe_power.native.guard import above, below
+
 from .loads import Demand
 
 CONVENTION = "mixed: branches and loads positive out of the terminal, generation positive into the network"
@@ -114,13 +116,13 @@ def violations(model, tables, limits, monitored=None):
     for row in tables["branches"]:
         value = row["loading_percent"]
         if value is not None:
-            check("overload", row["element_id"], value, limits["loading_percent"], "percent", value > limits["loading_percent"])
+            check("overload", row["element_id"], value, limits["loading_percent"], "percent", above(value, limits["loading_percent"]))
     own = {row["id"]: row for row in model["terminals"]}
     for row in tables["terminals"]:
         value, terminal = row["vm_pu"], own[row["terminal_id"]]
         if value is None:
             continue
         low, high = terminal.get("v_min_pu", limits["v_min_pu"]), terminal.get("v_max_pu", limits["v_max_pu"])
-        check("undervoltage", row["terminal_id"], value, low, "pu", value < low)
-        check("overvoltage", row["terminal_id"], value, high, "pu", value > high)
+        check("undervoltage", row["terminal_id"], value, low, "pu", below(value, low))
+        check("overvoltage", row["terminal_id"], value, high, "pu", above(value, high))
     return found

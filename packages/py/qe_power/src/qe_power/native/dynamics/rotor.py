@@ -75,7 +75,7 @@ class Rotors:
         self.gov = _Columns([r.get("governor") for r in rows], {"droop_pu": np.inf, "servo_s": 1, "gate_min_pu": -np.inf, "gate_max_pu": np.inf, "lead_s": 0, "reheat_s": 0, "water_s": 0, "temporary_droop_pu": 0, "reset_s": 0})
         self.hydro = np.array([bool(r.get("governor")) and r["governor"]["kind"] == "hydro" for r in rows])
         self.saturated = bool(self.sat.any())
-        self.n = len(rows)
+        self.n, self.ra2 = len(rows), np.concatenate((self.ra, self.ra))
 
     # Air gap
 
@@ -98,16 +98,18 @@ class Rotors:
         couple = self.a[:, None] * z * (self.a * self.share)[None, :] * turn[None, :] / turn[:, None]
         open_voltage = self.a * v0 / turn
         k, before = getattr(self, "_k", np.ones(self.n)) if self.saturated else np.ones(self.n), None
-        n, eye = self.n, np.arange(self.n)
+        n = self.n
+        fixed, m = np.empty((2 * n, 2 * n)), np.empty((2 * n, 2 * n))
+        fixed[:n, :n], fixed[:n, n:], fixed[n:, :n], fixed[n:, n:] = couple.real, -couple.imag, couple.imag, couple.real
+        fixed.ravel()[::2 * n + 1] += self.ra2
+        right = np.empty(2 * n)
         for _ in range(100):
             e1, e2, xd, xq, sd, sq = self.inside(state, k)
-            m = np.empty((2 * n, 2 * n))
-            m[:n, :n], m[:n, n:], m[n:, :n], m[n:, n:] = couple.real, -couple.imag, couple.imag, couple.real
-            m[eye, eye] += self.ra
-            m[eye + n, eye + n] += self.ra
-            m[eye, eye + n] -= xq
-            m[eye + n, eye] += xd
-            i = np.linalg.solve(m, np.r_[-e2 - open_voltage.real, e1 - open_voltage.imag])
+            m[:] = fixed
+            m.ravel()[n:2 * n * n:2 * n + 1] -= xq  # diagonal of the upper right block
+            m.ravel()[2 * n * n::2 * n + 1] += xd  # and of the lower left block
+            right[:n], right[n:] = -e2 - open_voltage.real, e1 - open_voltage.imag
+            i = np.linalg.solve(m, right)
             i_d, i_q = i[:n], i[n:]
             gap = np.hypot(e1 - sd * i_d, e2 - sq * i_q)
             if not self.saturated:
@@ -118,7 +120,7 @@ class Rotors:
                 break
             # Secant step per machine: the plain repetition converges slowly at high saturation.
             step = miss if before is None else np.where(np.abs(before[1] - miss) > 1e-15, miss * (k - before[0]) / np.where(np.abs(before[1] - miss) > 1e-15, before[1] - miss, 1), miss)
-            before, k = (k, miss), np.clip(k + np.clip(step, -0.2, 0.2), 0.05, 1.0)
+            before, k = (k, miss), _between(k + _between(step, -0.2, 0.2), 0.05, 1.0)
         self._k = k
         flux_d, flux_q = e1 - sd * i_d, e2 - sq * i_q
         v = couple @ (i_d + 1j * i_q) + open_voltage
@@ -168,7 +170,7 @@ class Rotors:
         slope[AT["washout"]] = np.where(pss.given, washed / pss["washout_s"], 0)
         first, slope[AT["stage1"]] = _lead_lag(washed, state[AT["stage1"]], pss["lead_1_s"], pss["lag_1_s"], pss.given)
         second, slope[AT["stage2"]] = _lead_lag(first, state[AT["stage2"]], pss["lead_2_s"], pss["lag_2_s"], pss.given)
-        extra = np.clip(second, -pss["limit_pu"], pss["limit_pu"])
+        extra = _between(second, -pss["limit_pu"], pss["limit_pu"])
         # Regulator: measured voltage, lead-lag, exciter with firm limits.
         size = np.abs(v)
         seen = np.where(avr["measuring_s"] > FASTEST, state[AT["measured"]], size)
@@ -176,15 +178,15 @@ class Rotors:
         led, slope[AT["lead"]] = _lead_lag(self.reference + extra - seen, state[AT["lead"]], avr["lead_s"], avr["lag_s"], avr.given)
         wanted, low, high = avr["gain"] * led, avr["field_min_pu"], avr["field_max_pu"]
         slow = avr.given & (avr["exciter_s"] > FASTEST)
-        held = np.clip(state[AT["exciter"]], low, high)
+        held = _between(state[AT["exciter"]], low, high)
         slope[AT["exciter"]] = np.where(slow, _firm((wanted - held) / np.maximum(avr["exciter_s"], FASTEST), state[AT["exciter"]], low, high), 0)
-        field = np.where(slow, held, np.where(avr.given, np.clip(wanted, low, high), self.field0))
+        field = np.where(slow, held, np.where(avr.given, _between(wanted, low, high), self.field0))
         # Governor and turbine.
         call = -speed / gov["droop_pu"]
         temporary = np.where(self.hydro, gov["temporary_droop_pu"], 0)
         slower = np.where(self.hydro, gov["reset_s"] * temporary / np.where(np.isfinite(gov["droop_pu"]), gov["droop_pu"], 1), 0)
         call, slope[AT["droop"]] = _lead_lag(call, state[AT["droop"]], np.where(self.hydro, gov["reset_s"], 0), slower, gov.given)
-        gate = np.clip(state[AT["gate"]], gov["gate_min_pu"], gov["gate_max_pu"])
+        gate = _between(state[AT["gate"]], gov["gate_min_pu"], gov["gate_max_pu"])
         slope[AT["gate"]] = np.where(gov.given, _firm((self.power0 + call - gate) / gov["servo_s"], state[AT["gate"]], gov["gate_min_pu"], gov["gate_max_pu"]), 0)
         steam, slope_steam = _lead_lag(gate, state[AT["turbine"]], gov["lead_s"], gov["reheat_s"], gov.given & ~self.hydro)
         water = np.maximum(gov["water_s"], FASTEST)  # (1 - sT) / (1 + sT/2) = 3 / (1 + sT/2) - 2
@@ -240,3 +242,8 @@ def _lead_lag(signal, state, lead, lag, given):
 def _firm(slope, value, low, high):
     """A limit that stops the state itself, so it leaves the limit as soon as the slope turns."""
     return np.where(((value >= high) & (slope > 0)) | ((value <= low) & (slope < 0)), 0, slope)
+
+
+def _between(value, low, high):
+    """np.clip does the same for these small arrays at four times the price."""
+    return np.minimum(np.maximum(value, low), high)

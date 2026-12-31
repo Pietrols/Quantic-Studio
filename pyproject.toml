@@ -31,6 +31,7 @@ qe-circuit = { workspace = true }
 [dependency-groups]
 dev = [
     "pytest",
+    "pytest-xdist>=3.6,<4",
     "ruff",
     "qe-core",
     "qe-power",

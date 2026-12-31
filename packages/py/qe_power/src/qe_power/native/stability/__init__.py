@@ -1,6 +1,7 @@
 """Voltage stability (WP-3.33): how much more load the network can carry before its voltage collapses."""
 import numpy as np
 
+from qe_power.native.guard import below
 from qe_power.native.loadflow.islands import _subset
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
@@ -92,7 +93,7 @@ def _present(model, whole, shot, command, growing, points, nose, events):
     margin, needed = 100 * top.growth, command["margin_percent"]
     supplied = {"terminals": [{"terminal_id": t, "supplied": t in terminals} for t in whole.terminal_to_node]}
     violations = without_supply(model, supplied)
-    if needed is not None and margin < needed:
+    if needed is not None and below(margin, needed):
         violations.append({"element_id": order[0], "kind": "load margin", "value": float(margin), "limit": needed, "unit": "%"})
     cause = f"{shot.node_ids[culprit]} reaches its reactive limit" if culprit is not None else "the network cannot transfer more"
     side = {"max": "held at Qmax", "min": "held at Qmin", "free": "holds its voltage again"}
