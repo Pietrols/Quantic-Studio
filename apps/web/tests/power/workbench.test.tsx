@@ -247,6 +247,31 @@ describe("a run and the answers of the service", () => {
     expect(bench.state.dialog?.kind ?? null).toBe(stays ? kind : null); // a dialog about the old project must not act on the new one
   });
 
+  const answers = () => Object.fromEntries(Object.entries(documents()).map(([k, data]) => [k, { data, etag: "1" }]));
+  const change = () => { const row = rowsOf(bench.state.doc!.network, "loads")[0]!; bench.commit({ network: putRow(bench.state.doc!.network, "loads", { ...row, p_mw: 7.25 }) }); };
+  it("does not load the open project again when it is chosen again", async () => {
+    const calls = service(() => ({ body: { diagnostics: [] } }));
+    bench.open("plant");
+    change();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toEqual([]);
+    expect(bench.dirty).toBe(true);
+  });
+  it("asks before another project replaces an edit made while it was on its way", async () => {
+    const slow = later<Answer>();
+    service((_, path) => path === "/projects/other" ? slow.promise : { body: path.endsWith("/runs") ? { runs: [] } : { diagnostics: [] } });
+    const loading = bench.load("other");
+    change();
+    slow.done({ body: { documents: answers() } });
+    await loading;
+    expect(bench.state.project).toBe("plant");
+    expect(rowsOf(bench.state.doc!.network, "loads")[0]!.p_mw).toBe(7.25);
+    expect(bench.state.dialog?.kind).toBe("unsaved");
+    (bench.state.dialog as any).next(); // Discard changes
+    await vi.waitFor(() => expect(bench.state.project).toBe("other"));
+    expect(bench.dirty).toBe(false);
+  });
+
   it("follows a run again after the connection was lost, until its result is stored", async () => {
     let asked = 0;
     const opened = connections([], ["finished"]);

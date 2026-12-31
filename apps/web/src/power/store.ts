@@ -63,6 +63,7 @@ export class Workbench {
   private asked = 0; // counts the requests for a stored result or a list of runs, so that a late answer never replaces a newer one
   private listed = 0;
   private starting = false;
+  private opening = false; // a project is on its way
   private typing: string | null = null;
   private checking: ReturnType<typeof setTimeout> | undefined;
   private clipboard: { rows: { key: string; row: Row }[]; symbols: Sym[] } | null = null;
@@ -107,10 +108,14 @@ export class Workbench {
     if (this.dirty) this.set({ dialog: { kind: "unsaved", next } });
     else next();
   }
-  open(name: string) { this.guard(() => void this.load(name)); }
+  open(name: string) {
+    if (name === this.state.project && !this.opening) return; // it is open; a second load would only put back what is on disk
+    this.guard(() => void this.load(name));
+  }
   async load(name: string) {
-    const session = (this.session += 1);
+    const session = (this.session += 1), before = this.state.doc;
     this.starting = false;
+    this.opening = true;
     try {
       const { documents } = await api.open(name);
       if (session !== this.session) return; // A later choice of project wins over this late answer.
@@ -120,6 +125,8 @@ export class Workbench {
         if (session !== this.session) return;
         if (damage.length) { this.say("error", `${name} was not opened: automation.json does not have the form of a PLC document. Correct the file or put it aside`); throw new ApiError(422, damage.slice(0, 20)); }
       }
+      // The old project stays usable until the new one is here. What was edited meanwhile is not thrown away without a question.
+      if (this.state.doc !== before && this.dirty) { this.guard(() => void this.load(name)); return; }
       const network = documents.network.data;
       let diagrams = documents.diagrams.data;
       if (!diagrams.diagrams.length) diagrams = { ...diagrams, diagrams: [autoLayout(network)] };
@@ -131,8 +138,9 @@ export class Workbench {
       });
       history.replaceState(null, "", `?project=${encodeURIComponent(name)}`);
       this.say("info", `Opened ${name}: ${network.terminals.length} terminals`);
+      this.opening = false;
       await this.refreshRuns();
-    } catch (error) { if (session === this.session) this.report(error); }
+    } catch (error) { if (session === this.session) this.report(error); } finally { if (session === this.session) this.opening = false; }
   }
   async create(name: string, frequency: number) {
     await api.create(name, frequency);
