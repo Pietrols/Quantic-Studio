@@ -299,8 +299,9 @@ def run_length(start, stop):
 
 def enough_steps(span, longest, limit, field, what="steps of at most"):
     """Refuses a run before its first step when even the longest steps are too many."""
-    if not span / longest <= limit * (1 + 1e-9):
-        raise CircuitError("RUN_TOO_LONG", f"The run cannot reach its end: {span:.6g} s with {what} {longest:.6g} s are {span / longest:.3g} steps, and at most {limit} are allowed. "
+    steps = span / longest if longest > 0 else math.inf
+    if not steps <= limit * (1 + 1e-9):
+        raise CircuitError("RUN_TOO_LONG", f"The run cannot reach its end: {span:.6g} s with {what} {longest:.6g} s are {steps:.3g} steps, and at most {limit} are allowed. "
                            "Choose an earlier end or a longer step.", "solver", field, "solver")
 
 
