@@ -204,7 +204,7 @@ A trial on 31 December 2026 added an empty `qe_circuit` package to main at `0588
 ### Order for the other agent
 
 1. **Confirm Phase 3,** then **Phase 4.** Claude did the last work on both, so another agent confirms them. Corrections go in packages of their own.
-2. **Phase 5, integration first:** WP-5.03 and WP-5.04. The Phase 4 merge that they waited for is complete.
+2. **Phase 5, integration first:** WP-5.03 and WP-5.04. The Phase 4 merge that they waited for is complete, and this step was opened on main on 31 December 2026 (`1925d93`) with Claude as builder and ChatGPT as reviewer. Whoever holds it finishes it; nobody starts it a second time. It shares no path with the independent lane.
 3. **Canvas early:** split WP-5.39. Lifting the general canvas out of the power diagram needs only WP-5.04, and it serves the plant, FBD and HMI editors in Phase 5 and every editor here. Plant symbols and pipes stay in M5.3.
 4. **Rest of Phase 5** in its own order, from WP-5.08.
 5. **Phase 6 screens** on the finished engines: 6.04, 6.08, 6.07, then the screens and slices of each milestone. It also reviews the engine batches, since it did not build them.
