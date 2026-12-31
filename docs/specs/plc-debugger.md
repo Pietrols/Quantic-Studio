@@ -70,7 +70,7 @@ In the middle of a scan a tag shows what the last program wrote. The outside see
 ## Limits (choice)
 
 200 breakpoints, 100 overrides and 50 watched names in one question; 500 variables of one call and 4,000 values in one answer, then sizes are shown.
-200 steps back.
+200 steps back, and the last 2,000 changes of each watched value in the timeline.
 
 ## Editor
 

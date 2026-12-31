@@ -21,10 +21,11 @@ export type Answer = {
 type Trails = Record<string, [number, unknown][]>;
 type Step = { now: Answer; trails: Trails };
 export type Session = Step & { study: string; key: string; doc: AutomationDoc; back: Step[]; frame: number; busy: Command | null; pausing: boolean; error: string; tick: number };
-const MOST_BACK = 200, MOST_POINTS = 5000;
+const MOST_BACK = 200, MOST_POINTS = 2000;
 
 /** The timeline of a value with the points of a new answer. A second value at the same time replaces the first one. */
 export function longer(old: [number, unknown][] | undefined, more: [number, unknown][]): [number, unknown][] {
+  if (old && !more.length) return old; // the positions to go back to share what did not change
   const all = [...(old ?? [])];
   for (const point of more) {
     if (all.length && all.at(-1)![0] >= point[0]) { if (all.at(-1)![0] > point[0]) continue; all.pop(); }

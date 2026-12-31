@@ -129,5 +129,6 @@ describe("a session", () => {
   it("joins the values of a line and the points of a timeline", () => {
     expect([...besideOf(answer().frames[1])]).toEqual([[2, "NewAlarm: Q = TRUE"], [3, "TRUE;  Horn = TRUE"]]); expect(besideOf(undefined).size).toBe(0);
     expect(longer([[0, 1]], [[0, 2], [100, 2], [200, 3], [50, 9]])).toEqual([[0, 2], [200, 3]]); expect(longer(undefined, [[0, false]])).toEqual([[0, false]]);
+    const points: [number, unknown][] = [[0, 1]]; expect(longer(points, [])).toBe(points); expect(longer(undefined, Array.from({ length: 3000 }, (_, k) => [k, k] as [number, unknown]))).toHaveLength(2000);
   });
 });

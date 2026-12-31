@@ -293,6 +293,11 @@ def test_a_wrong_question_is_refused_by_field(more, answer):
     assert problems(m, row, debug(m, row).value["state"], **more) == [answer]
 
 
+def test_a_refused_override_is_named():
+    m, row = model([COUNT, TWICE], PAIR, TAGS), study(300)
+    assert debug(m, row, debug(m, row).value["state"], "into", forces=force("t-N", "x")).diagnostics[0].message == "The override of N does not fit INT"
+
+
 def packed(state):
     return base64.b64encode(zlib.compress(json.dumps(state).encode())).decode()
 

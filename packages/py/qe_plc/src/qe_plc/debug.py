@@ -147,6 +147,7 @@ class _Outside:
         self.tags = {t["id"]: t for t in run["tags"]}
         self.starters = {p["id"] for p in run["processes"]}
         self.alone = study.get("instance_id")
+        self.labels = {tag: label for tag, label, _ in prepared["signals"]}
         self.times, self.values = {}, {}  # target -> times and values of its events
         for at, target, value in run["events"]:
             self.times.setdefault(target, []).append(at)
@@ -181,11 +182,11 @@ class _Outside:
                 tag = self.tags[key]
                 value = T.given(row["value"], tag["type"], self.run["documents"][tag["document"]]["types"])
                 if value is None:
-                    raise Refused("FORCE_VALUE", f"forces.{i}", f"The value does not fit {T.text(tag['type'])}")
+                    raise Refused("FORCE_VALUE", f"forces.{i}", f"The override of {self.labels[key]} does not fit {T.text(tag['type'])}")
             else:
                 value = row["value"]
                 if not isinstance(value, bool):
-                    raise Refused("FORCE_VALUE", f"forces.{i}", "The relay of a motor starter takes true or false")
+                    raise Refused("FORCE_VALUE", f"forces.{i}", f"The override of {name} {port.replace('_', ' ')} must be true or false")
             found[key] = value
         return found
 
