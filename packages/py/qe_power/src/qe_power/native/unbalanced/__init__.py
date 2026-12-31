@@ -31,6 +31,7 @@ from qe_power.native.fault import PHASES
 from qe_power.native.fault.network import FaultNetwork, Sequence, turned
 from qe_power.native.fault.sources import sources_of
 from qe_power.native.fault.zero import zero_parts
+from qe_power.native.guard import above
 from qe_power.native.loadflow.newton import solve_nr
 from qe_power.native.loadflow.options import Options
 from qe_power.native.loadflow.report import without_supply
@@ -294,7 +295,7 @@ def _present(model, snapshot, network, command, voltages, alive, rounds, matrice
         angles.append((name, [name, *(float(x) for u in own for x in (abs(u), math.degrees(np.angle(u))))]))
         unbalance, zero = (100 * float(abs(voltages[k, node]) / abs(voltages[1, node])) for k in (2, 0))
         terminals.append((name, [name, *map(float, v), unbalance, zero]))
-        if limit is not None and unbalance > limit:
+        if limit is not None and above(unbalance, limit):
             violations.append({"element_id": name, "kind": "voltage unbalance", "value": unbalance, "limit": limit, "unit": "%"})
     rated = {}
     for b in snapshot.branches:

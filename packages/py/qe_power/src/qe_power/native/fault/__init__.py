@@ -24,6 +24,7 @@ from qe_core.validation import Diagnostic, diagnostic
 from qe_power.native.core import compile_model
 from qe_power.native.core.equipment import resolve, with_tolerance
 from qe_power.native.core.network import CONNECTIONS
+from qe_power.native.guard import guarded
 from qe_power.native.loadflow.islands import start_angles
 from qe_power.native.loadflow.register import provenance
 
@@ -339,12 +340,14 @@ def _solve_places(model, command, grid_ids, wanted, tick, lift=1.0):
     return faults, notes
 
 
+@guarded
 def run_short_circuit(network, command, scenario_id=None, grid_ids=None, progress=None):
     """(result, diagnostics). The result is None when the study cannot be done."""
-    problems = validate_shortcircuit_command(command, network if isinstance(network, dict) and "terminals" in network else None)
+    problems = validate_shortcircuit_command(command)
     if problems:
         return None, problems
     model, problems = apply_scenario(network, scenario_id)
+    problems = problems or validate_shortcircuit_command(command, model)
     if problems:
         return None, problems
     # The smallest impedance gives the largest current, and the other way round.

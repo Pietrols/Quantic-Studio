@@ -8,6 +8,8 @@ import pytest
 from circuit_models import brief, damaged, model
 from qe_circuit import transient
 from qe_circuit.__main__ import main
+from qe_circuit.engine import enough_steps
+from qe_circuit.errors import CircuitError
 from qe_circuit.measure import step_info, summary
 from qe_circuit.report import markdown, svg
 from qe_circuit.waveforms import WaveformReader
@@ -177,3 +179,16 @@ def test_a_run_of_exactly_the_allowed_steps_is_not_refused(tmp_path):
         r = transient(m, tmp_path / str(k))
         assert r["status"] == "complete" and r["solver"]["steps"] == limit, r["diagnostics"]
         assert transient(m | {"solver": m["solver"] | {"max_steps": limit - 1}}, tmp_path / f"{k}b")["diagnostics"][0]["code"] == "RUN_TOO_LONG"
+
+
+@pytest.mark.parametrize("solver", [{"method": "rk45", "stop_s": 1e-323}, {"method": "rk45", "stop_s": 5e-324}, {"method": "rk4", "step_s": 1e-323, "stop_s": 1e-322}, {"method": "rk45", "start_s": 0, "stop_s": 1e-300}])
+def test_a_run_too_short_to_be_divided_is_named(tmp_path, solver):
+    """A fiftieth of 1e-323 is 0 for a computer. No step can be made of that, and no exception may come out of it."""
+    r = transient(json.loads((EXAMPLES / "servo-position-loop.json").read_text()) | {"solver": solver}, tmp_path)
+    assert r["status"] == "failed" and r["diagnostics"][0]["code"] == "RUN_TOO_SHORT" and validate_result(r) == []
+
+
+def test_a_longest_step_of_zero_is_too_many_steps():
+    with pytest.raises(CircuitError) as e:
+        enough_steps(1.0, 0.0, 100, "max_step_s")
+    assert e.value.code == "RUN_TOO_LONG"

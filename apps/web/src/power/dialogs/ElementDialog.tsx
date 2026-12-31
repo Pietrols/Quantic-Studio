@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Diagnostic } from "../api";
 import { classOf, controllerOf, CONTROLLERS, fieldsOf, labelOf, neutralsOf, overrideKeys, pageOf, putRow, rowsOf, unitOf, whereUsed, type Field, type Row } from "../model";
 import { bench, useBench } from "../store";
@@ -99,6 +99,8 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
       return value;
     } catch (error) { setJsonError((error as Error).message); return null; }
   };
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const accept = async () => {
     setTouched(true);
     const value = page === "json" ? fromJson() : row;
@@ -106,6 +108,7 @@ export function ElementDialog({ kind, initial, isNew, at }: { kind: string; init
     if (isNew && rowsOf(network, kind).some((r) => r.id === value.id)) { setProblems([{ code: "DUPLICATE_ID", severity: "error", message: "ID is already in use", element_ref: { element_type: kind, element_id: value.id, field: "id" } }]); return; }
     try {
       const { diagnostics } = await api.validate(state.project!, "network", putRow(network, kind, value));
+      if (!open.current) return; // cancelled, or already accepted by a second click
       const mine = diagnostics.filter((d) => d.element_ref?.element_id === value.id);
       if (mine.length) {
         setProblems(mine);

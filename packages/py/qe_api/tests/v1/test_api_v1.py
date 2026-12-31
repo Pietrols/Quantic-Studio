@@ -375,3 +375,18 @@ def test_shipped_types_come_with_their_source_and_in_the_frequency_of_the_projec
             if "x_ohm_per_km" in x["type"]:
                 assert y["type"]["x_ohm_per_km"] == pytest.approx(1.2 * x["type"]["x_ohm_per_km"])
     assert client.get("/api/v1/libraries?frequency_hz=55").status_code in (400, 422)
+
+
+@pytest.mark.parametrize("value", [[], {}, ["load_flow"], None, 5])
+def test_a_command_with_an_id_or_study_of_the_wrong_type_is_refused_by_name(client, value):
+    studies = documents(client)["studies"]["data"]
+    for field in ("id", "study"):
+        answer = save(client, "studies", studies | {"commands": [studies["commands"][0] | {field: value}]})
+        assert answer.status_code == 422, answer.text
+        assert answer.json()["detail"] if "detail" in answer.json() else answer.json()["diagnostics"]
+
+
+def test_an_import_with_numbers_out_of_range_is_refused_by_name(client):
+    text = "function mpc = c\nmpc.baseMVA = 100;\nmpc.bus = [1e400 3 0 0 0 0 1 1 0 110 1 1.1 0.9];\nmpc.gen = [1 0 0 1 -1 1 100 1 1 0];\nmpc.branch = [1 2 0 0.1 0 0 0 0 0 0 1];\n"
+    answer = client.post("/api/v1/imports", json={"name": "bad", "filename": "c.m", "text": text, "frequency_hz": 50})
+    assert answer.status_code == 422 and "whole number" in answer.text

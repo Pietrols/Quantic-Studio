@@ -5,13 +5,13 @@ status, its evidence and the work package that finishes it. The WP that changes 
 
 Status: **supported** works and has independent evidence; **limited** works within the stated bounds; **missing** does not exist;
 **deferred** waits for a source, a purchase or a later WP. 21 items: 2 supported, 13 limited, 1 missing, 5 deferred.
-Last change: WP-5.07, 30 December 2026.
+Last change: WP-5.08, 31 December 2026.
 
 | Item | Subject | Status | Evidence and meaning | Closed by WP |
 | --- | --- | --- | --- | --- |
 | AF1 | Language subset | limited | `quantic-st-0.1` is frozen by 42 cases. `quantic-st-1.0` (WP-5.05 to 5.07) adds 17 types, arrays, structures, own functions and blocks, loops and a library. LD, FBD and SFC do not exist yet. | 5.05, 5.06, 5.16, 5.17, 5.18 |
 | AF2 | One ideal cyclic task | limited | Fixed whole-millisecond scans, no priority, event task, jitter or watchdog. | 5.11, 5.12 |
-| AF3 | Order of input and output | limited | Inputs at the scan start, outputs at the next boundary. Products differ (dossier A5, A6, A10), so a trace comparison needs a declared mapping. | 5.08 |
+| AF3 | Order of input and output | limited | Inputs at the scan start, outputs at the next boundary. Several programs of one task run in list order and see shared tags in the same scan; worked by hand, and stopped and resumed at every cycle. Products differ (dossier A5, A6, A10), so a trace comparison needs a declared mapping. | 5.08, 5.35 |
 | AF4 | Study against engine interface | limited | Studies carry digital signals only, although the engine can hold INT, REAL and TIME inputs. | 5.14 |
 | AF5 | TON | supported | Handwritten traces in both languages: preset 0, never given, longer and shorter while it runs. Agrees in shape with source A19. No parity claim. | 5.07 |
 | AF6 | Skipped and repeated calls | limited | Worked by hand for all blocks. The policy is a named property of the profile (`timer_clock`): ET is measured from a start time, so time between calls counts and a second call in a scan adds none. Private study notes of a training simulator record another policy, in which each call adds the scan time. Which one a given product uses is not known. | 5.07 |
@@ -27,7 +27,7 @@ Last change: WP-5.07, 30 December 2026.
 | AG4 | OpenPLC licences | deferred | Editor 4.2.11 is current and GPL-3.0 (S6): a separate process at most, never an import. | 5.32, 5.35 |
 | AG5 | Beremiz licences | deferred | Not refreshed. GPL and LGPL parts: a separate process at most. | 5.32, 5.35 |
 | AG6 | PLC inventory of the Copperbelt | deferred | Needs a dated list from a plant that permits its use. No installed base is claimed. Synthetic plants are used. | 5.46 |
-| AG7 | Fixtures for scan, tasks and restart | limited | Input change between scans and dependent assignments: done, by hand. Two tasks, overrun and restart: not possible before their WPs. | 5.11, 5.12, 5.13 |
+| AG7 | Fixtures for scan, tasks and restart | limited | Input change between scans and dependent assignments: done, by hand. Dependent assignments across programs and two writers of one tag: done, by hand (WP-5.08). Two tasks, overrun and restart: not possible before their WPs. | 5.11, 5.12, 5.13 |
 | AG8 | Fixtures for timers and counters | limited | Hand cases for every block of `quantic-iec-1.0`: zero and changed preset, omitted and never given input, skipped and repeated call, reset and load with an edge, count at the limits. The results of real products remain unknown. | 5.07, 5.35 |
 | AG9 | Fixtures for plant and operator screen | limited | Feedback delay is in the handwritten table. Overload together with reset has a rule but no hand case. Stale signals and alarm acknowledgement do not exist yet. | 5.14, 5.19, 5.29 |
 

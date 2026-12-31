@@ -1,7 +1,9 @@
 """Linear systems and design. References: python-control (stored), exact formulas, and defining equations."""
+import contextlib
 import json
 import math
 import time
+import warnings
 from fractions import Fraction
 from pathlib import Path
 
@@ -11,6 +13,7 @@ from circuit_models import model, simulate, system
 from qe_circuit import CircuitError
 from qe_circuit.design import (
     LTI,
+    analysis,
     bandwidth,
     bode,
     c2d,
@@ -18,7 +21,9 @@ from qe_circuit.design import (
     feedback,
     frequency_response,
     impulse,
+    linear,
     margins,
+    methods,
     nyquist,
     root_locus,
     series,
@@ -380,9 +385,44 @@ def test_the_limit_of_stability_is_not_stable(loop, before, after):
 
 def test_the_points_of_a_response_are_a_whole_number_from_two_on():
     for call in (step, impulse):
-        for points in (1, 0, -3, 2.5, float("nan"), True, "5"):
+        for points in (1, 0, -3, 2.5, float("nan"), True, "5", float("inf"), float("-inf"), None, complex(2, 0), [2, 3]):
             with pytest.raises(CircuitError) as e:
                 call(tf([1], [1, 1]), 1, points)
             assert e.value.code == "RESPONSE_LENGTH" and "whole number" in e.value.message
         assert len(call(tf([1], [1, 1]), 1, 2)[0]) == 2
     assert len(step(tf([1], [1, 0.5], 0.1), 0)[0]) == 1
+
+
+G = tf([4], [1, 3, 2])
+T = np.linspace(0, 8, 200)
+A = [[0, 1], [-2, -3]]
+CALLS = [
+    (linear.ss, {"a": A, "b": [0, 1], "c": [1, 0], "d": 0.0, "dt": 0.0, "delay": 0.0}), (linear.tf, {"num": [1], "den": [1, 1], "dt": 0.0, "delay": 0.0}), (linear.zpk, {"zeros": [], "poles": [-1], "gain": 1.0, "dt": 0.0, "delay": 0.0}),
+    (linear.series, {"first": G, "second": G}), (linear.parallel, {"p": G, "q": G}), (linear.feedback, {"forward": G, "back": 1.0, "sign": -1}), (linear.c2d, {"system": G, "dt": 0.1, "method": "zoh"}),
+    (linear.d2c, {"system": linear.c2d(G, 0.1), "method": "zoh"}), (linear.pade, {"delay": 1.0, "order": 2}), (linear.describe, {"system": G, "digits": 4}),
+    (analysis.frequencies, {"g": G, "points": 50}), (analysis.frequency_response, {"g": G, "w": [1.0]}), (analysis.bode, {"g": G, "w": [1.0]}), (analysis.margins, {"loop": G}), (analysis.nyquist, {"loop": G, "w": [1.0]}),
+    (analysis.bandwidth, {"g": G}), (analysis.root_locus, {"loop": G, "gains": [1.0]}), (analysis.breakaway, {"loop": G}), (analysis.closed_loop_state, {"loop": G}), (step, {"g": G, "stop": 1.0, "points": 5}), (impulse, {"g": G, "stop": 1.0, "points": 5}),
+    (methods.ultimate, {"process": tf([1], [1, 3, 3, 1])}), (methods.reaction_curve, {"t": T, "y": 1 - np.exp(-T), "size": 1.0}), (methods.ziegler_nichols_step, {"a": 1.0, "dead": 1.0, "kind": "PI"}),
+    (methods.ziegler_nichols_frequency, {"ku": 1.0, "tu": 1.0, "kind": "PI"}), (methods.lambda_tuning, {"gain": 1.0, "tau": 1.0, "theta": 0.5, "closed_loop": 1.0, "kind": "PI"}),
+    (methods.simc, {"gain": 1.0, "tau": 1.0, "theta": 0.5, "closed_loop": 1.0}), (methods.amigo, {"gain": 1.0, "tau": 1.0, "theta": 0.5, "kind": "PID"}), (methods.pid_system, {"k": 1.0, "ti": 1.0, "td": 0.1, "n": 10.0}),
+    (methods.lead, {"process": tf([4], [1, 2, 0]), "phase_margin": 50.0, "crossover": 3.0}), (methods.lag, {"process": tf([1], [1, 1, 0]), "phase_margin": 40.0, "error_constant": 5.0, "reserve": 6.0}),
+    (methods.place, {"a": A, "b": [0, 1], "poles": [-3, -4]}), (methods.lqr, {"a": A, "b": [0, 1], "q": np.eye(2), "r": 1.0, "dt": 0.0}), (methods.observer, {"a": A, "c": [1, 0], "poles": [-3, -4]}),
+    (methods.kalman, {"a": A, "c": [1, 0], "q": np.eye(2), "r": 1.0, "dt": 0.0}), (methods.output_feedback, {"process": G, "k": [1, 1], "gain": [1, 1]}),
+]
+
+
+@pytest.mark.parametrize("function, fields", CALLS, ids=[f.__name__ for f, _ in CALLS])
+def test_wrong_values_are_named_and_never_crash(function, fields):
+    """Every argument of every design function with 24 values that do not belong there: an answer or a fault with a code."""
+    function(**fields)
+    for name in fields:
+        for bad in (None, math.inf, -math.inf, math.nan, 2 + 0j, 1 + 1j, "x", "", [], {}, True, -1, 0, 2.5, 5e-324, 1e308, 10**400, [1, 2], [math.nan], ["a"], np.zeros((2, 2)), np.array([]), np.int64(3), object()):
+            with contextlib.suppress(CircuitError), warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                function(**{**fields, name: bad})
+
+
+def test_a_pole_on_the_axis_is_named_in_a_bode_plot():
+    with pytest.raises(CircuitError, match="1 rad/s") as e:
+        bode(tf([1], [1, 0, 1]), [0.5, 1.0, 2.0])
+    assert e.value.code == "NOT_COMPUTABLE"

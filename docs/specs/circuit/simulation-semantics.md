@@ -19,6 +19,8 @@ A **line** carries a value one way, from one output to any number of inputs. A *
 Period and offset are exact fractions. `1/10` and `3/10` therefore meet at every third sample for ever, which binary numbers would not
 guarantee.
 
+A run is at least 1e-30 s long (`RUN_TOO_SHORT`). A run that cannot reach its end within the allowed steps is refused before it starts (`RUN_TOO_LONG`).
+
 ## 3. Trial and commit
 
 A step is a proposal. It is computed from the last accepted state and becomes the new state only when its error estimate passes and

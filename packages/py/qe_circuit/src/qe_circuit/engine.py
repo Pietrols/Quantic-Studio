@@ -291,10 +291,21 @@ class Engine:
         return np.array(out, dtype=float)
 
 
+SHORTEST = 1e-30          # s; far below every use, and far above the numbers of which a computer cannot form a fiftieth
+
+
+def run_length(start, stop):
+    """Length of a run in seconds. Refuses one that cannot be divided into steps."""
+    if stop - start < SHORTEST:
+        raise CircuitError("RUN_TOO_SHORT", f"The run from {start:.6g} s to {stop:.6g} s is shorter than {SHORTEST:g} s and cannot be divided into steps", "solver", "stop_s", "solver")
+    return stop - start
+
+
 def enough_steps(span, longest, limit, field, what="steps of at most"):
     """Refuses a run before its first step when even the longest steps are too many."""
-    if not span / longest <= limit * (1 + 1e-9):
-        raise CircuitError("RUN_TOO_LONG", f"The run cannot reach its end: {span:.6g} s with {what} {longest:.6g} s are {span / longest:.3g} steps, and at most {limit} are allowed. "
+    steps = span / longest if longest > 0 else math.inf
+    if not steps <= limit * (1 + 1e-9):
+        raise CircuitError("RUN_TOO_LONG", f"The run cannot reach its end: {span:.6g} s with {what} {longest:.6g} s are {steps:.3g} steps, and at most {limit} are allowed. "
                            "Choose an earlier end or a longer step.", "solver", field, "solver")
 
 
@@ -304,7 +315,7 @@ class Run:
     def __init__(self, engine, solver, emit, progress=None):
         self.e, self.emit, self.progress = engine, emit, progress
         self.start, self.stop = float(solver.get("start_s", 0.0)), float(solver["stop_s"])
-        self.span = self.stop - self.start
+        self.span = run_length(self.start, self.stop)
         self.method = solver["method"]
         if self.method not in METHODS:
             raise CircuitError("SOLVER_METHOD", f"Method {self.method!r} is for circuits; signal models use {', '.join(METHODS)}", "solver", "method", "solver")

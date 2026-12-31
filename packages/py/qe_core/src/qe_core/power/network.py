@@ -2,6 +2,7 @@
 import json
 import math
 import re
+import sys
 from copy import deepcopy
 
 from jsonschema import Draft202012Validator
@@ -51,7 +52,7 @@ def _rows(doc):
 
 
 def _finite(value, kind, identifier, field, errors):
-    if isinstance(value, float) and not math.isfinite(value):
+    if isinstance(value, (int, float)) and not abs(value) <= sys.float_info.max:  # also false for NaN, and Python's integers have no end
         errors.append(diagnostic("NONFINITE", "Numbers must be finite", kind, identifier, field))
     elif isinstance(value, dict):
         for k, v in value.items():
@@ -83,6 +84,8 @@ def validate_network_v1(doc):
     if errors:
         return errors
     _finite(doc, "network", doc["network_id"], "", errors)
+    if errors:
+        return errors
     index = {}
     for kind, row in _rows(doc):
         identifier = row["id"]
