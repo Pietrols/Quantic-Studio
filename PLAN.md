@@ -2201,3 +2201,37 @@ Debugger engine: run, pause, step, breakpoints, registers, memory, variables and
 
 Learning note: a section in the note of WP-6.95.
 Change record: none
+
+---
+
+## 18. Phase 6 screens: first control loop and first schematic
+
+Authorized by Peter on 2026-12-31: build WP-6.04, WP-6.07, WP-6.08 and WP-6.09, then WP-6.25 and WP-6.26, one after the other. Each package has its own pull request and automatic review by ChatGPT; Claude merges it when every check is green and no finding is open. The entries are added to this section one at a time. Requirements and reasons are in `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`.
+
+**Paths.** The screens are in `apps/web/src/power/circuits/`. No package here changes `apps/web/src/power/diagram/**` or `apps/web/src/power/automation/**`, a contract or a workflow. The first screens need a shared canvas in the plan (WP-5.39); the circuits folder has a drawing surface of its own until that package exists.
+
+### WP-6.04 Simulation runs in the shared job system
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.02, WP-6.03, WP-5.03
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `pyproject.toml`, `uv.lock`
+
+A project holds circuits: `circuits.json` with models and drawings of CC-24. A run of one circuit goes through the `/api/v1` jobs and the result store, with progress, cancel, input hash and paged waveforms.
+
+1. Document `circuits.json`: a list of circuits, each with a model and a drawing that follow their contracts. Checked before it is saved; warnings do not stop saving.
+2. Catalogue of the elements for an editor: ports, fields, units, limits and help, from the registered classes and not from a second list.
+3. Check of a draft: the model compiled, every problem with element and field. Nothing runs and nothing is written.
+4. Run, progress, cancel, list of runs, result, replay from the stored inputs.
+5. Waveforms by signal and time range: a reduced view for the screen that keeps every spike, and the raw values page by page.
+
+Acceptance:
+
+- All power, solar and automation API tests pass unchanged.
+- The same model through API and terminal gives the same values and the same input hash; moving a symbol changes neither.
+- A cancelled or failed run never looks successful and leaves no half-written waveform behind.
+- An older revision, an unknown circuit and an invalid model are refused before the engine starts.
+- Measurements over a page range equal those from the file.
+
+Learning note: `docs/learning/circuit/simulation-in-the-workbench.md`
+Change record: none
