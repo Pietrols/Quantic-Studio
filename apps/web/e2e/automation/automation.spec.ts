@@ -219,3 +219,67 @@ test("a study turns from one program to its task and keeps its events", async ({
   await ok(page);
   await expect(page.getByRole("cell", { name: "Main, 2 programs" }).last()).toBeVisible();
 });
+
+test("write with completion, stop at a breakpoint, step through two programs, watch, hold an input and correct a line", async ({ page }) => {
+  const errors = watch(page);
+  copyFileSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_basics/automation.json"), resolve(import.meta.dirname, "../../.e2e-projects/plc_edit/automation.json"));
+  await open(page, "plc_edit", "2 Programs");
+  const units = page.getByRole("complementary", { name: "Program units" }), session = page.getByRole("complementary", { name: "Debug session" }), where = page.getByRole("status", { name: "Position" });
+  await units.getByRole("button", { name: /AlarmHorn/ }).click();
+  const horn = page.getByLabel("Statements of AlarmHorn"), before = await horn.inputValue();
+  // Completion: a call with its inputs, and an output after a point.
+  await horn.press("Control+End"); await horn.pressSequentially("New");
+  const offers = page.getByRole("listbox", { name: "Completion" });
+  await expect(offers.getByRole("option").first()).toContainText("NewAlarm(CLK := );");
+  await shot(page, "7-completion");
+  await horn.press("Enter"); await expect(horn).toHaveValue(`${before}NewAlarm(CLK := );`);
+  await horn.pressSequentially("Lo"); await horn.press("Tab"); await expect(horn).toHaveValue(`${before}NewAlarm(CLK := Low);`);
+  await horn.press("End"); await horn.press("Enter"); await horn.pressSequentially("NewAlarm.");
+  await expect(offers.getByRole("option")).toHaveText(["QBOOL"]);
+  await horn.press("Escape"); await horn.fill(before);
+  // A breakpoint in the second program stops when the alarm is new.
+  await page.getByRole("button", { name: "Breakpoint on line 4" }).click();
+  await page.getByLabel("Study to walk through").selectOption({ label: "Tank and horn together" });
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(where).toHaveText("Before the first scan. Nothing has run yet");
+  await page.getByLabel("Name to watch").fill("LevelLow"); await page.getByLabel("Name to watch").press("Enter");
+  await page.getByLabel("Name to watch").fill("TankPump_1.Delay.ET"); await session.getByRole("button", { name: "Watch", exact: true }).click();
+  await expect(session.getByRole("table", { name: "Watch" }).getByRole("row").nth(2)).toContainText("TIME");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(where).toHaveText("Breakpoint before line 4 of AlarmHorn, in AlarmHorn_1, scan 0 at 0 ms");
+  await page.getByRole("button", { name: "Breakpoint on line 4" }).click();
+  // Into the first program of the next scan and into its function.
+  await page.getByRole("button", { name: "Next scan" }).click(); await expect(where).toHaveText("Between two scans: 1 of 72 done, 100 ms");
+  await page.getByRole("button", { name: "Step into" }).click(); await expect(where).toContainText("Paused before line 1 of TankPump, in TankPump_1, scan 1 at 100 ms");
+  await page.getByRole("button", { name: "Step into" }).click(); await expect(where).toContainText("before line 1 of Scale");
+  await expect(session.getByRole("table", { name: "Variables of TankPump_1.Scale" })).toContainText("10000");
+  await shot(page, "7-step-into");
+  // The marked text, the numbers and the text box lie on one another.
+  const row = (await page.locator(".st .code-line").last().boundingBox())!, number = (await page.locator(".st .gutter button").last().boundingBox())!, box = (await page.getByLabel("Statements of Scale").boundingBox())!;
+  expect(Math.abs(row.y - number.y)).toBeLessThan(1); expect(row.height).toBe(18); expect(row.y - box.y).toBe(6); expect(row.x - box.x).toBe(8);
+  await page.getByRole("button", { name: "Step out" }).click(); await expect(where).toContainText("before line 4 of TankPump");
+  await page.getByRole("button", { name: "Back" }).click(); await expect(where).toContainText("before line 1 of Scale");
+  await page.getByRole("button", { name: "Step out" }).click(); await page.getByRole("button", { name: "Step out" }).click();
+  await expect(where).toContainText("before line 2 of AlarmHorn"); await expect(horn).toBeVisible();
+  // Hold an input: from the next scan the horn is acknowledged all the time.
+  await session.getByRole("button", { name: "Hold HornAck" }).click(); await session.getByLabel("Held value of HornAck").selectOption("true");
+  const banner = page.getByRole("status", { name: "Overrides" }); await expect(banner).toContainText("HornAck = TRUE acts from the next scan");
+  const tags = session.getByRole("table", { name: "Tags of the session" }), ack = tags.getByRole("row", { name: /HornAck/ });
+  await page.getByRole("button", { name: "Next scan" }).click(); await expect(ack.getByRole("cell").nth(1)).toHaveText("FALSE");
+  await page.getByRole("button", { name: "Next scan" }).click(); await expect(ack.getByRole("cell").nth(1)).toHaveText("TRUEheld at TRUE"); await expect(banner).toContainText("HornAck = TRUE acts.");
+  // Released inside a scan it acts until the scan ends, and the banner says so.
+  await page.getByRole("button", { name: "Step into" }).click(); await page.getByRole("button", { name: "Release all" }).click(); await expect(banner).toContainText("HornAck = TRUE is released but still acts until the next scan");
+  await shot(page, "7-released"); await page.getByRole("button", { name: "Back" }).click(); await session.getByRole("button", { name: "Hold HornAck" }).click(); await expect(banner).toContainText("HornAck = TRUE acts.");
+  await page.getByRole("button", { name: "Continue" }).click(); await expect(where).toHaveText("Finished: 72 of 72 scans, 7200 ms");
+  await expect(page.getByRole("img", { name: "Watched values from 0 to 7200 ms" })).toBeVisible();
+  await shot(page, "7-held");
+  await page.getByRole("button", { name: "Release all" }).click();
+  // Another text: the values on the screen belong to the old one, and the session says so.
+  await units.getByRole("button", { name: /AlarmHorn/ }).click();
+  await horn.fill(`${before}\n`);
+  await expect(page.getByText("The program or the study changed after this session began.")).toBeVisible(); await expect(page.getByRole("button", { name: "Step into" })).toBeDisabled();
+  await shot(page, "7-old");
+  await page.getByRole("button", { name: "Start again" }).click(); await expect(where).toHaveText("Before the first scan. Nothing has run yet");
+  await page.getByRole("button", { name: "End session" }).click(); await expect(session).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

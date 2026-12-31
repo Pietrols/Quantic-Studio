@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 from qe_core.automation import available_profiles, load_profile, migrate_plc_model
 from qe_core.plc_contracts import validate_plc_events, validate_plc_request
 from qe_core.results import ResultStore
+from qe_plc.debug import debug
 from qe_plc.run import (
     ENGINE,
     check_document,
@@ -24,6 +25,7 @@ from qe_plc.run import (
     prepare,
     run_study,
 )
+from qe_plc.st.symbols import symbols
 from qe_report import PDFRenderError, render_pdf
 from qe_report.plc.automation import render_automation
 
@@ -52,6 +54,15 @@ class Import(Draft):
 class Start(Strict):
     study_id: str
     etag: str
+
+
+class Debug(Draft):
+    study_id: str
+    command: str
+    state: str | None = None
+    breakpoints: list = []
+    forces: list = []
+    watch: list = []
 
 
 def execute(payload):
@@ -192,14 +203,26 @@ def register(api, store, jobs, lock):
 
     @api.get("/automation/profiles")
     def profiles():
-        """Languages that a controller can use, with their types, functions and function blocks."""
-        return {"profiles": [load_profile(*key) for key in available_profiles()]}
+        """Languages that a controller can use, with their types, functions and function blocks, and what an editor can offer for them."""
+        return {"profiles": [{**load_profile(*key), "symbols": symbols(*key)} for key in available_profiles()]}
 
     @api.post("/projects/{project}/automation/check")
     def check(project: str, body: Draft):
         """A draft, saved or not: its form, every program built and every study prepared. Nothing runs and nothing is written."""
         store.folder(project)
         return {"diagnostics": [d.to_dict() for d in check_document(body.data)]}
+
+    @api.post("/projects/{project}/automation/debug")
+    def walk(project: str, body: Debug):
+        """One command of a debug session on a draft, saved or not. The session is in the answer (`state`); nothing is kept or written here."""
+        store.folder(project)
+        problems = validate_errors(body.data)
+        if problems:
+            raise StoreError(422, problems)
+        answer = debug(body.data["model"], study(body.data, body.study_id), body.state, body.command, body.breakpoints, body.forces, body.watch)
+        if answer.value is None:
+            raise StoreError(422, answer.diagnostics)
+        return answer.value
 
     @api.post("/projects/{project}/automation/import")
     def import_model(project: str, body: Import):

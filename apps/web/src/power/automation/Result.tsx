@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type PlcExport } from "../api";
 import { bench } from "../store";
-import { Whole } from "./Fields";
+import { cell, Whole } from "./Fields";
 import { valueAt, valueText, type Study } from "./model";
 import { Problems } from "./Programs";
 import { outcome, plc, usePlc, type PlcRun } from "./store";
@@ -30,7 +30,6 @@ export function readAt(s: Signal, time: number, end: number): string {
   if (s.kept_to_ms !== null && time >= s.kept_to_ms) return time >= end ? valueText(s.last) : "not kept";
   return valueText(valueAt(s.changes, time));
 }
-const cell = (v: unknown) => (typeof v === "object" && v !== null ? Object.entries(v).map(([k, x]) => `${k} = ${valueText(x)}`).join(", ") : valueText(v));
 
 export function Result({ study, name, run }: { study: Study | undefined; name: string; run: PlcRun }) {
   const { state } = usePlc(), r = run.result, e = run.envelope, title = study?.name ?? name, old = !plc.fresh(name, e.run_id);

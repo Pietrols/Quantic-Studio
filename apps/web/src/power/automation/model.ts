@@ -1,4 +1,6 @@
 /** The PLC part of a project: CC-22 model and its studies. Only pure functions; the document itself lives in the workbench. */
+import type { Symbols } from "./st";
+
 export type Simple = string | { string_length: number };
 export type TypeRef = Simple | { array: { low: number; high: number }[]; of: Simple };
 export type Section = "input" | "output" | "in_out" | "internal" | "temporary" | "external";
@@ -16,7 +18,7 @@ export type StudyEvent = { time_ms: number; target_id: string; port?: string; va
 /** `scan` runs one program alone and has an instance_id. `controller` runs all programs of a task together and has a task_id. */
 export type Study = { id: string; name: string; kind: "scan" | "controller"; instance_id?: string; task_id?: string; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
 export type AutomationDoc = { schema_version: string; model: Model; studies: Study[] };
-export type Profile = { profile_id: string; version: string; name?: string; types: string[]; library: { blocks: string[]; functions?: string[] } } & Record<string, any>;
+export type Profile = { profile_id: string; version: string; name?: string; types: string[]; library: { blocks: string[]; functions?: string[] }; symbols?: Symbols } & Record<string, any>;
 
 export const EMPTY_AUTOMATION: AutomationDoc = { schema_version: "1.0.0", studies: [], model: { schema_version: "1.0.0", project_id: "automation", name: "Automation", data_types: [], program_units: [], controllers: [], devices: [], processes: [] } };
 /** Errors of the form of a document: a missing field, or one of the wrong kind. No screen could show such a document. */

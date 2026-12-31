@@ -130,6 +130,12 @@ def open_circuit(model, light, cell_c):
     return np.asarray(pvlib.singlediode.bishop88_v_from_i(0.0, il, io, rs, rsh, a, method="newton"))
 
 
+def weak_light(model):
+    """Efficiency at 200 W/m2 in percent of the efficiency at 1000 W/m2, both with cells at 25 degC."""
+    low, full = (float(best_point(model, g, 25.0)[0]) for g in (200.0, 1000.0))
+    return 500.0 * low / full
+
+
 def fit_diode(module):
     """(diode numbers of a module from its data sheet, largest miss of the data in percent).
 
