@@ -39,3 +39,16 @@ each turn computes every device in Python: about 6 us per diode.
 
 One switching period costs about 15 steps, two of them only to restart after each edge. An event is found with four trial steps on average; the first version needed 28, because its bracket closed from one side only.
 The search now also accepts an answer when one more solution with the slopes at hand moves next to nothing, which saves a matrix per step.
+
+## Logic and firmware (batch 5)
+
+| Case | Time in s | Speed |
+| --- | --- | --- |
+| 20 counters of 8 bits, 1000 clock periods | 0.17 | 5,800 clock periods per second |
+| ATmega328P alone, waiting loops, 1 s | 1.34 | 11.9 million clock cycles per second |
+| ATmega328P alone, arithmetic, 1 s | 1.41 | 11.3 million clock cycles per second |
+| the same chip with one pin observed, 0.1 s | 0.29 | 5.5 million clock cycles per second |
+| voltage regulator in firmware with its circuit, 25 ms | 4.14 | 97 thousand clock cycles per second |
+
+A real chip at 16 MHz is 1.4 times faster than the chip alone. The first run of a piece of program includes its translation, which counts most in short runs. With a circuit, the circuit decides: every edge of a pulse
+costs it about 15 steps, and the example has 390 pulses.
