@@ -5,6 +5,8 @@ while the parts write their shares; the solver leaves them out.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from qe_circuit.compile import make_part
@@ -98,7 +100,7 @@ class System:
         for part in self.parts:
             part.stamp(Stamps(self, part, self.index[part.path]))
             if isinstance(part, devices.Device):
-                part.prepare(self.temperature, self.vt, self.gmin)
+                self._warm(part)
                 self.devices.append(part)
                 idx = [self.index[part.path][k] for k in part.pins]
                 self.places.append(idx)
@@ -110,6 +112,20 @@ class System:
         self.nothing = np.zeros((n + 1, n + 1))
         self.dynamic = bool(self.C.any()) or any(d.stores for d in self.devices)
         self.source_parts = {id(p): p for _, _, p in self.sources}.values()
+
+    def _warm(self, part):
+        """Values of a device at its own temperature. So cold or so hot that a current is no number any more, its law says nothing."""
+        kelvin = self.temperature + part.p.get("temperature_offset", 0.0) + ZERO_C
+        good = 0 < kelvin < math.inf
+        if good:
+            try:
+                part.prepare(self.temperature, self.vt, self.gmin)
+                good = 0 < getattr(part, "isat", 1.0) < math.inf
+            except (ZeroDivisionError, OverflowError, ValueError):
+                good = False
+        if not good:
+            where = (part.path, "temperature_offset") if part.p.get("temperature_offset") else ("study", "temperature", "study")
+            raise CircuitError("DEVICE_TEMPERATURE", f"{part.path} would be at {kelvin:.6g} K. With its fields the law of the device gives no current there", *where)
 
     def _nodes(self, ir):
         at, grounded = {}, set()

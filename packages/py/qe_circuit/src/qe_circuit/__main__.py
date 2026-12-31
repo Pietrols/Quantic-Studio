@@ -80,10 +80,10 @@ def study(args):
     try:
         text = Path(args.model).read_text(encoding="utf-8")
         if args.model.lower().endswith(".json"):
-            model, temperature = json.loads(text), 27.0
+            model, temperature, studied = json.loads(text), 27.0, []
         else:
             found = read(text, Path(args.model).stem)
-            model, temperature = found.model, found.temperature
+            model, temperature, studied = found.model, found.temperature, found.studies
             for line, note in found.notes:
                 print(f"warning: line {line}: {note}", file=sys.stderr)
     except (OSError, ValueError) as exc:
@@ -106,6 +106,8 @@ def study(args):
         print(exc.message, file=sys.stderr)
         return 2
     k = {"temperature": temperature}
+    # What the .tran line of a netlist asks for, unless the command says otherwise.
+    start = "given" if args.given_start else "rest" if args.rest_start else next((s["start"] for s in studied if s["study"] == "transient"), "rest")
     if args.study == "op":
         result = studies.operating_point(model, **k)
     elif args.study == "dc":
@@ -116,9 +118,9 @@ def study(args):
     elif args.study == "noise":
         result = studies.noise(model, args.output, args.source, frequencies, **k)
     elif args.study == "fourier":
-        result = studies.fourier(model, args.frequency, **k)
+        result = studies.fourier(model, args.frequency, start=start, **k)
     else:
-        result = studies.transient(model, folder, start="given" if args.given_start else "rest", **k)
+        result = studies.transient(model, folder, start=start, **k)
     folder.mkdir(parents=True, exist_ok=True)
     assert not validate_result(result), validate_result(result)
     (folder / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
@@ -247,7 +249,8 @@ def main(argv=None):
     p.add_argument("--output", help="noise: a node, or two nodes 'a, b'")
     p.add_argument("--source", help="noise: the source that counts as input")
     p.add_argument("--frequency", type=float, help="fourier: the fundamental in Hz")
-    p.add_argument("--given-start", action="store_true", help="tran: begin from the initial values of capacitors and coils")
+    p.add_argument("--given-start", action="store_true", help="tran, fourier: begin from the initial values of capacitors and coils")
+    p.add_argument("--rest-start", action="store_true", help="tran, fourier: begin at rest, also when the netlist says UIC")
     p.add_argument("--temperature", type=float, help="degrees Celsius")
     p.add_argument("--out", help="folder of the result")
     p.set_defaults(call=study)
