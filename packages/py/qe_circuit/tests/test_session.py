@@ -211,3 +211,11 @@ def test_faults_have_a_sentence(text, part):
     e = fails(text, None)
     assert part is None or part in e.message, e.message
     assert "Traceback" not in e.message and "NoneType" not in e.message
+
+
+def test_long_work_inside_one_command_meets_the_limits():
+    assert "at most 200000" in fails("step(tf(1, [1 -0.5], 0.000001), 100)", "RESPONSE_LENGTH").message
+    fails("y = step(tf(1, [1 -0.5], 0.001), 100);", "STEP_LIMIT", max_steps=50_000)
+    begin = time.monotonic()
+    fails("a = -diag(1:250); g = ss(a, ones(250, 1), ones(1, 250), 0); h = freqresp(g, linspace(1, 9, 20000));", "TIME_LIMIT", max_seconds=1)
+    assert time.monotonic() - begin < 4

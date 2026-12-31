@@ -168,6 +168,6 @@ def linearise(model, inputs, outputs, *, open_at=(), time=None):
     b = _jacobian(nudged(lambda x: f(s.t, x)), np.zeros(m)) if n else np.zeros((0, m))
     c = _jacobian(outputs_at, s.x) if n else np.zeros((len(outputs_at(s.x)), 0))
     d = _jacobian(nudged(outputs_at), np.zeros(m))
-    clean = [np.where(np.abs(v) < 1e-10 * max(1.0, np.abs(v).max(initial=0)), 0.0, v) for v in (a.reshape(n, n), b.reshape(n, m), c.reshape(-1, n), d.reshape(-1, m))]
+    clean = [np.where(np.abs(v) < 1e-10 * max(1.0, np.abs(v).max(initial=0)), 0.0, v) for v in (a.reshape(n, n), b.reshape(n, m), c.reshape(-1, n) if n else c, d.reshape(-1, m))]
     names = [f"{b.path}.x{k + 1}" if b.xe - b.xs > 1 else f"{b.path}.x" for b in e.dynamic for k in range(b.xe - b.xs)]
     return Linearised(LTI(*clean), point, names, notes)

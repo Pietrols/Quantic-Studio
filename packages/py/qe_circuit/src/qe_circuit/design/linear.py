@@ -7,11 +7,22 @@ accuracy says so in `warnings`. Dead time is kept exact beside the matrices and 
 from __future__ import annotations
 
 import math
+from contextvars import ContextVar
 
 import numpy as np
 from scipy import linalg
 
 from qe_circuit.errors import CircuitError
+
+# The command window puts its counter here, so that long work inside one command still meets the limits of the window.
+BUDGET = ContextVar("budget", default=None)
+
+
+def tick(order=0):
+    """One unit of work; more for large systems."""
+    counter = BUDGET.get()
+    if counter:
+        counter(1 + order // 20)
 
 
 def fault(message, code="LINEAR_SYSTEM"):
@@ -124,6 +135,7 @@ class LTI:
 
     def _at(self, s):
         """C (s I - A)^-1 B + D without the dead time."""
+        tick(self.order)
         if self._polynomials:
             den = np.polyval(self._polynomials[1], s)
             return np.array([[np.polyval(self._polynomials[0], s) / den if den else complex(np.inf)]])

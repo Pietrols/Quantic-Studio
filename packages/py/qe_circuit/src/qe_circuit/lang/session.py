@@ -96,6 +96,8 @@ class Session:
         for node in tree:                      # functions may be used before the line that defines them
             if node[0] == "function":
                 self.functions[node[2]] = node
+        from qe_circuit.design.linear import BUDGET
+        token = BUDGET.set(lambda weight: self.count(self._at, weight))
         try:
             self.block(tree)
         except _Return:
@@ -112,6 +114,8 @@ class Session:
             raise LanguageError(exc.message, self._at, exc.code) from None
         except (ArithmeticError, ValueError, TypeError, np.linalg.LinAlgError) as exc:      # a fault without a place of its own
             raise LanguageError(f"This statement has no result: {exc}", self._at) from None
+        finally:
+            BUDGET.reset(token)
         return self.outputs
 
     def count(self, position, weight=1):

@@ -6,7 +6,9 @@ import math
 import numpy as np
 from scipy import linalg, optimize
 
-from .linear import LTI, fault
+from .linear import LTI, fault, tick
+
+MAX_SAMPLES, MAX_VALUES = 200_000, 4_000_000
 
 
 def _features(g):
@@ -141,6 +143,8 @@ def closed_loop_stable(loop):
             g = LTI(*_tf_parts(num, np.concatenate([den, np.zeros(k)])), loop.dt)
         num, den = g.polynomials()
         char = np.polyadd(den, num)
+        if len(num) == len(den) and abs(char[0]) <= 1e-12 * max(abs(den[0]), abs(num[0])):
+            fault("The closed loop has no solution or infinitely many: 1 + D = 0, so there is nothing whose stability could be told", "ALGEBRAIC_LOOP_NONE")
         roots = np.roots(char)
         return bool(np.all(np.abs(roots) < 1 - 1e-12)) if loop.dt else bool(np.all(roots.real < -1e-12 * max(1.0, np.abs(roots).max(initial=0))))
     p = loop.poles()
@@ -271,7 +275,12 @@ def _time_axis(g, stop, points):
         slow = rate[rate > 1e-9 * max(size.max(initial=0), 1e-300)]
         stop = 8 / slow.min() if slow.size and (rate > -1e-9).all() else 10 / size[size > 0].min(initial=1.0) if size.size and size.any() else 1.0
         stop += g.delay
-    return np.arange(0, math.floor(stop / g.dt + 1e-9) + 1) * g.dt if g.dt else np.linspace(0, stop, points)
+    if not math.isfinite(stop) or stop < 0:
+        fault("The end of the response must be a time from 0 on", "RESPONSE_LENGTH")
+    count = math.floor(stop / g.dt + 1e-9) + 1 if g.dt else points
+    if count > MAX_SAMPLES or count * g.outputs * g.inputs > MAX_VALUES:
+        fault(f"The response would have {count} instants; at most {min(MAX_SAMPLES, MAX_VALUES // max(g.outputs * g.inputs, 1))} are computed. Choose an earlier end.", "RESPONSE_LENGTH")
+    return np.arange(count) * g.dt if g.dt else np.linspace(0, stop, points)
 
 
 def _held_response(g, t, x0, b, d):
@@ -279,6 +288,7 @@ def _held_response(g, t, x0, b, d):
     if g.dt:
         x, y = x0.copy(), []
         for _ in t:
+            tick(g.order)
             y.append(g.c @ x + d)
             x = g.a @ x + b
         y = np.array(y)
@@ -290,6 +300,7 @@ def _held_response(g, t, x0, b, d):
     phi, gam = e[:n, :n], e[:n, n:]
     x, y = x0.copy(), []
     for _ in t:
+        tick(g.order)
         y.append(g.c @ x + d)
         x = phi @ x + gam
     return np.array(y)
@@ -307,6 +318,7 @@ def step(g, stop=None, points=1001):
 
 def _exact_step(g, t):
     n, m = g.order, g.inputs
+    tick(g.order)
     e = linalg.expm(np.block([[g.a, g.b], [np.zeros((m, n + m))]]) * t)
     return g.c @ e[:n, n:] + g.d
 
@@ -315,11 +327,14 @@ def impulse(g, stop=None, points=1001):
     """Response to an impulse of area 1. A direct path would add an impulse to the output, which no plot can show: refused."""
     if g.dt:
         t = _time_axis(g, stop, points)
-        x, y = g.b.copy(), [g.d]
+        x, y, late = g.b.copy(), [g.d], round(g.delay / g.dt)
         for _ in t[1:]:
+            tick(g.order)
             y.append(g.c @ x)
             x = g.a @ x
-        return t, np.array(y)[:, 0, 0] if g.siso else np.array(y)
+        y = np.array(y)
+        y = np.concatenate([np.zeros((min(late, len(t)), *y.shape[1:])), y[: max(len(t) - late, 0)]])
+        return t, y[:, 0, 0] if g.siso else y
     if g.d.any():
         fault("The direct path D passes the impulse itself to the output")
     if g.delay:

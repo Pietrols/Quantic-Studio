@@ -1,6 +1,7 @@
 """Linear systems and design. References: python-control (stored), exact formulas, and defining equations."""
 import json
 import math
+import time
 from fractions import Fraction
 from pathlib import Path
 
@@ -314,3 +315,36 @@ def test_a_line_inside_a_subsystem_can_be_named():
     inner = system([("x", "inport", {}), ("g", "gain", {"gain": 3}), ("y", "outport", {})], [("x", "g"), ("g", "y")], name="amp")
     found = linearise(model([("u", "constant", {}), ("a", "subsystem", {"system": "amp"}), ("f", "transfer_function", {})], [("u", "a.x"), ("a.y", "f")], systems=[inner], record="f"), "u", "main/a/g.out")
     assert found.system.d == pytest.approx(3)
+
+
+# ---- found by review ------------------------------------------------------------------------------------------------------------------
+
+
+def test_stability_of_a_loop_that_has_no_solution_is_not_told():
+    for loop in (tf([-1], [1]), tf([-1, 2], [1, 3]), tf([-1, 0.5], [1, 0.2], 0.1)):
+        for ask in (margins, closed_loop_stable):
+            with pytest.raises(CircuitError) as e:
+                ask(loop)
+            assert e.value.code == "ALGEBRAIC_LOOP_NONE"
+    assert closed_loop_stable(tf([-0.5], [1])) and margins(tf([1], [1, 1]))["closed_loop_stable"] is True
+
+
+def test_a_drawing_without_states_has_a_linear_model():
+    m = model([("u", "constant", {"value": 2}), ("k", "gain", {"gain": 3}), ("q", "product", {"operations": "**"}), ("s", "scope", {})], [("u", "k"), ("k", "q.in1 q.in2"), ("q", "s")])
+    g = linearise(m, "u", "q").system
+    assert g.order == 0 and g.d == pytest.approx(np.array([[36.0]]), rel=1e-6)          # (3u)^2 at u = 2 has the slope 18 u
+
+
+def test_dead_time_moves_the_sampled_impulse_response():
+    t, y = impulse(tf([1], [1, -0.5], 1, 2), 6)
+    assert y.tolist() == [0, 0, 0, 1, 0.5, 0.25, 0.125]
+    assert impulse(tf([1], [1, -0.5], 1, 9), 3)[1].tolist() == [0, 0, 0, 0]
+
+
+def test_the_length_of_a_response_is_bounded():
+    begin = time.monotonic()
+    for call in (lambda: step(tf([1], [1, -0.5], 1e-6), 100), lambda: impulse(tf([1], [1, -0.5], 1e-6), 100), lambda: step(tf([1], [1, 1]), float("inf")), lambda: step(tf([1], [1, 1]), 10, 10**9)):
+        with pytest.raises(CircuitError) as e:
+            call()
+        assert e.value.code == "RESPONSE_LENGTH"
+    assert time.monotonic() - begin < 1
