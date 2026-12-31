@@ -6,6 +6,8 @@ chip goes back to its last picture and runs again up to that change. So nothing 
 """
 from __future__ import annotations
 
+import threading
+
 from qe_circuit.base import P, register, show
 from qe_circuit.digital.simulator import PS, Logic
 
@@ -13,6 +15,7 @@ from .chip import ADCSRA, Chip, Outside
 from .core import Halt
 from .files import FileFault, read
 
+WATCHERS = {}                 # {thread: debugger}, for the runs that are watched
 AHEAD = 32_000                # most cycles that the program runs ahead: 2 ms at 16 MHz
 PORTS = "BCD"
 PINS = [(port, bit) for port, count in enumerate((8, 7, 8)) for bit in range(count) if (port, bit) != (1, 6)]
@@ -46,7 +49,7 @@ class ATmega328P(Logic):
     optional = {"reset": "1"}
     memory = True
     fidelity = "microcontroller: exact to the clock cycle for the parts that are modelled; what a program uses beyond them is reported"
-    P = {"program": P(kind="text", help="Intel HEX, or an ELF file as 'elf:' and base64"), "frequency": P(16e6, "hertz", above=0, high=20e6, help="Clock; 16 MHz on an Arduino Uno"),
+    P = {"program": P(kind="lines", help="Lines of an Intel HEX file, or of an ELF file in base64 after 'elf:'. The command `firmware` makes them from a file"), "frequency": P(16e6, "hertz", above=0, high=20e6, help="Clock; 16 MHz on an Arduino Uno"),
          "supply": P(5.0, "volt", low=1.8, high=5.5, help="Also the reference of the ADC when the program chooses AVCC"), "reference": P(0.0, "volt", low=0, high=5.5, help="Voltage at the pin AREF; 0 is not connected")}
 
     def check(self):
@@ -67,6 +70,10 @@ class ATmega328P(Logic):
         self.kept = self.alarm = None
         self.stopped = False                     # by a debugger or a fault
         self.fault = None
+        self.watcher = WATCHERS.get(threading.get_ident())
+        if self.watcher is not None and not self.watcher.attach(self):
+            self.watcher = None
+        self.chip.watcher = self.watcher
 
     # ---- time ----------------------------------------------------------------------------------------------------------------------------
 
@@ -177,6 +184,8 @@ class ATmega328P(Logic):
             self.fault = exc
             self.stopped = True
             self.report(self.sim, exc.code, f"{exc.message}, at address {2 * exc.pc:#06x}. The program stops here", "program")
+            if self.watcher is not None:
+                self.watcher.fault(self)
             return False
 
     def go_on(self):
@@ -192,10 +201,24 @@ class ATmega328P(Logic):
 
     def wake(self, sim, tag):
         """The circuit has come to where the program waits."""
-        self.guard(self.chip.act)
+        chip = self.chip
+        if self.watcher is not None and not self.stopped and self.at_a_stop():
+            if not self.watcher.arrive(self):
+                self.stopped = True
+                return
+            chip.passed = chip.cycles
+            if not chip.touches():
+                self.go_on()                      # nothing outside is touched: only the debugger wanted to look
+                return
+        self.guard(chip.act)
         self.show()
         self.notes()
         self.go_on()
+
+    def at_a_stop(self):
+        """Whether the program waits before an instruction that the debugger asked for, and not for an event."""
+        c = self.chip
+        return not c.asleep and c.cycles < c.next and c.passed != c.cycles and self.watcher.wants(c)
 
     def show(self):
         """Puts new levels on the pins at the end of the cycle that made them."""
@@ -217,6 +240,10 @@ class ATmega328P(Logic):
                 self.report(self.sim, code, message, "program")
         if self.chip.asked and self.told("MEMORY_RANGE"):
             self.report(self.sim, "MEMORY_RANGE", f"The program uses the address {min(self.chip.asked):#06x}, and the memory ends at 0x08ff", "program")
+
+    def finish(self, sim):
+        if not self.held and not self.stopped:
+            self.back_to(sim.now)
 
     def text(self):
         """What was written to the serial port, as text."""

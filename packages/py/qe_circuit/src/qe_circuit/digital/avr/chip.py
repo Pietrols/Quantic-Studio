@@ -83,6 +83,7 @@ class Chip(Core):
         self.twi_lines = (1, 1)
         self.adc_first, self.adc_value, self.adc_locked = True, 0, False
         self.sleeping = None
+        self.passed = -1                         # the cycle at which a debugger has let the program go on
         self.watch(now)
         self.replan()
 
@@ -413,9 +414,26 @@ class Chip(Core):
 
     # ---- the run ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+    watcher = None                # a debugger; it is asked before every place in `stops`, and before every instruction while it steps
+
+    def look(self, a):
+        """A byte of the data memory as it stands, without the side effects of reading."""
+        if a == SREG:
+            return self.s
+        if a in (0x5D, 0x5E):
+            return self.sp >> (8 if a == 0x5E else 0) & 255
+        kept = self.save() if a in self.reads else None
+        if kept is None:
+            return self.m[a]
+        try:
+            return self.reads[a](a)
+        finally:
+            self.restore(kept)
+
     def advance(self, limit, look=False):
         """Runs until `limit` cycles. With `look` it stops before anything that involves the outside and returns True there."""
         fast = self.fast
+        watched = look and self.watcher is not None
         while self.cycles < limit:
             if self.cycles >= self.next:
                 self.plan()
@@ -425,6 +443,8 @@ class Chip(Core):
                     self.happen()
                     continue
             if self.hold:
+                if watched and (self.watcher.mode != "run" or self.pc in self.stops) and self.passed != self.cycles:
+                    return True
                 self.hold = 0                     # after sei and reti one more instruction comes first
                 self.dirty = True
                 if look and self.touches():
@@ -440,12 +460,14 @@ class Chip(Core):
                         self.wake_up()
                     self.serve(found)
                     continue
+            if watched and not self.asleep and (self.watcher.mode != "run" or self.pc in self.stops) and self.passed != self.cycles:
+                return True
             edge = min(limit, self.next)
             if self.asleep:
                 self.cycles = max(edge, self.cycles)
                 continue
             self.edge = edge
-            found = fast.get(self.pc, 0)
+            found = fast.get(self.pc, 0) if not watched or self.watcher.mode == "run" else None        # one by one while a debugger steps
             if found == 0:
                 found = fast[self.pc] = self.translate(self.pc, False)
             if found is None or self.cycles + found[1] > edge or found[0](self) is False:
@@ -511,7 +533,7 @@ class Chip(Core):
     # ---- a picture of everything, to go back to ----------------------------------------------------------------------------------------------------------------------------------
 
     KEPT = ("pc", "s", "sp", "cycles", "hold", "asleep", "broken", "dirty", "next", "high", "changes", "lines", "spi_seen", "tx", "shifting", "rx", "frame", "serial_level", "spi_lines", "twi", "twi_lines",
-            "adc_first", "adc_value", "adc_locked", "sleeping", "reset_flags", "dog")
+            "adc_first", "adc_value", "adc_locked", "sleeping", "reset_flags", "dog", "passed")
 
     def save(self):
         return (self.m[:], {k: getattr(self, k) for k in self.KEPT}, [{k: list(v) if isinstance(v, list) else v for k, v in vars(t).items()} for t in self.timers], self.first.origin, self.third.origin,

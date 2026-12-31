@@ -491,6 +491,7 @@ def transient(model, folder, *, temperature=27.0, start="auto", progress=None, n
         working = b.explain(last["z"], last["rate"], last["t"], f"t = {show(last['t'], 9)} s", False)
         if b.system.logic:
             from qe_circuit.digital import study as digital
+            b.system.logic.finish(int(run.t / digital.PS))
             logic, found = digital.summary(b.system.logic)
             values = {"logic": logic}
             notes += found

@@ -16,7 +16,7 @@ from test_circuit_mixed import V, part
 from test_digital import course, make, net
 from test_digital_pins import model
 
-PROGRAMS = json.loads((Path(__file__).parent / "data" / "firmware" / "programs.json").read_text(encoding="utf-8"))
+PROGRAMS = {k: "\n".join(v) for k, v in json.loads((Path(__file__).parent / "data" / "firmware" / "programs.json").read_text(encoding="utf-8")).items()}
 CLOCK = 62_500            # ps, 16 MHz
 MS = 10**9                # ps
 

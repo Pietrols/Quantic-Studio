@@ -294,6 +294,7 @@ class Core:
         self.m = [0] * DATA_END
         self.reads, self.writes = {}, {}
         self.fast, self.single = {}, {}
+        self.stops = frozenset()        # places where a debugger may stop; no translated run goes across them
         self.asked = set()              # addresses outside the memory that the program touched
         self.start()
 
@@ -381,7 +382,7 @@ class Core:
                 break
             steps.append((at, step))
             at = (at + step.words) % FLASH_WORDS
-            if alone or step.end or len(steps) == LONGEST or at < steps[-1][0]:
+            if alone or step.end or len(steps) == LONGEST or at < steps[-1][0] or at in self.stops:
                 break
         if not steps:
             return None
@@ -392,7 +393,7 @@ class Core:
             needed.append(bool(step.flags) and bool(step.set & live))
             live = live & ~step.set | step.use if step.flags else live | step.use
         needed.reverse()
-        loop = not alone and steps[-1][1].end and len(steps[-1][1].end) == 4 and f"cpu.pc = {pc};" in steps[-1][1].end[1]
+        loop = not alone and pc not in self.stops and steps[-1][1].end and len(steps[-1][1].end) == 4 and f"cpu.pc = {pc};" in steps[-1][1].end[1]
         most = sum(st.cycles for _, st in steps) + (2 if steps[-1][1].end else 0)
         text = ["def run(cpu, m=m, f=f, Z=Z):", "    s, c = cpu.s, cpu.cycles"]
         pad = "    "
@@ -429,6 +430,11 @@ class Core:
         space = {"m": self.m, "f": self.flash, "Z": ZNS, "Halt": Halt}
         exec(compile("\n".join(text), f"<avr {2 * pc:#x}>", "exec"), space)
         return space["run"], most
+
+    def stop_at(self, places):
+        if places != self.stops:
+            self.stops = frozenset(places)
+            self.fast.clear()
 
     def one(self):
         """Exactly one instruction."""

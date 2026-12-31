@@ -15,5 +15,6 @@ with tempfile.TemporaryDirectory() as folder:
         debug = source.stem == "debug"
         subprocess.run(["avr-gcc", "-mmcu=atmega328p", "-DF_CPU=16000000UL", "-Os", *(["-gdwarf-4"] if debug else ["-g0"]), "-std=gnu99", "-Wall", source.name, "-o", str(elf)], check=True, cwd=here)
         subprocess.run(["avr-objcopy", "-O", "ihex", "-R", ".eeprom", str(elf), str(hexa)], check=True)
-        out[source.stem] = "elf:" + base64.b64encode(elf.read_bytes()).decode() if debug else hexa.read_text().replace("\r", "")
+        text = base64.b64encode(elf.read_bytes()).decode()
+        out[source.stem] = ["elf:", *(text[k:k + 120] for k in range(0, len(text), 120))] if debug else hexa.read_text().split()
 (here / "programs.json").write_text(json.dumps(out, indent=0) + "\n")

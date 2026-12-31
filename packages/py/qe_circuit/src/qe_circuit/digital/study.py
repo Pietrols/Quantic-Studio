@@ -115,8 +115,10 @@ def transient(model, folder, ir, parts, *, progress=None, name="waveforms"):
                     writer.append(time * PS, row)
                     before = row
         if status == "complete":
-            sim.now = stop
+            sim.finish(stop)
             writer.append(stop * PS, before)
+        else:
+            sim.finish(sim.now)
     except CircuitError as exc:
         notes.append(exc.diagnostic())
         status = "failed"

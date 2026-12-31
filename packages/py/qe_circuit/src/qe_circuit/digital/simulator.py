@@ -84,6 +84,9 @@ class Logic(Element):
         rise, fall = self.delays
         sim.plan(out, value, rise if value in "1H" else fall if value in "0L" else min(rise, fall), kind)
 
+    def finish(self, sim):
+        """The run is over at sim.now; a part that computed ahead comes back to this time."""
+
     def explain(self):
         """(equation, substituted, result) for the working, from the levels of this instant."""
         def said(ports):
@@ -156,6 +159,12 @@ class Simulator:
                 part.evaluate(self, frozenset())
         self.run(self.now)
         self.started = True
+
+    def finish(self, now):
+        """The end of the run."""
+        self.now = max(self.now, now)
+        for part in self.parts:
+            part.finish(self)
 
     # ---- planning ---------------------------------------------------------------------------------------------------------------------
 

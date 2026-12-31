@@ -89,7 +89,7 @@ def read(program):
     """(flash bytes, EEPROM bytes, Elf or None) from the text in a model: Intel HEX, or an ELF file in base64 after 'elf:'."""
     if program.startswith("elf:"):
         try:
-            elf = Elf(base64.b64decode(program[4:], validate=True))
+            elf = Elf(base64.b64decode("".join(program[4:].split()), validate=True))
         except binascii.Error:
             raise FileFault("the text after 'elf:' is no base64") from None
         except ValueError as exc:
@@ -105,6 +105,9 @@ def read(program):
     return image, eeprom, elf
 
 
-def as_text(raw):
+def as_lines(raw):
     """What goes into the field `program` for the bytes of a file."""
-    return "elf:" + base64.b64encode(raw).decode() if raw[:4] == b"\x7fELF" else raw.decode("ascii")
+    if raw[:4] != b"\x7fELF":
+        return raw.decode("ascii").split()
+    text = base64.b64encode(raw).decode()
+    return ["elf:", *(text[k:k + 120] for k in range(0, len(text), 120))]
