@@ -18,6 +18,8 @@ export type AutomationDoc = { schema_version: string; model: Model; studies: Stu
 export type Profile = { profile_id: string; version: string; name?: string; types: string[]; library: { blocks: string[]; functions?: string[] } } & Record<string, any>;
 
 export const EMPTY_AUTOMATION: AutomationDoc = { schema_version: "1.0.0", studies: [], model: { schema_version: "1.0.0", project_id: "automation", name: "Automation", data_types: [], program_units: [], controllers: [], devices: [], processes: [] } };
+/** Errors of the form of a document: a missing field, or one of the wrong kind. No screen could show such a document. */
+export const SHAPE = new Set(["SCHEMA_INVALID", "SCHEMA_VERSION", "NESTING", "NONFINITE"]);
 export const SECTIONS: [Section, string][] = [["input", "input"], ["output", "output"], ["in_out", "in-out"], ["internal", "internal"], ["temporary", "temporary"]];
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 

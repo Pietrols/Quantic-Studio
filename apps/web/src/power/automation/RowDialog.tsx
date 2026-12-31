@@ -3,13 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Diagnostic } from "../api";
 import { Modal, Tabs } from "../dialogs/Modal";
 import { bench, describe } from "../store";
-import type { AutomationDoc } from "./model";
+import { SHAPE, type AutomationDoc } from "./model";
 import { plc, usePlc } from "./store";
 
 const same = (d: Diagnostic) => [d.code, d.element_ref?.element_id, d.element_ref?.field, d.message].join("|");
 /** Errors that a draft has and the document on the screen does not have. Older errors elsewhere must not block this dialog. */
-export async function newErrors(draft: AutomationDoc): Promise<Diagnostic[]> {
-  const [before, after] = await Promise.all([plc.doc, draft].map((d) => api.validate(plc.project, "automation", d)));
+export async function newErrors(draft: AutomationDoc, base = plc.doc): Promise<Diagnostic[]> {
+  const [before, after] = await Promise.all([base, draft].map((d) => api.validate(plc.project, "automation", d)));
   const known = new Set(before!.diagnostics.map(same));
   return after!.diagnostics.filter((d) => d.severity === "error" && !known.has(same(d)));
 }
@@ -25,24 +25,37 @@ export function RowDialog<T extends { id: string }>({ title, initial, isNew, dra
   const [row, setRow] = useState(initial), [page, setPage] = useState<"form" | "json">(children ? "form" : "json"), [json, setJson] = useState(() => JSON.stringify(initial, null, 2)), [wrong, setWrong] = useState("");
   const [problems, setProblems] = useState<Diagnostic[]>([]), [busy, setBusy] = useState(false), body = useRef<HTMLDivElement>(null);
   const close = () => plc.set({ dialog: null }), open = useOpen();
-  const fromJson = (): T | null => {
+  const read = (): T | null => {
     try {
       const value = JSON.parse(json) as T;
       if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Enter one JSON object");
       if (!isNew && value.id !== initial.id) throw new Error(`The id must stay ${initial.id}; other elements and results refer to it`);
-      setRow(value); setWrong("");
+      setWrong("");
       return value;
     } catch (e) { setWrong((e as Error).message); return null; }
   };
-  const turn = (next: "form" | "json") => {
-    if (next === page) return;
-    if (next === "json") { setJson(JSON.stringify(row, null, 2)); setWrong(""); } else if (!fromJson()) return;
+  const turn = async (next: "form" | "json") => {
+    if (next === page || busy) return;
+    const stored = JSON.stringify(row, null, 2);
+    if (next === "json") { setJson(stored); setWrong(""); } else if (json !== stored) {
+      const value = read();
+      if (!value) return;
+      setBusy(true);
+      try {
+        const found = (await newErrors(draft(value), draft(row))).filter((d) => SHAPE.has(d.code));
+        if (!open.current) return;
+        setProblems(found);
+        if (found.length) return;
+        setRow(value);
+      } catch (e) { setProblems([{ code: "FORM", severity: "error", message: (e as Error).message, element_ref: null }]); return; }
+      finally { setBusy(false); }
+    }
     setPage(next);
   };
   const accept = async () => {
     // A box that shows an error holds a text that is not in the row, so OK must not pass over it.
     if (page === "form" && body.current?.querySelector("[data-bad]")) return;
-    const value = page === "json" ? fromJson() : row;
+    const value = page === "json" ? read() : row;
     if (!value || busy) return;
     setBusy(true);
     try {
@@ -58,10 +71,10 @@ export function RowDialog<T extends { id: string }>({ title, initial, isNew, dra
   };
   const errorOf = (...fields: string[]) => problems.find((d) => d.element_ref?.element_id === row.id && fields.includes(d.element_ref.field ?? ""))?.message;
   return <Modal wide={wide ?? true} title={title} onClose={close} actions={<><button onClick={close}>Cancel</button><button className="primary" disabled={busy} onClick={() => void accept()}>OK</button></>}>
-    {children && <Tabs label="Pages of the dialog" value={page} onChange={turn} tabs={[["form", "Form"], ["json", "JSON"]]} />}
+    {children && <Tabs label="Pages of the dialog" value={page} onChange={(next) => void turn(next)} tabs={[["form", "Form"], ["json", "JSON"]]} />}
     <div role={children ? "tabpanel" : undefined} className="page" ref={body}>
       {page === "form" && children ? children(row, (next) => { setRow(next); if (problems.length) setProblems([]); }, errorOf)
-        : <><label htmlFor="plc-json">The same element as stored</label><textarea id="plc-json" className="code" spellCheck={false} rows={20} value={json} aria-invalid={!!wrong} onChange={(e) => { setJson(e.target.value); if (problems.length) setProblems([]); }} onBlur={fromJson} />{wrong && <p className="error" role="alert">Error: {wrong}</p>}</>}
+        : <><label htmlFor="plc-json">The same element as stored</label><textarea id="plc-json" className="code" spellCheck={false} rows={20} readOnly={busy} value={json} aria-invalid={!!wrong} onChange={(e) => { setJson(e.target.value); if (problems.length) setProblems([]); }} onBlur={read} />{wrong && <p className="error" role="alert">Error: {wrong}</p>}</>}
       {problems.length > 0 && <ul className="error" role="alert">{problems.slice(0, 12).map((d) => <li key={same(d)}>Error: {describe(d)}</li>)}</ul>}
     </div></Modal>;
 }

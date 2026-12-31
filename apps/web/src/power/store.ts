@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { api, ApiError, watch, type Diagnostic, type Documents, type Envelope, type Kind, type Method, type RunEvent, type StoredRun } from "./api";
 import { autoLayout, makeSymbol, placeFor, snap, withConnections, type Diagram, type Sym } from "./diagram/layout";
 import { CLASSES, CONTROLLERS, allIds, classOf, find, freshId, putRow, removeElements, rowsOf, scenarioValue, setOverride, terminalsOf, type Network, type Row } from "./model";
-import { EMPTY_AUTOMATION } from "./automation/model";
+import { EMPTY_AUTOMATION, SHAPE } from "./automation/model";
 import { EMPTY_SOLAR } from "./solar/model";
 
 export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null; go?: (() => void) | undefined };
@@ -107,6 +107,12 @@ export class Workbench {
     try {
       const { documents } = await api.open(name);
       if (session !== this.session) return; // A later choice of project wins over this late answer.
+      if (documents.automation?.etag) {
+        // Somebody may have edited the file by hand. A damaged one is refused like a file that is no JSON, so that nothing overwrites it.
+        const damage = (await api.validate(name, "automation", documents.automation.data)).diagnostics.filter((d) => SHAPE.has(d.code));
+        if (session !== this.session) return;
+        if (damage.length) { this.say("error", `${name} was not opened: automation.json does not have the form of a PLC document. Correct the file or put it aside`); throw new ApiError(422, damage.slice(0, 20)); }
+      }
       this.stopWatching?.();
       const network = documents.network.data;
       let diagrams = documents.diagrams.data;

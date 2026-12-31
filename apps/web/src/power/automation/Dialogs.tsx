@@ -24,7 +24,7 @@ export function PlcDialogs() {
     case "controller": return <ControllerDialog key={key} row={m.controllers.find((c) => c.id === d.id)} />;
     case "task": return place ? <TaskDialog key={key} parent={place.resource.id} tags={place.resource.tags} row={place.resource.tasks.find((t) => t.id === d.id)} /> : null;
     case "tag": return place ? <TagDialog key={key} parent={place.resource.id} row={place.resource.tags.find((t) => t.id === d.id)} /> : null;
-    case "instance": return place ? <InstanceDialog key={key} parent={place.resource.id} row={place.resource.program_instances.find((i) => i.id === d.id)} /> : null;
+    case "instance": return place ? <InstanceDialog key={key} parent={place.resource.id} wanted={d.unit} row={place.resource.program_instances.find((i) => i.id === d.id)} /> : null;
     case "process": return <ProcessDialog key={key} row={m.processes.find((p) => p.id === d.id)} />;
     case "unit": return <UnitDialog key={key} row={m.program_units.find((u) => u.id === d.id)} />;
     case "variable": return <VariableDialog key={key} unit={m.program_units.find((u) => u.id === d.parent)} id={d.id} />;
@@ -80,9 +80,9 @@ function VariableDialog({ unit, id }: { unit: Unit | undefined; id: string | und
 }
 export const newVariable = (m: Model, unit: Unit, section: Variable["section"] = "internal"): Variable => ({ id: freshId(m, "variable"), name: freshName(unit.variables.map((v) => v.name), section === "input" ? "In" : section === "output" ? "Out" : "Var"), section, type: "BOOL" });
 
-function InstanceDialog({ row, parent }: { row: Instance | undefined; parent: string }) {
+function InstanceDialog({ row, parent, wanted }: { row: Instance | undefined; parent: string; wanted: string | undefined }) {
   const m = plc.doc.model, place = places(m).find((p) => p.resource.id === parent)!, programs = m.program_units.filter((u) => u.kind === "program");
-  const start = (): Instance => { const u = programs.find((p) => !places(m).some((x) => x.resource.program_instances.some((i) => i.unit_id === p.id))) ?? programs[0]; return { id: freshId(m, "instance"), name: u ? freshName(place.resource.program_instances.map((i) => i.name), `${u.name}_`) : "Program_1", unit_id: u?.id ?? "", task_id: place.resource.tasks[0]?.id ?? "", connections: [] }; };
+  const start = (): Instance => { const u = programs.find((p) => p.id === wanted) ?? programs.find((p) => !places(m).some((x) => x.resource.program_instances.some((i) => i.unit_id === p.id))) ?? programs[0]; return { id: freshId(m, "instance"), name: u ? freshName(place.resource.program_instances.map((i) => i.name), `${u.name}_`) : "Program_1", unit_id: u?.id ?? "", task_id: place.resource.tasks[0]?.id ?? "", connections: [] }; };
   return <RowDialog title={heading(row, "Running program")} isNew={!row} initial={row ?? start()} draft={(i) => withModel(inResource(m, parent, (r) => ({ ...r, program_instances: putIn(r.program_instances, i) })))}>{(i, set, error) => {
     const unit = m.program_units.find((u) => u.id === i.unit_id), ports = unit?.variables.filter((v) => ["input", "output", "in_out"].includes(v.section)) ?? [];
     const connect = (variable: string, tag: string) => set({ ...i, connections: [...i.connections.filter((c) => c.variable_id !== variable), ...(tag ? [{ variable_id: variable, tag_id: tag }] : [])] });

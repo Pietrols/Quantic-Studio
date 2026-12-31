@@ -158,6 +158,34 @@ describe("the screens", () => {
     await begin(); act(() => plc.editModel({ name: "Newer" })); await finish();
     expect(screen.getByRole("alert").textContent).toContain("The project changed"); expect(plc.doc.model).toMatchObject({ name: "Newer", program_units: [] });
   });
+  it("keeps a damaged element in the JSON tab instead of breaking the form", async () => {
+    start(); act(() => plc.set({ tab: "controllers", dialog: { kind: "controller", id: "tank-plc" } }));
+    vi.spyOn(api, "validate").mockImplementation(async (_p, _k, d) => ({ diagnostics: (d as unknown as AutomationDoc).model.controllers.flatMap((c) => (c.profile ? [] : [{ ...problem("controllers", c.id, "profile", "'profile' is a required property"), code: "SCHEMA_INVALID" }])) }) as never);
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
+    const box = screen.getByLabelText("The same element as stored") as HTMLTextAreaElement, { profile, ...rest } = JSON.parse(box.value);
+    fireEvent.change(box, { target: { value: JSON.stringify(rest) } });
+    fireEvent.click(screen.getByRole("tab", { name: "Form" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("'profile' is a required property"));
+    expect(screen.queryByLabelText("Language")).toBeNull();
+    fireEvent.change(box, { target: { value: JSON.stringify({ ...rest, profile, name: "Again" }) } });
+    fireEvent.click(screen.getByRole("tab", { name: "Form" }));
+    await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Again"));
+  });
+  it("offers the program whose button was pressed", () => {
+    const doc = example(), tank = doc.model.program_units[2]!;
+    doc.model.program_units.push({ ...tank, id: "second", name: "Second", variables: [] }, { ...tank, id: "third", name: "Third", variables: [] });
+    start(doc); act(() => plc.set({ tab: "programs", unitId: "third" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run it in a controller" }));
+    expect((screen.getByLabelText("Program") as HTMLSelectElement).value).toBe("third"); expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Third_1");
+  });
+  it("does not open a project whose PLC file is damaged, and leaves the open one alone", async () => {
+    start(); const before = bench.state.project;
+    vi.spyOn(api, "open").mockResolvedValue({ documents: { automation: { etag: "x", data: { schema_version: "1.0.0", model: {}, studies: [] } } } } as never);
+    vi.spyOn(api, "validate").mockResolvedValue({ diagnostics: [{ ...problem("project", "input", "controllers", "'controllers' is a required property"), code: "SCHEMA_INVALID" }] });
+    await act(async () => bench.load("damaged"));
+    expect(bench.state.project).toBe(before);
+    expect(bench.state.messages.map((m) => m.text).join()).toMatch(/damaged was not opened: automation\.json.*'controllers' is a required property/);
+  });
   it("starts a run with the version on the screen and shows a refusal with its place", async () => {
     start();
     const run = vi.spyOn(api.automation, "run").mockRejectedValue(new ApiError(422, [problem("program_units", "tank", "body:2:1", "no such name")]));
