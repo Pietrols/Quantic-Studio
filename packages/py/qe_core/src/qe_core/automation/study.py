@@ -5,6 +5,7 @@ Links of a study are checked when it runs, so a program can be saved while it is
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 
@@ -23,6 +24,7 @@ COST = {"task_id", "run_us", "statement_ns"}
 LIMITS = {"deadline_ms": (1, 10**6), "budget_us": (1, 60_000_000), "queue": (0, 100)}  # of a task; each one can be left out
 LONGEST_RUN_US, LONGEST_STATEMENT_NS = 60_000_000, 1_000_000  # one minute for a run, one millisecond for a statement
 EVENT = {"time_ms", "target_id", "value"}
+MEMORY_VERSION, MOST_MEMORY = "1.0.0", 4_000_000  # kept values of a controller, see docs/specs/controller-restart.md
 
 
 def empty_document():
@@ -82,6 +84,55 @@ def _limits(rows, issue):
     return errors
 
 
+def _restarts(rows, issue):
+    if not isinstance(rows, list) or len(rows) > 100:
+        return [issue("SCHEMA_INVALID", "restarts", "A list of at most 100 restarts")]
+    errors = []
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict) or set(row) != {"time_ms", "mode", "off_ms"}:
+            errors.append(issue("SCHEMA_INVALID", f"restarts.{i}", "A restart has time_ms, mode and off_ms"))
+            continue
+        if row["mode"] not in ("warm", "cold"):
+            errors.append(issue("SCHEMA_INVALID", f"restarts.{i}.mode", "warm keeps the values marked retain, cold keeps nothing"))
+        for part, low in (("time_ms", 1), ("off_ms", 0)):
+            if not _whole(row[part], low, LONGEST_MS):
+                errors.append(issue("SCHEMA_INVALID", f"restarts.{i}.{part}", f"A whole number from {low} to {LONGEST_MS}"))
+    return errors
+
+
+def _memory(kept, issue):
+    """The form of kept values. Whether each one fits the program is found when the study runs, because the program may have changed."""
+    def text(value, most=500):
+        return isinstance(value, str) and len(value) <= most
+
+    if not isinstance(kept, dict) or set(kept) != {"memory_version", "source", "clock_ms", "tags", "programs"}:
+        return [issue("SCHEMA_INVALID", "memory", "Kept values have memory_version, source, clock_ms, tags and programs")]
+    if kept["memory_version"] != MEMORY_VERSION:
+        return [issue("MEMORY_VERSION", "memory.memory_version", f"Kept values of version {str(kept['memory_version'])[:40]} cannot be read; known: {MEMORY_VERSION}")]
+    if not text(kept["source"]) or not _whole(kept["clock_ms"], 0, 2**53 - 1):
+        return [issue("SCHEMA_INVALID", "memory", "source is a text and clock_ms a whole number")]
+    if not isinstance(kept["tags"], list) or not isinstance(kept["programs"], list) or not _plain(kept):
+        return [issue("SCHEMA_INVALID", "memory", "tags and programs are lists of plain values")]
+    if len(json.dumps(kept)) > MOST_MEMORY:
+        return [issue("SCHEMA_INVALID", "memory", f"At most {MOST_MEMORY} characters")]
+    seen = set()
+    for i, row in enumerate(kept["tags"]):
+        if not isinstance(row, dict) or set(row) != {"id", "name", "type", "value"} or not all(text(row[k]) for k in ("id", "name", "type")) or row["id"] in seen:
+            return [issue("SCHEMA_INVALID", f"memory.tags.{i}", "A kept tag has id, name, type and value, once for each tag")]
+        seen.add(row["id"])
+    seen = set()
+    for i, row in enumerate(kept["programs"]):
+        if not isinstance(row, dict) or set(row) != {"instance_id", "values"} or not text(row["instance_id"]) or row["instance_id"] in seen or not isinstance(row["values"], list):
+            return [issue("SCHEMA_INVALID", f"memory.programs.{i}", "Kept values of a program have instance_id and values, once for each program")]
+        seen.add(row["instance_id"])
+        paths = set()
+        for k, value in enumerate(row["values"]):
+            if not isinstance(value, dict) or set(value) not in ({"path", "type", "value"}, {"path", "type", "state"}) or not text(value["path"]) or not text(value["type"]) or value["path"].upper() in paths:
+                return [issue("SCHEMA_INVALID", f"memory.programs.{i}.values.{k}", "A kept value has path, type and value or state, once for each path")]
+            paths.add(value["path"].upper())
+    return []
+
+
 def validate_study_row(row):
     """Shape of one study. The kind of study is checked by name, so an unknown one is refused before any engine starts."""
     if not isinstance(row, dict):
@@ -93,7 +144,7 @@ def validate_study_row(row):
 
     fields, runs, what = {"controller": (TASK_FIELDS, "task_id", "a task"), "resource": (RESOURCE_FIELDS, "resource_id", "a controller CPU")}.get(
         row["kind"] if isinstance(row.get("kind"), str) else "", (FIELDS, "instance_id", "a program instance"))
-    given = set(row) - ({"limits"} if fields is RESOURCE_FIELDS else set())  # a study of a CPU can have limits
+    given = set(row) - ({"limits", "restarts", "memory"} if fields is RESOURCE_FIELDS else set())  # what a study of a CPU can have
     if given != fields:
         wrong = sorted(given ^ fields, key=str)[0]
         return [issue("SCHEMA_INVALID", str(wrong)[:60], "This field is missing or not known")]
@@ -108,7 +159,7 @@ def validate_study_row(row):
         errors.append(issue("SCHEMA_INVALID", runs, f"Must be the ID of {what}"))
     if "costs" in fields:
         errors += _costs(row["costs"], issue)
-        errors += _limits(row.get("limits", []), issue)
+        errors += _limits(row.get("limits", []), issue) + _restarts(row.get("restarts", []), issue) + (_memory(row["memory"], issue) if "memory" in row else [])
     if not _whole(row["duration_ms"], 1, LONGEST_MS):
         errors.append(issue("SCHEMA_INVALID", "duration_ms", f"A whole number from 1 to {LONGEST_MS}"))
     if not _whole(row["detail_from_ms"], 0, LONGEST_MS):

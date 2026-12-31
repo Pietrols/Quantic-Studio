@@ -9,6 +9,7 @@ import json
 
 from qe_core.validation import Outcome
 
+from . import memory as M
 from . import run as R
 from . import values as T
 from .controller import MOST_WARNINGS, _names, _said, _warning, _wire, link_programs
@@ -114,10 +115,18 @@ def prepare_resource(model, study, builds) -> Outcome:
     limits, problem = _limits(study, resource["tasks"], refuse)
     if problem:
         return problem
+    restarts, problem = _restarts(study, refuse)
+    if problem:
+        return problem
+    if restarts:
+        for tag, port in ports.items():
+            if rows.get(tag, {}).get("retain") and tag in writers:
+                port["retain"] = True
+        warnings += _short_lived(parts, rows, writers, instances, name)
     tasks = [{"id": t["id"], "priority": t["priority"], "period_ms": t.get("period_ms"), "trigger": t.get("trigger_tag_id"),
               "run_us": costs.get(t["id"], {}).get("run_us", 0), "statement_ns": costs.get(t["id"], {}).get("statement_ns", 0), **limits.get(t["id"], {})} for t in resource["tasks"]]
     run = {"kind": "resource", "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"], "most_program_runs": MAX_SCANS,
-           "documents": parts.documents, "tasks": tasks, "programs": parts.programs, "tags": list(ports.values()), "processes": processes, "events": events}
+           **restarts, "documents": parts.documents, "tasks": tasks, "programs": parts.programs, "tags": list(ports.values()), "processes": processes, "events": events}
     about = {"kind": "resource", "study_id": name, "study_name": study["name"], "resource_id": resource["id"], "resource_name": resource["name"], "controller_name": controller["name"],
              "profile": dict(controller["profile"]), "units": {label: unit for _, label, _, _, unit in signals if unit},
              "programs": [{"instance_id": i["id"], "instance_name": i["name"], "program_unit_id": i["unit_id"], "program_name": parts.units[i["unit_id"]]["name"], "task_id": i["task_id"],
@@ -141,6 +150,29 @@ def _limits(study, tasks, refuse):
     return found, None
 
 
+def _restarts(study, refuse):
+    """({restarts and kept values of the run}, None), or (None, refusal). A study without both keeps nothing and says nothing about it."""
+    found = {k: study[k] for k in ("restarts", "memory") if k in study}
+    free = 1
+    for i, row in enumerate(found.get("restarts", ())):
+        if row["time_ms"] < free or row["time_ms"] >= study["duration_ms"]:
+            return None, refuse("RESTART_TIME", f"restarts.{i}.time_ms", f"A restart lies inside the study and not before {free} ms, when the one before it has ended" if i else "A restart lies inside the study, after its first moment")
+        free = row["time_ms"] + row["off_ms"] + 1
+    return found, None
+
+
+def _short_lived(parts, rows, writers, instances, name):
+    """Kept tags that a program overwrites with a variable that is not kept."""
+    found = []
+    for tag, numbers in writers.items():
+        for n in numbers if rows.get(tag, {}).get("retain") else ():
+            linked = {c["variable_id"] for c in instances[n]["connections"] if c["tag_id"] == tag}
+            loose = [v["name"] for v in parts.units[instances[n]["unit_id"]]["variables"] if v["id"] in linked and v["section"] == "output" and not v.get("retain")]
+            if loose:
+                found.append(_warning("RETAIN_SHORT", "restarts", f"Tag {rows[tag]['name']} is kept, but {instances[n]['name']} writes it from {loose[0]}, which is not kept. The kept value lasts only until the first run after a restart ends", name))
+    return found[:MOST_WARNINGS]
+
+
 class _Watch:
     """Hears the CPU and keeps signals, runs, details and remarks, each with a limit that the result names."""
 
@@ -148,12 +180,13 @@ class _Watch:
         self.run, self.about, self.progress = prepared["run"], prepared["about"], progress
         self.labels, self.roles = {t: label for t, label, _ in prepared["signals"]}, {t: role for t, _, role in prepared["signals"]}
         self.signals, self.at = R._Signals(), 0
-        self.names = self.about["task_names"]
+        self.names, self.called = self.about["task_names"], {p["instance_id"]: p["instance_name"] for p in self.about["programs"]}
         self.rows, self.listed_to = [], {}
         self.kept, self.budget, self.last, self.numbers = [], R.DETAIL_BYTES, None, 0
         self.work = [{"most": 0, "scan": 0} for _ in self.run["programs"]]
         self.stats = {t["id"]: {"worst": -1, "worst_at": None, "delay": 0, "longest": 0, "interrupted": 0} for t in self.run["tasks"]}
         self.pending, self.unseen, self.changed, self.told = {}, [], {}, 0.0
+        self.gone, self.offs, self.stops, self.motors, self.closed, self.edges, self.dogs = [], [], [], {}, [], {}, 0
         self.limited = {t["id"]: t for t in self.run["tasks"] if "deadline_ms" in t}
         self.limits = {t: {"missed": 0, "first_missed": None, "over": 0, "first_over": None, "queued": 0, "elapsed": 0, "margin": None} for t in self.limited}
 
@@ -185,7 +218,7 @@ class _Watch:
         if tag in self.pending and self.pending[tag][1] != value and self.pending[tag][1] != self.pending[tag][2]:
             self.unseen.append((tag, *self.pending[tag][:2], self.at, value))
         known = self.pending[tag][2] if tag in self.pending else self.cpu.tags[tag]
-        if tag not in self.cpu.triggers or value is not True:  # an event task starts at the edge itself
+        if tag not in self.cpu.triggers or value is not True or self.cpu.wake is not None:  # an event task starts at the edge itself
             self.pending[tag] = (self.at, value, known)
         else:
             self.pending.pop(tag, None)
@@ -241,6 +274,9 @@ class _Watch:
         stats["longest"] = max(stats["longest"], job.cost)
         self.judge(job)
         stats["interrupted"] += len(job.segments) > 1
+        for process in [p for p in moved if p in self.motors]:
+            if self.motors.pop(process) and moved[process]["after"]["contactor_closed"]:
+                self.offs[-1]["motors"].append(process)
         for program in job.programs:
             most = self.work[program.pop("number")]
             if program["executed"] > most["most"]:
@@ -260,7 +296,32 @@ class _Watch:
         if len(self.rows) < MOST_RUNS_LISTED:
             self.rows.append([job.task.number, ms(job.release), None if job.start is None else ms(job.start), None if job.end is None else ms(job.end), job.executed, [[ms(a), ms(b)] for a, b in job.segments]])
         else:  # the first run of this task that is missing in the list; the runs of one task end in their order
-            self.listed_to.setdefault(job.task.id, ms(job.release))
+            self.listed_to[job.task.id] = min(self.listed_to.get(job.task.id, ms(job.release)), ms(job.release))
+
+    # restarts -----------------------------------------------------------------------------------
+    def leave(self, jobs):
+        for job in jobs:
+            job.end = None  # a run that a fault ended gave nothing either
+            self.judge(job, self.cpu.now)
+        self.gone += jobs
+
+    def stopped(self, halt, jobs):
+        self.stops.append(_stop_row(halt, self.names, self.numbers, ms(self.cpu.now)) | {"until_ms": self.cpu.restarts[0]["time_ms"]})
+        self.dogs += halt.code == "WATCHDOG"
+        self.leave([halt.job, *jobs])
+
+    def off(self, row, jobs, motors, kept):
+        was = self.stops and self.stops[-1]["until_ms"] == row["time_ms"]
+        self.offs.append({"time_ms": row["time_ms"], "mode": row["mode"], "off_ms": row["off_ms"], "on_ms": None, "was": "stopped" if was else "running", "dropped": len(jobs),
+                          "kept": kept, "motors": []})
+        self.leave(jobs)
+        self.motors = {p: on for p, on in motors.items() if on}
+
+    def on(self):
+        self.offs[-1]["on_ms"] = self.at
+
+    def edge_while_off(self, tag):
+        self.edges.setdefault(tag, []).append(self.at)
 
     # remarks ------------------------------------------------------------------------------------
     def notes(self, tasks):
@@ -270,6 +331,19 @@ class _Watch:
         def note(at, code, field, message):
             found.append((at, {"code": code, "severity": "warning", "field": field, "message": message}))
 
+        for program, word, path in self.cpu.remarks[:MOST_WARNINGS]:
+            who = self.labels.get(path, path) if program is None else f"{self.called.get(program, program)}.{path}"
+            note(0, {"new": "KEPT_NEW", "gone": "KEPT_GONE"}.get(word, "KEPT_TYPE"), "memory", {
+                "new": f"{who} has no kept value and starts with its start value", "gone": f"The kept value of {who} has no place in this program any more and is not used",
+                "type": f"{who} has another type than its kept value and starts with its start value", "value": f"The kept value of {who} does not fit its place, so it starts with its start value"}[word])
+        for row in self.stops:
+            note(row["time_ms"], row["code"], "restarts", f"{row['message']} It went on with the restart at {row['until_ms']} ms")
+        for row in self.offs:
+            for process in row["motors"]:
+                note(row["on_ms"], "MOTOR_RESTARTS", "restarts", f"The contactor of {process} was closed before the restart at {row['time_ms']} ms and closed again in the first run after it. "
+                     "Check that this is wanted: a machine that starts by itself can hurt people")
+        for tag, times in list(self.edges.items())[:MOST_WARNINGS]:
+            note(times[0], "EVENT_WHILE_OFF", "events", f"{self.labels[tag]} became TRUE at {times[0]} ms while the controller did not run{f', and {len(times) - 1} more times' if len(times) > 1 else ''}. The task that it starts did not run for it")
         for task in tasks:
             if task.skipped:
                 note(ms(task.first_skipped), "RELEASE_SKIPPED", "costs", f"Task {self.names[task.id]} still ran when it was released again, {task.skipped} time{'s' if task.skipped > 1 else ''}, first at {ms(task.first_skipped)} ms. "
@@ -285,10 +359,29 @@ class _Watch:
                  f"Here {self.names[task]} goes on with the value from its start. On a controller without such a copy the value can change in the middle of its calculation")
         for tag, when, lost, at, value in self.unseen[:MOST_WARNINGS]:
             note(at, "EVENT_TOO_SHORT", "events", f"{self.labels[tag]} becomes {_said(lost)} at {when} ms and {_said(value)} at {at} ms, but no task that reads it started between. No program sees the first value")
-        for rows, what in ((self.changed, "tags changed while a task was interrupted"), (self.unseen, "events are replaced before a task reads them")):
+        for rows, what in ((self.changed, "tags changed while a task was interrupted"), (self.unseen, "events are replaced before a task reads them"), (self.cpu.remarks, "kept values did not fit")):
             if len(rows) > MOST_WARNINGS:
                 note(self.at, "MORE_REMARKS", "events", f"{len(rows) - MOST_WARNINGS} more {what}")
         return [row for _, row in sorted(found, key=lambda n: n[0])]
+
+
+def _stop_row(halt, names, number, time_ms):
+    """What stopped the controller, with the statements when a program did."""
+    job, row = halt.job, {"scan": number, "time_ms": time_ms, "task": halt.job.task.id, "started_ms": None if halt.job.start is None else ms(halt.job.start)}
+    if halt.code is None:
+        text = f"Task {names[job.task.id]} stopped the controller at {time_ms} ms: line {job.fault.line} of {job.report['program']}: {job.fault.message}."
+        return row | {"code": job.fault.code, "message": text, **job.report, "inputs": {n: shown(v) for n, v in job.report["inputs"].items()}}
+    text = halt.message if halt.code != "WATCHDOG" else f"Task {names[job.task.id]} started at {ms(job.start)} ms and had not ended after {job.task.watchdog // NS} ms. Its watchdog stopped the controller at {time_ms} ms."
+    return row | {"code": halt.code, "message": text}
+
+
+def _memory(cpu, run, about, labels):
+    """The kept values at the end as a document that another study can begin with (docs/specs/controller-restart.md)."""
+    rows, tags = cpu.memory()
+    clock = (cpu.now if cpu.asleep_since is None else cpu.asleep_since) + cpu.clock
+    return R.portable({"memory_version": M.VERSION, "source": f"{about['study_name'][:150]}, until {ms(cpu.now)} ms", "clock_ms": clock // NS,
+                       "tags": [{"id": t["id"], "name": labels[t["id"]], "type": T.text(t["type"]), "value": tags[t["id"]]} for t in run["tags"] if t["id"] in tags],
+                       "programs": [{"instance_id": p["id"], "values": rows[p["id"]]} for p in run["programs"] if rows[p["id"]]]})
 
 
 def simulate_resource(prepared, progress=None):
@@ -303,10 +396,11 @@ def simulate_resource(prepared, progress=None):
     except Halt as stop:
         halt = stop
     queued = [Job(task, release) for task in cpu.tasks for release in task.queue]
-    left = sorted([*cpu.waiting, *queued, *([cpu.running] if cpu.running else []), *([halt.job] if halt and halt.job not in cpu.waiting and halt.job is not cpu.running else [])], key=lambda j: (j.release, j.key))
+    left = sorted([*watch.gone, *cpu.waiting, *queued, *([cpu.running] if cpu.running else []), *([halt.job] if halt and halt.job not in cpu.waiting and halt.job is not cpu.running else [])], key=lambda j: (j.release, j.key))
     for job in left:
         watch.list(job)
-        watch.judge(job, cpu.now)
+        if job not in watch.gone:
+            watch.judge(job, cpu.now)
     reached, notes, stopped, fault = ms(cpu.now), watch.notes(cpu.tasks), None, None
     if halt:
         job = halt.job
@@ -327,15 +421,15 @@ def simulate_resource(prepared, progress=None):
                       "releases": task.releases, "runs": task.runs, "skipped": task.skipped, "interrupted": s["interrupted"], "worst_response_ms": ms(s["worst"]) if task.runs else None,
                       "worst_at_ms": None if s["worst_at"] is None else ms(s["worst_at"]), "longest_delay_ms": ms(s["delay"]), "longest_run_ms": ms(s["longest"]), "listed_to_ms": watch.listed_to.get(task.id), "busy_ms": ms(task.busy)})
     kept, busy = watch.kept, sum(t.busy for t in cpu.tasks)
-    limits = {} if not watch.limited else {"limits": {"kept": not (halt and halt.code == "WATCHDOG") and not any(s["missed"] or s["over"] for s in watch.limits.values()) and not any(t.skipped for t in cpu.tasks), "tasks": [
+    limits = {} if not watch.limited else {"limits": {"kept": not watch.dogs and not (halt and halt.code == "WATCHDOG") and not any(s["missed"] or s["over"] for s in watch.limits.values()) and not any(t.skipped for t in cpu.tasks), "tasks": [
         {"task_id": t.id, "deadline_ms": (row := watch.limited[t.id])["deadline_ms"], "missed": (seen := watch.limits[t.id])["missed"], "first_missed_ms": None if seen["first_missed"] is None else ms(seen["first_missed"]),
          "margin_ms": None if seen["margin"] is None else ms(seen["margin"]), "budget_us": row["budget_us"], "over_budget": seen["over"], "first_over_ms": None if seen["first_over"] is None else ms(seen["first_over"]),
          "watchdog_ms": row["watchdog_ms"], "longest_elapsed_ms": ms(seen["elapsed"]), "queue": t.room, "most_queued": seen["queued"], "lost": t.skipped, "first_lost_ms": None if t.first_skipped is None else ms(t.first_skipped)} for t in cpu.tasks]}}
     result = {
         "result_version": "1.0.0", **{k: v for k, v in about.items() if k not in ("task_names", "triggers")}, "engine": R.ENGINE, "ir_version": next(iter(run["documents"].values()))["ir_version"],
         "duration_ms": run["duration_ms"], "status": "stopped" if halt else "complete", "scans": watch.numbers, "reached_ms": reached,
-        "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": min(watch.listed_to.values(), default=None)}, "unfinished": sum(job.end is None for job in left),
-        **limits,
+        "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": min(watch.listed_to.values(), default=None)}, "unfinished": sum(job.end is None for job in left if job not in watch.gone),
+        **limits, **({"restarts": watch.offs, "stops": [R.portable(row) for row in watch.stops], "memory": _memory(cpu, run, about, watch.labels)} if cpu.remembers else {}),
         "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], watch.work)],
         "last_scan": watch.last, "stopped": stopped, "notes": notes, "processes": [{"id": p["id"], "coil": watch.labels[p["coil"]], "task": p["task"]} for p in run["processes"]],

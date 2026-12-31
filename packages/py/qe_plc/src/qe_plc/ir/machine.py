@@ -143,6 +143,11 @@ class Machine:
         self.instances = {}
         self.find_instances(self.frame)
 
+    def restart(self):
+        """Every variable starts again with its start value, as when the controller is switched on. The count of scans goes on."""
+        self.frame, self.instances = Frame(self.code(self.document["entry"]), ""), {}
+        self.find_instances(self.frame)
+
     def code(self, key):
         """The compiled form of a program unit. Units never call themselves, so this ends."""
         if key not in self.codes:
