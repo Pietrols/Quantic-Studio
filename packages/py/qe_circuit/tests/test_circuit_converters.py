@@ -1,5 +1,9 @@
 """Converters (WP-6.31): the switched circuit against the balance of volt-seconds and charge, and the averaged one against the switched one."""
+import json
 import math
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -180,3 +184,27 @@ def test_a_controller_around_a_converter():
     for averaged in (True, False):
         t, (v,), _ = run_mixed(m(averaged), start="given")
         assert mean(t, v, 0.015, 0.016) == pytest.approx(9, rel=2e-3)
+
+
+EXAMPLES = Path(__file__).resolve().parents[4] / "examples" / "circuit"
+
+
+@pytest.mark.parametrize("name, readings", [("dc-drive", ["J.shaft: overshoot", "controller.out"]), ("regulated-buck-converter", ["R.v"])])
+def test_examples_run_from_the_command_line(name, readings, tmp_path):
+    """In a fresh process: the catalogue must hold every part without help from other imports."""
+    done = subprocess.run([sys.executable, "-m", "qe_circuit", "run", str(EXAMPLES / f"{name}.json"), "--out", str(tmp_path / "out"), "--step", "J.shaft=100"], capture_output=True, text=True, timeout=200)
+    assert done.returncode == 0, done.stderr
+    assert all(r in done.stdout for r in readings), done.stdout
+
+
+def test_losses_and_converters_from_the_command_line(tmp_path, capsys):
+    from qe_circuit.__main__ import main
+    assert main(["converter"]) == 0 and "buck_boost" in capsys.readouterr().out
+    assert main(["converter", "boost", "--averaged", "--name", "up"]) == 0 and json.loads(capsys.readouterr().out)["id"] == "up"
+    assert main(["converter", "bucket"]) == 2
+    (tmp_path / "cool.json").write_text(json.dumps({"X/S": {"stages": [[0.5, 0.01]], "limit": 125}}), encoding="utf-8")
+    call = ["study", str(EXAMPLES / "regulated-buck-converter.json"), "--study", "losses", "--cooling", str(tmp_path / "cool.json")]
+    assert main([*call, "--out", str(tmp_path / "a")]) == 2
+    assert main([*call, "--window", "1e-3", "1.2e-3", "--out", str(tmp_path / "b")]) == 0
+    out = capsys.readouterr()
+    assert "X/S: total = " in out.out and "sink: largest" in out.out and "NO_ENERGY_TABLE" in out.err

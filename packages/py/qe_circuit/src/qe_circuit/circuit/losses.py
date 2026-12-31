@@ -279,6 +279,10 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
                "efficiency": kinds["taken"] / (given + added) if given + added > 0 else None}
     working.append({"title": "balance", "equation": "given = taken + stored + conduction", "substituted": f"{show(given)} = {show(kinds['taken'])} + {show(kinds['stored'])} + {show(kinds['conduction'])} W",
                     "result": f"{show(rest)} W are left over, by the length of the steps"})
+    if not any(rows[:, 1].any() for found in tables.values() for rows in found.values()):
+        notes.append({"code": "NO_ENERGY_TABLE", "message": "No switch has an energy table, so the losses of switching are missing here, not zero", "severity": "warning", "element_ref": None})
+    if abs(kinds["stored"]) > 0.02 * abs(given):
+        notes.append({"code": "NOT_SETTLED", "message": f"Coils and capacitors take {show(kinds['stored'])} W in this window, so it is not a steady state. Efficiency and temperatures need a later window of whole periods", "severity": "warning", "element_ref": None})
     if abs(rest) > 1e-2 * max(given, 1e-300):
         notes.append({"code": "BALANCE", "message": f"{abs(rest) / given:.2%} of the power is not accounted for; use a smaller tolerance", "severity": "warning", "element_ref": None})
     values = {"window_s": [begin, end], "switches": rows, "balance": balance}

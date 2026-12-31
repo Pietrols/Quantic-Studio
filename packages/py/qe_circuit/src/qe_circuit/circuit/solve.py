@@ -160,7 +160,6 @@ def newton(system, z, linear, constant, *, load_scale=1.0, charge=0.0, gmin=0.0,
 
 def operating_point(system, *, t=0.0, after=True, z=None, used=None, extra=None, given=None):
     """Voltages and currents at rest: coils are wires, capacitors are open. Returns (z, used, how)."""
-    n = system.size
     system.time = t
     zero = system.first_guess()
     source = system.driven(t, after) + (extra if extra is not None else 0.0)

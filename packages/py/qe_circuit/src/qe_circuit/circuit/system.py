@@ -115,7 +115,7 @@ class System:
                 idx = [self.index[part.path][k] for k in part.pins]
                 self.places.append(idx)
         if any(p.inputs or p.outputs for p in self.parts) or ir["blocks"]:
-            from .coupling import Signals
+            from .signals import Signals
             self.signals = Signals(ir, self)
             self.devices.append(self.signals)
             self.places.append(self.signals.rows)

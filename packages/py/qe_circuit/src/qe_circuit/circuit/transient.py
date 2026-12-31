@@ -13,8 +13,6 @@ comes from the third difference of Q. It is turned into volts and amperes with t
 """
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
 from qe_circuit.engine import enough_steps
@@ -102,7 +100,6 @@ class Transient:
         """Voltages of capacitors, currents of coils and other states hold as asked (0 where nothing is given); all else follows."""
         s = self.system
         s.check_structure(given_start=True)
-        n = s.size
         g, b = s.G.copy(), s.driven(self.start, False)
         # A capacitor becomes a source with a small resistance, so that rings of capacitors stay solvable.
         small = 1e-6

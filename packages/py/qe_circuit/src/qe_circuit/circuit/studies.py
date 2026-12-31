@@ -19,11 +19,11 @@ from qe_circuit.study import failed, record_result
 from qe_circuit.waveforms import WaveformWriter
 
 from .devices import Device
+from .mixed import Mixed
 from .parts import Source, Voltmeter
 from .solve import factor
 from .solve import operating_point as rest
 from .system import Now, System, short
-from .mixed import Mixed
 from .transient import Transient
 
 UNITS = {"v": "V", "i": "A", "power": "W"}
@@ -253,7 +253,7 @@ def curves(axis, unit, x, columns):
 def runner(b, solver, emit, progress, start):
     """The time stepping that a circuit needs: the plain one, or the one that knows events."""
     if b.mixed:
-        return Mixed(b.system, solver, emit, progress, given_start=start == "given")
+        return Mixed(b.system, solver, emit, progress, given_start=start == "given", may_begin_given=start == "auto")
     return Transient(b.system, solver, emit, progress, given_start=start == "given")
 
 
@@ -444,10 +444,13 @@ def area(x, y):
 
 
 @guarded("transient")
-def transient(model, folder, *, temperature=27.0, start="rest", progress=None, name="waveforms"):
-    """Over time, from the point of rest or, with start='given', from the initial values of capacitors and coils."""
-    if start not in ("rest", "given"):
-        raise CircuitError("START", "start is 'rest' or 'given'", "study", "start", "study")
+def transient(model, folder, *, temperature=27.0, start="auto", progress=None, name="waveforms"):
+    """Over time, from the point of rest or, with start='given', from the initial values of capacitors and coils.
+
+    'auto' is rest, and given values for a circuit that has no rest because its switches never stop. The result says which it was.
+    """
+    if start not in ("auto", "rest", "given"):
+        raise CircuitError("START", "start is 'auto', 'rest' or 'given'", "study", "start", "study")
     b = Bench(model, temperature, mixed=True)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -465,6 +468,8 @@ def transient(model, folder, *, temperature=27.0, start="rest", progress=None, n
         status = run.run()
         if status == "partial":
             notes.append({"code": "RUN_STOPPED", "message": f"The run stopped at t = {run.t:.9g} s of {run.stop:.9g} s", "severity": "warning", "element_ref": None})
+        if "because" in (getattr(run, "how", None) or ""):
+            notes.append({"code": "GIVEN_START", "message": "The switches never come to rest, so the run began from the initial values of the parts, 0 where none is given", "severity": "info", "element_ref": None})
         working = b.explain(last["z"], last["rate"], last["t"], f"t = {show(last['t'], 9)} s", False)
         notes += b.remarks(last["z"], last["rate"], last["t"], False)
     except CircuitError as exc:

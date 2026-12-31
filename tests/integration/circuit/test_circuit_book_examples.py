@@ -7,9 +7,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / "tests" / "benchmarks"), str(ROOT / "packages" / "py" / "qe_circuit" / "tests")]
-from circuit_models import circuit, model, simulate  # noqa: E402
+from circuit_models import circuit, mixed, model, run_mixed, simulate  # noqa: E402
 from private_fixtures import load_private_fixture  # noqa: E402
-from qe_circuit.circuit import studies  # noqa: E402
+from qe_circuit.circuit import converters, studies  # noqa: E402
 from qe_circuit.design import methods, tf  # noqa: E402
 from qe_circuit.lang.session import Session  # noqa: E402
 from qe_circuit.measure import crossing_time, step_info  # noqa: E402
@@ -86,3 +86,47 @@ def test_ultimate_gain_of_a_process_with_dead_time():
     book = example("seborg-12-7")
     v = window("g = delayed(tf(gain, [tau 1]), theta); [ku, pu] = ultimate(g); a = pidtune(g, 'amigo', 'PI');", **{k: book[k] for k in ("gain", "tau", "theta")})
     agree({"ku": v["ku"], "pu": v["pu"], "amigo_K": v["a"]["K"]}, book)
+
+
+# ---- converters and machines -----------------------------------------------------------------------------------------------------------
+
+
+def test_largest_coil_of_a_step_up_converter():
+    book = example("mohan-7-1")
+    duties = [1 - book[k] / book["vout"] for k in ("vin_high", "vin_low")]
+    agree({"inductance": converters.largest_discontinuous_boost_inductance(book["vout"], book["frequency"], book["power"] / book["vout"], *duties)}, book)
+
+
+def test_step_down_converter_in_both_modes_of_conduction():
+    """The switched circuit into a stiff load current, for the pairs of duty and current of the figure."""
+    book = example("mohan-7-3")
+    vin, coil, f = 100.0, 1e-4, 2e4
+    for duty, ratios in zip(book["duties"], book["ratios"], strict=True):
+        for share, ratio in zip(book["shares"], ratios, strict=True):
+            load = share * vin / (8 * coil * f)
+            m = mixed([("V", "voltage_source", {"dc": vin}), ("X", "subsystem", {"L": coil, "f": f, "C": 1e-4, "Ron": 1e-6}), ("d", "constant", {"value": duty}), ("R", "resistor", {"resistance": ratio * vin / load}), ("g", "ground", {})],
+                      [("d", "X.duty")], ["V.p X.in", "V.n X.com R.n g.t", "X.out R.p"], "R.v", stop_s=60 / f)
+            system = converters.system("buck", name="buck")
+            next(e for e in system["elements"] if e["id"] == "C")["parameters"]["initial"] = ratio * vin
+            m["systems"][0]["elements"][1]["system"] = "buck"
+            m["systems"].append(system)
+            t, (v,), _ = run_mixed(m, start="given")
+            # Started at the voltage of the book: it stays there if the book and the circuit agree.
+            assert abs(v[t > 50 / f].mean() / vin - ratio) < 0.02, f"duty {duty}, share {share}"
+
+
+def test_free_acceleration_of_an_induction_machine():
+    """The book has two phases. Three phases with the same windings give 3/2 of the torque, so 3/2 of the inertia gives the same course."""
+    book = example("krause-3-7")
+    w = 2 * math.pi * book["frequency"]
+    m = mixed([*[(f"V{k}", "voltage_source", {"shape": "sine", "amplitude": book["peak_voltage"], "frequency": book["frequency"], "phase": math.pi / 2 - n * 2 * math.pi / 3}) for n, k in enumerate("abc")],
+               ("M", "induction_machine", {"stator_resistance": book["rs"], "rotor_resistance": book["rr"], "stator_leakage": book["lls"], "rotor_leakage": book["llr"], "magnetising": book["lms"], "pole_pairs": book["poles"] // 2}),
+               ("J", "inertia", {"inertia": 1.5 * book["j"]}), ("g", "ground", {})], [], ["Va.p M.a", "Vb.p M.b", "Vc.p M.c", "Va.n Vb.n Vc.n g.t"], "J.shaft", shafts=["M.shaft J.shaft"], stop_s=0.7, max_step_s=2e-4)
+    t, (speed,), _ = run_mixed(m, start="given")
+    t, keep = np.unique(t, return_index=True)
+    torque, middle = book["j"] * np.diff(speed[keep]) / np.diff(t), (t[1:] + t[:-1]) / 2
+    run = np.interp(middle, t, speed[keep])
+    late = run > w / 2 * 1.1
+    top = np.argmax(np.where(late, torque, 0))
+    agree({"first_peak": torque.max(), "first_dip": torque[middle < 0.05].min(), "highest_after_half_speed": torque[top], "speed_of_it_rpm": run[top] * 30 / math.pi,
+           "time_to_99_percent": np.interp(0.99 * w, speed[keep][: int(np.argmax(speed[keep] > 0.995 * w))], t[: int(np.argmax(speed[keep] > 0.995 * w))])}, book)

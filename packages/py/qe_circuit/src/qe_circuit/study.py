@@ -51,7 +51,7 @@ def columns(ir):
     return out
 
 
-def transient(model, folder, *, progress=None, working_at=(), name="waveforms", start="rest"):
+def transient(model, folder, *, progress=None, working_at=(), name="waveforms", start="auto"):
     """Runs a model and writes `<name>.bin` and `<name>.json` into `folder`. Returns the result.
 
     `start` counts for models with a circuit: from its point of rest, or from the `given` start values of its parts.

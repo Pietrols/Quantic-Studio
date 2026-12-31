@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import math
 
-
 from qe_circuit.base import Block, P, register, show
 
 from .events import Moded

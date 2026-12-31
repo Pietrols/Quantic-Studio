@@ -33,9 +33,9 @@ class Change:
 
 
 class Mixed(Transient):
-    def __init__(self, system, solver, emit, progress=None, given_start=False):
+    def __init__(self, system, solver, emit, progress=None, given_start=False, may_begin_given=False):
         super().__init__(system, solver, emit, progress, given_start)
-        self.signals = system.signals
+        self.signals, self.may_begin_given = system.signals, may_begin_given
         self.engine = e = self.signals.engine if self.signals else None
         self.changes, self.events, self.event_times = [], 0, []
         s = system
@@ -91,11 +91,29 @@ class Mixed(Transient):
     # ---- agreement at one instant ------------------------------------------------------------------------------------------------
 
     def begin(self):
-        s = self.system
         if self.given_start:
             z, used = self._given()
             self.how = "from given values"
             return z, used
+        s, first = self.system, (self.signals.state if self.signals else None, self.system.mode)
+        try:
+            return self._rest()
+        except CircuitError as exc:
+            if not self.may_begin_given or exc.code != "NO_REST":
+                raise
+        # A converter with its modulator never rests. All starts again as if nothing had been tried.
+        if self.signals:
+            self.signals.state, self.signals.slopes = first[0], None
+        self.on = [False] * len(self.gates)
+        for part in s.switching:
+            part.gate_on = False
+        s.set_mode(first[1])
+        z, used = self._given()
+        self.how = "from given values, because the circuit has no point of rest"
+        return z, used
+
+    def _rest(self):
+        s = self.system
         s.check_structure()
         z = used = None
         for turn in range(TURNS):
@@ -286,7 +304,7 @@ class Mixed(Transient):
         edges = self._edges(z, t)
         ended = np.flatnonzero(edges < -tolerance)
         zeros = self._zeros(z, t)
-        return edges, ended, zeros, np.flatnonzero(self.zero * zeros < 0) if zeros.size else np.zeros(0, dtype=int)
+        return edges, ended, zeros, np.flatnonzero(np.sign(self.zero) * np.sign(zeros) < 0) if zeros.size else np.zeros(0, dtype=int)
 
     def _watch(self, t, end, z, used, charge, rate, history, fresh, found):
         s = self.system
