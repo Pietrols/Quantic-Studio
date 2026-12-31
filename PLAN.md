@@ -1631,6 +1631,34 @@ Acceptance:
 Learning note: `docs/learning/plc-debugging.md`, explaining breakpoints, stepping, why time stands still between two statements, and what forcing does to a real plant.
 Change record: none
 
+### WP-5.11 Several tasks on one controller
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.08, WP-5.09
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+A third kind of study, `resource`, runs all tasks of one controller CPU: cyclic and event tasks with their priorities, over shared tags. No contract changes: tasks, priorities and triggers are in CC-22 already. The execution time of a task is an assumption that the user enters in the study; no time of a real controller is claimed. Budget, watchdog and an event queue are WP-5.12.
+
+1. Schedule: one CPU, the more urgent task first and able to interrupt, the longest waiting one first among equals, project order as the last tie-break. Each rule names its source or is marked as our choice.
+2. Execution time: a fixed part per run and a part per statement, whole nanoseconds inside, zero allowed for a purely logical schedule.
+3. Data: a task works on its own copy of the tags from its start and gives its outputs when it ends. Where a real controller could change a value in the middle of an interrupted task, the result says so.
+4. Event tasks start at the rising edge of their trigger tag, from outside or from another task. A chain of events that never lets time go on stops the run with a diagnostic.
+5. Result: every release with its start, interruptions and end, response times, skipped releases, load of the CPU, and signals at the times when tasks give them. Report, API, command line and screens show it.
+
+Acceptance:
+
+- A CPU with one cyclic task and no execution time gives the values of the kind `controller`, scan by scan, timers and motor starter included.
+- Schedules of two and three tasks, with interruption, equal priority, simultaneous release, a skipped release and an event inside a run, agree with tables worked by hand, and random task sets agree with an independent simulation in steps of time.
+- The worst response time of a set of cyclic tasks agrees with the published response-time equation.
+- Hand cases for shared values: written before, during and after a run of another task; two writers in two tasks; feedback of a motor starter read by another task.
+- A fault, an event loop, too many runs and an unsupported model give a diagnostic; a stored run calculates again to the same values.
+- A browser journey runs two tasks, reads their schedule, changes a priority and sees the other order.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-tasks-and-priorities.md`, explaining tasks, priority, interruption, response time, load and why shared values need care.
+Change record: none
+
 ---
 
 ## 16. Phase 4: solar plants
