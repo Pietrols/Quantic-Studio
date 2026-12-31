@@ -2431,3 +2431,32 @@ Acceptance:
 
 Learning note: `docs/learning/circuit/servo-from-sheet-to-record.md`
 Change record: none
+
+### WP-6.25 Schematic editor
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.07, WP-6.93, WP-6.94, WP-6.95
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/schematic.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_report/src/qe_report/circuit.py`, `packages/py/qe_report/tests/test_circuit_report.py`, `tests/integration/circuit/**`, `examples/circuit_amplifier/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/sources/entries/**`, `uv.lock`
+
+Circuit parts on the sheet of WP-6.07: terminals, wires that join, values as they are printed on parts, and the checks a drawing needs before it is simulated or built.
+
+1. Symbols for resistor, capacitor, inductor, sources, meters, diodes, transistors, amplifiers, switches, machines and logic, in two styles: IEC and ANSI. Every other element of the catalogue gets a box with named terminals. The style is a setting of the screen and changes no model.
+2. Wires: join terminals with terminals or with a wire, junction dots, a net keeps its name when it is joined or parted. A net can be shown as labels at its terminals instead of wires.
+3. A group of equal nets between two parts in one step, named D0 to D7: the bus of this version. It is shown as labels.
+4. Values: `4k7`, `100n`, `2u2`, `0R1`, `3V3` as well as numbers with units. Shown with their prefix and unit at the symbol.
+5. Reference names R1, C1, Q1 when a part is placed, and a command that numbers a sheet anew from left to right and from top to bottom.
+6. Sheets: a part of the circuit on a sheet of its own with terminals to the outside, entered and left with a click or a key.
+7. Electrical rule check by the engine: terminals and nets without a partner, parts with both ends on one net, no ground, outputs against each other, besides what the compiler finds.
+8. Bill of materials: equal parts together with their names and number, as CSV, in browser and terminal.
+
+Acceptance:
+
+- An amplifier stage drawn from an empty sheet gives the same input hash as the example model and the operating point of the engine.
+- Joining, parting and deleting keeps every net consistent: after any sequence of edits the model passes the contract check (random test).
+- Every value code of the table reads as its number, and back.
+- Each rule has a drawing that breaks it and one that does not.
+- The same stage drawn with the keyboard alone in an end-to-end test.
+
+Learning note: `docs/learning/circuit/schematic-editor.md`
+Change record: none
