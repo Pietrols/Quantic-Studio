@@ -16,6 +16,7 @@ from . import library  # noqa: F401  (fills the catalogue)
 from .base import TRIGGERED, Block, Element, lookup, resolve
 from .errors import CircuitError
 from .lang import Workspace
+from .lang.workspace import declared_unit
 
 IR_VERSION = "1.0.0"
 
@@ -136,7 +137,7 @@ class _Flat:
 
 def _base_unit(parameter):
     from qe_core.units import _REGISTRY
-    return str(_REGISTRY.Quantity(1.0, parameter["unit"]).to_base_units().units) if parameter.get("unit") else "1"
+    return str(_REGISTRY.Quantity(1.0, declared_unit(parameter)).to_base_units().units) if declared_unit(parameter) else "1"
 
 
 def _encode(value):

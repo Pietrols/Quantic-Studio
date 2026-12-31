@@ -21,6 +21,12 @@ def base_factor(value, unit):
     return simplify(_REGISTRY.Quantity(value, unit).to_base_units().magnitude)
 
 
+def declared_unit(parameter):
+    """Unit of a named value: its own, or the one beside the number, as in {"value": 500, "unit": "ms"}."""
+    value = parameter["value"]
+    return parameter.get("unit") or (value.get("unit") if isinstance(value, dict) else None)
+
+
 class Workspace:
     def __init__(self, parameters=(), parent=None, owner="model"):
         self.parent, self.owner = parent, owner
@@ -32,7 +38,7 @@ class Workspace:
 
     def unit(self, name):
         if name in self.definitions:
-            return self.definitions[name].get("unit")
+            return declared_unit(self.definitions[name])
         return self.parent.unit(name) if self.parent else None
 
     def __call__(self, name):
@@ -48,9 +54,17 @@ class Workspace:
         try:
             item = self.definitions[name]
             # A value given by the parent system was computed there.
-            value = item["value"] if "computed" in item else self.compute(item["value"], self.owner, name, "parameters")
-            if item.get("unit") and "computed" not in item:
-                value = base_factor(value, item["unit"])
+            if "computed" in item:
+                value = item["value"]
+            else:
+                value, unit = self.compute(item["value"], self.owner, name, "parameters"), item["value"].get("unit") if isinstance(item["value"], dict) else None
+                if unit and item.get("unit"):       # both: the two must measure the same thing
+                    try:
+                        to_unit(1.0, unit, item["unit"])
+                    except (ValueError, pint.errors.PintError, AttributeError) as exc:
+                        raise CircuitError("UNIT_MISMATCH", str(exc), self.owner, name, "parameters") from exc
+                if unit or item.get("unit"):
+                    value = base_factor(value, unit or item["unit"])
         finally:
             self._open.pop()
         self.values[name] = value
