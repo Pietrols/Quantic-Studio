@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from functools import lru_cache
 
 import pint
@@ -35,7 +36,7 @@ def to_unit(value, unit, target):
 
 
 def _nonfinite(value, path=()):
-    if isinstance(value, float) and not math.isfinite(value):
+    if (isinstance(value, float) and not math.isfinite(value)) or (type(value) is int and abs(value) > sys.float_info.max):
         yield path
     elif isinstance(value, dict):
         for key, child in value.items():

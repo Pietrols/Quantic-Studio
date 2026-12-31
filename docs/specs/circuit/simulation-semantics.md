@@ -69,3 +69,9 @@ of the run. The error of a step is the root mean square of the estimates, each d
 
 A parameter with a unit holds its value in SI: 5 mH is 0.005. Block fields are in SI. When a field with a unit holds one bare name or a
 value with a unit, the two must measure the same thing. **Not checked:** units inside a longer expression, and units of signals.
+
+## Refusals and limits
+
+Whatever is handed in, a study gives a result that meets its contract: status `failed` and a sentence for each fault, also when the document is no model at all.
+A run is refused before its first step when its span divided by the longest allowed step, or by the shortest sample time, is more than `max_steps` (10 000 000 unless the model says
+otherwise). A run that needs more steps than expected on its way ends as `partial` and says where it stopped.
