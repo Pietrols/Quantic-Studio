@@ -68,7 +68,9 @@ exactly for straight lines between the rows, and compares it with the period bef
 Compared with ngspice-42 on the same netlists (`tests/data/make_ngspice_reference.py`): 14 points of rest between -40 and 100 degrees Celsius within 2e-5 of each voltage, frequency
 responses within 0.1 %, noise within 0.2 %, three runs over time within 0.5 % of the swing.
 
-Temperature changes the thermal voltage, saturation currents, gain and mobility. Resistors follow `tc1` and `tc2`.
+The reading `power` is the sum of voltage times current over all terminals of a part: what it takes from the circuit at that instant.
+
+Temperature changes the thermal voltage, saturation currents and gain. The mobility of a MOSFET follows only an exponent that the user gives, because the program has no source for one, and its threshold stays. Resistors follow `tc1` and `tc2`.
 
 ## 7. Netlists
 

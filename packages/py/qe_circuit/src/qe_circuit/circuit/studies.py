@@ -70,13 +70,14 @@ class Probe:
             return now.z[self.node]
         now.of(self.part)
         a, b = [*self.part.terminals, None][:2] if len(self.part.terminals) != 2 else tuple(self.part.terminals)
-        v = now.v(a, b)
+        if self.port == "power":
+            return now.system.power(self.part, now)
         if self.port == "v":
-            return v
+            return now.v(a, b)
         i = small_current(self.part, now) if isinstance(now, SmallNow) else self.part.current(now)
         if i is None:
             raise CircuitError("NO_READING", f"{short(self.part.path)} has no current reading; put an ammeter in series", self.part.path, self.port, "record")
-        return i if self.port == "i" else v * i
+        return i
 
 
 def small_current(part, now):
@@ -502,22 +503,37 @@ READERS = {"last": lambda t, y: y[-1], "max": lambda t, y: y.max(), "min": lambd
            "mean": lambda t, y: np.trapezoid(y, t) / (t[-1] - t[0]), "rms": lambda t, y: math.sqrt(np.trapezoid(y * y, t) / (t[-1] - t[0]))}
 
 
-def reading(b, want):
-    """One number of a circuit. `want` is {"signal": label, "study": "rest" | "transient" | "ac", "take": ..., "frequency": ...}."""
+def reading(b, want, trace=None, title=""):
+    """One number of a circuit. `want` is {"signal": label, "study": "rest" | "transient" | "ac", "take": ..., "frequency": ...}.
+
+    With a list as `trace`, the calculation behind the number is added to it.
+    """
     names = [p.label for p in b.probes]
     if want["signal"] not in names:
         raise CircuitError("MISSING_LINK", f"There is no signal {want['signal']!r}; there are: {', '.join(names)}", "study", "signal", "study")
     k, study = names.index(want["signal"]), want.get("study", "rest")
+    label = f"{title}: {_title(want)}" if title else _title(want)
     if study == "rest":
-        return b.read(b.rest()[0], after=False)[k]
+        z, used, _ = b.rest()
+        value = b.read(z, after=False)[k]
+        if trace is not None:
+            trace += [*b.explain(z, title=label, after=False), {**b.balance(z, used, 0.0), "title": label}, {"title": label, "equation": f"reading = {want['signal']}", "substituted": "at rest", "result": show(value)}]
+        return value
     if study == "ac":
         z, used, _ = b.rest()
         now, _ = _solve_small(b, *b.small(z, used), 2 * math.pi * want["frequency"], _drive(b.system))
-        return abs(b.probes[k](now))
+        value = complex(b.probes[k](now))
+        if trace is not None:
+            trace += [*b.explain(z, title=label, after=False), {"title": label, "equation": "(G + j w C) z = -s, reading = |z|", "substituted": f"w = 2 pi {show(float(want['frequency']))} rad/s, z = {show(value.real)} {'-' if value.imag < 0 else '+'} j {show(abs(value.imag))}", "result": show(abs(value))}]
+        return abs(value)
     if study == "transient" and want.get("take", "last") in READERS:
         b.probes = [b.probes[k]]
         t, y = run_rows(b, start=want.get("start", "rest"))
-        return float(READERS[want.get("take", "last")](t, y[:, 0]))
+        value = float(READERS[want.get("take", "last")](t, y[:, 0]))
+        if trace is not None:
+            trace += [{"title": label, "equation": "G z + dQ/dt + i(z) + s(t) = 0, step by step", "substituted": f"{len(t)} instants from {show(float(t[0]))} s to {show(float(t[-1]))} s", "result": f"{want['signal']} from {show(float(y.min()))} to {show(float(y.max()))}"},
+                      {"title": label, "equation": f"reading = {want.get('take', 'last').replace('_', ' ')} of {want['signal']}", "substituted": f"{len(t)} values", "result": show(value)}]
+        return value
     raise CircuitError("SWEEP_VALUES", f"Unknown reading; study is rest, ac or transient, take is one of {', '.join(READERS)}", "study", "take", "study")
 
 
@@ -525,14 +541,15 @@ def reading(b, want):
 def sweep(model, target, values, wants, *, temperature=27.0):
     """Readings for each value of a field, a parameter or the temperature."""
     values = _points(values)
-    rows = []
-    for value in values:
+    rows, working = [], []
+    for k, value in enumerate(values):
         t, changes = (value, ()) if target == "temperature" else (temperature, [(target, value)])
-        rows.append([reading(Bench(model, t, changes), w) for w in wants])
+        # The first and the last value show their calculation; all others run the same way.
+        rows.append([reading(Bench(model, t, changes), w, working if k in (0, len(values) - 1) else None, f"{target} = {show(value)}") for w in wants])
     table = np.array(rows)
     columns = [{"label": _title(w), "unit": "SI", "values": table[:, j].tolist()} for j, w in enumerate(wants)]
     b = Bench(model, temperature)
-    return record_result(model, "sweep", "complete", [], ir=b.ir, values=curves(target, "degC" if target == "temperature" else "SI", values, columns), solver={"method": "one run per value", "runs": len(values)}, fidelity=b.fidelity)
+    return record_result(model, "sweep", "complete", [], ir=b.ir, values=curves(target, "degC" if target == "temperature" else "SI", values, columns), working=working, solver={"method": "one run per value", "runs": len(values)}, fidelity=b.fidelity)
 
 
 def _title(want):
@@ -554,7 +571,8 @@ def tolerance(model, wants, *, runs=500, seed=1, distribution="uniform", tempera
     loose = [(short(p.path), fields[p.type], p.p[fields[p.type]], p.p["tolerance"]) for p in base.system.parts if p.type in fields and p.p["tolerance"] > 0]
     if not loose:
         raise CircuitError("NO_TOLERANCE", "No part has a tolerance above 0", base.ir["model_id"], "tolerance", "model")
-    nominal = [reading(Bench(model, temperature), w) for w in wants]
+    working = []
+    nominal = [reading(Bench(model, temperature), w, working, "nominal values") for w in wants]
     random = np.random.Generator(np.random.PCG64(seed))
     rows = []
     for _ in range(runs):
@@ -581,5 +599,15 @@ def tolerance(model, wants, *, runs=500, seed=1, distribution="uniform", tempera
             low, high = limits[j]
             entry["yield"] = float(np.mean((y >= low) & (y <= high)))
         out.append(entry)
-    return record_result(model, "sweep", "complete", [], ir=base.ir, values={"readings": out, "seed": seed, "distribution": distribution}, solver={"method": "random values", "runs": runs},
+        title = f"statistics: {_title(w)}"
+        lines = [("mean = sum(y) / n", f"sum {show(float(y.sum()))}, n = {runs}", show(entry["mean"]))]
+        if runs > 1:
+            lines.append(("s = sqrt(sum((y - mean)^2) / (n - 1))", f"sum of squares {show(float(((y - y.mean()) ** 2).sum()))}, n - 1 = {runs - 1}", show(entry["standard_deviation"])))
+        lines += [(f"effect of {n} = (y(+tolerance) - y(-tolerance)) / 2", f"all others at their nominal value {show(nominal[j])}", show(float(e))) for n, e in effect]
+        lines += [(f"corner {'high' if side > 0 else 'low'}: every part at the end that moves the reading {'up' if side > 0 else 'down'}",
+                   ", ".join(f"{name} {'+' if side * math.copysign(1, e) > 0 else '-'}{100 * tol:g} %" for (name, _, _, tol), (_, e) in zip(loose, effect, strict=True)), show(float(c))) for side, c in zip((1, -1), corner, strict=True)]
+        if limits:
+            lines.append((f"yield = share of runs with {show(float(low))} <= y <= {show(float(high))}", f"{int(((y >= low) & (y <= high)).sum())} of {runs}", show(entry["yield"])))
+        working += [{"title": title, "equation": a, "substituted": b_, "result": c} for a, b_, c in lines]
+    return record_result(model, "sweep", "complete", [], ir=base.ir, working=working, values={"readings": out, "seed": seed, "distribution": distribution}, solver={"method": "random values", "runs": runs},
                          fidelity=[*base.fidelity, "tolerance study: parts vary independently of each other"])

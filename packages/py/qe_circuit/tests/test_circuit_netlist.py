@@ -54,6 +54,12 @@ def test_numbers(text, value):
     assert m["systems"][0]["elements"][0]["parameters"]["resistance"] == pytest.approx(value, rel=1e-12)
 
 
+def test_coefficients_of_a_resistor_keep_their_names():
+    for text, want in (("TC2=1u", {"tc2": 1e-6}), ("TC1=1m", {"tc1": 1e-3}), ("TC1=1m TC2=2u", {"tc1": 1e-3, "tc2": 2e-6}), ("TC2=2u TC1=1m", {"tc1": 1e-3, "tc2": 2e-6}), ("TC=1m,2u", {"tc1": 1e-3, "tc2": 2e-6}), ("TC=1m", {"tc1": 1e-3})):
+        n = read(f"t\nR1 1 0 1k {text}\n")
+        assert n.model["systems"][0]["elements"][0]["parameters"] == {"resistance": 1000.0, **want} and n.notes == [], text
+
+
 def test_subcircuits_become_subsystems():
     n = read("""t
 .subckt divider top mid bottom

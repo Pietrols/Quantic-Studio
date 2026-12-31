@@ -228,7 +228,33 @@ class Parser:
         return ("matrix", position, rows)
 
 
+MAX_TREE = 200
+
+
+def shallow(tree):
+    """Refuses a tree that is too deep to walk. A long sum is deep as well: each + holds all that stands before it."""
+    work = [(tree, 1, (1, 1))]
+    while work:
+        node, depth, position = work.pop()
+        if isinstance(node, tuple) and len(node) > 1 and isinstance(node[1], tuple) and len(node[1]) == 2:
+            position = node[1]
+        if depth > MAX_TREE:
+            raise LanguageError(f"The expression has more than {MAX_TREE} operations inside each other or in one row; split it with a named value", position)
+        if isinstance(node, tuple):
+            work += [(child, depth + 1, position) for child in node[2:] if isinstance(child, (tuple, list))]
+        elif isinstance(node, list):
+            work += [(child, depth, position) for child in node if isinstance(child, (tuple, list))]
+    return tree
+
+
 def parse_expression(text):
+    try:
+        return shallow(_parse_expression(text))
+    except RecursionError:
+        raise LanguageError("The expression is nested too deeply") from None
+
+
+def _parse_expression(text):
     parser = Parser(text)
     tree = parser.expression()
     if parser.token[0] != "eof":

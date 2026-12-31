@@ -326,11 +326,12 @@ class Mosfet(Device):
     """The square law of Shichman and Hodges (level 1) with body effect, channel length modulation and body diodes."""
     type, title = "mosfet", "MOSFET"
     equation = "id = K W/L ((vgs - vt) vds - vds^2 / 2)(1 + lambda vds) below saturation, K/2 W/L (vgs - vt)^2 (1 + lambda vds) in saturation"
-    fidelity = "MOSFET: square law (level 1). No current below the threshold, no short channel effects, constant capacitances at the gate"
+    fidelity = "MOSFET: square law (level 1). No current below the threshold, no short channel effects, constant capacitances at the gate. The threshold does not move with temperature, the mobility only with a given exponent"
     terminals = {"d": "electrical", "g": "electrical", "s": "electrical", "b": "electrical"}
     P = {"polarity": P("n", kind="choice", choices=("n", "p")), "threshold": P(1.0, "volt", help="Threshold without body voltage; negative for an enhancement type p"),
          "transconductance": P(2e-5, "ampere/volt**2", above=0, help="K' = mobility times oxide capacitance"), "width": P(1.0, above=0, help="Only W/L counts"), "length": P(1.0, above=0),
          "modulation": P(0.0, "1/volt", low=0, help="lambda"), "body_factor": P(0.0, low=0, help="gamma in V^0.5"), "surface_potential": P(0.6, "volt", above=0),
+         "mobility_exponent": P(0.0, low=0, help="n in K'(T) = K' (T/300.15 K)^-n, T in K. 0 is no change: take n from the data of the part"),
          "drain_resistance": P(0.0, "ohm", low=0), "source_resistance": P(0.0, "ohm", low=0), "body_saturation": P(1e-14, "ampere", above=0),
          "cgs": P(0.0, "farad", low=0), "cgd": P(0.0, "farad", low=0), "cgb": P(0.0, "farad", low=0),
          "cbd": P(0.0, "farad", low=0), "cbs": P(0.0, "farad", low=0), "body_potential": P(0.8, "volt", above=0), "body_grading": P(0.5, low=0, below=1), **CAPS, **SEMI}
@@ -354,8 +355,7 @@ class Mosfet(Device):
         p = self.p
         t = temperature + p["temperature_offset"] + T0
         self.vt, self.gmin = K_OVER_Q * t, gmin
-        # Mobility falls with T^-1.5.
-        self.k = p["transconductance"] * p["width"] / p["length"] * ((27.0 + T0) / t) ** 1.5
+        self.k = p["transconductance"] * p["width"] / p["length"] * ((27.0 + T0) / t) ** p["mobility_exponent"]
         self.isat = saturation(p["body_saturation"], t, 27.0 + T0, p["eg"], p["xti"])
         self.crit = critical(self.isat, self.vt)
 

@@ -61,6 +61,23 @@ class Stamps:
         self.system.sources.append((self.index[row], sign, part))
 
 
+class _Alone(Stamps):
+    """Notes the shares of one part instead of adding them to the circuit."""
+
+    def __init__(self, system, part):
+        super().__init__(system, part, system.index[part.path])
+        self.shares, self.stored, self.given = [], [], []
+
+    def g(self, row, column, value):
+        self.shares.append((self.index[row], self.index[column], value))
+
+    def c(self, row, column, value):
+        self.stored.append((self.index[row], self.index[column], value))
+
+    def source(self, row, part, sign):
+        self.given.append((self.index[row], sign))
+
+
 class System:
     def __init__(self, ir, temperature=27.0, gmin=1e-12, make=make_part):
         if temperature <= -ZERO_C:
@@ -74,6 +91,7 @@ class System:
         if not self.parts:
             raise CircuitError("NO_CIRCUIT", "The model has no circuit", ir["model_id"], "elements", "model")
         self._nodes(ir)
+        self.alone = {}
         n = self.size
         self.G, self.C, self.sources = np.zeros((n + 1, n + 1)), np.zeros((n + 1, n + 1)), []
         self.devices, self.places = [], []
@@ -126,6 +144,33 @@ class System:
             own |= {b: place[("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path)] for b in part.branches}
             own["ground"] = self.size
             self.index[part.path] = own
+
+    def power(self, part, now):
+        """What a part takes from the circuit at one instant: the sum of voltage times current over all its terminals.
+
+        Nodes inside a part add nothing, because their currents add up to zero. Coils and capacitors take and give back.
+        """
+        if part.path not in self.alone:
+            self.alone[part.path] = alone = _Alone(self, part)
+            part.stamp(alone)
+        alone, z, dz, total, top = self.alone[part.path], now.z, now.dz, 0.0, self.voltages
+        for row, column, value in alone.shares:
+            if row < top:
+                total += z[row] * value * z[column]
+        for row, column, value in alone.stored:
+            if row < top:
+                total += z[row] * value * dz[column]
+        for row, sign in alone.given:
+            if row < top:
+                total += z[row] * sign * now.source(part)
+        if isinstance(part, devices.Device):
+            idx = self.places[self.devices.index(part)]
+            v = [float(z[k]) for k in idx]
+            i, _, _, c, _, _ = part.load(v, part.settled(v) if part.settled else None, 0.0)
+            for j, row in enumerate(idx):
+                flow = i[j] + (sum(c[j * len(idx) + k] * dz[column] for k, column in enumerate(idx)) if c is not None else 0.0)
+                total += z[row] * flow
+        return float(total)
 
     def name(self, k):
         kind, name = self.unknowns[k]

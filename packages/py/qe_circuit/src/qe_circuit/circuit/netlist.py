@@ -273,7 +273,7 @@ class _Reader:
                 fields = {key: self.number(plain[2], line)}
                 if letter == "r":
                     tc = [self.number(v, line) for v in re.split(r"[, ]+", named.pop("tc"))] if "tc" in named else []
-                    fields |= dict(zip(("tc1", "tc2"), tc + [self.number(named.pop(k), line) for k in ("tc1", "tc2") if k in named], strict=False))
+                    fields |= dict(zip(("tc1", "tc2"), tc, strict=False)) | {k: self.number(named.pop(k), line) for k in ("tc1", "tc2") if k in named}
                     if len(tc) == 1 and len(plain) > 3:       # TC=a,b was split at the comma
                         fields["tc2"] = self.number(plain.pop(3), line)
                 if "ic" in named and letter != "r":

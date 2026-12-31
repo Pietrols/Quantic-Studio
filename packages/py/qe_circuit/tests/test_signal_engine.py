@@ -388,6 +388,16 @@ def test_hierarchy_opens_up_and_values_come_from_the_caller():
     assert last(nested())[0] == 3 * 14 * 5
 
 
+def test_an_output_of_a_subsystem_can_be_recorded_by_its_name():
+    m = nested()
+    m["record"] = [{"element": "p", "port": "b", "label": "outside"}, {"element": "one", "port": "y", "system_path": "main/p", "label": "inside"}, {"element": "s", "port": "in", "label": "scope"}]
+    assert last(m) == (210, 42, 210)
+    m["record"] = [{"element": "p", "port": "nothing"}]
+    with pytest.raises(CircuitError) as e:
+        compile_model(m)
+    assert e.value.code == "MISSING_LINK"
+
+
 def test_the_same_model_compiles_to_the_same_bytes_in_any_order_of_its_lists():
     import json
     a, b = nested(), nested()

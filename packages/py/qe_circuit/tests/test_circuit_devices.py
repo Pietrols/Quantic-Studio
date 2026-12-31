@@ -259,3 +259,41 @@ def test_a_ring_of_inverters():
     (t, v), run_ = run(parts, [*nodes, " ".join(top), " ".join(base)], "C0.v", start="given", method="gear2", stop_s=5e-8)
     found = period(t, v, 1.5)[2:]
     assert len(found) >= 3 and np.ptp(found) < 0.01 * found[0] and 2.8 < v.max() < 3.01 and -0.01 < v.min() < 0.2
+
+
+# ---- found by review -----------------------------------------------------------------------------------------------------------------------------
+
+
+def test_power_counts_every_terminal_and_adds_up_to_zero():
+    parts = [V("VC", dc=5), V("VB", dc=0.7), ("Q", "bjt", {"base_resistance": 50, "emitter_resistance": 0.5}), R("RC", 1000),
+             ("M", "mosfet", {"threshold": 0.5, "transconductance": 1e-3, "drain_resistance": 10}), R("RD", 500), ("D", "diode", {"series_resistance": 3}), G]
+    nodes = ["VC.p RC.p RD.p M.g", "RC.n Q.c", "VB.p Q.b", "RD.n M.d", "M.s M.b D.p", "VC.n VB.n Q.e D.n g.t"]
+    names = [p[0] for p in parts if p[0] != "g"]
+    r = studies.operating_point(circuit(parts, nodes, " ".join(f"{n}.power" for n in names) + " Q.c RC.i VB.i"))
+    v = {p["label"]: p["value"] for p in r["values"]["points"]}
+    assert v["Q.power"] == pytest.approx(v["Q.c"] * v["RC.i"] + 0.7 * -v["VB.i"], rel=1e-6) and v["Q.power"] > 0 and v["M.power"] > 0
+    assert sum(v[f"{n}.power"] for n in names) == pytest.approx(0, abs=1e-9 * abs(v["VC.power"]))
+
+
+def test_power_over_time_keeps_the_books():
+    """What the source gives is what resistor and diode burn plus what the capacitor stores."""
+    (t, vs, d, r, c, v), _ = run([V(shape="sine", amplitude=5, frequency=1000), ("D", "diode", {"junction_capacitance": 1e-11}), R("R", 1000), C("C", 1e-7), G], ["V.p D.p", "D.n R.p C.p", "V.n R.n C.n g.t"],
+                                 "V.power D.power R.power C.power C.v", method="trapezoidal", stop_s=2e-3, relative_tolerance=1e-6)
+    energy = [np.trapezoid(x, t) for x in (vs, d, r, c)]
+    assert energy[3] == pytest.approx(0.5e-7 * v[-1] ** 2, abs=0.02 * 0.5e-7 * v.max() ** 2) and sum(energy) == pytest.approx(0, abs=0.005 * abs(energy[0]))
+
+
+def test_mobility_follows_only_a_given_exponent():
+    got = [rest([V("VG", dc=3), V("VD", dc=10), ("M", "mosfet", {"threshold": 1, "transconductance": 1e-3, **k}), G], ["VG.p M.g", "VD.p M.d", "VG.n VD.n M.s M.b g.t"], "VD.i", temperature=127)[0] for k in ({}, {"mobility_exponent": 2})]
+    assert got[0] == pytest.approx(-2e-3, rel=1e-4) and got[1] / got[0] == pytest.approx((300.15 / 400.15) ** 2, rel=1e-4)
+
+
+def test_sweeps_and_tolerance_studies_show_their_calculation():
+    m = circuit([V(shape="sine", amplitude=1, frequency=1000, dc=10, ac=1), R("R1", 1000, tolerance=0.05), R("R2", 1000, tolerance=0.05), C("C", 1e-7), G], ["V.p R1.p", "R1.n R2.p C.p", "V.n R2.n C.n g.t"], "R2.v", stop_s=2e-3)
+    wants = [{"signal": "R2.v"}, {"signal": "R2.v", "study": "ac", "frequency": 1000}, {"signal": "R2.v", "study": "transient", "take": "max"}]
+    r = studies.sweep(m, "R2.resistance", [500, 1000, 2000], wants)
+    text = " ".join(f"{w['title']} {w['equation']} {w['substituted']} {w['result']}" for w in r["working"])
+    assert validate_result(r) == [] and "R2.resistance = 500: R2.v at rest" in text and "R2.resistance = 2000" in text and "R2.resistance = 1000:" not in text and "w = 2 pi 1000" in text and "reading = max of R2.v" in text
+    r = studies.tolerance(m, wants[:1], runs=50, limits=[(4.9, 5.1)])
+    text = " ".join(f"{w['title']} {w['equation']} {w['substituted']} {w['result']}" for w in r["working"])
+    assert validate_result(r) == [] and "nominal values" in text and "mean = sum(y) / n" in text and "R1 -5 %, R2 +5 % 5.25" in text and "of 50" in text
