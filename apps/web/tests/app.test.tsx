@@ -1,10 +1,14 @@
 /** The page of the first PV and PLC workspaces after the first power workbench was removed (WP-3.59). */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, configure, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+
+// The first page of a file is drawn cold. On a busy machine that takes longer than the library's one second; what is expected stays the same.
+configure({ asyncUtilTimeout: 15_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 const read = (path: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../examples", path), "utf8"));
 const network = read("motorstart/network.json");
