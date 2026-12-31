@@ -9,7 +9,7 @@ import numpy as np
 from qe_core.provenance import provenance
 
 from .base import show
-from .compile import ModelFault, compile_model
+from .compile import ModelFault, compile_model, make_part
 from .engine import Engine, Run
 from .errors import CircuitError
 from .waveforms import WaveformWriter
@@ -59,6 +59,10 @@ def transient(model, folder, *, progress=None, working_at=(), name="waveforms", 
     try:
         ir = compile_model(model)
         if ir["parts"]:
+            from .digital import study as digital
+            parts = [make_part(item) for item in ir["parts"]]
+            if not ir["blocks"] and all(digital.is_logic(p) for p in parts):
+                return digital.transient(model, folder, ir, parts, progress=progress, name=name)
             from .circuit.studies import transient as circuit_transient
             return circuit_transient(model, folder, progress=progress, name=name, start=start)
         engine = Engine(ir)
