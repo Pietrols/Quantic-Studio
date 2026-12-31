@@ -1,6 +1,6 @@
 """The automation document of a project: one CC-22 model and the studies that run it (docs/specs/automation-studies.md).
 
-A study says which program instance runs, for how long, and what happens to its inputs. It never changes the model.
+A study says which program instance or which task runs, for how long, and what happens to its inputs. It never changes the model.
 Links of a study are checked when it runs, so a program can be saved while it is being written.
 """
 from __future__ import annotations
@@ -13,10 +13,11 @@ from qe_core.validation import diagnostic
 from .project import validate_project
 
 VERSION = "1.0.0"
-KINDS = ("scan",)
+KINDS = ("scan", "controller")  # one program alone, or all programs of a task
 STUDY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\Z")
 MOST_STUDIES, MOST_EVENTS, LONGEST_MS = 200, 10_000, 10**9
 FIELDS = {"id", "name", "kind", "instance_id", "duration_ms", "detail_from_ms", "events"}
+TASK_FIELDS = FIELDS - {"instance_id"} | {"task_id"}
 EVENT = {"time_ms", "target_id", "value"}
 
 
@@ -50,8 +51,9 @@ def validate_study_row(row):
     def issue(code, field, message):
         return diagnostic(code, message, "automation_study", name, field)
 
-    if set(row) != FIELDS:
-        wrong = sorted(set(row) ^ FIELDS, key=str)[0]
+    fields, runs = (TASK_FIELDS, "task_id") if row.get("kind") == "controller" else (FIELDS, "instance_id")
+    if set(row) != fields:
+        wrong = sorted(set(row) ^ fields, key=str)[0]
         return [issue("SCHEMA_INVALID", str(wrong)[:60], "This field is missing or not known")]
     errors = []
     if not isinstance(row["id"], str) or not STUDY_ID.fullmatch(row["id"]):
@@ -60,8 +62,8 @@ def validate_study_row(row):
         errors.append(issue("UNKNOWN_COMMAND", "kind", f"Unknown kind of study {str(row['kind'])[:40]}; known: {', '.join(KINDS)}"))
     if not isinstance(row["name"], str) or not 1 <= len(row["name"]) <= 200:
         errors.append(issue("SCHEMA_INVALID", "name", "A name has 1 to 200 characters"))
-    if not isinstance(row["instance_id"], str):
-        errors.append(issue("SCHEMA_INVALID", "instance_id", "Must be the ID of a program instance"))
+    if not isinstance(row[runs], str):
+        errors.append(issue("SCHEMA_INVALID", runs, "Must be the ID of a task" if runs == "task_id" else "Must be the ID of a program instance"))
     if not _whole(row["duration_ms"], 1, LONGEST_MS):
         errors.append(issue("SCHEMA_INVALID", "duration_ms", f"A whole number from 1 to {LONGEST_MS}"))
     if not _whole(row["detail_from_ms"], 0, LONGEST_MS):
@@ -71,7 +73,7 @@ def validate_study_row(row):
     for i, event in enumerate(row["events"]):
         if not isinstance(event, dict) or set(event) not in (EVENT, EVENT | {"port"}) or not isinstance(event["target_id"], str) \
                 or not isinstance(event.get("port", ""), str) or not _plain(event["value"]) or event["value"] is None:
-            errors.append(issue("SCHEMA_INVALID", f"events.{i}", "An event has time_ms, target_id and value; an event of a process also has port"))
+            errors.append(issue("SCHEMA_INVALID", f"events.{i}", "An event has time_ms, target_id and value; an event of a process or of an open input of a task also has port"))
         elif not _whole(event["time_ms"], 0, LONGEST_MS):
             errors.append(issue("SCHEMA_INVALID", f"events.{i}.time_ms", f"A whole number from 0 to {LONGEST_MS}"))
     return errors

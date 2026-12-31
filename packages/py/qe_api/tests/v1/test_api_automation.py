@@ -112,6 +112,50 @@ def test_runs_of_a_deleted_study_stay_readable(client):
     assert codes(client.get(f"{BASE}/automation/studies/never/runs/{run_id}")) == ["UNKNOWN_RUN"]
 
 
+def two_programs(**more):
+    """The motor starter, and after it in the same task a program that counts the starts from the shared tag of the coil."""
+    data = document()
+    model, resource = data["model"], data["model"]["controllers"][0]["resources"][0]
+    model["controllers"][0]["profile"] = {"profile_id": "quantic-st-1.0", "version": "1.0.0"}
+    model["program_units"].append({"id": "starts", "name": "Starts", "kind": "program", "body": {"language": "st", "text": "E(CLK := On_);\nIF E.Q THEN N := N + 1; END_IF;"},
+                                   "variables": [{"id": "s-on", "name": "On_", "section": "input", "type": "BOOL"}, {"id": "s-n", "name": "N", "section": "output", "type": "INT"}, {"id": "s-e", "name": "E", "section": "internal", "type": "R_TRIG"}]})
+    resource["program_instances"].append({"id": "i-starts", "name": "Starts_1", "unit_id": "starts", "task_id": resource["tasks"][0]["id"], "connections": [{"variable_id": "s-on", "tag_id": "tag:Coil"}]})
+    row = {k: v for k, v in data["studies"][0].items() if k != "instance_id"} | {"kind": "controller", "task_id": resource["tasks"][0]["id"]} | more
+    return data | {"studies": [row]}
+
+
+def test_a_task_runs_as_a_study_with_exports_and_replay(client):
+    run_id, lines = run(client, save(client, two_programs()))
+    assert lines[-1]["envelope"]["valid_result"] and lines[-1]["envelope"]["convergence"] == "converged"
+    at = f"{BASE}/automation/studies/start/runs/{run_id}"
+    found = client.get(at).json()
+    changes = {s["name"]: s["changes"] for s in found["result"]["signals"]}
+    # The second program sees the coil in the scan in which the first one switches it.
+    assert found["freshness"] == "current" and changes["Coil"] == [[0, False], [200, True], [500, False]] and changes["Starts_1.N"] == [[0, 0], [200, 1]]
+    page = client.get(at + "/scans?first=1&count=1").json()["scans"][0]
+    assert [p["instance"] for p in page["programs"]] == ["instance:MotorStarter", "i-starts"] and page["processes"]["process:motor-1"]["after"]["contactor_closed"]
+    text = client.get(at + "/export?format=markdown").text
+    for part in ("all programs together", "## Programs in their order", "| 2 | Starts_1 | Starts |", "| 200 | Starts_1.N | output | 1 |", "| 1 | 2 | Starts_1: CONDITION | E.Q | true |"):
+        assert part in text, part
+    assert client.get(at + "/export?format=pdf").content[:5] == b"%PDF-" and "200,Starts_1.N,output,INT,1" in client.get(at + "/export?format=csv").text
+    again = client.post(at + "/replay").json()["run_id"]
+    follow(client, again)
+    assert client.get(f"{BASE}/automation/replay/{again}").json()["result"] == {"same": True, "differences": [], "run_id": run_id, "same_input": True}
+
+
+def test_a_fault_in_a_task_names_the_program_and_is_no_valid_result(client):
+    data = two_programs()
+    data["model"]["program_units"][1]["body"]["text"] = "IF On_ THEN N := 1 / N; END_IF;"
+    run_id, lines = run(client, save(client, data))
+    envelope = lines[-1]["envelope"]
+    assert (envelope["convergence"], envelope["valid_result"]) == ("not_converged", False) and envelope["diagnostics"][-1]["element_ref"]["element_id"] == "starts"
+    at = f"{BASE}/automation/studies/start/runs/{run_id}"
+    result = client.get(at).json()["result"]
+    assert result["stopped"]["program"] == "i-starts" and {s["name"]: s["last"] for s in result["signals"]}["Coil"] is False
+    text = client.get(at + "/export?format=markdown").text
+    assert "Stopped by Starts_1. Before it ran:" in text and "does not count either" in text
+
+
 def test_unknown_command_and_old_revision_are_refused_before_an_engine_starts(client, monkeypatch):
     etag = save(client, document())
     monkeypatch.setattr(client.app.state.v1_jobs.runner, "command", ["/no/engine/may/start"])
