@@ -185,7 +185,7 @@ class Mixed(Transient):
             return changed
         v, i = (z[self.p] - z[self.n]).tolist(), z[self.i].tolist()
         v_tol, i_tol = self._tolerances(z)
-        want = [p.next_mode(m, on, vk, ik, 0.0 if k in forced else v_tol, 0.0 if k in forced else i_tol)
+        want = [p.timed_mode(s.time) if p.timed_mode else p.next_mode(m, on, vk, ik, 0.0 if k in forced else v_tol, 0.0 if k in forced else i_tol)
                 for k, (p, m, on, vk, ik) in enumerate(zip(s.switching, s.mode, self.on, v, i, strict=True))]
         if want != list(s.mode):
             if turn > 6:            # all at once can go round in circles; one at a time, always the first in the list, does not

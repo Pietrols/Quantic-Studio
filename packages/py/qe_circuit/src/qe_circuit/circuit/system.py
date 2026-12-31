@@ -142,9 +142,10 @@ class System:
         ends = {tuple(e): n["id"] for n in ir["nodes"] if n["kind"] == "digital" for e in n["terminals"]}
         for part in self.parts:
             for t in [t for t, kind in part.terminals.items() if kind == "digital"]:
-                part.node = self.logic.nodes.get(ends.get((part.path, t)))
+                name = ends.get((part.path, t), f"{part.path}.{t}")       # an open end is a node of its own
+                part.node = self.logic.nodes.get(name) or self.logic.add_node(name)
                 part.terminals = {k: v for k, v in part.terminals.items() if k != t}
-            if hasattr(part, "limits") and part.node is not None:
+            if hasattr(part, "limits"):
                 if part.node.owner is not None:
                     raise CircuitError("TWO_PINS", f"{short(part.path)} and {short(part.node.owner.path)} both read a voltage for {short(part.node.name)}; a digital node has one pin", part.path, "terminals")
                 part.node.owner = part

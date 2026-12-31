@@ -118,6 +118,10 @@ class Simulator:
                     part.at[port].readers.append((part, port))
         self.settled = self.awake = self.started = False
 
+    def add_node(self, name):
+        self.nodes[name] = Node(name)
+        return self.nodes[name]
+
     def start(self):
         """The levels at t = 0. First everything without memory settles, then the parts with memory look at their inputs for the first time.
         So a reset that is low from the start is never taken for unknown, and a clock that is high from the start is no edge."""

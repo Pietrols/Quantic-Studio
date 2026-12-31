@@ -17,6 +17,7 @@ ENERGY = {"on_energy": P([[0.0, 0.0]], kind="matrix", help="Rows [current, energ
           "reference_voltage": P(1.0, "volt", above=0, help="Voltage at which the energies were measured; they follow the voltage in proportion"),
           "resistance_rise": P(0.0, "1/kelvin", help="Rise of the on resistance per kelvin above 25 degrees Celsius, as a share")}
 OFF, CLOSED, DIODE = 0, 1, 2
+OPEN_CONTACT = OFF
 
 
 class Switching(TwoTerminal):
@@ -67,6 +68,8 @@ class Switching(TwoTerminal):
     def edge(self, mode, v, i):
         """A value that is positive while the mode lasts and turns negative where it ends; None without such an end."""
         return None
+
+    timed_mode = None        # timed_mode(t) -> mode, for a contact that a clock moves and nothing else
 
     def explain(self, now):
         k = now.system.switching.index(self)
