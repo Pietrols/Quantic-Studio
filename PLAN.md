@@ -1363,7 +1363,7 @@ Change record: none
 
 ### WP-6.90 Phase 6 plan: circuits and control
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 53b989d | 2026-12-31
 Lane: PO (Claude)
 Depends on: none
 Owned paths: `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`
