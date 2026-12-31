@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from qe_circuit.arguments import KINDS, checked, number
 from qe_circuit.base import show
 from qe_circuit.compile import compile_model, make_part
 from qe_circuit.errors import CircuitError
@@ -198,6 +199,11 @@ def apply_fields(ir, changes):
             raise CircuitError("FIELD_VALUE", f"{field}: {value:g} is outside the allowed values", part["path"], field)
 
 
+takes = checked("study")
+KINDS["folder"] = (lambda v: Path(v) if isinstance(v, (str, Path)) else None, "a folder")
+KINDS["wants"] = (lambda v: v if isinstance(v, (list, tuple)) and v and all(isinstance(w, dict) for w in v) else None, "a list of measures, each with its fields")
+
+
 def guarded(study):
     """The shape of every study: run, and turn a fault into a result with status failed."""
     def outer(function):
@@ -219,13 +225,14 @@ def curves(axis, unit, x, columns):
 
 
 def _points(values, what="values"):
-    values = [float(v) for v in values]
+    values = [float(v) for v in np.ravel(values)]
     if not values or len(values) > LIMIT or not all(map(math.isfinite, values)):
         raise CircuitError("SWEEP_VALUES", f"Expected 1 to {LIMIT} finite {what}", "study", what, "study")
     return values
 
 
 @guarded("operating_point")
+@takes(temperature="number")
 def operating_point(model, *, temperature=27.0):
     b = Bench(model, temperature)
     z, used, how = b.rest()
@@ -241,6 +248,7 @@ def operating_point(model, *, temperature=27.0):
 
 
 @guarded("dc_sweep")
+@takes(target="text", values="reals", temperature="number")
 def dc_sweep(model, target, values, *, temperature=27.0):
     """Points of rest while one value changes: a field such as V1.dc, a named parameter, or temperature."""
     values = _points(values)
@@ -298,6 +306,7 @@ def _drive(system, only=None):
 
 
 @guarded("ac")
+@takes(frequencies_hz="reals", temperature="number")
 def ac(model, frequencies_hz, *, temperature=27.0):
     """Amplitudes and phases for sources with `ac` set, in the linear circuit around the point of rest."""
     f = _points(frequencies_hz, "frequencies")
@@ -331,6 +340,7 @@ def ac(model, frequencies_hz, *, temperature=27.0):
 
 
 @guarded("noise")
+@takes(output="text", source="text", frequencies_hz="reals", temperature="number")
 def noise(model, output, source, frequencies_hz, *, temperature=27.0):
     """Noise of resistors and junctions at `output`, a node or 'a, b', and referred to the input `source`.
 
@@ -338,6 +348,8 @@ def noise(model, output, source, frequencies_hz, *, temperature=27.0):
     all parts at once by solving the transposed equations.
     """
     f = _points(frequencies_hz, "frequencies")
+    if any(b <= a for a, b in zip(f, f[1:], strict=False)):
+        raise CircuitError("SWEEP_VALUES", "The frequencies of a noise study must rise, because the noise is added up between them", "study", "frequencies", "study")
     b = Bench(model, temperature)
     s, n = b.system, b.system.size
     ends = []
@@ -405,6 +417,7 @@ def area(x, y):
 
 
 @guarded("transient")
+@takes(folder="folder", temperature="number", start="text", name="text")
 def transient(model, folder, *, temperature=27.0, start="rest", progress=None, name="waveforms"):
     """Over time, from the point of rest or, with start='given', from the initial values of capacitors and coils."""
     if start not in ("rest", "given"):
@@ -470,6 +483,7 @@ def harmonics(t, y, frequency, count, stop):
 
 
 @guarded("fourier")
+@takes(frequency="number", signal="text", count="whole", temperature="number", start="text")
 def fourier(model, frequency, *, signal=None, count=9, temperature=27.0, start="rest"):
     """Harmonics of the last period of a run, and the total harmonic distortion."""
     if not frequency > 0 or not 1 <= count <= 1000:
@@ -514,6 +528,10 @@ def reading(b, want, trace=None, title=""):
     With a list as `trace`, the calculation behind the number is added to it.
     """
     names = [p.label for p in b.probes]
+    for field, good, text in (("signal", isinstance(want.get("signal"), str), "the name of a signal"), ("take", isinstance(want.get("take", ""), str), "a text"), ("study", isinstance(want.get("study", ""), str), "a text"),
+                              ("frequency", want.get("study") != "ac" or (number(want.get("frequency")) or 0) > 0, "a number above 0")):
+        if not good:
+            raise CircuitError("ARGUMENT", f"The field {field} of a measure must be {text}", "study", field, "study")
     if want["signal"] not in names:
         raise CircuitError("MISSING_LINK", f"There is no signal {want['signal']!r}; there are: {', '.join(names)}", "study", "signal", "study")
     k, study = names.index(want["signal"]), want.get("study", "rest")
@@ -543,6 +561,7 @@ def reading(b, want, trace=None, title=""):
 
 
 @guarded("sweep")
+@takes(target="text", values="reals", wants="wants", temperature="number")
 def sweep(model, target, values, wants, *, temperature=27.0):
     """Readings for each value of a field, a parameter or the temperature."""
     values = _points(values)
@@ -563,6 +582,7 @@ def _title(want):
 
 
 @guarded("sweep")
+@takes(wants="wants", runs="whole", seed="whole", distribution="text", temperature="number")
 def tolerance(model, wants, *, runs=500, seed=1, distribution="uniform", temperature=27.0, limits=None):
     """Random values within the `tolerance` of every resistor, capacitor and coil, and the corners as a bound.
 
