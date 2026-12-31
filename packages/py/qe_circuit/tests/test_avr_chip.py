@@ -121,6 +121,14 @@ def test_inputs_that_interrupt():
     assert chip.sent[-2][1] * 256 + chip.sent[-1][1] == 12345
 
 
+def test_a_fault_lies_in_the_future_until_the_circuit_gets_there():
+    """The chip computes ahead. An edge before the bad instruction leads the program away from it, so there is no fault; without the edge it is reported at its own time."""
+    for times, faults in (([0, 1e-4], 0), ([0, 3e-4], 1)):
+        sim, _, trace = desk("rescued", "a.out u.pd2", "u.pb0", others=[("a", "logic_pattern", {"times": times, "levels": "10"})], until=MS)
+        assert len(sim.reports) == faults and len([v for _, v in course(trace, "n1") if v == "1"]) == 1 - faults
+    assert 190_000_000 < sim.reports[0]["t_ps"] < 200_000_000
+
+
 def test_the_answer_to_an_interrupt_takes_the_cycles_of_the_manual():
     """From the edge at INT0 to the change of port B: at most the present instruction, 4 cycles, 3 for the jump, then the instructions up to the write; asleep 4 more."""
     others = [("a", "logic_pattern", {"times": [0, 50e-6], "levels": "10"})]

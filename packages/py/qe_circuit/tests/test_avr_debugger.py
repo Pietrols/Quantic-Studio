@@ -165,3 +165,15 @@ def test_from_the_terminal(tmp_path, capsys):
     (tmp_path / "p.hex").write_text("\n".join(PROGRAMS["blink"]), encoding="utf-8")
     assert main(["firmware", str(tmp_path / "p.hex")]) == 0 and json.loads(capsys.readouterr().out) == PROGRAMS["blink"]
     assert main(["firmware", str(tmp_path / "m.json")]) == 2
+
+
+def test_the_example_with_firmware(tmp_path):
+    """The program holds 2.5 V, also after the second load: the ripple of about 0.05 V remains, and the measurement sits at its lower end."""
+    m = json.loads((Path(__file__).resolve().parents[4] / "examples/circuit/firmware-voltage-regulator.json").read_text(encoding="utf-8"))
+    r = transient(m, tmp_path / "run")
+    assert r["status"] == "complete" and not r["diagnostics"], r["diagnostics"]
+    t, v = WaveformReader(tmp_path / "run" / "waveforms").read().T
+    last = t > 0.024
+    mean = np.trapezoid(v[last], t[last]) / np.ptp(t[last])
+    assert mean == pytest.approx(2.5, abs=0.03) and np.ptp(v[last]) < 0.06 and v[(t > 0.012) & (t < 0.015)].min() < 2.2
+    assert r["values"]["logic"]["displays"]["terminal"][-1][1].endswith("==")
