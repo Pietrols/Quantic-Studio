@@ -5,10 +5,11 @@ import math
 
 from . import library  # noqa: F401  (fills the registry)
 from .base import REGISTRY, REQUIRED, Block, Element
+from .circuit.instruments import INSTRUMENTS
 from .digital.simulator import Logic
 
 GROUPS = {"sources": "Signal sources", "continuous": "Signals in continuous time", "discrete": "Sampled signals", "events": "Switching and limits", "functions": "Mathematics", "ports": "Subsystems and scopes",
-          "modulation": "Pulse modulation", "coupling": "Between signals and circuit", "parts": "Circuit parts", "devices": "Semiconductors and amplifiers", "switches": "Switches", "machines": "Machines and shafts",
+          "modulation": "Pulse modulation", "coupling": "Between signals and circuit", "parts": "Circuit parts", "devices": "Semiconductors and amplifiers", "switches": "Switches", "machines": "Machines and shafts", "instruments": "Instruments",
           "converters": "Drivers", "library": "Logic", "pins": "Between logic and circuit", "virtual": "Virtual parts", "part": "Microcontroller"}
 
 
@@ -58,13 +59,13 @@ def _gives(cls, given):
 def catalogue():
     rows = []
     for name, cls in sorted(REGISTRY.items()):
-        group = cls.__module__.rpartition(".")[2]
+        group = "instruments" if name in INSTRUMENTS else cls.__module__.rpartition(".")[2]
         try:
             ports = ports_of(cls, {})
         except (TypeError, ValueError, KeyError):          # the ports follow from a field that has no default
             ports = []
         rows.append({"type": name, "title": cls.title or name, "group": GROUPS.get(group, "Other"), "signal": issubclass(cls, Block), "ports": ports,
                      "shaped": cls.ports.__func__ is not Element.ports.__func__, "fields": [_field(k, s) for k, s in cls.P.items()],
-                     "equation": getattr(cls, "equation", "") or "", "fidelity": cls.fidelity or ""})
+                     "equation": getattr(cls, "equation", "") or "", "fidelity": cls.fidelity or ""} | ({"typical": cls.typical} if getattr(cls, "typical", None) else {}))
     order = list(GROUPS.values())
     return sorted(rows, key=lambda r: (order.index(r["group"]) if r["group"] in order else len(order), r["title"].lower()))

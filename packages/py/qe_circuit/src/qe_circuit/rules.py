@@ -19,7 +19,7 @@ from .errors import CircuitError
 LETS_GO = {"tri_state_buffer", "pull_up", "pull_down", "keypad", "logic_button", "ram", "rom", "character_display", "serial_memory", "atmega328p", "logic_pin", "distance_sensor"}
 FREE_ENDS = {"ground", "connector"}
 # Parts of the calculation alone: nobody buys them.
-NOT_BOUGHT = {"ground", "connector", "subsystem", "voltmeter", "ammeter", "voltage_sensor", "current_sensor", "speed_sensor", "angle_sensor", "vcvs", "vccs", "ccvs", "cccs", "controlled_voltage", "controlled_current",
+NOT_BOUGHT = {"ground", "connector", "subsystem", "voltmeter", "ammeter", "oscilloscope", "signal_generator", "power_meter", "bode_plotter", "voltage_sensor", "current_sensor", "speed_sensor", "angle_sensor", "vcvs", "vccs", "ccvs", "cccs", "controlled_voltage", "controlled_current",
               "controlled_torque", "friction", "inertia", "load_torque", "fan_load", "logic_constant", "logic_pattern", "logic_probe", "logic_to_signal", "signal_to_logic", "logic_pin", "averaged_leg"}
 MAIN = ("resistance", "capacitance", "inductance", "voltage", "ratio", "dc")
 FREE_PINS = {"atmega328p"}               # pins that nobody uses are normal

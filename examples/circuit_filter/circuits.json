@@ -1,0 +1,363 @@
+{
+  "schema_version": "1.0.0",
+  "circuits": [
+    {
+      "model": {
+        "schema_version": "1.0.0",
+        "model_id": "low-pass-with-instruments",
+        "name": "Low pass with instruments",
+        "parameters": [],
+        "root_system": "main",
+        "systems": [
+          {
+            "id": "main",
+            "elements": [
+              {
+                "id": "GEN1",
+                "type": "signal_generator",
+                "parameters": {
+                  "shape": "sine",
+                  "amplitude": 5.0,
+                  "frequency": 1000.0,
+                  "resistance": 50.0
+                }
+              },
+              {
+                "id": "PM1",
+                "type": "power_meter",
+                "parameters": {
+                  "current_resistance": 0.0
+                }
+              },
+              {
+                "id": "AM1",
+                "type": "ammeter",
+                "parameters": {
+                  "resistance": 0.037
+                }
+              },
+              {
+                "id": "R1",
+                "type": "resistor",
+                "parameters": {
+                  "resistance": 10000.0
+                }
+              },
+              {
+                "id": "C1",
+                "type": "capacitor",
+                "parameters": {
+                  "capacitance": 1e-08
+                }
+              },
+              {
+                "id": "VM1",
+                "type": "voltmeter",
+                "parameters": {
+                  "resistance": 10000000.0,
+                  "capacitance": 1e-10
+                }
+              },
+              {
+                "id": "OSC1",
+                "type": "oscilloscope",
+                "parameters": {
+                  "channels": 2
+                }
+              },
+              {
+                "id": "BP1",
+                "type": "bode_plotter",
+                "parameters": {}
+              },
+              {
+                "id": "GND1",
+                "type": "ground",
+                "parameters": {}
+              },
+              {
+                "id": "GND2",
+                "type": "ground",
+                "parameters": {}
+              },
+              {
+                "id": "GND3",
+                "type": "ground",
+                "parameters": {}
+              },
+              {
+                "id": "GND4",
+                "type": "ground",
+                "parameters": {}
+              },
+              {
+                "id": "GND5",
+                "type": "ground",
+                "parameters": {}
+              },
+              {
+                "id": "GND6",
+                "type": "ground",
+                "parameters": {}
+              }
+            ],
+            "lines": [],
+            "nodes": [
+              {
+                "id": "in",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "GEN1",
+                    "port": "p"
+                  },
+                  {
+                    "element": "PM1",
+                    "port": "p"
+                  },
+                  {
+                    "element": "PM1",
+                    "port": "vp"
+                  },
+                  {
+                    "element": "OSC1",
+                    "port": "ch1"
+                  },
+                  {
+                    "element": "BP1",
+                    "port": "in"
+                  }
+                ]
+              },
+              {
+                "id": "n1",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "PM1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "AM1",
+                    "port": "p"
+                  }
+                ]
+              },
+              {
+                "id": "n2",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "AM1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "R1",
+                    "port": "p"
+                  }
+                ]
+              },
+              {
+                "id": "out",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "R1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "C1",
+                    "port": "p"
+                  },
+                  {
+                    "element": "VM1",
+                    "port": "p"
+                  },
+                  {
+                    "element": "OSC1",
+                    "port": "ch2"
+                  },
+                  {
+                    "element": "BP1",
+                    "port": "out"
+                  }
+                ]
+              },
+              {
+                "id": "n3",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "GEN1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND1",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n4",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "PM1",
+                    "port": "vn"
+                  },
+                  {
+                    "element": "GND2",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n5",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "C1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND3",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n6",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "VM1",
+                    "port": "n"
+                  },
+                  {
+                    "element": "GND4",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n7",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "OSC1",
+                    "port": "com"
+                  },
+                  {
+                    "element": "GND5",
+                    "port": "t"
+                  }
+                ]
+              },
+              {
+                "id": "n8",
+                "kind": "electrical",
+                "terminals": [
+                  {
+                    "element": "BP1",
+                    "port": "com"
+                  },
+                  {
+                    "element": "GND6",
+                    "port": "t"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "solver": {
+          "method": "trapezoidal",
+          "stop_s": 0.01,
+          "max_step_s": 5e-06
+        }
+      },
+      "diagram": {
+        "schema_version": "1.0.0",
+        "model_id": "low-pass-with-instruments",
+        "sheets": [
+          {
+            "system": "main",
+            "symbols": [
+              {
+                "element": "GEN1",
+                "x": -420,
+                "y": 60
+              },
+              {
+                "element": "PM1",
+                "x": -230,
+                "y": 0
+              },
+              {
+                "element": "AM1",
+                "x": -90,
+                "y": 0
+              },
+              {
+                "element": "R1",
+                "x": 30,
+                "y": 0
+              },
+              {
+                "element": "C1",
+                "x": 120,
+                "y": 60,
+                "rotation": 90
+              },
+              {
+                "element": "VM1",
+                "x": 200,
+                "y": 60
+              },
+              {
+                "element": "OSC1",
+                "x": 410,
+                "y": -60
+              },
+              {
+                "element": "BP1",
+                "x": 410,
+                "y": 80
+              },
+              {
+                "element": "GND1",
+                "x": -420,
+                "y": 130
+              },
+              {
+                "element": "GND2",
+                "x": -230,
+                "y": 80
+              },
+              {
+                "element": "GND3",
+                "x": 120,
+                "y": 130
+              },
+              {
+                "element": "GND4",
+                "x": 200,
+                "y": 130
+              },
+              {
+                "element": "GND5",
+                "x": 500,
+                "y": 20
+              },
+              {
+                "element": "GND6",
+                "x": 500,
+                "y": 160
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

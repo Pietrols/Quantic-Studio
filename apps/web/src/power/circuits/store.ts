@@ -1,23 +1,25 @@
 /** What the circuit screens hold beside the document: selection, the catalogue, ports and the messages of the check. The document itself lives in the workbench. */
 import { useSyncExternalStore } from "react";
-import { api, ApiError, follow, type CircuitRun, type Diagnostic, type Envelope, type Same } from "../api";
+import { api, ApiError, follow, type CircuitRun, type Diagnostic, type Envelope, type Meter, type Same } from "../api";
 import { bench, describe } from "../store";
 import { arrange, boxOf, freePlace, shapeOf, snap, type Point } from "./geometry";
 import { referenceOf, type Style } from "./parts";
-import { EMPTY_CIRCUITS, addElement, addSheet, inputKey, joinBus, nameNet, nodeAt, renameAll, renumbered, showNet, clip, connect, copyCircuit, endKey, freshId, fromFile, lostWires, newCircuit, paste, place, put, removeParts, replaceElement, sheetOf, systemOf, type Circuit, type CircuitsDoc, type Clip, type Element, type End, type Kind, type Port, type PortKind, type Sym, type System } from "./model";
+import { EMPTY_CIRCUITS, METERS, addElement, addSheet, inputKey, joinBus, nameNet, nodeAt, renameAll, renumbered, showNet, clip, connect, copyCircuit, endKey, freshId, fromFile, lostWires, newCircuit, paste, place, put, removeParts, replaceElement, sheetOf, systemOf, type Circuit, type CircuitsDoc, type Clip, type Element, type End, type Kind, type Port, type PortKind, type Sym, type System } from "./model";
 
 export type CircuitDialog = { kind: "element"; id: string; field?: string } | { kind: "connect"; from: End | null } | { kind: "new" } | { kind: "rename" } | { kind: "remove" } | { kind: "parameters" } | { kind: "solver"; field?: string } | { kind: "import" } | { kind: "net"; ends: End[] } | { kind: "bus" } | { kind: "sheet" } | { kind: "bill" };
 export type Problem = Diagnostic & { element: string | null; field: string };
 export type Listed = { envelope: Envelope; freshness: string };
 export type Shown = { circuit: string; run: CircuitRun };
+export type Study = "transient" | "operating_point" | "ac";
+export const STUDY: Record<Study, string> = { transient: "over time", operating_point: "at rest", ac: "over the frequency" };
 type State = {
   circuitId: string; selected: string[]; wires: string[]; dialog: CircuitDialog | null; path: string[]; style: Style; kinds: Kind[]; ports: Record<string, Port[]>; placing: string | null;
   problems: Record<string, Diagnostic[]>; form: Diagnostic[]; checked: CircuitsDoc | null; checking: boolean; focus: { id: string; tick: number } | null; said: string;
-  page: "sheet" | "results"; running: { id: string; circuit: string; state: string; done: number; cancelling: boolean } | null; runs: Record<string, Listed[]>; keys: Record<string, string | null>; shown: Shown | null; beside: Shown | null; axes: Record<string, Record<string, number>>;
+  page: "sheet" | "results" | "instruments"; meters: Shown | null; latest: Record<string, { run: string; meter: Meter }>; running: { id: string; circuit: string; state: string; done: number; cancelling: boolean } | null; runs: Record<string, Listed[]>; keys: Record<string, string | null>; shown: Shown | null; beside: Shown | null; axes: Record<string, Record<string, number>>;
 };
 /** The style of the symbols belongs to the reader and not to the project. */
 function savedStyle(): Style { try { return localStorage.getItem("quantic.circuit.style") === "ansi" ? "ansi" : "iec"; } catch { return "iec"; } }
-const START: State = { circuitId: "", selected: [], wires: [], dialog: null, path: [], style: savedStyle(), kinds: [], ports: {}, placing: null, problems: {}, form: [], checked: null, checking: false, focus: null, said: "", page: "sheet", running: null, runs: {}, keys: {}, shown: null, beside: null, axes: {} };
+const START: State = { circuitId: "", selected: [], wires: [], dialog: null, path: [], style: savedStyle(), kinds: [], ports: {}, placing: null, problems: {}, form: [], checked: null, checking: false, focus: null, said: "", page: "sheet", meters: null, latest: {}, running: null, runs: {}, keys: {}, shown: null, beside: null, axes: {} };
 const UNKNOWN: Kind = { type: "", title: "Unknown element", group: "", signal: false, ports: [], shaped: false, fields: [], equation: "", fidelity: "" };
 
 /** The block of this sheet that a message speaks of, and its field. Messages about a block inside a subsystem belong to the subsystem here. */
@@ -48,6 +50,7 @@ class Circuits {
   private loading = false;
   private starting = false;
   private opened = 0;
+  private metered = 0;
   private asked = new Map<string, number>();
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   set(next: Partial<State>) { this.state = { ...this.state, ...next }; this.listeners.forEach((l) => l()); }
@@ -108,7 +111,7 @@ class Circuits {
   boxes() { const by = new Map(this.sheet.elements.map((e) => [e.id, e])); return this.symbols().flatMap((x) => { const e = by.get(x.element); return e ? [boxOf(e, this.ports(e), x, this.titleOf(e))] : []; }); }
   add(type: string, at: Point, exact = false) {
     const c = this.base(), k = this.kind(type), size = shapeOf({ id: type, type }, k.ports, k.title), p = exact ? { x: snap(at.x), y: snap(at.y) } : freePlace(at, this.boxes(), size);
-    const letter = referenceOf(type, k.group), added = addElement(c, this.system, type, p.x, p.y, letter ? { id: `${letter}1` } : {}), id = added.id;
+    const letter = referenceOf(type, k.group), added = addElement(c, this.system, type, p.x, p.y, { ...(letter ? { id: `${letter}1` } : {}), ...(k.typical ? { parameters: { ...k.typical } } : {}) }), id = added.id;
     let circuit = added.circuit;
     // The methods for signals do not solve circuits, so the first part brings one that does.
     if (k.ports.some((x) => x.kind === "electrical" || x.kind === "rotational") && !["trapezoidal", "gear2"].includes(circuit.model.solver.method)) {
@@ -202,7 +205,7 @@ class Circuits {
   }
 
   // Circuits of the project --------------------------------------------------------------------
-  choose(id: string) { this.set({ circuitId: id, selected: [], wires: [], placing: null, dialog: null, path: [], shown: null, beside: null }); bench.set({ view: "circuits" }); }
+  choose(id: string) { this.set({ circuitId: id, selected: [], wires: [], placing: null, dialog: null, path: [], shown: null, beside: null, meters: null, latest: {} }); bench.set({ view: "circuits" }); }
   private insert(c: Circuit) { bench.commit({ circuits: { ...this.doc, circuits: [...this.doc.circuits, c] } }, { view: "circuits" }); this.choose(c.model.model_id); }
   create(name: string) { this.insert(newCircuit(this.doc, name)); }
   duplicate() { if (this.circuit) this.insert(copyCircuit(this.doc, this.circuit)); }
@@ -277,16 +280,18 @@ class Circuits {
       }, ask, still);
     } finally { if (mine()) this.set({ running: null }); }
   }
-  async run() {
+  isMeter(type: string) { return METERS.has(type); }
+  /** `stay`: the page stays as it is, because the readings are what was asked for. */
+  async run(study: Study = "transient", stay = study !== "transient") {
     if (this.state.running || this.starting || !this.circuit) return;      // a second key press while the first one saves or starts
     this.starting = true;
-    try { await this.begin(this.id); } catch (e) { this.complain(e); } finally { this.starting = false; }
+    try { await this.begin(this.id, study, stay); } catch (e) { this.complain(e); } finally { this.starting = false; }
   }
-  private async begin(circuit: string) {
+  private async begin(circuit: string, study: Study, stay: boolean) {
     if (bench.dirty && !(await bench.save())) return;
     const project = bench.state.project!, name = this.circuit!.model.name;
     if (this.id !== circuit) return;
-    const { run_id } = await api.circuits.run(project, circuit, bench.state.etags.circuits);
+    const { run_id } = await api.circuits.run(project, circuit, bench.state.etags.circuits, study);
     if (project !== bench.state.project) return;
     this.set({ running: { id: run_id, circuit, state: "queued", done: 0, cancelling: false } });
     this.starting = false;
@@ -297,7 +302,9 @@ class Circuits {
     this.opened += 1;
     const e = found.envelope, before = this.state.shown;
     // The run before stays beside the new one when the user compares.
-    if (this.id === circuit && found.waveforms) this.set({ page: "results", shown: { circuit, run: found }, ...(this.state.beside && before?.circuit === circuit ? { beside: before } : {}) });
+    if (this.id === circuit && found.result && e.lifecycle === "completed") this.metered += 1;          // readings that are still on their way are older
+    if (this.id === circuit && found.result && e.lifecycle === "completed") this.set({ meters: { circuit, run: found }, latest: this.newer(found) });
+    if (this.id === circuit && found.waveforms) this.set({ ...(stay ? {} : { page: "results" as const }), shown: { circuit, run: found }, ...(this.state.beside && before?.circuit === circuit ? { beside: before } : {}) });
     for (const d of e.diagnostics) bench.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), null, () => { this.choose(circuit); this.goTo({ ...d, ...placeOf(this.circuit!, d) }); });
     bench.say(e.valid_result ? "info" : e.lifecycle === "cancelled" ? "warning" : "error", `${name}: ${outcome(e)}`);
     this.say(outcome(e));
@@ -321,6 +328,33 @@ class Circuits {
     } finally { this.starting = false; }
     if (found && !found.result) throw new ApiError(409, found.envelope.diagnostics.length ? found.envelope.diagnostics : [{ code: "CANCELLED", message: "The run was cancelled", severity: "error", element_ref: null }]);
     return found?.result ?? null;
+  }
+  /** The readings of a stored run, for the page of the instruments. */
+  async readMeters(run: string) {
+    const project = bench.state.project!, circuit = this.id, turn = (this.metered += 1);
+    try {
+      const found = await api.circuits.result(project, circuit, run);
+      if (project === bench.state.project && circuit === this.id && turn === this.metered) this.set({ meters: { circuit, run: found } });
+    } catch (e) { this.complain(e); }
+  }
+  /** The sheet shows the newest reading of every instrument: a Bode plotter keeps its curve when the voltmeter is read at rest. */
+  private newer(found: CircuitRun) { return { ...this.state.latest, ...Object.fromEntries(((found.result?.values?.instruments ?? []) as Meter[]).map((meter) => [meter.element, { run: found.envelope.run_id, meter }])) }; }
+  /** After opening a circuit: the newest run of each study, the older ones first. */
+  async loadMeters(runs: Listed[]) {
+    const project = bench.state.project!, circuit = this.id, turn = (this.metered += 1), good = runs.filter((r) => r.envelope.lifecycle === "completed" && r.envelope.valid_result);
+    const ids = (Object.keys(STUDY) as Study[]).flatMap((s) => good.find((r) => r.envelope.command_id === s)?.envelope.run_id ?? []).sort();
+    try {
+      for (const run of ids) {
+        const found = await api.circuits.result(project, circuit, run);
+        if (project !== bench.state.project || circuit !== this.id || turn !== this.metered) return;
+        this.set({ latest: this.newer(found), ...(run === ids[ids.length - 1] ? { meters: { circuit, run: found } } : {}) });
+      }
+    } catch (e) { this.complain(e); }
+  }
+  /** What the instrument with this name on the sheet shows, and whether the circuit is still the one that was measured. */
+  meter(id: string): { meter: Meter; fresh: boolean } | null {
+    const found = this.circuit && this.state.latest[[this.circuit.model.root_system, ...this.path, id].join("/")];
+    return found ? { meter: found.meter, fresh: this.fresh(this.id, found.run) } : null;
   }
   async show(run: string, where: "shown" | "beside" = "shown") {
     const project = bench.state.project!, circuit = this.id, turn = (this.opened += 1);
@@ -350,9 +384,11 @@ class Circuits {
     bench.say("info", this.state.checking || this.state.checked !== this.doc ? "The check is still running" : `${c.model.name}: ${this.verdict}`);
   }
 }
+export const when = (id: string) => { const m = /(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/.exec(id); return m ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)).toLocaleString("en-GB") : id; };
 export function outcome(e: Envelope) {
   if (e.lifecycle !== "completed") return e.lifecycle;
-  return e.valid_result ? "run completed" : "stopped before the end";
+  if (e.command_id === "transient") return e.valid_result ? "run completed" : "stopped before the end";
+  return e.valid_result ? "measured" : "no reading";
 }
 /** Ports depend on the type and the fields only, so an answer stays right through undo and redo. */
 export const shapeKey = (e: Element) => `${e.type}|${e.system ?? ""}|${JSON.stringify(e.parameters ?? {})}`;

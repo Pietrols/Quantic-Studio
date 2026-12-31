@@ -32,6 +32,8 @@ export const LOOKS: Record<string, Look> = {
   inductor: flat(() => <path d="M-30 0H-20a5 6 0 0 1 10 0a5 6 0 0 1 10 0a5 6 0 0 1 10 0a5 6 0 0 1 10 0H30" />),
   ammeter: flat(() => <>{leads}<circle r="13" />{letter("A")}<path d="M-20 0H-13M13 0H20" /></>),
   voltmeter: tall(round(letter("V"))),
+  signal_generator: tall(round(<path d="M-9 0C-6-9-3-9 0 0S6 9 9 0" />)),
+  power_meter: { w: 60, h: 60, pins: { p: [-30, 0, -1, 0], n: [30, 0, 1, 0], vp: [0, -30, 0, -1], vn: [0, 30, 0, 1] }, upright: true, art: () => <><path d="M-30 0H-15M15 0H30M0-30V-15M0 15V30" /><circle r="15" />{letter("W")}</> },
   diode: flat(diode(null)), ideal_diode: flat(diode(null)), zener: flat(diode(<path d="M8-9H3M8 9H13" />)), led: { ...flat(diode(arrows)), h: 40 },
   ideal_switch: { w: 60, h: 40, pins: { ...side(), gate: [0, -20, 0, -1] }, art: () => <><path d="M-30 0H-12L11-10M12 0H30M0-20V-6" /><circle cx="-12" cy="0" r="2" /><circle cx="12" cy="0" r="2" /></> },
   thyristor: { w: 60, h: 40, pins: { ...side(), gate: [0, -20, 0, -1] }, art: () => <>{diode(null)()}<path d="M0-20V-14L8-6" /></> },
@@ -80,7 +82,7 @@ export function boxSides(ports: Port[]): [Port[], Port[]] {
 }
 const REFERENCE: Record<string, string> = {
   resistor: "R", capacitor: "C", inductor: "L", coupled_inductors: "T", ideal_transformer: "T", voltage_source: "V", current_source: "I", vcvs: "E", vccs: "G", ccvs: "H", cccs: "F", diode: "D", zener: "D", led: "D", ideal_diode: "D", bjt: "Q", mosfet: "Q", thyristor: "Q", transistor_switch: "Q",
-  ideal_switch: "S", push_button: "S", logic_button: "S", opamp: "U", ideal_opamp: "U", ground: "GND", ammeter: "AM", voltmeter: "VM", dc_machine: "M", dc_machine_wound: "M", induction_machine: "M", pm_machine: "M", stepper: "M", servo: "M", connector: "X",
+  ideal_switch: "S", push_button: "S", logic_button: "S", opamp: "U", ideal_opamp: "U", ground: "GND", signal_generator: "GEN", power_meter: "PM", oscilloscope: "OSC", bode_plotter: "BP", ammeter: "AM", voltmeter: "VM", dc_machine: "M", dc_machine_wound: "M", induction_machine: "M", pm_machine: "M", stepper: "M", servo: "M", connector: "X",
 };
 /** The letter before the number of a part: R1, C1, U1. Signal blocks keep the name of their type. */
 export const referenceOf = (type: string, group: string): string | null => REFERENCE[type] ?? (["Logic", "Virtual parts", "Microcontroller", "Between logic and circuit"].includes(group) ? "U" : null);

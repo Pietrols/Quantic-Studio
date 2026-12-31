@@ -468,8 +468,19 @@ def write(model):
                 notes.append((part.path, f"is called {name} in the netlist, because {wanted} is the name of another part there"))
             cards.append(" ".join([name, *nodes, *rest]))
         kind = part.type
-        if kind == "ground" or kind == "voltmeter":
+        if kind == "ground":
             continue
+        # The load of an instrument is written as parts; what it shows has no card.
+        pairs, inner = getattr(part, "loads", ()), getattr(part, "drop", 0.0)
+        for k, (a, b) in enumerate(pairs):
+            if part.g_load:
+                card("R", f(1 / part.g_load), terminals=(a, b), label=f"{label}_load{k + 1}")
+            if part.c_load:
+                card("C", f(part.c_load), terminals=(a, b), label=f"{label}_input{k + 1}")
+        if kind in ("voltmeter", "oscilloscope", "bode_plotter"):
+            continue
+        if inner:
+            notes.append((part.path, f"is written without its inner resistance of {inner:g} ohm"))
         if kind == "resistor":
             card("R", f(p["resistance"]), *([f"TC={f(p['tc1'])},{f(p['tc2'])}"] if p["tc1"] or p["tc2"] else []))
         elif kind in ("capacitor", "inductor"):
@@ -479,10 +490,10 @@ def write(model):
             card("L", f(p["inductance_2"]), terminals=("p2", "n2"), label=label + "_2")
             a, b = (x.split()[0] for x in cards[-2:])
             cards.append(f"{_free('K' + label, taken)} {a} {b} {f(p['coupling'])}")
-        elif kind == "ammeter":
-            card("V", "0")
-        elif kind in ("voltage_source", "current_source"):
-            card("V" if kind[0] == "v" else "I", _wave_text(p, f))
+        elif kind in ("ammeter", "power_meter"):
+            card("V", "0", terminals=("p", "n"))
+        elif kind in ("voltage_source", "signal_generator", "current_source"):
+            card("I" if kind[0] == "c" else "V", _wave_text(p, f))
         elif kind == "vcvs":
             card("E", f(p["gain"]))
         elif kind == "vccs":

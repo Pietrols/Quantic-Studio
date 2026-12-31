@@ -22,7 +22,7 @@ from qe_circuit.waveforms import WaveformWriter
 
 from .devices import Device
 from .mixed import Mixed
-from .parts import Source, Voltmeter
+from .parts import Source
 from .solve import factor
 from .solve import operating_point as rest
 from .system import Now, System, short
@@ -75,8 +75,11 @@ class Probe:
         self.part = next((p for p in system.parts if p.path == path), None)
         if self.part is None:
             raise CircuitError("MISSING_LINK", f"There is no part {short(path)!r} to read", path, port, "record")
-        self.source = f"{path}.{port}"
-        if port in self.part.terminals:
+        self.source, self.shown = f"{path}.{port}", None
+        # What an instrument shows comes before its terminals: channel 1 is read against com, not against ground.
+        if port in getattr(self.part, "shows", ()) and hasattr(self.part, "reads"):
+            self.shown, self.unit = self.part.reads, self.part.shows[port]
+        elif port in self.part.terminals:
             self.node, self.unit = system.index[path][port], "V"
         elif port not in UNITS:
             raise CircuitError("MISSING_LINK", f"{short(path)} has no reading {port!r}; it has v, i, power and its terminals {', '.join(self.part.terminals)}", path, port, "record")
@@ -87,6 +90,8 @@ class Probe:
         if self.node is not None:
             return now.z[self.node]
         now.of(self.part)
+        if self.shown:
+            return self.shown(self.port, now)
         a, b = [*self.part.terminals, None][:2] if len(self.part.terminals) != 2 else tuple(self.part.terminals)
         if self.port == "power":
             return now.system.power(self.part, now)
@@ -151,16 +156,18 @@ class Bench:
             else:
                 signal = self.ir["signals"][r["signal"]]
                 rows += [Line(r, signal, k, signal["width"] > 1) for k in range(signal["width"])]
-        if rows:
-            return rows
-        for name, k in s.node.items():
+        plain = not rows
+        for name, k in s.node.items() if plain else ():
             if k < s.size:
                 rows.append(Probe(s, name, "node", f"v({short(name)})"))
+        known = {p.source for p in rows}
         for part in s.parts:
-            if part.type in ("voltage_source", "ammeter", "current_sensor"):
+            if plain and part.type in ("voltage_source", "signal_generator", "current_sensor"):
                 rows.append(Probe(s, part.path, "i", f"i({short(part.path)})"))
-            elif isinstance(part, Voltmeter):
-                rows.append(Probe(s, part.path, "v", f"v({short(part.path)})"))
+            # An instrument is always read, also beside a list of its own: that is what it was placed for.
+            for port in getattr(part, "shows", ()):
+                if f"{part.path}.{port}" not in known:
+                    rows.append(Probe(s, part.path, port, f"{short(part.path)}.{port}" if part.type == "oscilloscope" else f"{port}({short(part.path)})"))
         if len(rows) > 2000:
             raise CircuitError("TOO_MANY_SIGNALS", "The circuit has more than 2000 readings; choose some with 'record'", self.ir["model_id"], "record", "model")
         return rows
@@ -299,7 +306,7 @@ def operating_point(model, *, temperature=27.0):
     for part in b.system.parts:
         if hasattr(part, "readings"):
             readings[short(part.path)] = part.readings(now.of(part))
-    values = {"points": [{"label": p.label, "value": v, "unit": p.unit} for p, v in zip(b.probes, b.read(z, None, t, False), strict=True)], "devices": readings, "temperature_c": temperature}
+    values = {"points": [{"label": p.label, "source": p.source, "value": v, "unit": p.unit} for p, v in zip(b.probes, b.read(z, None, t, False), strict=True)], "devices": readings, "temperature_c": temperature}
     return record_result(model, "operating_point", "complete", b.remarks(z, None, t, False), ir=b.ir, values=values, solver={"method": "Newton", "way": how},
                          working=[*b.explain(z, None, t, after=False), b.balance(z, used, t)], fidelity=b.fidelity)
 
@@ -362,28 +369,40 @@ def _drive(system, only=None):
     return s[: system.size]
 
 
+def response(b):
+    """(answer, z, how) around the point of rest: answer(f) gives a table of complex readings, one row for each frequency in Hz."""
+    drive = _drive(b.system)
+    z, used, how = b.rest()
+    g, c, slopes = b.small(z, used)
+
+    def answer(f):
+        rows = []
+        for hz in f:
+            now, _ = _solve_small(b, g, c, slopes, 2 * math.pi * hz, drive)
+            rows.append([p(now) for p in b.probes])
+        return np.array(rows, dtype=complex)
+    return answer, z, how
+
+
+SMALL = "small signals: the curves of the parts are replaced by their slopes at rest"
+
+
 @guarded("ac")
 @takes(frequencies_hz="reals", temperature="number")
 def ac(model, frequencies_hz, *, temperature=27.0):
     """Amplitudes and phases for sources with `ac` set, in the linear circuit around the point of rest."""
     f = _points(frequencies_hz, "frequencies")
     b = Bench(model, temperature)
-    drive = _drive(b.system)
-    if not drive.any():
+    if not _drive(b.system).any():
         raise CircuitError("NO_DRIVE", "No source has an ac value, so every answer would be 0. Set ac = 1 on the input.", b.ir["model_id"], "ac", "model")
-    dropped = [p.label for p in b.probes if p.port == "power"]
-    b.probes = [p for p in b.probes if p.port != "power"]
+    dropped = [p.label for p in b.probes if p.unit == "W"]
+    b.probes = [p for p in b.probes if p.unit != "W"]
     message = f"{', '.join(dropped)}: power is a product and has no single amplitude at one frequency. Record v and i instead"
     if not b.probes:
         raise CircuitError("NO_READING", message, b.ir["model_id"], "record", "model")
     notes = [{"code": "NO_READING", "message": message, "severity": "warning", "element_ref": None}] if dropped else []
-    z, used, how = b.rest()
-    g, c, slopes = b.small(z, used)
-    rows = []
-    for hz in f:
-        now, _ = _solve_small(b, g, c, slopes, 2 * math.pi * hz, drive)
-        rows.append([p(now) for p in b.probes])
-    table = np.array(rows, dtype=complex)
+    answer, z, how = response(b)
+    table = answer(f)
     columns = []
     for j, p in enumerate(b.probes):
         with np.errstate(divide="ignore"):
@@ -393,7 +412,7 @@ def ac(model, frequencies_hz, *, temperature=27.0):
     first = {"title": f"f = {show(f[0])} Hz", "equation": "(G + j w C) z = -s", "substituted": f"w = 2 pi f = {show(2 * math.pi * f[0])} rad/s, {b.system.size} unknowns",
              "result": ", ".join(f"{p.label} = {abs(v):.6g} at {math.degrees(np.angle(v)):.4g} deg" for p, v in list(zip(b.probes, table[0], strict=True))[:6])}
     return record_result(model, "ac", "complete", notes, ir=b.ir, values=curves("frequency", "Hz", f, columns), solver={"method": "complex linear equations", "way": how, "points": len(f)},
-                         working=[*b.explain(z, after=False), first], fidelity=[*b.fidelity, *([] if b.system.linear else ["small signals: the curves of the parts are replaced by their slopes at rest"])])
+                         working=[*b.explain(z, after=False), first], fidelity=[*b.fidelity, *([] if b.system.linear else [SMALL])])
 
 
 @guarded("noise")

@@ -65,6 +65,7 @@ class Draft(Strict):
 class Start(Strict):
     circuit_id: str
     etag: str
+    study: Literal["transient", "operating_point", "ac"] = "transient"
 
 
 class Elements(Strict):
@@ -77,7 +78,7 @@ def execute(payload):
     def report(part):
         print(PROGRESS + json.dumps({"done": round(part * 100), "total": 100, "text": "simulated time"}), file=sys.stderr, flush=True)
 
-    result = run_circuit(payload["model"], payload["folder"], seconds=payload["seconds"], report=report)
+    result = run_circuit(payload["model"], payload["folder"], seconds=payload["seconds"], report=report, study=payload["study"])
     return {"result": result, "diagnostics": result["diagnostics"]}
 
 
@@ -94,7 +95,7 @@ class CircuitJob(Job):
 
     def names(self):
         name = self.payload["model"]["model_id"]
-        return f"circuit.{name}", "transient", input_hash(self.payload["model"])
+        return f"circuit.{name}", self.payload["study"], input_hash(self.payload["model"])
 
     def open(self):
         for folder in (self.case.parent, self.case):
@@ -249,7 +250,7 @@ def register(api, store, jobs, lock):
 
     @api.post("/projects/{project}/circuits/runs", status_code=202)
     def start(project: str, body: Start):
-        """Runs a saved circuit. The etag says which version the user sees; an older one is refused before any engine starts."""
+        """Runs a saved circuit: over time, at rest, or over frequency with its Bode plotters. The etag says which version the user sees; an older one is refused before any engine starts."""
         found = document(project)
         if found["etag"] != body.etag:
             raise fail(409, "STALE_REVISION", "circuits.json changed since it was opened; load it again and look at the circuit before it runs", body.circuit_id, "etag", "circuit")
@@ -260,7 +261,7 @@ def register(api, store, jobs, lock):
         problems = refusals(model)
         if problems:
             raise StoreError(422, problems)
-        return begin(CircuitJob(project, store.folder(project), {"model": model}, found["etag"], jobs.runner.timeout_s), body.circuit_id)
+        return begin(CircuitJob(project, store.folder(project), {"model": model, "study": body.study}, found["etag"], jobs.runner.timeout_s), body.circuit_id)
 
     @api.get("/projects/{project}/circuits/{identifier}/runs")
     def runs(project: str, identifier: str):
@@ -357,7 +358,7 @@ def register(api, store, jobs, lock):
         problems = refusals(model)
         if problems:
             raise StoreError(422, problems)
-        job = ReplayJob(project, store.folder(project), {"model": model}, run["envelope"]["model_revision"], jobs.runner.timeout_s, stored={"run_id": run_id, "waves": folder, "status": run["result"]["status"]})
+        job = ReplayJob(project, store.folder(project), {"model": model, "study": "transient"}, run["envelope"]["model_revision"], jobs.runner.timeout_s, stored={"run_id": run_id, "waves": folder, "status": run["result"]["status"]})
         return begin(job, identifier)
 
     @api.get("/projects/{project}/circuits/replay/{run_id}")

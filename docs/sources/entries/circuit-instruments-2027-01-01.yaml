@@ -1,0 +1,19 @@
+id: circuit-instruments-2027-01-01
+title: "Usual loads of measuring instruments"
+sources:
+  - citation: "Fluke 117 True-rms multimeter, users manual, input characteristics"
+    url: "https://www.manualslib.com/manual/451841/Fluke-117.html?page=25"
+    access: "Read as search extract: direct voltage more than 10 megohm and less than 100 pF; alternating voltage more than 5 megohm and less than 100 pF. Used: 10 megohm and 100 pF for the voltmeter."
+  - citation: "Fluke 115 True-rms multimeter, data sheet, burden voltage of the current input"
+    url: "https://atecorp.com/getmedia/2ec49eda-8150-411e-b888-f77ab7b0a86e/Fluke-115-Data-Sheet.pdf"
+    access: "Read as search extract: 37 mV per ampere, typical, for the 10 A input. Used: 0.037 ohm for the ammeter."
+  - citation: "Tektronix TBS1000C series, data sheet, vertical system"
+    url: "https://docs.rs-online.com/1919/A700000013163630.pdf"
+    access: "Read as search extract: input 1 megohm within 2 percent in parallel with 14 pF within 2 pF. Used for the oscilloscope and for the two inputs of the Bode plotter."
+  - citation: "Agilent (now Keysight) 33521A and 33522A function generators, data sheet, output characteristics"
+    url: "https://www.farnell.com/datasheets/1843841.pdf"
+    access: "Read as search extract: output impedance 50 ohm nominal. Used for the signal generator."
+accessed: 2026-12-31
+purpose: WP-6.26 virtual instruments
+terms: Single technical figures cited, no text, drawings or tables copied. The instruments here are models with usual values and stand for no product.
+evidence: packages/py/qe_circuit/tests/test_circuit_instruments.py; tests/integration/circuit/test_circuit_filter.py

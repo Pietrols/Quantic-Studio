@@ -287,6 +287,35 @@ def source_fields(unit):
             "ac": P(0.0, unit, help="Size in the frequency study"), "ac_phase": P(0.0, "rad")}
 
 
+# ---- the load of a meter --------------------------------------------------------------------------------------------------------------------
+# `typical` holds usual values of real instruments. An editor offers them; the parts themselves are ideal without them.
+# Voltmeter: 10 Mohm and at most 100 pF for direct voltage (Fluke 117, users manual, table 2, input characteristics).
+# Ammeter: 37 mV per ampere in the 10 A range (Fluke 115, data sheet, note on the burden voltage of the input).
+
+LOADING = P(True, kind="logical", help="Off: the instrument reads without touching the circuit")
+
+
+def load(part, *pairs):
+    """The pairs of terminals that carry the resistance and capacitance of an instrument."""
+    r = part.p["resistance"]
+    part.g_load = 1 / r if part.p["loading"] and math.isfinite(r) else 0.0
+    part.c_load = part.p["capacitance"] if part.p["loading"] else 0.0
+    part.loads = pairs
+    part.conducts = (*type(part).conducts, *(pairs if part.g_load else ()))
+
+
+def stamp_load(part, m):
+    for a, b in part.loads:
+        if part.g_load:
+            m.conductance(a, b, part.g_load)
+        if part.c_load:
+            m.capacitance(a, b, part.c_load)
+
+
+def load_current(part, now, a, b):
+    return part.g_load * now.v(a, b) + (part.c_load * now.rate(a, b) if part.c_load else 0.0)
+
+
 class Source(TwoTerminal):
     def check(self):
         self.shape_ = Shape(self.p, self.fail)
@@ -328,13 +357,21 @@ class CurrentSource(Source):
 
 @register
 class Ammeter(TwoTerminal):
-    type, title, equation = "ammeter", "Ammeter", "v = 0, i is read"
-    P = {}
+    type, title, equation = "ammeter", "Ammeter", "v = R i, i is read"
+    P = {"resistance": P(0.0, "ohm", low=0, help="Inner resistance; 0 is an ideal meter"), "loading": LOADING}
+    typical = {"resistance": 0.037}
     branches = ("i",)
-    conducts = fixes = (("p", "n"),)
+    conducts = (("p", "n"),)
+    shows = {"i": "A"}
+
+    def check(self):
+        self.drop = self.p["resistance"] if self.p["loading"] else 0.0
+        self.fixes = () if self.drop else (("p", "n"),)
 
     def stamp(self, m):
         m.branch("i", "p", "n")
+        if self.drop:
+            m.row("i", "i", -self.drop)
 
     def current(self, now):
         return now.x("i")
@@ -342,11 +379,19 @@ class Ammeter(TwoTerminal):
 
 @register
 class Voltmeter(TwoTerminal):
-    type, title, equation = "voltmeter", "Voltmeter", "i = 0, v is read"
-    P = {}
+    type, title, equation = "voltmeter", "Voltmeter", "i = v / R + C dv/dt, v is read"
+    P = {"resistance": P(math.inf, "ohm", above=0, help="Inner resistance; without a value the meter is ideal"), "capacitance": P(0.0, "farad", low=0), "loading": LOADING}
+    typical = {"resistance": 10e6, "capacitance": 100e-12}
+    shows = {"v": "V"}
+
+    def check(self):
+        load(self, ("p", "n"))
+
+    def stamp(self, m):
+        stamp_load(self, m)
 
     def current(self, now):
-        return 0.0
+        return load_current(self, now, "p", "n")
 
 
 # ---- controlled sources ------------------------------------------------------------------------------------------------------------------------

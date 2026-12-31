@@ -100,3 +100,24 @@
 .circuits .sheets .note { margin-left: 16px; }
 .circuit .part .solid { stroke-width: .8 !important; }
 .circuit .block.selected .part .solid { fill: var(--accent); }
+.circuit .reading { font: 700 12px var(--mono); paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; fill: var(--ink); }
+.circuit .reading.old { font-weight: 400; font-style: italic; fill: var(--muted); }
+.instruments { flex: 1; min-height: 0; overflow: auto; }
+.instruments .bar select { max-width: 380px; }
+.instruments .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; padding: 10px; align-items: start; }
+.instruments .card { border: 1px solid var(--line); background: var(--panel); padding: 8px 12px; min-width: 0; }
+.instruments .card.wide { grid-column: 1 / -1; }
+.instruments .card.old { border-style: dashed; }
+.instruments .card h2 { margin: 0; font-size: 14px; }
+.instruments .card .face { margin: 6px 0; font: 700 19px var(--mono); display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.instruments .card .of th { font-weight: 600; background: none; padding-top: 7px; }
+.instruments .card.old .face { font-weight: 400; font-style: italic; }
+.instruments .card th { font-weight: 400; text-align: left; }
+.instruments .card td { text-align: right; font-family: var(--mono); }
+.instruments .card table { min-width: 260px; }
+.instruments .notices { list-style: none; margin: 4px 10px; padding: 0; }
+.instruments .notices li { border-left: 3px solid var(--warning); padding-left: 8px; }
+.instruments .notices .error { border-color: var(--error); }
+.instruments .message { margin: 6px 10px; }
+.bode svg { display: block; cursor: crosshair; outline-offset: -2px; }
+.bode .time { width: 100px; }

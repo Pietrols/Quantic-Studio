@@ -70,6 +70,12 @@ export type Reading = {
   step: { final: number; overshoot_percent: number | null; peak: number | null; peak_time_s: number | null; rise_time_s: number | null; settling_time_s: number | null } | null;
   at: { t: number; before: number | null; after: number | null }[];
 };
+export type BodeCurve = { frequency_hz: number[]; decibel: number[]; phase_deg: number[] };
+/** What one instrument shows, as the engine read it. `rows` have their value as text already, so terminal and screen say the same. */
+export type Meter = {
+  element: string; type: string; title: string; state: "repeats" | "steady" | "moving" | "rest" | "frequency"; window_s: [number, number] | null; face: string[]; note: string;
+  rows: { name: string; of: string; value: number | null; unit: string; text: string }[]; curve?: BodeCurve; corners?: { side: "lower" | "upper"; frequency_hz: number; phase_deg: number }[];
+};
 export type BillRow = { quantity: number; names: string[]; title: string; type: string; value: string; name: string; tolerance: number; fields: string };
 export type Same = { same: boolean; differences: { where: string; stored: unknown; now: unknown }[] };
 export type CircuitRun = { envelope: Envelope; result: SimulationResultV1 | null; waveforms: { signals: { label: string; source: string; unit: string }[]; rows: number; status: string; start_s: number | null; stop_s: number | null } | null; freshness: "current" | "stale" };
@@ -123,7 +129,7 @@ const circuits = {
   bill: (model: CircuitModel) => call<{ parts: BillRow[] }>("/circuits/bill", "POST", { model }),
   billFile: async (model: CircuitModel) => (await send("/circuits/bill?format=csv", "POST", { model })).blob(),
   check: (name: string, data: CircuitsDoc) => call<{ circuits: { id: string; ports: Record<string, Record<string, CircuitPort[]>>; diagnostics: Diagnostic[] }[]; diagnostics: Diagnostic[] }>(`/projects/${p(name)}/circuits/check`, "POST", { data }),
-  run: (name: string, circuit_id: string, etag: string) => call<{ run_id: string }>(`/projects/${p(name)}/circuits/runs`, "POST", { circuit_id, etag }),
+  run: (name: string, circuit_id: string, etag: string, study = "transient") => call<{ run_id: string }>(`/projects/${p(name)}/circuits/runs`, "POST", { circuit_id, etag, study }),
   runs: (name: string, circuit: string) => call<{ runs: { envelope: Envelope; freshness: string }[] }>(runAt(name, circuit)),
   result: (name: string, circuit: string, run: string) => call<CircuitRun>(runAt(name, circuit, run)),
   model: (name: string, circuit: string, run: string) => call<{ model: CircuitModel }>(`${runAt(name, circuit, run)}/model`),

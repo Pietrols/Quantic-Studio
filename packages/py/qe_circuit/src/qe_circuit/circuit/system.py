@@ -299,13 +299,13 @@ class System:
                 a = root[a]
             return a
         chain = {}
-        for part, a, b in [*closed, *((p, "p", "n") for p in self.parts if p.type == "ammeter")]:
+        for part, a, b in [*closed, *((p, "p", "n") for p in self.parts if p.type in ("ammeter", "power_meter") and p.fixes)]:
             a, b = self.index[part.path][a], self.index[part.path][b]
             root[find(a)] = find(b)
             chain.setdefault(a, []).append((b, (part, True)))
             chain.setdefault(b, []).append((a, (part, False)))
         for part in self.parts:
-            if part.type in ("voltage_source", "controlled_voltage"):
+            if part.type in ("voltage_source", "controlled_voltage") or (part.type == "signal_generator" and part.fixes):
                 a, b = self.index[part.path]["p"], self.index[part.path]["n"]
                 if a != b and find(a) == find(b):
                     return part, _path(chain, a, b)

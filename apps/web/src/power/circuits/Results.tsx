@@ -5,15 +5,14 @@ import { bench, describe } from "../store";
 import type { Model } from "./model";
 import { Scope, look, pngOf, svgText, type Curve } from "./Scope";
 import { modelDifferences, reading, shifted, timeText, usualAxes, zoomed, type Range } from "./scope";
-import { circ, outcome, useCircuits, type Listed, type Shown } from "./store";
+import { circ, outcome, useCircuits, when, type Listed, type Shown } from "./store";
 
 type FileKind = "pdf" | "md" | "csv" | "svg" | "png";
-const when = (id: string) => { const m = /(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/.exec(id); return m ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)).toLocaleString("en-GB") : id; };
 const messages = (e: unknown) => (e instanceof ApiError ? e.diagnostics.map(describe).join("; ") : (e as Error).message);
 const text = (r: Listed) => `${when(r.envelope.run_id)}, ${outcome(r.envelope)}${circ.fresh(circ.id, r.envelope.run_id) ? "" : ", older inputs"}`;
 
 export function Results() {
-  const { state } = useCircuits(), id = circ.id, runs = state.runs[id] ?? [], { shown, beside } = state;
+  const { state } = useCircuits(), id = circ.id, runs = (state.runs[id] ?? []).filter((r) => r.envelope.command_id === "transient"), { shown, beside } = state;
   useEffect(() => { void circ.refreshRuns(id); }, [id, bench.state.saved?.circuits]);
   // The newest run with waveforms opens by itself.
   useEffect(() => { const first = runs.find((r) => r.envelope.lifecycle === "completed"); if (!shown && first) void circ.show(first.envelope.run_id); }, [runs, shown?.run.envelope.run_id]);

@@ -4,7 +4,7 @@ import { api, type BillRow, type Diagnostic } from "../api";
 import { Modal, Tabs } from "../dialogs/Modal";
 import { describe } from "../store";
 import { boxSides } from "./parts";
-import { ID, NAME, SYMBOLS, endKey, groups, labelled, nodeAt, numbered, sheetOf, limitFault, limitsText, parseValue, systemOf, valueText, words, type Element, type End, type Field, type Parameter, type Port, type PortKind, type Solver, type Value } from "./model";
+import { ID, NAME, SYMBOLS, endKey, engineering, groups, labelled, nodeAt, numbered, sheetOf, limitFault, limitsText, parseValue, systemOf, valueText, words, type Element, type End, type Field, type Parameter, type Port, type PortKind, type Solver, type Value } from "./model";
 import { circ, useCircuits } from "./store";
 
 const close = () => circ.set({ dialog: null });
@@ -100,11 +100,11 @@ function BillDialog() {
     <p className="note">Ground, meters and parts that exist only in the calculation are left out.</p></Modal>;
 }
 
-function FieldBox({ field, value, fault, first, onChange }: { field: Field; value: Value | undefined; fault: string | null | undefined; first?: boolean; onChange: (v: Value | undefined) => void }) {
+function FieldBox({ field, value, fault, first, typical, onChange }: { field: Field; value: Value | undefined; fault: string | null | undefined; first?: boolean; typical?: number | undefined; onChange: (v: Value | undefined) => void }) {
   const [text, setText] = useState(valueText(value)), sent = useRef(value);
   useEffect(() => { if (value !== sent.current) { sent.current = value; setText(valueText(value)); } }, [value]);
   const put = (next: string) => { setText(next); const v = next === valueText(value) ? value : parseValue(field, next); sent.current = v; onChange(v); };
-  const usual = field.default_text ?? valueText(field.default), hint = [field.help, limitsText(field)].filter(Boolean).join(". ");
+  const usual = field.default_text ?? valueText(field.default), hint = [field.help, typical === undefined ? "" : `A real instrument: ${engineering(typical, field.unit)}`, limitsText(field)].filter(Boolean).join(". ");
   return <Box label={`${words(field.name)}${field.required ? " *" : ""}`} unit={unitText(field.unit)} fault={fault} hint={hint} first={first ?? false}>{(p) => field.kind === "choice" || field.kind === "logical"
     ? <select {...p} aria-required={field.required} value={text} onChange={(e) => put(e.target.value)}><option value="">{field.required ? "Choose" : `Usual: ${usual}`}</option>{(field.choices ?? ["true", "false"]).map((o) => <option key={o} value={o}>{o.replaceAll("_", " ")}</option>)}</select>
     : <input {...p} aria-required={field.required} type="text" spellCheck={false} value={text} placeholder={usual} onChange={(e) => put(e.target.value)} />}</Box>;
@@ -121,7 +121,7 @@ function ElementDialog({ element, field }: { element: Element; field?: string | 
   const faultOf = (f: Field) => limitFault(f, row.parameters?.[f.name]) ?? (JSON.stringify(row.parameters?.[f.name]) === JSON.stringify(element.parameters?.[f.name]) ? older.find((p) => p.field === f.name)?.message : null);
   // Many fields: those that are used come first, the others wait in a fold.
   const [near] = useState(() => (fields.length <= 9 ? fields : fields.filter((f, k) => k < 6 || f.required || element.parameters?.[f.name] !== undefined || f.name === field))), far = fields.filter((f) => !near.includes(f));
-  const box = (f: Field) => <FieldBox key={f.name}field={f} value={row.parameters?.[f.name]} fault={faultOf(f)} first={f.name === start} onChange={(v) => { const { [f.name]: _, ...rest } = row.parameters ?? {}; set({ ...row, parameters: v === undefined ? rest : Object.fromEntries([...fields.map((x) => x.name), ...Object.keys(rest)].flatMap((n) => (n === f.name ? [[n, v]] : n in rest ? [[n, rest[n]!]] : []))) }); }} />;
+  const box = (f: Field) => <FieldBox key={f.name} field={f} value={row.parameters?.[f.name]} fault={faultOf(f)} first={f.name === start} typical={kind.typical?.[f.name]} onChange={(v) => { const { [f.name]: _, ...rest } = row.parameters ?? {}; set({ ...row, parameters: v === undefined ? rest : Object.fromEntries([...fields.map((x) => x.name), ...Object.keys(rest)].flatMap((n) => (n === f.name ? [[n, v]] : n in rest ? [[n, rest[n]!]] : []))) }); }} />;
   const read = (): Element | null => {
     try {
       const v = JSON.parse(json) as Element;

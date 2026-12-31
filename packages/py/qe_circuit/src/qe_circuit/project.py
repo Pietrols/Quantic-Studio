@@ -14,9 +14,13 @@ import numpy as np
 from qe_core import Diagnostic
 from qe_core.simulation import fingerprint, validate_diagram, validate_model
 
-from . import library  # noqa: F401  (fills the registry)
+from . import (
+    library,  # noqa: F401  (fills the registry)
+    meters,
+)
 from .catalogue import ports_of
-from .compile import ModelFault, compile_model, describe
+from .circuit import studies
+from .compile import ModelFault, compile_model, describe, make_part
 from .errors import CircuitError
 from .measure import crossing_time, effective, step_info, summary, value_at
 from .rules import bill, rules, structure
@@ -129,8 +133,22 @@ def input_hash(model):
     return fingerprint(model)
 
 
-def run_circuit(model, folder, *, seconds=None, report=None):
-    """A transient run into `folder`. It ends by itself, with what it has, before `seconds` are over or the waveforms grow beyond a gigabyte."""
+STUDIES = {"transient": "over time", "operating_point": "at rest", "ac": "over frequency"}
+
+
+def run_circuit(model, folder, *, seconds=None, report=None, study="transient"):
+    """One study of STUDIES, with the readings of the instruments in values.instruments.
+
+    A run over time writes its waveforms into `folder`. It ends by itself, with what it has, before `seconds` are over or the waveforms
+    grow beyond a gigabyte. The other two have no waveforms.
+    """
+    if study == "ac":
+        return meters.bode(model)
+    if study == "operating_point":
+        result = studies.operating_point(model)
+        if result["status"] == "complete":
+            result["values"]["instruments"] = meters.at_rest(_parts(model), result["values"]["points"])
+        return result
     folder, begin, why = Path(folder), time.monotonic(), []
 
     def progress(part):
@@ -146,7 +164,15 @@ def run_circuit(model, folder, *, seconds=None, report=None):
     if why:
         code, message = why[0]
         result["diagnostics"].append({"code": code, "message": message, "severity": "warning", "element_ref": {"element_type": "solver", "element_id": result["model_id"], "field": "stop_s"}})
+    if result["waveforms"]:
+        found = meters.over_time(_parts(model), WaveformReader(folder / NAME))
+        if found:
+            result["values"] = (result.get("values") or {}) | {"instruments": found}
     return result
+
+
+def _parts(model):
+    return [make_part(p) for p in compile_model(model)["parts"]]
 
 
 # ---- looking into stored waveforms -------------------------------------------------------------------------------------------------------
@@ -280,4 +306,4 @@ def differences(a, b, most=20):
     return out
 
 
-__all__ = ["ENGINE", "NAME", "CircuitError", "WaveformError", "bill_of_materials", "blocks", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "parse_goals", "readings", "record", "refusals", "rows", "run_circuit", "validate_document", "view"]
+__all__ = ["ENGINE", "NAME", "CircuitError", "WaveformError", "bill_of_materials", "blocks", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "STUDIES", "parse_goals", "readings", "record", "refusals", "rows", "run_circuit", "validate_document", "view"]

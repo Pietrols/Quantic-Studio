@@ -21,7 +21,7 @@ export type Port = { id: string; kind: PortKind; way?: "out" };
 export type FieldKind = "real" | "integer" | "logical" | "vector" | "matrix" | "choice" | "text" | "time" | "any";
 export type Field = { name: string; unit: string; kind: FieldKind; required: boolean; help: string; default?: unknown; default_text?: string; low?: number; high?: number; above?: number; below?: number; choices?: string[] };
 /** One row of the engine's catalogue. `shaped` says that the ports follow from the fields. */
-export type Kind = { type: string; title: string; group: string; signal: boolean; ports: Port[]; shaped: boolean; fields: Field[]; equation: string; fidelity: string };
+export type Kind = { type: string; title: string; group: string; signal: boolean; ports: Port[]; shaped: boolean; fields: Field[]; equation: string; fidelity: string; typical?: Record<string, number> };
 
 export const EMPTY_CIRCUITS: CircuitsDoc = { schema_version: "1.0.0", circuits: [] };
 export const ID = /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,119}$/, NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
@@ -259,6 +259,8 @@ export function engineering(value: number, unit = "1"): string {
 }
 /** Fields that say what a part is, in the order in which they are looked for. */
 const MAIN = ["resistance", "capacitance", "inductance", "voltage", "ratio", "gain", "transconductance", "transresistance", "frequency"];
+/** Parts that only read. What stands beside them on the sheet is the reading, and not their inner resistance. */
+export const METERS = new Set(["voltmeter", "ammeter", "oscilloscope", "power_meter", "bode_plotter"]);
 /** The line under the name of a part: its value, or the name of its type. */
 export function valueLine(e: Element, fields: Field[]): string {
   const p = e.parameters ?? {}, shown = (name: string) => { const v = p[name], unit = fields.find((f) => f.name === name)?.unit; return typeof v === "number" ? engineering(v, unit) : valueText(v); };
@@ -266,7 +268,8 @@ export function valueLine(e: Element, fields: Field[]): string {
     const shape = typeof p.shape === "string" && p.shape !== "constant" ? p.shape : "";
     return shape ? [shape, ...["amplitude", "low", "high", "frequency"].filter((k) => p[k] !== undefined).map(shown)].join(" ") : p.dc !== undefined ? shown("dc") : p.ac !== undefined ? `ac ${shown("ac")}` : "";
   }
-  const main = MAIN.find((k) => p[k] !== undefined && !["bjt", "mosfet", "diode", "opamp"].includes(e.type));
+  if (e.type === "signal_generator") return p.shape === undefined || p.shape === "constant" ? shown("dc") : [p.shape, ...["amplitude", "low", "high", "frequency"].filter((k) => p[k] !== undefined).map(shown)].join(" ");
+  const main = MAIN.find((k) => p[k] !== undefined && !METERS.has(e.type) && !["bjt", "mosfet", "diode", "opamp"].includes(e.type));
   return e.name || (main ? shown(main) : "");
 }
 

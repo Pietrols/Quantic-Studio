@@ -45,7 +45,7 @@ A number that is shown as a reading is never taken from the view.
 
 ## 5. Terminal and report (WP-6.09)
 
-`qe circuit check FOLDER` and `qe circuit run FOLDER --circuit ID --goal SIGNAL=VALUE --band 0.02 --report-format pdf --out DIR` use the functions of the service. The output folder gets `results.json`, `model.json`, the waveforms, `report.md` and `report.pdf`. An earlier record there is replaced only by a new complete one. Exit codes: 0 reached the stop time, 1 ended before it, 2 refused.
+`qe circuit check FOLDER` and `qe circuit run FOLDER --circuit ID --study transient --goal SIGNAL=VALUE --band 0.02 --report-format pdf --out DIR` use the functions of the service. The output folder gets `results.json`, `model.json`, the waveforms, `report.md` and `report.pdf`. An earlier record there is replaced only by a new complete one. Exit codes: 0 reached the stop time, 1 ended before it, 2 refused. The studies `operating_point` and `ac` are described in `instruments.md`; they write no waveforms and no report.
 
 The report is presentation only: `qe_report/circuit.py` gets numbers from `qe_circuit.project.record` and calculates none but the edges of the settling band.
 
