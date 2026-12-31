@@ -3,7 +3,7 @@ import { CLASSES, classOf, find, terminalsOf } from "../model";
 import { bench, useBench } from "../store";
 import { boxLines, format, usePreferences } from "../preferences";
 import { barsOf, boundsOf, reach, routesOf, snap, type Diagram as Drawing, type Point, type Sym } from "./layout";
-import { around, besideBar, besideSymbol, besideWire, factorOf, folded, legible, LINE, PAD, place, type Ask, type Rect } from "./labels";
+import { around, besideBar, besideSymbol, besideWire, factorOf, folded, legible, LINE, PAD, place, type Ask, type Part, type Rect } from "./labels";
 import { SYMBOLS } from "./symbols";
 
 type Drag = { kind: "move"; start: Point; dx: number; dy: number } | { kind: "box"; start: Point; end: Point } | { kind: "pan"; start: Point; view: Box } | { kind: "resize"; sym: Sym; half: number } | null;
@@ -151,15 +151,15 @@ export function Diagram() {
   }), [symbols, network, scenario, results, stale]);
   const labels = useMemo(() => {
     const all = (chosen: string[]) => {
-      const solid: Rect[] = [], asks: Ask[] = [];
+      const solid: Part[] = [], asks: Ask[] = [];
       const ends = new Map<string, number>(); // wires on one side of a symbol
       for (const { sym, kind, row, out, isOpen, over, half } of rows) {
-        solid.push(half ? { x: sym.x - half, y: sym.y - 4, w: 2 * half, h: 8 } : { x: sym.x - 14, y: sym.y - 22, w: 28, h: 44 });
+        solid.push({ owner: sym.id, ...(half ? { x: sym.x - half, y: sym.y - 4, w: 2 * half, h: 8 } : { x: sym.x - 14, y: sym.y - 22, w: 28, h: 44 }) });
         const note = [half ? `${row.nominal_kv} kV` : "", out ? "out of service" : isOpen ? "open" : ""].filter(Boolean), title = `${over ? "! " : ""}${row.name}`;
         asks.push({ id: `n:${sym.id}`, rank: half ? 0 : 1, variants: folded(title).map((lines) => [...lines, ...note]), places: half ? besideBar(sym, half, "left") : besideSymbol(sym), glyph: 6.3, always: true });
         if (!readable) continue;
         const important = chosen.includes(row.id) || over ? 0 : 1;
-        const values = (id: string, rank: number, lines: string[], places: Ask["places"], offWires = false) => { if (lines.length) asks.push({ id: `v:${sym.id}:${id}`, rank, variants: lines.map((_, n) => lines.slice(0, lines.length - n)), places, glyph: 6.1, offWires }); };
+        const values = (id: string, rank: number, lines: string[], places: Ask["places"], named = true) => { if (lines.length) asks.push({ id: `v:${sym.id}:${id}`, owner: sym.id, rank, variants: lines.map((_, n) => lines.slice(0, lines.length - n)), places, glyph: 6.1, named: named ? `${row.name}: ${lines[0]}` : undefined }); };
         if (kind === "terminals") {
           const t = byTerminal.get(row.id), fault = faults.get(row.id);
           if (fault) values("f", 2 + important, fault.status === "solved" ? [`Ik ${format(fault.ik_ka, 3)} kA`, ...(shown!.result!.fault_type.endsWith("earth") ? [`3I0 ${format(fault.ik_earth_ka, 3)} kA`] : []), ...(fault.iec ? [`ip ${format(fault.iec.ip_ka, 3)} kA`] : [])] : ["no source"], besideBar(sym, half, "right"));
@@ -169,14 +169,15 @@ export function Diagram() {
           const data = classOf(kind).sides.length > 1 ? byBranch.get(row.id)?.sides.find((x: any) => x.side === wire.side) : null, part = into.get(`${row.id}|${wire.side}`);
           const number = ends.get(sym.id) ?? 0, beside = besideWire(wire.port, wire.up, Math.abs(wire.points[1]!.y - wire.port.y));
           ends.set(sym.id, number + 1);
-          if (part) values(`f${wire.side}`, 2, [`I ${format(Math.max(part.i_a.magnitude, part.i_b.magnitude, part.i_c.magnitude), 3)} kA`], beside, true);
+          if (part) values(`f${wire.side}`, 2, [`I ${format(Math.max(part.i_a.magnitude, part.i_b.magnitude, part.i_c.magnitude), 3)} kA`], beside, false);
+          // A branch has a value at each end, so its name would not say which end is meant: without a clear place it is left out.
           // The far end of a branch has nearly the same values, so it is the first to go when the drawing is small.
-          if (data) values(wire.side, important ? 4 + number : 2, boxLines(data, preferences.side, preferences.decimals), beside, true);
+          if (data) values(wire.side, important ? 4 + number : 2, boxLines(data, preferences.side, preferences.decimals), beside, false);
           const source = classOf(kind).sides.length === 1 ? bySource.get(row[wire.side].terminal) : null;
           if (source && "control" in row && row.control !== "pq") values(wire.side, 3 + important, [`P ${format(source.p_mw, preferences.decimals)} MW`, `Q ${format(source.q_mvar, preferences.decimals)} Mvar`], besideSymbol(sym));
         }
       }
-      return place(asks, solid, [...routes.values()].flatMap((wires) => wires.map((w) => w.points)), k, boundsOf(diagram, k));
+      return place(asks, solid, [...routes].flatMap(([owner, wires]) => wires.map((w) => ({ owner, points: w.points }))), k, boundsOf(diagram, k));
     };
     // Choosing an element only moves labels when some are hidden: then its own values come first.
     const plain = all([]);
