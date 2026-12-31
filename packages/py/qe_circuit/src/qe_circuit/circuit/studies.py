@@ -305,7 +305,12 @@ def ac(model, frequencies_hz, *, temperature=27.0):
     drive = _drive(b.system)
     if not drive.any():
         raise CircuitError("NO_DRIVE", "No source has an ac value, so every answer would be 0. Set ac = 1 on the input.", b.ir["model_id"], "ac", "model")
+    dropped = [p.label for p in b.probes if p.port == "power"]
     b.probes = [p for p in b.probes if p.port != "power"]
+    message = f"{', '.join(dropped)}: power is a product and has no single amplitude at one frequency. Record v and i instead"
+    if not b.probes:
+        raise CircuitError("NO_READING", message, b.ir["model_id"], "record", "model")
+    notes = [{"code": "NO_READING", "message": message, "severity": "warning", "element_ref": None}] if dropped else []
     z, used, how = b.rest()
     g, c, slopes = b.small(z, used)
     rows = []
@@ -321,7 +326,7 @@ def ac(model, frequencies_hz, *, temperature=27.0):
                         "decibel": [v if math.isfinite(v) else None for v in size.tolist()], "phase_deg": np.degrees(np.unwrap(np.angle(table[:, j]))).tolist()})
     first = {"title": f"f = {show(f[0])} Hz", "equation": "(G + j w C) z = -s", "substituted": f"w = 2 pi f = {show(2 * math.pi * f[0])} rad/s, {b.system.size} unknowns",
              "result": ", ".join(f"{p.label} = {abs(v):.6g} at {math.degrees(np.angle(v)):.4g} deg" for p, v in list(zip(b.probes, table[0], strict=True))[:6])}
-    return record_result(model, "ac", "complete", [], ir=b.ir, values=curves("frequency", "Hz", f, columns), solver={"method": "complex linear equations", "way": how, "points": len(f)},
+    return record_result(model, "ac", "complete", notes, ir=b.ir, values=curves("frequency", "Hz", f, columns), solver={"method": "complex linear equations", "way": how, "points": len(f)},
                          working=[*b.explain(z, after=False), first], fidelity=[*b.fidelity, *([] if b.system.linear else ["small signals: the curves of the parts are replaced by their slopes at rest"])])
 
 

@@ -281,3 +281,10 @@ def test_a_folder_with_a_run_is_not_replaced(tmp_path):
     m = circuit([V(dc=1), R("R", 1), G], ["V.p R.p", "V.n R.n g.t"])
     assert studies.transient(m, tmp_path)["status"] == "complete"
     assert studies.transient(m, tmp_path)["diagnostics"][0]["code"] == "RESULT_EXISTS"
+
+
+def test_a_power_reading_in_the_frequency_study_is_not_dropped_silently():
+    parts, nodes = [V(ac=1), R("R", 1), G], ["V.p R.p", "V.n R.n g.t"]
+    r = studies.ac(circuit(parts, nodes, "R.power R.v"), [1])
+    assert r["status"] == "complete" and "R.power" in r["diagnostics"][0]["message"] and [c["label"] for c in r["values"]["curves"]] == ["R.v"]
+    assert studies.ac(circuit(parts, nodes, "R.power"), [1])["diagnostics"][0]["code"] == "NO_READING"
