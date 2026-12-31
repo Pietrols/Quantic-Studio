@@ -67,7 +67,7 @@ def empty_network(name, frequency_hz):
 def study_of(command):
     """The plant studies name themselves; each older command has one field that no other has."""
     if "study" in command:
-        return command["study"] if command["study"] in PLANT_STUDIES else "plant"
+        return command["study"] if isinstance(command["study"], str) and command["study"] in PLANT_STUDIES else "plant"
     return "contingency" if "load_flow" in command else "short_circuit" if "fault_type" in command else "load_flow"
 
 
@@ -84,7 +84,7 @@ def validate_studies(studies, network):
     errors = []
     for command in studies["commands"]:
         errors += CHECKS[study_of(command)](command, network)
-    known = {row.get("id") for row in studies["commands"]}
+    known = {row["id"] for row in studies["commands"] if isinstance(row.get("id"), str)}
     for case in studies["cases"]:
         problems = validate_study(case, "case", network)
         errors += problems

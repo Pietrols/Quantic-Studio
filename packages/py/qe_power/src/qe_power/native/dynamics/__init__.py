@@ -38,6 +38,8 @@ from .setup import machines_at_start
 
 PULL_OUT = math.pi  # two machines more than 180 degrees apart are out of step
 POINTS = 400
+EFFORT = 150_000  # slopes per study; an ordinary study needs some thousands, and this many take about a minute
+PACE = 2000  # after this many slopes it is judged whether the integrator can arrive
 ASSUMPTIONS = [
     "Classical model: constant voltage behind the transient reactance and constant turbine power. It covers the first swing, about one second, not the slow damping afterwards",
     "Voltage regulators and governors are left out. Fast regulators usually help the first swing",
@@ -104,6 +106,10 @@ def _groups(snapshot, machines):
     return groups
 
 
+class _Stuck(Exception):
+    """The integrator makes steps so small that it would never arrive."""
+
+
 class _Swing:
     METHOD = {"method": "DOP853", "rtol": 1e-9, "atol": 1e-10}
 
@@ -115,6 +121,7 @@ class _Swing:
         self.moving = np.array([j for j, m in enumerate(machines) if m["h"] is not None], dtype=int)
         self.h = np.array([machines[j]["h"] for j in self.moving])
         self.d = np.array([machines[j]["d"] for j in self.moving])
+        self.effort = 0
 
     def begin(self):
         return np.r_[self.start[self.moving], np.zeros(len(self.moving))]
@@ -136,6 +143,22 @@ class _Swing:
             return np.r_[self.w0 * state[n:], (self.pm[self.moving] - power - self.d * state[n:]) / (2 * self.h)]
         return slope
 
+    def counted(self, slope, phase, begin, end):
+        """The slope, until the study has cost more than it may. Without this the time limit of the service ends it without a reason."""
+        last = [begin, self.effort]
+
+        def count(t, state):
+            self.effort += 1
+            if self.effort - last[1] == PACE:
+                if "instead" in self.METHOD and PACE * (end - begin) > EFFORT * (t - last[0]):
+                    raise _Stuck
+                last[:] = t, self.effort
+            if self.effort > EFFORT:
+                raise StudyError(f"The simulation was stopped {phase}, at {t:.4f} s of {end:.4f} s, after {EFFORT:,} steps of calculation, so nothing is known about stability. "
+                                 "A control that is much faster than the machine and has a high gain does this. Check its time constants, shorten the study, or switch the search for the critical time off")
+            return slope(t, state)
+        return count
+
     def spread(self, angles, groups):
         """Largest angle between two machines that are still connected."""
         return max((np.ptp(angles[g], axis=0) for g in groups if len(g) > 1), key=np.max, default=np.zeros(angles.shape[1:]))
@@ -152,7 +175,16 @@ class _Swing:
         whole = [list(range(len(self.machines)))]
         for phase, network, groups, begin, end in (("during the fault", self.during, whole, 0.0, clearing), ("after clearing", self.after, self.groups, clearing, clearing + duration)):
             wanted = np.linspace(begin, end, max(2, int(points * (end - begin) / (clearing + duration)) + 2)) if points else None
-            part = solve_ivp(self._slope(network), (begin, end), state, **self.METHOD, t_eval=wanted, events=lost(groups))
+
+            def integrate(phase=phase, network=network, groups=groups, begin=begin, end=end, state=state, wanted=wanted):
+                method = {k: v for k, v in self.METHOD.items() if k != "instead"}
+                return solve_ivp(self.counted(self._slope(network), phase, begin, end), (begin, end), state, **method, t_eval=wanted, events=lost(groups))
+
+            try:
+                part = integrate()
+            except _Stuck:
+                self.METHOD = self.METHOD["instead"]  # for the rest of this study, so the search does not meet it again each time
+                part = integrate()
             # SciPy can return empty Python lists, not arrays, if the first step fails with t_eval.
             t, y = np.asarray(part.t), np.asarray(part.y)
             usable = t.ndim == 1 and t.size > 0 and y.shape == (len(state), t.size)
@@ -173,7 +205,10 @@ class _Swing:
 class _Motion(_Swing):
     """The same run with rotor circuits and controls in some of the machines."""
 
-    METHOD = {"method": "LSODA", "rtol": 1e-7, "atol": 1e-8}  # regulators are a thousand times faster than rotors
+    # Regulators are a thousand times faster than rotors. When a regulator with a short time constant reaches its limit, LSODA can
+    # keep the tiny step it chose there and never arrive. Radau does not. At these tolerances its angles agree with DOP853 at 1e-9 to
+    # six digits, for about twice the work.
+    METHOD = {"method": "LSODA", "rtol": 1e-7, "atol": 1e-8, "instead": {"method": "Radau", "rtol": 1e-6, "atol": 1e-7}}
 
     def __init__(self, machines, during, after, groups, w0, before, voltage):
         super().__init__([m | {"h": m["h"] if m["rotor"] is None else None} for m in machines], during, after, groups, w0)
@@ -228,6 +263,8 @@ class _Motion(_Swing):
         state, slope = self.begin(), self._slope(self.before)
         step = 1e-6 * np.maximum(1, np.abs(state))
         a = np.array([(slope(0, state + e) - slope(0, state - e)) / (2 * h) for e, h in zip(np.diag(step), step, strict=True)]).T
+        if not np.all(np.isfinite(a)):
+            raise StudyError("The oscillations of the plant cannot be found, because a machine or control constant takes the numbers out of range")
         return np.linalg.eigvals(a)
 
 

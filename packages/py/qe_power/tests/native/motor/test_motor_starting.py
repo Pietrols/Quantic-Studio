@@ -149,3 +149,9 @@ def test_each_starter_asks_for_its_own_data():
     assert validate_plant_command(command(starter="star_delta"))
     assert validate_plant_command(command(starter="autotransformer", changeover_speed_percent=80))
     assert validate_plant_command(command(reactor_ohm=2))
+
+
+def test_a_breakdown_torque_beside_a_jump_is_refused_by_name():
+    """The search found a sign change where no motor exists, and the study then ended without a reason."""
+    result, notes = run_plant_study(plant(), command(breakdown_torque_percent=2, load_exponent=0))
+    assert result is None and [d.code for d in notes] == ["STUDY_REFUSED"] and "breakdown torque of 2 %" in notes[0].message

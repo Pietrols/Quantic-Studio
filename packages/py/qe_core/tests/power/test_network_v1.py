@@ -52,3 +52,10 @@ def test_every_missing_field_is_named():
     network["loads"] = [{"id": "new", "name": "new", "bus": {"terminal": "t1"}}]
     fields = {error.element_ref["field"] for error in validate_network_v1(network)}
     assert fields == {"loads.p_mw", "loads.q_mvar", "loads.model"}
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 10 ** 400])
+def test_numbers_that_no_calculation_can_hold_are_named(value):
+    doc = json.loads(Path("examples/power_v1/network.json").read_text())
+    doc["loads"][0]["p_mw"] = value
+    assert "NONFINITE" in {e.code for e in validate_network_v1(doc)}
