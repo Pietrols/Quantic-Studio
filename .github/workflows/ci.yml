@@ -42,7 +42,8 @@ jobs:
           PYTHONPATH: tools:tools/check_plan
       - name: Workspace tests
         if: ${{ !cancelled() }}
-        run: uv run pytest
+        # One process per core. Each test file stays in one process, because its tests share prepared data.
+        run: uv run pytest -n auto --dist loadfile --durations=15
 
   # Separate from the tests, so a branch that mixes work packages fails here and nowhere else.
   ownership:

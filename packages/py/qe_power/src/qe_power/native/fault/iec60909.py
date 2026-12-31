@@ -15,6 +15,7 @@ from copy import deepcopy
 from qe_core.validation import diagnostic
 
 from qe_power.native.core.equipment import flat, nameplate_impedance, need
+from qe_power.native.guard import above
 
 EQUIVALENT_FREQUENCY = 0.4  # 20 Hz at 50 Hz and 24 Hz at 60 Hz, Kasikci p. 99
 # (constant, slope, exponent) of mu = a + b exp(-c I/Ir), Kasikci p. 100 and Das eq. 8.22.
@@ -243,7 +244,7 @@ def rating_checks(model, command, faults):
         def compare(check, duty, rating, note=""):
             place, value = max(((f["terminal_id"], duty(f)) for f in places), key=lambda v: v[1])
             rows.append({"element_id": switch["id"], "terminal_id": place, "check": check, "duty_ka": value, "rating_ka": rating,
-                         "used_percent": 100 * value / rating, "sufficient": value <= rating, "note": note})
+                         "used_percent": 100 * value / rating, "sufficient": not above(value, rating), "note": note})
 
         if switch.get("rated_making_ka"):
             compare("making", lambda f: f["iec"]["ip_ka"], switch["rated_making_ka"], "peak current ip")

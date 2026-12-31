@@ -17,6 +17,13 @@ class ImportProblem(ValueError):
     """The file cannot be read; the message names the line."""
 
 
+def whole_number(value, what):
+    """A number that counts or names something. Files can hold 1e400, NaN and 1.5 there."""
+    if not math.isfinite(value) or value != int(value):
+        raise ImportProblem(f"{what} should be a whole number, not {value}")
+    return int(value)
+
+
 def refuse(message):
     return Outcome(diagnostics=[diagnostic("IMPORT_FAILED", message, "file", "file", "content")])
 

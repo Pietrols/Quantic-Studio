@@ -6,7 +6,7 @@ in later statements is refused, because the numbers in the text are then not tho
 import math
 import re
 
-from qe_power.io.build import Builder, ImportProblem
+from qe_power.io.build import Builder, ImportProblem, whole_number
 
 NEEDED = {"bus": 13, "gen": 10, "branch": 11}
 MATRIX = re.compile(r"^[ \t]*(?:mpc[ \t]*\.[ \t]*)?(\w+)\s*=\s*\[", re.MULTILINE)
@@ -91,7 +91,7 @@ def read_matpower(text, name, frequency_hz=50):
     build.note("ASSUMED", f"MATPOWER cases have no frequency; {frequency_hz} Hz is used")
     kinds = {}
     for row in case["bus"]:
-        number, kind = int(row[0]), int(row[1])
+        number, kind = whole_number(row[0], "A bus number"), whole_number(row[1], "A bus type")
         kinds[number] = kind
         build.terminal(number, "", row[9], row[7], row[8], row[12], row[11], kind == 4)
         build.load(f"load-{number}", number, "constant_power", row[2], row[3])
@@ -100,7 +100,7 @@ def read_matpower(text, name, frequency_hz=50):
         build.note("SIMPLIFIED", "The case has no reference bus. The load flow chooses the largest machine")
     pairs = {}
     for row in case["branch"]:
-        i, j = int(row[0]), int(row[1])
+        i, j = (whole_number(v, "A bus number of a branch") for v in row[:2])
         pairs[i, j] = pairs.get((i, j), 0) + 1
         ratio, shift = row[8], row[9]
         transformer = bool(ratio or shift)
@@ -109,7 +109,7 @@ def read_matpower(text, name, frequency_hz=50):
             build.note("NOT_IMPORTED", "Limits of the angle across a branch", f"{i}-{j}")
     plants, count = {}, {}
     for row in case["gen"]:
-        number = int(row[0])
+        number = whole_number(row[0], "The bus number of a generator")
         count[number] = count.get(number, 0) + 1
         plants.setdefault(number, []).append({"name": f"generator-{number}-{count[number]}", "p": row[1], "q": row[2], "high": row[3], "low": row[4], "v": row[5], "sn": row[6], "off": row[7] <= 0, "p_high": row[8], "p_low": row[9]})
     for number, rows in plants.items():

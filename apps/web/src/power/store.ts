@@ -1,11 +1,12 @@
 /** Workbench state. Documents are immutable values, so undo restores model, diagram and result state together. */
 import { useSyncExternalStore } from "react";
-import { api, ApiError, watch, type Diagnostic, type Documents, type Envelope, type Kind, type Method, type RunEvent, type StoredRun } from "./api";
+import { api, ApiError, follow, type Diagnostic, type Documents, type Envelope, type Kind, type Method, type RunEvent, type StoredRun } from "./api";
 import { autoLayout, makeSymbol, placeFor, snap, withConnections, type Diagram, type Sym } from "./diagram/layout";
 import { CLASSES, CONTROLLERS, allIds, classOf, find, freshId, putRow, removeElements, rowsOf, scenarioValue, setOverride, terminalsOf, type Network, type Row } from "./model";
+import { EMPTY_AUTOMATION, SHAPE } from "./automation/model";
 import { EMPTY_SOLAR } from "./solar/model";
 
-export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null };
+export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null; go?: (() => void) | undefined };
 export type Shown = StoredRun & { key: string | null };
 export type DialogState =
   | { kind: "element"; key: string; row: Row; isNew: boolean; at?: { x: number; y: number } }
@@ -18,7 +19,7 @@ export type DialogState =
   | { kind: "plant"; study: PlantStudy }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
-export type View = "diagram" | "data" | "results" | "solar";
+export type View = "diagram" | "data" | "results" | "solar" | "automation";
 
 type State = {
   projects: string[]; methods: Method[]; online: boolean; project: string | null;
@@ -28,12 +29,14 @@ type State = {
   running: Running | null; shown: Shown | null; runs: { envelope: Envelope; freshness: string }[];
   messages: Message[]; problems: Diagnostic[]; saving: boolean; focus: { id: string; tick: number } | null;
 };
-const KINDS: Kind[] = ["network", "diagrams", "studies", "solar"];
+const KINDS: Kind[] = ["network", "diagrams", "studies", "solar", "automation"];
 const EMPTY: State = {
-  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "" }, past: [], future: [], selection: [],
+  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "", automation: "" }, past: [], future: [], selection: [],
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
+/** Dialogs that say nothing about the open project. One that the user opened while a project was still loading stays open. */
+const FREE = new Set<string>(["newproject", "import", "shortcuts", "boxes"]);
 export type PlantStudy = "motor_starting" | "harmonic" | "protection" | "arc_flash" | "ansi_duty" | "voltage_stability" | "unbalanced_load_flow" | "transient_stability" | "optimal_power_flow" | "capacitor_placement" | "battery_sizing";
 export type Study = "load_flow" | "contingency" | "short_circuit" | PlantStudy;
 /** Each command contract has one field that no other has, as on the server. */
@@ -57,7 +60,10 @@ export class Workbench {
   private session = 0;
   private counter = 0;
   private painted = 0;
-  private stopWatching: (() => void) | null = null;
+  private asked = 0; // counts the requests for a stored result or a list of runs, so that a late answer never replaces a newer one
+  private listed = 0;
+  private starting = false;
+  private typing: string | null = null;
   private checking: ReturnType<typeof setTimeout> | undefined;
   private clipboard: { rows: { key: string; row: Row }[]; symbols: Sym[] } | null = null;
 
@@ -69,9 +75,9 @@ export class Workbench {
     this.state = { ...this.state, ...change };
     this.listeners.forEach((l) => l());
   }
-  say(severity: Message["severity"], text: string, element: string | null = null) {
+  say(severity: Message["severity"], text: string, element: string | null = null, go?: () => void) {
     this.counter += 1;
-    const message = { id: this.counter, time: new Date().toLocaleTimeString("en-GB"), severity, text, element };
+    const message = { id: this.counter, time: new Date().toLocaleTimeString("en-GB"), severity, text, element, go };
     this.set({ messages: [...this.state.messages.slice(-499), message] });
   }
   private report(error: unknown) {
@@ -82,12 +88,14 @@ export class Workbench {
 
   // Projects -----------------------------------------------------------------
   async start() {
+    const session = this.session;
     try {
       const [{ projects }, { load_flow_methods }] = await Promise.all([api.projects(), api.capabilities()]);
       this.set({ projects, methods: load_flow_methods, online: true });
       const wanted = new URLSearchParams(location.search).get("project");
       const first = wanted && projects.includes(wanted) ? wanted : projects[0];
-      if (first && !this.state.project) await this.load(first);
+      // Only when no project was chosen while this waited: the choice of the user is the newer one.
+      if (first && !this.state.project && session === this.session) await this.load(first);
     } catch (error) { this.report(error); }
   }
   get dirty() {
@@ -102,17 +110,23 @@ export class Workbench {
   open(name: string) { this.guard(() => void this.load(name)); }
   async load(name: string) {
     const session = (this.session += 1);
+    this.starting = false;
     try {
       const { documents } = await api.open(name);
       if (session !== this.session) return; // A later choice of project wins over this late answer.
-      this.stopWatching?.();
+      if (documents.automation?.etag) {
+        // Somebody may have edited the file by hand. A damaged one is refused like a file that is no JSON, so that nothing overwrites it.
+        const damage = (await api.validate(name, "automation", documents.automation.data)).diagnostics.filter((d) => SHAPE.has(d.code));
+        if (session !== this.session) return;
+        if (damage.length) { this.say("error", `${name} was not opened: automation.json does not have the form of a PLC document. Correct the file or put it aside`); throw new ApiError(422, damage.slice(0, 20)); }
+      }
       const network = documents.network.data;
       let diagrams = documents.diagrams.data;
       if (!diagrams.diagrams.length) diagrams = { ...diagrams, diagrams: [autoLayout(network)] };
-      const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR };
+      const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR, automation: documents.automation?.data ?? EMPTY_AUTOMATION };
       this.set({
-        ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc,
-        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "" },
+        ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc, dialog: FREE.has(this.state.dialog?.kind ?? "") ? this.state.dialog : null,
+        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "", automation: documents.automation?.etag ?? "" },
         caseId: doc.studies.cases[0]?.id ?? "", diagramId: diagrams.diagrams[0]!.id, view: this.state.view,
       });
       history.replaceState(null, "", `?project=${encodeURIComponent(name)}`);
@@ -136,23 +150,30 @@ export class Workbench {
   }
 
   // Editing ------------------------------------------------------------------
-  commit(change: Partial<Documents>, more: Partial<State> = {}) {
+  /** Changes with the same key one after another, such as the letters of a program text, are one step of undo. */
+  commit(change: Partial<Documents>, more: Partial<State> = {}, key: string | null = null) {
     const { doc, past } = this.state;
     if (!doc) return;
+    const goesOn = key !== null && key === this.typing && past.length > 0;
+    this.typing = key;
     const next = { ...doc, ...change };
     if (change.network && !change.diagrams) next.diagrams = this.rewire(next.diagrams, next.network);
-    this.set({ doc: next, past: [...past.slice(-199), doc], future: [], ...more });
+    this.set({ doc: next, past: goesOn ? past : [...past.slice(-199), doc], future: [], ...more });
     if (change.network) this.check();
   }
   private rewire(diagrams: Documents["diagrams"], network: Network) {
     return { ...diagrams, diagrams: diagrams.diagrams.map((d) => withConnections(d, network)) };
   }
+  /** The next change starts a new step of undo. */
+  pause() { this.typing = null; }
   undo() {
+    this.pause();
     const { doc, past, future } = this.state;
     if (doc && past.length) this.set({ doc: past[past.length - 1]!, past: past.slice(0, -1), future: [doc, ...future] });
     this.check();
   }
   redo() {
+    this.pause();
     const { doc, past, future } = this.state;
     if (doc && future.length) this.set({ doc: future[0]!, past: [...past, doc], future: future.slice(1) });
     this.check();
@@ -319,37 +340,51 @@ export class Workbench {
           return false;
         }
       }
+      this.pause();
       this.say("info", "Saved");
       return true;
     } finally { if (session === this.session) this.set({ saving: false }); }
   }
   /** After a conflict the user chose to replace the file on disk with the edits made here. */
   async overwrite(kind: Kind) {
-    const { documents } = await api.open(this.state.project!);
-    this.set({ etags: { ...this.state.etags, [kind]: documents[kind].etag }, dialog: null });
+    const session = this.session;
+    try {
+      const { documents } = await api.open(this.state.project!);
+      if (session !== this.session) return;
+      this.set({ etags: { ...this.state.etags, [kind]: documents[kind].etag }, dialog: null });
+    } catch (error) { if (session === this.session) this.report(error); return; }
     await this.save();
   }
 
   // Runs ---------------------------------------------------------------------
   async run(study: Study) {
     const { project, running } = this.state, command = this.command(study);
-    if (!project || running) return;
+    if (!project || running || this.starting) return;
     if (!command) { this.set({ dialog: optionsOf(study) }); return; }
-    if (this.dirty && !(await this.save())) return;
-    const session = this.session, caseId = this.state.caseId, key = inputKey(this.state.doc!, caseId, command.id);
+    const session = this.session, { caseId } = this.state, mine = () => session === this.session;
+    let away = false;
+    this.starting = true; // until the service has answered, a second key press must not start a second run
     try {
+      if (this.dirty && !(await this.save())) return;
+      if (!mine()) return;
+      const key = inputKey(this.state.saved!, caseId, command.id); // the service reads what was saved, not what is on the screen
       const { run_id } = await api.run(project, caseId, command.id);
-      if (session !== this.session) return;
+      if (!mine()) return;
+      this.starting = false;
       this.set({ running: { id: run_id, command: command.id, state: "queued", done: 0, total: 0, text: "", cancelling: false }, online: true });
       this.say("info", `Started ${command.id} for study case ${caseId}`);
-      this.stopWatching = watch(project, run_id, (event) => { if (session === this.session) this.follow(event, run_id, caseId, key); }, () => {
-        if (session !== this.session) return;
-        this.say("warning", "Connection to the running study was lost; looking for its stored result");
-        setTimeout(() => void this.finish(run_id, caseId, key, session), 1500);
+      const found = await follow(project, run_id, (event) => { away = false; this.seen(event); }, () => api.result(project, caseId, run_id), mine, 1500, () => {
+        if (!away) this.say("warning", "Connection to the running study was lost. The study goes on; connecting again");
+        away = true;
       });
-    } catch (error) { if (session === this.session) this.report(error); }
+      if (found) await this.finish(found, caseId, key);
+    } catch (error) {
+      if (!mine()) return;
+      this.set({ running: null });
+      this.report(error);
+    } finally { if (mine()) this.starting = false; }
   }
-  private follow(event: RunEvent, id: string, caseId: string, key: string | null) {
+  private seen(event: RunEvent) {
     const running = this.state.running;
     if (event.type === "state" && running) this.set({ running: { ...running, state: event.state } });
     // A large study reports hundreds of steps a second; four updates a second are enough to read.
@@ -357,27 +392,19 @@ export class Workbench {
     if (event.type === "progress" && running && (now - this.painted > 250 || event.done === event.total)) this.painted = now;
     else if (event.type === "progress") return;
     if (event.type === "progress" && running) this.set({ running: { ...running, done: event.done, total: event.total, text: event.text } });
-    if (event.type === "finished") void this.finish(id, caseId, key, this.session);
   }
-  private async finish(id: string, caseId: string, key: string | null, session: number) {
-    try {
-      const run = await api.result(this.state.project!, caseId, id);
-      if (session !== this.session) return;
-      this.set({ running: null });
-      for (const entry of run.trace) {
-        const actions = entry.control_actions ? `; ${entry.control_actions.join("; ")}` : "";
-        if (typeof entry.max_mismatch_pu === "number" && run.trace.length <= 60)
-          this.say("info", `Iteration ${entry.outer ? `${entry.outer}.` : ""}${entry.iteration}: largest mismatch ${entry.max_mismatch_pu.toExponential(2)} pu${entry.worst_node ? ` at ${entry.worst_node}` : ""}${actions}`, entry.worst_node ?? null);
-      }
-      for (const d of run.envelope.diagnostics) this.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), d.element_ref?.element_id ?? null);
-      this.say(run.envelope.valid_result ? "info" : run.envelope.lifecycle === "cancelled" ? "warning" : "error", `${run.envelope.command_id}: ${outcome(run.envelope)}`);
-      if (this.state.caseId === caseId) this.set({ shown: { ...run, key }, ...(run.result && ("contingencies" in run.result || "study" in run.result) ? { view: "results" as const } : {}) });
-      await this.refreshRuns();
-    } catch (error) {
-      if (session !== this.session) return;
-      this.set({ running: null });
-      this.report(error);
+  private async finish(run: StoredRun, caseId: string, key: string | null) {
+    this.asked += 1;
+    this.set({ running: null, online: true });
+    for (const entry of run.trace) {
+      const actions = entry.control_actions ? `; ${entry.control_actions.join("; ")}` : "";
+      if (typeof entry.max_mismatch_pu === "number" && run.trace.length <= 60)
+        this.say("info", `Iteration ${entry.outer ? `${entry.outer}.` : ""}${entry.iteration}: largest mismatch ${entry.max_mismatch_pu.toExponential(2)} pu${entry.worst_node ? ` at ${entry.worst_node}` : ""}${actions}`, entry.worst_node ?? null);
     }
+    for (const d of run.envelope.diagnostics) this.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), d.element_ref?.element_id ?? null);
+    this.say(run.envelope.valid_result ? "info" : run.envelope.lifecycle === "cancelled" ? "warning" : "error", `${run.envelope.command_id}: ${outcome(run.envelope)}`);
+    if (this.state.caseId === caseId) this.set({ shown: { ...run, key }, ...(run.result && ("contingencies" in run.result || "study" in run.result) ? { view: "results" as const } : {}) });
+    await this.refreshRuns();
   }
   async cancel() {
     const { project, running } = this.state;
@@ -388,21 +415,24 @@ export class Workbench {
   async refreshRuns() {
     const { project, caseId } = this.state, session = this.session;
     if (!project || !caseId) return;
+    const ticket = (this.listed += 1), wanted = () => session === this.session && caseId === this.state.caseId && ticket === this.listed;
     try {
       const { runs } = await api.runs(project, caseId);
-      if (session === this.session && caseId === this.state.caseId) this.set({ runs });
+      if (wanted()) this.set({ runs });
     } catch (error) {
       // A study case that is not saved yet has no runs on the server.
-      if (session === this.session && caseId === this.state.caseId) this.set({ runs: [] });
+      if (!wanted()) return;
+      this.set({ runs: [] });
       if (!(error instanceof ApiError && error.status === 404)) this.report(error);
     }
   }
   async show(run: Envelope) {
-    const session = this.session, doc = this.state.saved!;
+    const session = this.session, doc = this.state.saved!, ticket = (this.asked += 1);
+    const wanted = () => session === this.session && ticket === this.asked && run.study_case_id === this.state.caseId;
     try {
       const stored = await api.result(this.state.project!, run.study_case_id, run.run_id);
-      if (session === this.session) this.set({ shown: { ...stored, key: stored.freshness === "current" ? inputKey(doc, run.study_case_id, run.command_id) : null } });
-    } catch (error) { if (session === this.session) this.report(error); }
+      if (wanted()) this.set({ shown: { ...stored, key: stored.freshness === "current" ? inputKey(doc, run.study_case_id, run.command_id) : null } });
+    } catch (error) { if (wanted()) this.report(error); }
   }
   /** Stale as soon as the inputs on screen differ from the inputs of the run, saved or not. */
   get stale() {
@@ -410,12 +440,19 @@ export class Workbench {
     return !!shown && !!doc && (shown.key === null || inputKey(doc, shown.envelope.study_case_id, shown.envelope.command_id) !== shown.key);
   }
   async previewUpdate() {
-    const { shown, project } = this.state;
-    if (!shown || !project) return;
+    const { shown, project, doc, caseId } = this.state, session = this.session, scenario = this.scenarioId;
+    if (!shown || !project || !scenario) return;
     try {
-      const { network, diff, not_stored } = await api.updateModel(project, shown.envelope.study_case_id, shown.envelope.run_id);
+      const { diff, not_stored } = await api.updateModel(project, shown.envelope.study_case_id, shown.envelope.run_id);
+      if (session !== this.session) return;
+      if (this.state.doc !== doc || this.state.caseId !== caseId || this.state.shown !== shown) {
+        this.say("warning", "The project, study case or result on the screen changed while the solved positions were read. Choose Update model again");
+        return;
+      }
+      // The network in the answer is the saved one. Writing the values into the network on the screen keeps edits that are not saved yet.
+      const network = diff.reduce((n, d) => setOverride(n, scenario, d.element_id, d.field, d.after), doc!.network);
       this.set({ dialog: { kind: "update", network, diff, not_stored } });
-    } catch (error) { this.report(error); }
+    } catch (error) { if (session === this.session) this.report(error); }
   }
 }
 export function describe(d: Diagnostic) {

@@ -23,7 +23,7 @@ export function Output() {
       </div>
       <ul ref={end} role="log" aria-label="Messages">{shown.map((m) => (
         <li key={m.id} className={m.severity}><span className="mark" aria-label={m.severity}>{MARK[m.severity]}</span><time>{m.time}</time>
-          {known(m.element) ? <button className="link" title="Select; double-click to open" onClick={() => bench.select([m.element!], true)} onDoubleClick={() => bench.edit(m.element!)}>{m.text}</button> : <span>{m.text}</span>}</li>))}</ul>
+          {m.go ? <button className="link" title="Go to the source" onClick={m.go}>{m.text}</button> : known(m.element) ? <button className="link" title="Select; double-click to open" onClick={() => bench.select([m.element!], true)} onDoubleClick={() => bench.edit(m.element!)}>{m.text}</button> : <span>{m.text}</span>}</li>))}</ul>
     </section>
   );
 }

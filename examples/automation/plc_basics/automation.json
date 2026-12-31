@@ -1,0 +1,645 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "schema_version": "1.0.0",
+    "project_id": "plc-basics",
+    "name": "PLC basics",
+    "data_types": [
+      {
+        "id": "type-mode",
+        "name": "Mode",
+        "kind": "enumeration",
+        "values": [
+          "Off",
+          "Manual",
+          "Auto"
+        ],
+        "description": "How the pump is operated"
+      },
+      {
+        "id": "type-limits",
+        "name": "Limits",
+        "kind": "structure",
+        "fields": [
+          {
+            "name": "Low",
+            "type": "REAL",
+            "initial": 30.0,
+            "unit": "%"
+          },
+          {
+            "name": "High",
+            "type": "REAL",
+            "initial": 80.0,
+            "unit": "%"
+          }
+        ],
+        "description": "Level where the pump starts and stops"
+      }
+    ],
+    "program_units": [
+      {
+        "id": "program:MotorStarter",
+        "name": "MotorStarter",
+        "kind": "program",
+        "variables": [
+          {
+            "id": "variable:Start",
+            "name": "Start",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "variable:Stop",
+            "name": "Stop",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "variable:Permissive",
+            "name": "Permissive",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "variable:Feedback",
+            "name": "Feedback",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "variable:OverloadOk",
+            "name": "OverloadOk",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "variable:Coil",
+            "name": "Coil",
+            "section": "output",
+            "type": "BOOL",
+            "initial": false
+          },
+          {
+            "id": "variable:Fault",
+            "name": "Fault",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "variable:FbTimer",
+            "name": "FbTimer",
+            "section": "internal",
+            "type": "TON"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "Coil := (Start OR Coil) AND NOT Stop AND Permissive AND OverloadOk;\nFbTimer(IN := Coil AND NOT Feedback, PT := T#200ms);\nFault := FbTimer.Q;\n"
+        }
+      },
+      {
+        "id": "scale",
+        "name": "Scale",
+        "kind": "function",
+        "return_type": "REAL",
+        "description": "Counts of an analog card as percent",
+        "variables": [
+          {
+            "id": "scale-raw",
+            "name": "Raw",
+            "section": "input",
+            "type": "INT"
+          },
+          {
+            "id": "scale-full",
+            "name": "Full",
+            "section": "input",
+            "type": "INT",
+            "initial": 20000
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "Scale := INT_TO_REAL(Raw) * 100.0 / INT_TO_REAL(Full);"
+        }
+      },
+      {
+        "id": "tank",
+        "name": "TankPump",
+        "kind": "program",
+        "description": "Fills a tank between two levels and counts the starts",
+        "variables": [
+          {
+            "id": "tank-raw",
+            "name": "LevelRaw",
+            "section": "input",
+            "type": "INT"
+          },
+          {
+            "id": "tank-mode",
+            "name": "Mode_",
+            "section": "input",
+            "type": "Mode",
+            "initial": "Auto"
+          },
+          {
+            "id": "tank-hand",
+            "name": "Hand",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "tank-pump",
+            "name": "Pump",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "tank-level",
+            "name": "Level",
+            "section": "output",
+            "type": "REAL",
+            "unit": "%"
+          },
+          {
+            "id": "tank-low",
+            "name": "LowAlarm",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "tank-starts",
+            "name": "Starts",
+            "section": "output",
+            "type": "DINT"
+          },
+          {
+            "id": "tank-set",
+            "name": "Set",
+            "section": "internal",
+            "type": "Limits"
+          },
+          {
+            "id": "tank-timer",
+            "name": "Delay",
+            "section": "internal",
+            "type": "TON"
+          },
+          {
+            "id": "tank-edge",
+            "name": "Edge",
+            "section": "internal",
+            "type": "R_TRIG"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "Level := Scale(Raw := LevelRaw);\n\n// Two limits, so that the pump does not start and stop all the time\nCASE Mode_ OF\n  Off: Pump := FALSE;\n  Manual: Pump := Hand;\n  Auto:\n    IF Level < Set.Low THEN Pump := TRUE;\n    ELSIF Level > Set.High THEN Pump := FALSE;\n    END_IF;\nEND_CASE;\n\n// The alarm waits, because a level sensor jumps\nDelay(IN := Level < 10.0, PT := T#500ms);\nLowAlarm := Delay.Q;\n\nEdge(CLK := Pump);\nIF Edge.Q THEN Starts := Starts + 1; END_IF;\n"
+        }
+      }
+    ],
+    "controllers": [
+      {
+        "id": "controller:starter-plc",
+        "name": "Authored motor starter",
+        "profile": {
+          "profile_id": "quantic-st-0.1",
+          "version": "0.1.0"
+        },
+        "resources": [
+          {
+            "id": "resource:main",
+            "name": "Main",
+            "tags": [
+              {
+                "id": "tag:Start",
+                "name": "Start",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag:Stop",
+                "name": "Stop",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag:Permissive",
+                "name": "Permissive",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag:Feedback",
+                "name": "Feedback",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag:OverloadOk",
+                "name": "OverloadOk",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag:Coil",
+                "name": "Coil",
+                "type": "BOOL",
+                "initial": false
+              },
+              {
+                "id": "tag:Fault",
+                "name": "Fault",
+                "type": "BOOL"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "task:main",
+                "name": "main",
+                "kind": "cyclic",
+                "period_ms": 100,
+                "priority": 0
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "instance:MotorStarter",
+                "name": "MotorStarter_1",
+                "unit_id": "program:MotorStarter",
+                "task_id": "task:main",
+                "connections": [
+                  {
+                    "variable_id": "variable:Start",
+                    "tag_id": "tag:Start"
+                  },
+                  {
+                    "variable_id": "variable:Stop",
+                    "tag_id": "tag:Stop"
+                  },
+                  {
+                    "variable_id": "variable:Permissive",
+                    "tag_id": "tag:Permissive"
+                  },
+                  {
+                    "variable_id": "variable:Feedback",
+                    "tag_id": "tag:Feedback"
+                  },
+                  {
+                    "variable_id": "variable:OverloadOk",
+                    "tag_id": "tag:OverloadOk"
+                  },
+                  {
+                    "variable_id": "variable:Coil",
+                    "tag_id": "tag:Coil"
+                  },
+                  {
+                    "variable_id": "variable:Fault",
+                    "tag_id": "tag:Fault"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "io_modules": [
+          {
+            "id": "module:main",
+            "name": "Digital I/O",
+            "channels": [
+              {
+                "id": "channel:Start",
+                "name": "Start",
+                "direction": "input",
+                "signal": "digital",
+                "tag_id": "tag:Start"
+              },
+              {
+                "id": "channel:Stop",
+                "name": "Stop",
+                "direction": "input",
+                "signal": "digital",
+                "tag_id": "tag:Stop"
+              },
+              {
+                "id": "channel:Permissive",
+                "name": "Permissive",
+                "direction": "input",
+                "signal": "digital",
+                "tag_id": "tag:Permissive"
+              },
+              {
+                "id": "channel:Feedback",
+                "name": "Feedback",
+                "direction": "input",
+                "signal": "digital",
+                "tag_id": "tag:Feedback"
+              },
+              {
+                "id": "channel:OverloadOk",
+                "name": "OverloadOk",
+                "direction": "input",
+                "signal": "digital",
+                "tag_id": "tag:OverloadOk"
+              },
+              {
+                "id": "channel:Coil",
+                "name": "Coil",
+                "direction": "output",
+                "signal": "digital",
+                "tag_id": "tag:Coil"
+              },
+              {
+                "id": "channel:Fault",
+                "name": "Fault",
+                "direction": "output",
+                "signal": "digital",
+                "tag_id": "tag:Fault"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tank-plc",
+        "name": "Tank PLC",
+        "profile": {
+          "profile_id": "quantic-st-1.0",
+          "version": "1.0.0"
+        },
+        "io_modules": [],
+        "resources": [
+          {
+            "id": "tank-cpu",
+            "name": "CPU",
+            "tags": [
+              {
+                "id": "tag-tank-raw",
+                "name": "LevelCounts",
+                "type": "INT"
+              },
+              {
+                "id": "tag-tank-mode",
+                "name": "OperatingMode",
+                "type": "Mode",
+                "initial": "Auto"
+              },
+              {
+                "id": "tag-tank-hand",
+                "name": "HandSwitch",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-tank-pump",
+                "name": "PumpRun",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-tank-level",
+                "name": "TankLevel",
+                "type": "REAL",
+                "unit": "%"
+              },
+              {
+                "id": "tag-tank-low",
+                "name": "LevelLow",
+                "type": "BOOL"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "tank-task",
+                "name": "Main",
+                "kind": "cyclic",
+                "period_ms": 100,
+                "priority": 1
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "tank-run",
+                "name": "TankPump_1",
+                "unit_id": "tank",
+                "task_id": "tank-task",
+                "connections": [
+                  {
+                    "variable_id": "tank-raw",
+                    "tag_id": "tag-tank-raw"
+                  },
+                  {
+                    "variable_id": "tank-mode",
+                    "tag_id": "tag-tank-mode"
+                  },
+                  {
+                    "variable_id": "tank-hand",
+                    "tag_id": "tag-tank-hand"
+                  },
+                  {
+                    "variable_id": "tank-pump",
+                    "tag_id": "tag-tank-pump"
+                  },
+                  {
+                    "variable_id": "tank-level",
+                    "tag_id": "tag-tank-level"
+                  },
+                  {
+                    "variable_id": "tank-low",
+                    "tag_id": "tag-tank-low"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "devices": [
+      {
+        "id": "device:start-button",
+        "label": "Start pushbutton",
+        "tag_ids": [
+          "tag:Start"
+        ]
+      },
+      {
+        "id": "device:k1",
+        "label": "Contactor K1",
+        "tag_ids": [
+          "tag:Coil",
+          "tag:Feedback"
+        ]
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:motor-1",
+        "kind": "motor_starter",
+        "wiring": {
+          "coil": "tag:Coil",
+          "contactor_feedback": "tag:Feedback",
+          "overload_ok": "tag:OverloadOk"
+        },
+        "initial": {
+          "contactor_closed": false,
+          "overload_tripped": false
+        }
+      }
+    ],
+    "migrated_from": {
+      "contract": "automation/plc-model",
+      "schema_version": "0.1.0",
+      "sha256": "5f95c822c9e134d556c4990b773bb2d2e02d2dcc9f6ec699431f1bf9a019567a"
+    }
+  },
+  "studies": [
+    {
+      "id": "starter-scan",
+      "name": "Start, run and trip",
+      "kind": "scan",
+      "instance_id": "instance:MotorStarter",
+      "duration_ms": 400,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 0,
+          "value": false,
+          "target_id": "tag:Start"
+        },
+        {
+          "time_ms": 0,
+          "value": false,
+          "target_id": "tag:Stop"
+        },
+        {
+          "time_ms": 0,
+          "value": true,
+          "target_id": "tag:Permissive"
+        },
+        {
+          "time_ms": 0,
+          "value": false,
+          "target_id": "process:motor-1",
+          "port": "overload_event"
+        },
+        {
+          "time_ms": 0,
+          "value": false,
+          "target_id": "process:motor-1",
+          "port": "overload_reset"
+        },
+        {
+          "time_ms": 50,
+          "value": true,
+          "target_id": "tag:Start"
+        },
+        {
+          "time_ms": 200,
+          "value": false,
+          "target_id": "tag:Start"
+        },
+        {
+          "time_ms": 250,
+          "value": true,
+          "target_id": "process:motor-1",
+          "port": "overload_event"
+        }
+      ]
+    },
+    {
+      "id": "tank-level",
+      "name": "Tank empties and fills",
+      "kind": "scan",
+      "instance_id": "tank-run",
+      "duration_ms": 7200,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 0,
+          "target_id": "tag-tank-raw",
+          "value": 10000
+        },
+        {
+          "time_ms": 400,
+          "target_id": "tag-tank-raw",
+          "value": 8000
+        },
+        {
+          "time_ms": 800,
+          "target_id": "tag-tank-raw",
+          "value": 5900
+        },
+        {
+          "time_ms": 1200,
+          "target_id": "tag-tank-raw",
+          "value": 4000
+        },
+        {
+          "time_ms": 1600,
+          "target_id": "tag-tank-raw",
+          "value": 1900
+        },
+        {
+          "time_ms": 2000,
+          "target_id": "tag-tank-raw",
+          "value": 1500
+        },
+        {
+          "time_ms": 2400,
+          "target_id": "tag-tank-raw",
+          "value": 1600
+        },
+        {
+          "time_ms": 2800,
+          "target_id": "tag-tank-raw",
+          "value": 3600
+        },
+        {
+          "time_ms": 3200,
+          "target_id": "tag-tank-raw",
+          "value": 6500
+        },
+        {
+          "time_ms": 3600,
+          "target_id": "tag-tank-raw",
+          "value": 10100
+        },
+        {
+          "time_ms": 4000,
+          "target_id": "tag-tank-raw",
+          "value": 13700
+        },
+        {
+          "time_ms": 4400,
+          "target_id": "tag-tank-raw",
+          "value": 15900
+        },
+        {
+          "time_ms": 4800,
+          "target_id": "tag-tank-raw",
+          "value": 16300
+        },
+        {
+          "time_ms": 5200,
+          "target_id": "tag-tank-raw",
+          "value": 14500
+        },
+        {
+          "time_ms": 5600,
+          "target_id": "tag-tank-raw",
+          "value": 10800
+        },
+        {
+          "time_ms": 6000,
+          "target_id": "tag-tank-raw",
+          "value": 6500
+        },
+        {
+          "time_ms": 6400,
+          "target_id": "tag-tank-raw",
+          "value": 5800
+        },
+        {
+          "time_ms": 6800,
+          "target_id": "tag-tank-raw",
+          "value": 8700
+        }
+      ]
+    }
+  ]
+}

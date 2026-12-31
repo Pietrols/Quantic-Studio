@@ -22,6 +22,8 @@ def import_network(filename, text, frequency_hz=50):
         return reader(text, path.stem or "imported", frequency_hz)
     except ImportProblem as problem:
         return refuse(f"{path.name}: {problem}")
+    except ArithmeticError as problem:
+        return refuse(f"{path.name}: the file holds numbers that no network can have ({problem.args[-1] if problem.args else type(problem).__name__})")
 
 
 __all__ = ["READERS", "import_network"]
