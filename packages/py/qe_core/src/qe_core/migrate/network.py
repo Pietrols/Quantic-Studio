@@ -30,6 +30,10 @@ def network_v02_to_v1(doc, *, frequency_hz=None):
                  "asynchronous_machines": [], "static_generators": [], "series_reactors": [],
                  "scenarios": []}
     ids = {row["bus_id"]: row["bus_type"] for row in doc["buses"]}
+    lost = [diagnostic("UNKNOWN_BUS", f"Unknown bus {row['bus_id']}", kind, row[MAP[kind][1]], "bus_id")
+            for kind in ("generators", "external_grids") for row in doc.get(kind, []) if row["bus_id"] not in ids]
+    if lost:
+        return None, lost
     for row in doc["buses"]:
         target = {"id": row["bus_id"], "name": row.get("name") or row["bus_id"], "grid_id": "migration-grid",
                   "nominal_kv": row["vn_kv"], "phase_technology": "ABC", "usage": "busbar"}
