@@ -236,6 +236,17 @@ describe("a run and the answers of the service", () => {
     expect(bench.state.project).toBe("chosen");
   });
 
+  it.each([["newproject", true], ["import", true], ["shortcuts", true], ["cases", false], ["loadflow", false]])("dialog %s opened while a project loads: stays open %s", async (kind, stays) => {
+    const slow = later<Answer>();
+    service((_, path) => path === "/projects/other" ? slow.promise : { body: path.endsWith("/runs") ? { runs: [] } : { diagnostics: [] } });
+    const loading = bench.load("other");
+    bench.set({ dialog: { kind } as any });
+    slow.done({ body: { documents: Object.fromEntries(Object.entries(documents()).map(([k, data]) => [k, { data, etag: "1" }])) } });
+    await loading;
+    expect(bench.state.project).toBe("other");
+    expect(bench.state.dialog?.kind ?? null).toBe(stays ? kind : null); // a dialog about the old project must not act on the new one
+  });
+
   it("follows a run again after the connection was lost, until its result is stored", async () => {
     let asked = 0;
     const opened = connections([], ["finished"]);
