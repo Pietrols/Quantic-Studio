@@ -29,7 +29,7 @@ from qe_api.runner import WorkerError
 
 from .execute import PROGRESS
 from .jobs import Job
-from .store import StoreError, fail, validate_document
+from .store import NAME, StoreError, fail, validate_document
 
 MOST_SCANS = 200  # detailed scans in one answer
 
@@ -124,10 +124,12 @@ def register(api, store, jobs, lock):
         return row
 
     def current_hash(found, identifier):
-        """Hash of the study as it is now, or None when it cannot run any more. Building a program takes time, so it is kept."""
+        """Hash of the study as it is now, or None when it is gone or cannot run any more. Building a program takes time, so it is kept."""
         key = found["etag"], identifier
         if key not in hashes:
-            ready = None if validate_errors(found["data"]) else prepare(found["data"]["model"], study(found["data"], identifier)).value
+            valid = not validate_errors(found["data"])
+            row = next((s for s in found["data"]["studies"] if s["id"] == identifier), None) if valid else None
+            ready = prepare(found["data"]["model"], row).value if row else None
             if len(hashes) > 200:
                 hashes.clear()
             hashes[key] = input_hash(ready["run"]) if ready else None
@@ -137,8 +139,7 @@ def register(api, store, jobs, lock):
         return [d for d in validate_document("automation", data, None) if d.severity == "error"]
 
     def stored(project, identifier, run_id):
-        found = document(project)
-        study(found["data"], identifier)
+        found = document(project)  # the run stays readable when its study was deleted or renamed; it is stale then
         try:
             run = _read(str(store.folder(project)), identifier, run_id)
         except (OSError, ValueError) as exc:
@@ -196,8 +197,9 @@ def register(api, store, jobs, lock):
     @api.get("/projects/{project}/automation/studies/{identifier}/runs")
     def runs(project: str, identifier: str):
         found = document(project)
-        study(found["data"], identifier)
-        rows = ResultStore(store.folder(project)).list(f"automation.{identifier}", current_hash(found, identifier))
+        rows = ResultStore(store.folder(project)).list(f"automation.{identifier}", current_hash(found, identifier)) if NAME.fullmatch(identifier) else []
+        if not rows:
+            study(found["data"], identifier)
         return {"runs": sorted(rows, key=lambda r: r["envelope"]["run_id"], reverse=True)}
 
     @api.get("/projects/{project}/automation/studies/{identifier}/runs/{run_id}")

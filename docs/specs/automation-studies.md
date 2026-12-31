@@ -39,9 +39,10 @@ The target of an event is a tag, an open input of the program (an input without 
 
 1. An input that is connected to a tag starts with the initial value of the tag, or zero. An open input starts with its own initial value.
 2. Inputs are read at the start of a scan, at $t_k = k\,T$. Outputs count from its end, $t_{k+1}$.
-3. A motor starter whose three tags all belong to the program moves after the outputs, so its feedback arrives one scan later.
+3. Every motor starter whose coil this program drives moves after the outputs, so its feedback arrives one scan later. A program can
+   have several starters, for example forward and reverse. Their signals carry the ID of the process.
 4. Refused with `NEEDS_RUNTIME`, because one program alone would give a wrong answer: an event task, a tag that the program both writes
-   and reads, and a motor starter shared between programs. They come with the runtime (WP-5.08).
+   and reads, a motor starter whose coil this program does not drive, and a coil or feedback tag with a second writer. They come with the runtime (WP-5.08).
 5. A tag that another program writes gives the warning `OTHER_WRITER`. The run does not contain that program.
 
 ## What comes back

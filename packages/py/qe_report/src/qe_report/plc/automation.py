@@ -34,7 +34,7 @@ def _changed(scans):
     """The first detailed scan and every one that leaves an output or the process different from before."""
     before = None
     for scan in scans:
-        state = scan["outputs"], scan["process"] and scan["process"]["after"]
+        state = scan["outputs"], {k: p["after"] for k, p in scan["processes"].items()}
         if state != before:
             yield scan
         before = state

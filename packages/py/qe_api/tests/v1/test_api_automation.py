@@ -80,7 +80,7 @@ def test_a_run_is_stored_once_and_becomes_stale_with_its_inputs(client):
     assert (envelope["lifecycle"], envelope["convergence"], envelope["limit_assessment"], envelope["valid_result"], envelope["model_revision"]) == ("completed", "converged", "not_evaluated", True, etag)
     assert found["freshness"] == "current" and found["result"]["status"] == "complete"
     changes = {s["name"]: s["changes"] for s in found["result"]["signals"]}
-    assert changes["Coil"] == [[0, False], [200, True], [500, False]] and changes["overload_tripped"] == [[0, False], [400, True]]
+    assert changes["Coil"] == [[0, False], [200, True], [500, False]] and changes["process:motor-1.overload_tripped"] == [[0, False], [400, True]]
     stored = json.loads((client.root / "plant/results/automation.start" / f"{run_id}.trace.json").read_text(encoding="utf-8"))
     assert stored["input"] == {"model": data["model"], "study": data["studies"][0]}
     # A new name of the study does not change what was calculated; another time of an event does.
@@ -96,6 +96,23 @@ def test_a_run_is_stored_once_and_becomes_stale_with_its_inputs(client):
     data["model"]["program_units"][0]["body"]["text"] = "Coil := ;"
     save(client, data)
     assert client.get(f"{at}/{run_id}").json()["freshness"] == "stale"
+
+
+def test_runs_of_a_deleted_study_stay_readable(client):
+    run_id, _ = run(client, save(client, document()))
+    save(client, {**document(), "studies": []})
+    at = f"{BASE}/automation/studies/start/runs"
+    assert [r["freshness"] for r in client.get(at).json()["runs"]] == ["stale"]
+    found = client.get(f"{at}/{run_id}").json()
+    assert found["freshness"] == "stale" and found["result"]["status"] == "complete"
+    assert len(client.get(f"{at}/{run_id}/scans").json()["scans"]) == 10
+    assert codes(client.get(f"{at}/{run_id}/export?format=csv")) == ["STALE_RESULT"]
+    assert client.get(f"{at}/{run_id}/export?format=json&allow_stale=true").status_code == 200
+    again = client.post(f"{at}/{run_id}/replay").json()["run_id"]
+    follow(client, again)
+    assert client.get(f"{BASE}/automation/replay/{again}").json()["result"]["same"]
+    assert codes(client.get(f"{BASE}/automation/studies/never/runs")) == ["UNKNOWN_STUDY"]
+    assert codes(client.get(f"{BASE}/automation/studies/never/runs/{run_id}")) == ["UNKNOWN_RUN"]
 
 
 def test_unknown_command_and_old_revision_are_refused_before_an_engine_starts(client, monkeypatch):

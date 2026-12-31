@@ -178,9 +178,10 @@ def test_the_motor_starter_gives_what_the_first_engine_gives():
         new, trace, found = R.run_study(project, study(instance_id="instance:MotorStarter", duration_ms=3000, events=events))
         assert not problems and not found and new["scans"] == len(old["scans"]) == 30
         for a, b in zip(old["scans"], trace["scans"], strict=True):
-            assert (a["inputs"], a["outputs"], a["blocks"], a["process"]) == (b["inputs"], b["outputs"], b["blocks"], b["process"])
+            assert (a["inputs"], a["outputs"], a["blocks"], a["process"]) == (b["inputs"], b["outputs"], b["blocks"], b["processes"]["process:motor-1"])
             assert [s["line"] for s in a["statements"]] == [s["line"] for s in b["steps"]]
-            seen.add((b["process"]["after"]["contactor_closed"], b["process"]["after"]["overload_tripped"]))
+            after = b["processes"]["process:motor-1"]["after"]
+            seen.add((after["contactor_closed"], after["overload_tripped"]))
     assert len(seen) == 3  # running, stopped and tripped all happened
 
 
@@ -190,6 +191,58 @@ def test_events_of_the_process_and_its_own_signals():
     assert refused(project, study(**at, events=[event(0, "process:motor-1", True)])) == [("EVENT_TARGET", "events.0.port")]
     assert refused(project, study(**at, events=[event(0, "process:motor-1", 1, port="overload_event")])) == [("EVENT_TARGET", "events.0.port")]
     assert refused(project, study(**at, events=[event(0, "tag:Feedback", True)])) == [("EVENT_TARGET", "events.0.target_id")]
+
+
+def two_starters():
+    """One program with a forward and a reverse contactor, each with its own feedback and overload relay."""
+    names = {"in": ["Fwd", "Rev", "FwdFb", "RevFb", "FwdOl", "RevOl"], "out": ["K1", "K2"]}
+    variables = [var(n, "input", "BOOL") for n in names["in"]] + [var(n, "output", "BOOL") for n in names["out"]]
+    text = "K1 := Fwd AND NOT Rev AND NOT RevFb AND FwdOl;\nK2 := Rev AND NOT Fwd AND NOT FwdFb AND RevOl;"
+
+    def starter(name, coil, feedback, overload):
+        return {"id": name, "kind": "motor_starter", "wiring": {"coil": "t-" + coil, "contactor_feedback": "t-" + feedback, "overload_ok": "t-" + overload}, "initial": {"contactor_closed": False, "overload_tripped": False}}
+    return {"schema_version": "1.0.0", "project_id": "reversing", "name": "Reversing", "data_types": [], "devices": [], "processes": [starter("m1", "K1", "FwdFb", "FwdOl"), starter("m2", "K2", "RevFb", "RevOl")],
+            "program_units": [{"id": "p1", "name": "Reversing", "kind": "program", "body": {"language": "st", "text": text}, "variables": variables}],
+            "controllers": [{"id": "c1", "name": "PLC", "profile": {"profile_id": "quantic-st-1.0", "version": "1.0.0"}, "io_modules": [], "resources": [{
+                "id": "r1", "name": "CPU", "tags": [tag(v["name"]) for v in variables], "tasks": [{"id": "k1", "name": "Main", "kind": "cyclic", "period_ms": 100, "priority": 1}],
+                "program_instances": [{"id": "i1", "name": "Reversing_1", "unit_id": "p1", "task_id": "k1", "connections": [{"variable_id": v["id"], "tag_id": "t-" + v["name"]} for v in variables]}]}]}]}
+
+
+def test_every_motor_starter_of_a_program_moves():
+    events = [event(0, "t-Fwd", True), event(200, "t-Fwd", False), event(200, "t-Rev", True), event(500, "m2", True, port="overload_event")]
+    result, trace, found = R.run_study(two_starters(), study(duration_ms=800, events=events))
+    assert not found and [p["id"] for p in result["processes"]] == ["m1", "m2"]
+    changes = {s["name"]: s["changes"] for s in trace["signals"]}
+    # K1 opens at 300 ms. Its contactor opens with it, so the feedback allows K2 in the scan that starts at 300 ms and ends at 400 ms.
+    assert changes["K1"] == [[0, False], [100, True], [300, False]] and changes["m1.contactor_closed"] == changes["K1"]
+    # The overload at 500 ms opens the contactor of m2 at the end of that scan; the program sees it one scan later.
+    assert changes["K2"] == [[0, False], [400, True], [700, False]] and changes["m2.contactor_closed"] == [[0, False], [400, True], [600, False]]
+    assert changes["m2.overload_tripped"] == [[0, False], [600, True]] and changes["m1.overload_tripped"] == [[0, False]]
+    assert changes["RevOl"] == [[0, True], [600, False]] and changes["FwdOl"] == [[0, True]]
+
+
+@pytest.mark.parametrize("change", ["no coil", "second writer", "shared feedback", "feedback is an output"])
+def test_a_process_that_this_program_does_not_have_alone_is_refused(change):
+    model = two_starters()
+    links, processes = resource(model)["program_instances"][0]["connections"], model["processes"]
+    if change == "no coil":
+        links[:] = [link for link in links if link["tag_id"] != "t-K2"]
+    elif change == "second writer":
+        model["program_units"].append({"id": "p2", "name": "Other", "kind": "program", "body": {"language": "st", "text": "Out := TRUE;"}, "variables": [{**var("Out", "output", "BOOL"), "id": "v2"}]})
+        resource(model)["program_instances"].append({"id": "i2", "name": "Other_1", "unit_id": "p2", "task_id": "k1", "connections": [{"variable_id": "v2", "tag_id": "t-RevFb"}]})
+    elif change == "shared feedback":
+        processes[1]["wiring"]["contactor_feedback"] = "t-FwdFb"
+    else:
+        processes[1]["wiring"]["contactor_feedback"] = "t-K1"
+    assert refused(model, study()) == [("NEEDS_RUNTIME", "instance_id")]
+
+
+def test_a_program_may_ignore_the_feedback_of_its_starter():
+    model = two_starters()
+    links = resource(model)["program_instances"][0]["connections"]
+    links[:] = [link for link in links if link["tag_id"] != "t-RevFb"]
+    result, trace, _ = R.run_study(model, study(events=[event(0, "t-Rev", True)]))
+    assert result["status"] == "complete" and {s["name"]: s["changes"] for s in trace["signals"]}["m2.contactor_closed"] == [[0, False], [100, True]]
 
 
 def test_errors_of_the_first_language_point_into_the_stored_text():

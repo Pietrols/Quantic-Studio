@@ -94,19 +94,30 @@ def check_model(model, builds=None):
     return found
 
 
-def _process(model, links, instance, study):
-    """The motor starter whose three tags all belong to the program, or None."""
+def _processes(model, links, others, study):
+    """The motor starters whose coil this program drives, or the reason why one of them cannot be part of the run."""
+    found, drivers = [], {}
+
+    def refuse(row, text):
+        return [], _issue("NEEDS_RUNTIME", "instance_id", f"Process {row['id']}: {text}. Programs that work together come with the runtime", study["id"])
+
     for row in model["processes"]:
-        wires = {port: links.get(tag, []) for port, tag in row["wiring"].items()}
+        wiring = row["wiring"]
+        wires = {port: links.get(tag, []) for port, tag in wiring.items()}
         if not any(wires.values()):
             continue
-        output = [v for v in wires["coil"] if v["section"] == "output"]
-        feedback, overload = ([v for v in wires[p] if v["section"] == "input"] for p in ("contactor_feedback", "overload_ok"))
-        if not (output and feedback and overload):
-            return None, _issue("NEEDS_RUNTIME", "instance_id", f"Process {row['id']} is wired to several programs. Programs that work together come with the runtime", study["id"])
-        return {"id": row["id"], "coil": output[0]["name"], "contactor_feedback": [v["name"] for v in feedback],
-                "overload_ok": [v["name"] for v in overload], "initial": dict(row["initial"])}, None
-    return None, None
+        outputs = [v["name"] for v in wires["coil"] if v["section"] == "output"]
+        signals = {port: [v["name"] for v in wires[port] if v["section"] == "input"] for port in ("contactor_feedback", "overload_ok")}
+        if not outputs:
+            return refuse(row, "this program is connected to it but does not drive its coil")
+        if len(outputs) > 1 or wiring["coil"] in others:
+            return refuse(row, "its coil has several writers")
+        for port, names in signals.items():
+            tag = wiring[port]
+            if len(names) != len(wires[port]) or tag in others or drivers.setdefault(tag, row["id"]) != row["id"]:
+                return refuse(row, f"the tag of its {port.replace('_', ' ')} is written by something else as well")
+        found.append({"id": row["id"], "coil": outputs[0], **signals, "initial": dict(row["initial"])})
+    return found, None
 
 
 def check_document(document):
@@ -153,14 +164,13 @@ def _prepare(model, study, builds):
     for tag, rows in links.items():
         if {v["section"] for v in rows} == {"input", "output"}:
             return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", f"The program writes and reads tag {tags[tag]['name']}. Shared tags come with the runtime; use a variable inside the program", name)])
-    process, error = _process(model, links, instance, study)
-    if error:
-        return Outcome(diagnostics=[error])
-    driven = {*process["contactor_feedback"], *process["overload_ok"]} if process else set()
-
     warnings = [d for d in built.diagnostics if d.severity != "error"]
     others = {link["tag_id"] for i in resource["program_instances"] if i is not instance for link in i["connections"]
               if any(v["id"] == link["variable_id"] and v["section"] == "output" for u in model["program_units"] if u["id"] == i["unit_id"] for v in u["variables"])}
+    processes, error = _processes(model, links, others, study)
+    if error:
+        return Outcome(diagnostics=[error])
+    driven, starters = {n for p in processes for n in p["contactor_feedback"] + p["overload_ok"]}, {p["id"] for p in processes}
     events, errors = [], []
     for tag, rows in links.items():  # an input starts with the value of its tag
         for v in rows:
@@ -175,11 +185,11 @@ def _prepare(model, study, builds):
                                                {"element_type": "automation_study", "element_id": name, "field": "instance_id"}, "warning"))
     for i, event in enumerate(study["events"]):
         target, value = event["target_id"], event["value"]
-        if process and target == process["id"]:
+        if target in starters:
             if event.get("port") not in PORTS or not isinstance(value, bool):
                 errors.append(_issue("EVENT_TARGET", f"events.{i}.port", f"An event of a motor starter has the port {' or '.join(PORTS)} and the value true or false", name))
             else:
-                events.append([event["time_ms"], "@" + event["port"], value])
+                events.append([event["time_ms"], f"@{target}@{event['port']}", value])
             continue
         rows = [variables[target]] if target in variables and target not in connected else links.get(target, [])
         rows = [v for v in rows if v["section"] == "input"]
@@ -198,7 +208,7 @@ def _prepare(model, study, builds):
     if errors:
         return Outcome(diagnostics=errors)
     run = {"document": document, "period_ms": task["period_ms"], "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"],
-           "events": sorted(events, key=lambda e: e[0]), "process": process}
+           "events": sorted(events, key=lambda e: e[0]), "processes": processes}
     about = {"study_id": name, "study_name": study["name"], "instance_id": instance["id"], "instance_name": instance["name"],
              "controller_name": controller["name"], "program_unit_id": unit["id"], "program_name": unit["name"], "profile": dict(controller["profile"]),
              "tags": {v["name"]: tags[connected[k]]["name"] for k, v in variables.items() if k in connected},
@@ -207,7 +217,7 @@ def _prepare(model, study, builds):
 
 
 def input_hash(run) -> str:
-    """Identity of a calculation: program, events, period, length, process and engine. Names and drawings are not part of it."""
+    """Identity of a calculation: program, events, period, length, processes and engine. Names and drawings are not part of it."""
     return canonical_input_hash({"engine": ENGINE, "run": run})
 
 
@@ -256,28 +266,30 @@ def simulate(prepared, progress=None):
     run, about = prepared["run"], prepared["about"]
     machine = Machine(run["document"], run["period_ms"])
     period, total = run["period_ms"], -(-run["duration_ms"] // run["period_ms"])
-    values, wires = machine.frame.values, run["process"]
-    starter = MotorStarter(**wires["initial"]) if wires else None
-    signals, image, held = _Signals(), {}, dict.fromkeys(PORTS, False)
+    values, wires = machine.frame.values, run["processes"]
+    starters = [(w, MotorStarter(**w["initial"]), dict.fromkeys(PORTS, False)) for w in wires]
+    held = {f"@{w['id']}@{port}": (events, port) for w, _, events in starters for port in PORTS}
+    signals, image = _Signals(), {}
     for key, port in machine.inputs.items():
         signals.add(port.name, "input", port.type, values[key])
     for key, name in machine.output_names.items():
         signals.add(name, "output", machine.frame.code.rows[key]["type"], values[key])
-    if starter:
+    for w, starter, _ in starters:
         for name, value in {**starter.state(), "motor_running": starter.contactor_closed}.items():
-            signals.add(name, "process", "BOOL", value)
+            signals.add(f"{w['id']}.{name}", "process", "BOOL", value)
     kept, budget, position, last, fault, stopped = [], DETAIL_BYTES, 0, None, None, None
     for k in range(total):
         start, end = k * period, (k + 1) * period
         while position < len(run["events"]) and run["events"][position][0] <= start:
             _, name, value = run["events"][position]
-            if name.startswith("@"):
-                held[name[1:]] = value
+            if name in held:
+                events, port = held[name]
+                events[port] = value
             else:
                 image[name] = value
             position += 1
-        if starter:
-            image |= dict.fromkeys(wires["contactor_feedback"], starter.contactor_closed) | dict.fromkeys(wires["overload_ok"], not starter.overload_tripped)
+        for w, starter, _ in starters:
+            image |= dict.fromkeys(w["contactor_feedback"], starter.contactor_closed) | dict.fromkeys(w["overload_ok"], not starter.overload_tripped)
         # The working is kept from the chosen time while there is room, and for the last scan.
         wanted = start >= run["detail_from_ms"] and budget > 0
         machine.recording = wanted or k == total - 1
@@ -288,11 +300,11 @@ def simulate(prepared, progress=None):
             stopped = portable({"scan": k, "time_ms": start, "inputs": {p.name: shown(values[key]) for key, p in machine.inputs.items()},
                                 "steps": list(machine.tail), "steps_before": len(machine.steps) + machine.omitted - len(machine.tail)})
             break
-        scan["process"] = None
-        if starter:
-            scan["process"] = starter.advance(scan["outputs"][wires["coil"]], held["overload_event"], held["overload_reset"])
-            for name, value in scan["process"]["after"].items():
-                signals.see(name, "process", end, value)
+        scan["processes"] = {}
+        for w, starter, events in starters:
+            scan["processes"][w["id"]] = moved = starter.advance(scan["outputs"][w["coil"]], **events)
+            for name, value in moved["after"].items():
+                signals.see(f"{w['id']}.{name}", "process", end, value)
         for name, value in scan["inputs"].items():
             signals.see(name, "input", start, value)
         for name, value in scan["outputs"].items():
@@ -312,7 +324,7 @@ def simulate(prepared, progress=None):
         "period_ms": period, "duration_ms": run["duration_ms"], "status": "complete" if fault is None else "stopped",
         "scans": done, "scans_asked": total, "reached_ms": done * period,
         "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
-        "last_scan": portable(last), "stopped": stopped, "process": wires and {"id": wires["id"], "coil": wires["coil"]},
+        "last_scan": portable(last), "stopped": stopped, "processes": [{"id": w["id"], "coil": w["coil"]} for w in wires],
         "detail": {"from_scan": kept[0]["scan"] if kept else None, "scans": len(kept), "complete": bool(kept) and kept[-1]["scan"] == done - 1}}
     return result, {"signals": rows, "scans": kept}, fault
 
