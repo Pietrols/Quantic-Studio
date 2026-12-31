@@ -1,0 +1,15 @@
+id: circuit-control-mathematics-2026-12-31
+title: "Methods and readings of the control mathematics"
+sources:
+  - id: astrom-1995-pid-controllers
+    pages: "figure 4.6, p. 135; tables 4.1 and 4.2, pp. 136-137 (tuning factors); Example 4.1, pp. 135-136 (private check); section 3.5 (windup)"
+  - id: seborg-2017-process-dynamics-control
+    pages: "section 12.3.1, table 12.1; table 12.3, p. 210; tables 12.5 and 12.6, p. 212; Example 12.5, p. 213 and Example 12.7, p. 216 (private checks)"
+  - id: ogata-2002-modern-control-engineering
+    pages: "Example 12-2, p. 840 (private check); section 12-8 (least cost feedback)"
+  - citation: "python-control 0.10.2, BSD-3-Clause"
+    access: "Run in a separate environment by packages/py/qe_circuit/tests/data/make_control_reference.py. Its answers are stored as numbers; it is not a dependency."
+accessed: 2026-12-31
+purpose: WP-6.92 control mathematics
+terms: Methods and rule factors cited, no text, figures or example data copied.
+evidence: packages/py/qe_circuit/tests/test_design.py, test_session.py, test_signal_library.py; tests/integration/circuit

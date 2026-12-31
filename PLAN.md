@@ -1344,6 +1344,37 @@ Change record: none
 
 ---
 
+### WP-3.64 Relays and faults on the drawing
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.25, WP-3.62
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-30-relay-operation.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. First of three steps of the protection work; WP-3.65 (distance) and WP-3.66 (differential, directional, damage curves) follow. Put overcurrent relays on the elements of the drawing, put a fault at a busbar or anywhere along a line, and see which relay trips first, second and third.
+
+Contract Change CC-30, additions only: an old command keeps its meaning and an old result stays valid. The numbers CC-25 to CC-29 are left for Phases 5 and 6.
+
+1. A protection command may hold faults: a busbar, or a line with a position in percent; three-phase, phase to phase, phase to earth or two phases to earth; with fault resistance. A relay may hold an earth element that measures 3I0. A relay may sit at a switch, such as a bus coupler.
+2. Engine: currents of all three sequences through every relay for a fault anywhere. Relays add up their operating share while the currents change, breakers open after their own time, and the network is solved again after each opening until the fault is cut off or no relay acts.
+3. Verdict for each fault: cleared by the nearest relays only; opened by a relay farther away; not cleared. Then the same with the first relay failing, so that the second and third in line and their margins are known.
+4. Drawing: relays as symbols at their end of the element, faults as marks, the order and times of tripping beside the relays, opened breakers visible without colour alone. Add relays and faults from the drawing.
+5. The study dialog, tables, reports and the command line show the same.
+
+Limits, stated in every result: load current and current transformer errors are left out, motors no longer feed the fault, relays reset at once.
+
+Acceptance:
+
+- Currents of a fault at 0 and 100 percent of a line approach those of its busbars; sequence currents in every element add up to the fault current at every place, for all fault types.
+- Trip times of a radial feeder equal the curve formula worked by hand; a two-stage case with changing current equals an independent integration in small steps.
+- The verdict is right in cases with known answers: graded radial, incomer too fast, two parallel feeders, ring fed from two sides, missing relay.
+- Browser journey: add relays and a fault from the drawing, see the wrong order, correct the setting, see the right order.
+- Existing protection commands give the same grading as before.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
@@ -1841,7 +1872,7 @@ Change record: none
 
 ### WP-6.92 Delivery of batch 2: control mathematics
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -1855,7 +1886,7 @@ Change record: none
 
 ### WP-6.14 Subsystems and block library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06, WP-6.11, WP-6.13
 Owned paths: those of WP-6.92
@@ -1867,7 +1898,7 @@ Change record: none
 
 ### WP-6.16 Linear system objects
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06
 Owned paths: those of WP-6.92
@@ -1879,7 +1910,7 @@ Change record: none
 
 ### WP-6.17 Analysis numbers
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.16
 Owned paths: those of WP-6.92
@@ -1891,7 +1922,7 @@ Change record: none
 
 ### WP-6.18 Operating point and linearisation
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.12, WP-6.14, WP-6.16
 Owned paths: those of WP-6.92
@@ -1903,7 +1934,7 @@ Change record: none
 
 ### WP-6.19 Control design methods
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.17, WP-6.18
 Owned paths: those of WP-6.92
@@ -1915,7 +1946,7 @@ Change record: none
 
 ### WP-6.20 Bounded matrix language
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), in WP-6.92
 Depends on: WP-6.06, WP-6.19
 Owned paths: those of WP-6.92
@@ -2169,4 +2200,38 @@ Owned paths: those of WP-6.95
 Debugger engine: run, pause, step, breakpoints, registers, memory, variables and C source lines from ELF. Paused firmware stops circuit time too.
 
 Learning note: a section in the note of WP-6.95.
+Change record: none
+
+---
+
+## 18. Phase 6 screens: first control loop and first schematic
+
+Authorized by Peter on 2026-12-31: build WP-6.04, WP-6.07, WP-6.08 and WP-6.09, then WP-6.25 and WP-6.26, one after the other. Each package has its own pull request and automatic review by ChatGPT; Claude merges it when every check is green and no finding is open. The entries are added to this section one at a time. Requirements and reasons are in `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`.
+
+**Paths.** The screens are in `apps/web/src/power/circuits/`. No package here changes `apps/web/src/power/diagram/**` or `apps/web/src/power/automation/**`, a contract or a workflow. The first screens need a shared canvas in the plan (WP-5.39); the circuits folder has a drawing surface of its own until that package exists.
+
+### WP-6.04 Simulation runs in the shared job system
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.02, WP-6.03, WP-5.03
+Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `pyproject.toml`, `uv.lock`
+
+A project holds circuits: `circuits.json` with models and drawings of CC-24. A run of one circuit goes through the `/api/v1` jobs and the result store, with progress, cancel, input hash and paged waveforms.
+
+1. Document `circuits.json`: a list of circuits, each with a model and a drawing that follow their contracts. Checked before it is saved; warnings do not stop saving.
+2. Catalogue of the elements for an editor: ports, fields, units, limits and help, from the registered classes and not from a second list.
+3. Check of a draft: the model compiled, every problem with element and field. Nothing runs and nothing is written.
+4. Run, progress, cancel, list of runs, result, replay from the stored inputs.
+5. Waveforms by signal and time range: a reduced view for the screen that keeps every spike, and the raw values page by page.
+
+Acceptance:
+
+- All power, solar and automation API tests pass unchanged.
+- The same model through API and terminal gives the same values and the same input hash; moving a symbol changes neither.
+- A cancelled or failed run never looks successful and leaves no half-written waveform behind.
+- An older revision, an unknown circuit and an invalid model are refused before the engine starts.
+- Measurements over a page range equal those from the file.
+
+Learning note: `docs/learning/circuit/simulation-in-the-workbench.md`
 Change record: none
