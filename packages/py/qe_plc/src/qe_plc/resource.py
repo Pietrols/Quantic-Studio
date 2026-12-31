@@ -160,6 +160,8 @@ class _Watch:
 
     def outside(self, tag, value):
         """Remembers a value from outside until a task reads it. One that is replaced before that was never seen."""
+        if not any(tag in task.read for task in self.cpu.tasks):  # it only starts tasks, and they start at each of its edges
+            return
         if tag in self.pending and self.pending[tag][1] != value and self.pending[tag][1] != self.pending[tag][2]:
             self.unseen.append((tag, *self.pending[tag][:2], self.at, value))
         known = self.pending[tag][2] if tag in self.pending else self.cpu.tags[tag]

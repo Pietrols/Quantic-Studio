@@ -185,9 +185,10 @@ def test_two_tasks_that_write_one_tag():
 # events ----------------------------------------------------------------------------------------
 def test_an_event_task_starts_at_the_edge_and_not_at_a_scan():
     m = cpu({"Main": (100, 5, ["Count"]), "Alarm": ("Trip", 0, ["Tick"])}, [COUNT, TICK], {**TAGS, "Trip": "BOOL", "Hits": "INT"}, {"Count/Go": "Go", "Count/N": "N", "Tick/N": "Hits"})
-    result, signals, *_ = go(m, ask(300, {"Main": 10, "Alarm": 2}, [event(105, "t-Trip", True), event(120, "t-Trip", True), event(130, "t-Trip", False), event(250, "t-Trip", True)]))
+    result, signals, found, _ = go(m, ask(300, {"Main": 10, "Alarm": 2}, [event(105, "t-Trip", True), event(120, "t-Trip", True), event(130, "t-Trip", False), event(250, "t-Trip", True)]))
     assert [r for r in table(result) if r[0] == "Alarm"] == [("Alarm", 105, 105, 107, [[105, 107]]), ("Alarm", 250, 250, 252, [[250, 252]])]  # TRUE again at 120 is no edge
     assert ("Main", 100, 100, 112, [[100, 105], [107, 112]]) in table(result) and signals["Hits"] == [[0, 0], [107, 1], [252, 2]] and result["tasks"][1]["trigger"] == "Trip"
+    assert found == []  # nobody reads Trip, and its FALSE was needed for the second edge
 
 
 def test_a_program_can_start_an_event_task():
