@@ -1520,7 +1520,7 @@ Change record: none
 
 ## 15. Milestone M5.1: PLC programming, engine part
 
-Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applied until the integration step, which is Done. The rest of M5.1 is added one package at a time: WP-5.08 on 2026-12-31 with Peter's yes; editors and motor starter follow.
+Authorized by Peter on 2026-12-30: build to WP-5.07. These three packages need nothing from Phase 4; the isolation rule of section 14 applied until the integration step, which is Done. The rest of M5.1 is added one package at a time: WP-5.08 and WP-5.09 on 2026-12-31 with Peter's yes; the ladder editor and the motor starter follow.
 
 ### WP-5.05 Structured Text types and expressions
 
@@ -1601,6 +1601,34 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/plc-controller-runtime.md`, explaining the scan cycle, the process image, the order of programs and why a value can arrive one cycle late.
+Change record: none
+
+### WP-5.09 Structured Text editor and debugger
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.04, WP-5.08
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/plc-debugger.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+The program text gets the help of an editor, and a study can be walked through statement by statement. A debug session is a view of the same deterministic run as the study: it stores nothing in the project and gives no result.
+
+1. Editor: words of the language, comments, texts and numbers are marked without relying on colour alone; a problem is underlined at its place; completion offers the variables, fields, block inputs and outputs, functions, enumeration values and words that are valid for the program.
+2. Position: a session stands between two scans or before one statement. Every answer is calculated from the checkpoint of the scan and the number of the statement, so waiting changes nothing and the same commands give the same answers.
+3. Commands: step into, over and out, to the next scan, continue to a breakpoint or the end, and back to an earlier position. The work of one answer is limited; a long way is walked in parts and can be paused.
+4. Breakpoints belong to lines of a program unit and move with the text. A line without a statement leads to the next one and says so.
+5. Values: the variables where the program stands, the calls that led there, a watch window with names chosen by the user, the values of this scan beside their lines, and a timeline of the watched values.
+6. Overrides: a tag, an open input or the overload relay of a motor starter can be held at a value. It acts from the next scan, is shown in a banner as long as it acts, and is never written into the project, the study or a stored run.
+
+Acceptance:
+
+- Walked to its end, by statements, by scans or by continue, a session gives the tag values of the stored run of the same study, for one program and for a task.
+- Hand cases: into, over and out of functions and nested blocks; order of programs; loops; several statements on one line; a fault with its line.
+- An override changes nothing before the next scan and no other value by itself; after its release the run goes on from the values outside.
+- Damaged positions, unknown names, wrong types and endless loops give a diagnostic, never an exception or an endless answer.
+- A browser journey completes a name, sets a breakpoint, stops there, steps through two programs, watches a value, overrides an input, releases it and corrects a line, after which the session says that it is old.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-debugging.md`, explaining breakpoints, stepping, why time stands still between two statements, and what forcing does to a real plant.
 Change record: none
 
 ---
