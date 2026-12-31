@@ -1723,7 +1723,7 @@ Change record: none
 
 ### WP-6.92 Delivery of batch 2: control mathematics
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit b5625d8 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
