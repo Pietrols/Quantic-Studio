@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from qe_circuit.compile import make_part
+from qe_circuit.compile import build, make_part
 from qe_circuit.errors import CircuitError
 
-from . import devices, parts  # noqa: F401  (fill the catalogue)
+from . import devices, machines, parts, switches  # noqa: F401  (fill the catalogue)
 from .parts import Part
 
 K, Q, ZERO_C = 1.380649e-23, 1.602176634e-19, 273.15      # exact values of the SI; J/K, C, K
@@ -54,6 +54,10 @@ class Stamps:
     def row(self, branch, name, factor):
         self.g(branch, name, factor)
 
+    def constant(self, row, value):
+        """A term without an unknown, such as the forward voltage of a diode. Only parts with modes have one."""
+        raise NotImplementedError
+
     def flux(self, branch, current, inductance):
         self.c(branch, current, -inductance)
 
@@ -77,6 +81,9 @@ class _Alone(Stamps):
     def source(self, row, part, sign):
         self.given.append((self.index[row], sign))
 
+    def constant(self, row, value):
+        self.given.append((self.index[row], value))
+
 
 class System:
     def __init__(self, ir, temperature=27.0, gmin=1e-12, make=make_part):
@@ -95,18 +102,30 @@ class System:
         n = self.size
         self.G, self.C, self.sources = np.zeros((n + 1, n + 1)), np.zeros((n + 1, n + 1)), []
         self.devices, self.places = [], []
+        self.time, self.signals = 0.0, None
+        self.switching = [p for p in self.parts if p.modes]
+        self.mode, self.fixed_part, self._by_mode, self.offset = (), None, {}, np.zeros(n + 1)
         for part in self.parts:
             part.stamp(Stamps(self, part, self.index[part.path]))
+            if part.inputs or part.outputs:
+                part.sense(Stamps(self, part, self.index[part.path]))
             if isinstance(part, devices.Device):
                 part.prepare(self.temperature, self.vt, self.gmin)
                 self.devices.append(part)
                 idx = [self.index[part.path][k] for k in part.pins]
                 self.places.append(idx)
+        if any(p.inputs or p.outputs for p in self.parts) or ir["blocks"]:
+            from .coupling import Signals
+            self.signals = Signals(ir, self)
+            self.devices.append(self.signals)
+            self.places.append(self.signals.rows)
+        self.set_mode(tuple(0 for _ in self.switching))
         width = self.size + 1
         self.at_rows = np.array([k for idx in self.places for k in idx], dtype=int)
         self.at_slopes = np.array([r * width + c for idx in self.places for r in idx for c in idx], dtype=int)
         self.storing = any(d.stores for d in self.devices)
         self.linear = not self.devices
+        self.steep = any(d.steep for d in self.devices)
         self.nothing = np.zeros((n + 1, n + 1))
         self.dynamic = bool(self.C.any()) or any(d.stores for d in self.devices)
         self.source_parts = {id(p): p for _, _, p in self.sources}.values()
@@ -115,8 +134,8 @@ class System:
         at, grounded = {}, set()
         by_path = {p.path: p for p in self.parts}
         for node in ir["nodes"]:
-            if node["kind"] != "electrical":
-                continue
+            if node["kind"] not in ("electrical", "rotational"):
+                raise CircuitError("WRONG_DOMAIN", f"Node {node['id']} is {node['kind']}; this engine solves electrical and rotational nodes", node["id"], "kind", "nodes")
             for path, terminal in node["terminals"]:
                 at[(path, terminal)] = node["id"]
                 if path in by_path and by_path[path].type == "ground":
@@ -125,13 +144,19 @@ class System:
             for terminal in part.terminals:
                 at.setdefault((part.path, terminal), f"{part.path}.{terminal}")      # an open end is a node of its own
         self.at = at
-        if not grounded:
+        if not grounded and any(kind == "electrical" for p in self.parts for kind in p.terminals.values()):
             raise CircuitError("NO_GROUND", "The circuit has no ground. Voltages are differences, so one node must be named 0 V: add a ground.", ir["model_id"], "elements", "model")
         nodes = [n for n in dict.fromkeys(at[(p.path, t)] for p in self.parts for t in p.terminals) if n not in grounded]
         self.unknowns = [("v", n) for n in nodes]
         for part in self.parts:
             self.unknowns += [("v", f"{part.path}.{k}") for k in part.internal]
         self.voltages = len(self.unknowns)
+        # States of signals and the lines between signals and parts are unknowns like any other; they have no currents.
+        self.blocks = build(ir)
+        states = [f"{b.path}.x{k + 1}" for b in self.blocks for k in range(len(b.x0))]
+        self.unknowns += [("x", s) for s in states]
+        for part in self.parts:
+            self.unknowns += [("s", f"{part.path}.{k}") for k in (*part.inputs, *part.outputs)]
         for part in self.parts:
             self.unknowns += [("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path) for b in part.branches]
         self.size = len(self.unknowns)
@@ -142,6 +167,7 @@ class System:
             own = {t: self.node[at[(part.path, t)]] for t in part.terminals}
             own |= {k: place[("v", f"{part.path}.{k}")] for k in part.internal}
             own |= {b: place[("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path)] for b in part.branches}
+            own |= {k: place[("s", f"{part.path}.{k}")] for k in (*part.inputs, *part.outputs)}
             own["ground"] = self.size
             self.index[part.path] = own
 
@@ -163,24 +189,94 @@ class System:
         for row, sign in alone.given:
             if row < top:
                 total += z[row] * sign * now.source(part)
+        if part.modes:
+            k = self.switching.index(part)
+            for row, column, value in self.shares[k][self.mode[k]][0]:
+                if row < top:
+                    total += z[row] * value * z[column]
         if isinstance(part, devices.Device):
             idx = self.places[self.devices.index(part)]
             v = [float(z[k]) for k in idx]
             i, _, _, c, _, _ = part.load(v, part.settled(v) if part.settled else None, 0.0)
             for j, row in enumerate(idx):
                 flow = i[j] + (sum(c[j * len(idx) + k] * dz[column] for k, column in enumerate(idx)) if c is not None else 0.0)
-                total += z[row] * flow
+                if row < top:
+                    total += z[row] * flow
         return float(total)
 
     def name(self, k):
         kind, name = self.unknowns[k]
         return f"{kind}({name.partition('/')[2] or name})"
 
+    # ---- modes of switches -----------------------------------------------------------------------------------------------------------
+
+    def set_mode(self, mode):
+        """Puts the equations of these modes in place. Each combination is added up once and kept."""
+        if mode == self.mode and self.fixed_part is not None:
+            return
+        if self.fixed_part is None:
+            self.fixed_part = self.G.copy()
+            self.shares = []
+            for part in self.switching:
+                rows = []
+                for m in range(len(part.modes)):
+                    note = _Alone(self, part)
+                    part.stamp_mode(note, m)
+                    rows.append((note.shares, note.given))
+                self.shares.append(rows)
+        if mode not in self._by_mode:
+            if len(self._by_mode) > 4096:
+                self._by_mode.clear()
+            g, offset = self.fixed_part.copy(), np.zeros(self.size + 1)
+            for part, rows, m in zip(self.switching, self.shares, mode, strict=True):
+                for r, c, v in rows[m][0]:
+                    g[r, c] += v
+                for r, v in rows[m][1]:
+                    offset[r] += v
+            self._by_mode[mode] = g, offset
+        self.G, self.offset = self._by_mode[mode]
+        self.mode = mode
+
+    def ring(self, mode):
+        """(source, [(closed part, along)]) when these modes join both ends of a voltage source; there is no limit to the current then.
+
+        `along` tells whether a current from the plus end of the source through the ring passes the part from p to n.
+        """
+        closed = [(p, a, b) for p, m in zip(self.switching, mode, strict=True) for a, b in p.joins(m)]
+        if not closed:
+            return None
+        root = {}
+
+        def find(a):
+            while root.setdefault(a, a) != a:
+                a = root[a]
+            return a
+        chain = {}
+        for part, a, b in [*closed, *((p, "p", "n") for p in self.parts if p.type == "ammeter")]:
+            a, b = self.index[part.path][a], self.index[part.path][b]
+            root[find(a)] = find(b)
+            chain.setdefault(a, []).append((b, (part, True)))
+            chain.setdefault(b, []).append((a, (part, False)))
+        for part in self.parts:
+            if part.type in ("voltage_source", "controlled_voltage"):
+                a, b = self.index[part.path]["p"], self.index[part.path]["n"]
+                if a != b and find(a) == find(b):
+                    return part, _path(chain, a, b)
+        return None
+
     # ---- values ------------------------------------------------------------------------------------------------------------------
+
+    def first_guess(self):
+        """Zeros, except for the lines from the signal side: a duty of 0 would hide one side of a converter from the search."""
+        z = np.zeros(self.size + 1)
+        if self.signals:
+            g = self.signals
+            z[g.u_rows] = g.evaluate(g.state.x, np.zeros(g.y).tolist())[g.n:]
+        return z
 
     def driven(self, t, after=True, scale=1.0):
         """The part of the equations that the sources give at time t."""
-        s = np.zeros(self.size + 1)
+        s = self.offset * scale
         for row, sign, part in self.sources:
             s[row] += sign * scale * part.shape_.value(t, after)
         return s
@@ -297,6 +393,7 @@ def _path(chain, a, b):
 
 class Now:
     """Readings of one instant for one part."""
+    computed = None
 
     def __init__(self, system, z, rate=None, t=0.0, after=True):
         self.system, self.z, self.t, self.after = system, np.append(z, 0.0) if len(z) == system.size else z, t, after
@@ -319,3 +416,10 @@ class Now:
 
     def source(self, part):
         return part.shape_.value(self.t, self.after)
+
+    def lines(self):
+        """All signals of the block side at this instant, computed once."""
+        if self.computed is None:
+            self.system.time = self.t
+            self.computed = self.system.signals.look(self.z)
+        return self.computed

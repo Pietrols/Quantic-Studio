@@ -54,6 +54,8 @@ class Engine:
         self.rates = sorted({b.rate for b in self.sampled})
         self.due = {r: frozenset(b.index for b in self.sampled if b.rate == r) for r in self.rates}
         self.evaluations, self.checked = 0, set()
+        self.given = [i for p in ir["parts"] for i in p["outputs"]]      # signals that a circuit computes
+        self.reading = [0.0] * len(self.given)
         # What the inner loop needs, looked up once: this loop runs millions of times.
         by_path = {b.path: b for b in self.blocks}
         for b in self.blocks:
@@ -94,6 +96,8 @@ class Engine:
         t = s.t if t is None else t
         x = (s.x if x is None else x).tolist()
         y = [None] * self.count
+        for i, v in zip(self.given, self.reading, strict=True):
+            y[i] = v
         self.evaluations += 1
         d, held = s.d, s.held
         resting = frozenset(b.index for b in self.guarded if not self.runs(b, d)) if self.guarded else frozenset()

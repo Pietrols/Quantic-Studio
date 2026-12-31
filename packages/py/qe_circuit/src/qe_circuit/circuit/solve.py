@@ -82,13 +82,22 @@ class NotFound(Exception):
         self.z, self.worst = z, worst
 
 
-def newton(system, z, linear, constant, *, load_scale=1.0, charge=0.0, gmin=0.0, shunt=0.0, used=None, turns=TURNS, start_limited=False):
-    """Solves linear z + i(z) + charge q(z) + constant = 0. Returns (z, used, i, q, Gx, Cx, turns, LU)."""
+def newton(system, z, linear, constant, *, load_scale=1.0, charge=0.0, gmin=0.0, shunt=0.0, used=None, turns=TURNS, given=None):
+    """Solves linear z + i(z) + charge q(z) + constant = 0. Returns (z, used, i, q, Gx, Cx, turns, LU).
+
+    `given` is {row: value}: these unknowns are not solved for, their equation becomes z = value.
+    """
     n = system.size
     a0 = linear[:n, :n]
     if shunt:
         a0 = a0 + np.diag(np.concatenate([np.full(system.voltages, shunt), np.zeros(n - system.voltages)]))
     b0 = constant[:n]
+    held = np.array(sorted(given), dtype=int) if given else None
+    if given:
+        want = np.array([given[k] for k in held])
+        a0, b0 = a0.copy(), b0.copy()
+        a0[held], b0[held] = 0.0, -want
+        a0[held, held] = 1.0
     if system.linear:
         lu = factor(system, a0)
         x = lu.solve(-b0)
@@ -99,13 +108,24 @@ def newton(system, z, linear, constant, *, load_scale=1.0, charge=0.0, gmin=0.0,
     size = np.full(n, I_TOL)
     size[: system.voltages] = V_TOL
     worst = 0
-    for turn in range(1, turns + 1):
-        i, q, gx, cx, used, limited = system.load(z, used, gmin)
+
+    def rest(z, i, q):
+        """What is left of every equation."""
         f = a0 @ z[:n] + i[:n] + b0
-        a = a0 + gx[:n, :n]
         if charge:
             f += charge * q[:n]
+        if given:
+            f[held] = z[held] - want
+        return f
+    i, q, gx, cx, used, limited = system.load(z, used, gmin)
+    f = rest(z, i, q)
+    for turn in range(1, turns + 1):
+        a = a0 + gx[:n, :n]        # always a new array
+        if charge:
             a = a + charge * cx[:n, :n]
+        if given:
+            a[held] = 0.0
+            a[held, held] = 1.0
         if not np.isfinite(f).all():
             raise NotFound(z, int(np.argmax(~np.isfinite(f))))
         try:
@@ -118,81 +138,92 @@ def newton(system, z, linear, constant, *, load_scale=1.0, charge=0.0, gmin=0.0,
         # Far from the solution the tangent of an amplifier can point thousands of volts away.
         far = np.abs(dz[: system.voltages]).max(initial=0.0)
         room = 50.0 + 2 * np.abs(z[: system.voltages]).max(initial=0.0)
-        damp = min(1.0, room / far) if far else 1.0
+        damp = min(1.0, room / far) if far and system.steep else 1.0
         if turn > 25 and turn % 5 == 0:
             damp *= 0.4            # breaks a search that jumps between two places
         z[:n] += damp * dz
-        close = np.abs(dz) <= size + REL_TOL * np.abs(z[:n])
-        if close.all() and not limited and damp == 1.0:
-            i, q, gx, cx, used, limited = system.load(z, used, gmin)
-            if not limited:
+        if turn == (9 if system.steep else 3) and not limited:
+            # Nearly there but not closer: the last changes may be rounding only. This is how far rounding alone can move the answer.
+            lost = 4 * np.finfo(float).eps * (np.abs(a0) @ np.abs(z[:n]) + np.abs(b0) + abs(charge) * np.abs(q[:n]))
+            size = size + 2 * np.max([np.abs(lu.solve(lost * signs)) for signs in np.random.default_rng(1).choice([-1.0, 1.0], (6, n))], axis=0)
+        near = size + REL_TOL * np.abs(z[:n])
+        close = not limited and damp == 1.0 and bool((np.abs(dz) <= near).all())
+        i, q, gx, cx, used, limited = system.load(z, used, gmin)
+        f = rest(z, i, q)
+        if not limited and damp == 1.0:
+            # With the slopes at hand one more solution is cheap. Where it moves next to nothing, new slopes would not either.
+            if close or (np.abs(lu.solve(-f)) <= 1e-3 * near).all():
                 return z, used, i, q, gx, cx, turn, lu
-        worst = int(np.argmax(np.abs(dz) / (size + REL_TOL * np.abs(z[:n]))))
+        worst = int(np.argmax(np.abs(dz) / near))
     raise NotFound(z, worst)
 
 
-def operating_point(system, *, t=0.0, after=True, z=None, used=None, extra=None):
+def operating_point(system, *, t=0.0, after=True, z=None, used=None, extra=None, given=None):
     """Voltages and currents at rest: coils are wires, capacitors are open. Returns (z, used, how)."""
     n = system.size
-    zero = np.zeros(n + 1)
+    system.time = t
+    zero = system.first_guess()
     source = system.driven(t, after) + (extra if extra is not None else 0.0)
     if system.linear:
-        return newton(system, zero, system.G, source)[0], None, "direct"
+        return newton(system, zero, system.G, source, given=given)[0], None, "direct"
     if z is not None:
         try:
-            z, used, *_ = newton(system, z, system.G, source, used=used, turns=50)
-            return _sound(system, z, used, "from the point before")
+            z, used, *_ = newton(system, z, system.G, source, used=used, turns=50, given=given)
+            return _sound(system, z, used, "from the point before", given)
         except NotFound:
             pass
     try:
-        z, used, *_ = newton(system, zero, system.G, source)
-        return _sound(system, z, used, "direct")
+        z, used, *_ = newton(system, zero, system.G, source, given=given)
+        return _sound(system, z, used, "direct", given)
     except NotFound:
         pass
-    found = _shrinking_shunt(system, source) or _growing_sources(system, source)
+    found = _shrinking_shunt(system, source, given) or _growing_sources(system, source, given)
     if isinstance(found, tuple):
-        return _sound(system, *found)
+        return _sound(system, *found, given)
     k = getattr(found, "worst", 0)
     raise CircuitError("NO_OPERATING_POINT", f"No operating point was found. The search moved most at {system.name(k)}. Look there for a wrong value, a part the wrong way round, "
                        "or a circuit without a point of rest.", system.unknowns[k][1], "terminals", "nodes")
 
 
-def _sound(system, z, used, how):
+def _sound(system, z, used, how, given=None):
     """A solution at which the slope matrix is singular is no operating point: a neighbour solves it as well."""
     if how != "direct" or system.size <= SPARSE:
         a = system.G[: system.size, : system.size] + system.load(z, used)[2][: system.size, : system.size]
+        for k in given or ():
+            a[k] = 0.0
+            a[k, k] = 1.0
         if Factor(a).weak and truly_singular(a):
             raise system.explain_singular(a)
     return z, used, how
 
 
-def _shrinking_shunt(system, source):
-    z, used, g, ratio = np.zeros(system.size + 1), None, 1e-2, 10.0
+def _shrinking_shunt(system, source, given):
+    z, used, g, ratio = system.first_guess(), None, 1e-2, 10.0
     try:
-        z, used, *_ = newton(system, z, system.G, source, shunt=g)
+        z, used, *_ = newton(system, z, system.G, source, shunt=g, given=given)
     except NotFound:
         return None
     while g > 1e-13:
         try:
-            z, used, *_ = newton(system, z, system.G, source, shunt=g / ratio, used=used)
+            z, used, *_ = newton(system, z, system.G, source, shunt=g / ratio, used=used, given=given)
             g, ratio = g / ratio, min(ratio * 1.5, 100.0)
         except NotFound:
             ratio **= 0.5
             if ratio < 1.001:
                 return None
     try:
-        z, used, *_ = newton(system, z, system.G, source, used=used)
+        z, used, *_ = newton(system, z, system.G, source, used=used, given=given)
     except NotFound:
         return None
     return z, used, "with a helping conductance, taken away in steps"
 
 
-def _growing_sources(system, source):
-    z, used, share, step, last = np.zeros(system.size + 1), None, 0.0, 0.1, None
+def _growing_sources(system, source, given):
+    z, used, share, step, last = system.first_guess(), None, 0.0, 0.1, None
     while share < 1:
         to = min(1.0, share + step)
         try:
-            z, used, *_ = newton(system, z, system.G, source * to, used=used)
+            z, used, *_ = newton(system, z, system.G, source * to, used=used, given=given)
             share, step = to, min(step * 2, 0.5)
         except NotFound as exc:
             last, step = exc, step / 4

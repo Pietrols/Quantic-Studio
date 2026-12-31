@@ -53,6 +53,9 @@ class Transient:
         # Tolerances: volts for voltages, amperes a thousandth of that.
         self.floor = np.full(n, self.atol * 1e-3)
         self.floor[: system.voltages] = self.atol
+        for k, (kind, _) in enumerate(system.unknowns):
+            if kind in "xs":
+                self.floor[k] = self.atol
         self.peak = np.zeros(n)
 
     # ---- one instant -----------------------------------------------------------------------------------------------------------
@@ -63,13 +66,14 @@ class Transient:
     def solve(self, t, a0, past, z, used, after=False):
         """Q1' = a0 Q1 + past. Returns (z, used, Q1, LU)."""
         s = self.system
+        s.time = t
         constant = s.driven(t, after) + past
         if s.linear:
-            lu = self.cache.get(a0)
+            lu = self.cache.get((s.mode, a0))
             if lu is None:
-                if len(self.cache) > 20:
+                if len(self.cache) > 200:
                     self.cache.clear()
-                lu = self.cache[a0] = factor(s, (s.G + a0 * s.C)[: s.size, : s.size])
+                lu = self.cache[s.mode, a0] = factor(s, (s.G + a0 * s.C)[: s.size, : s.size])
             x = lu.solve(-constant[: s.size])
             self.turns += 1
             z = np.append(x, 0.0)
@@ -80,6 +84,7 @@ class Transient:
 
     def slope_of_charge(self, z, used, t, after):
         s = self.system
+        s.time = t
         i = s.load(z, used)[0] if not s.linear else 0.0
         return -(s.G @ z + i + s.driven(t, after))
 
@@ -87,41 +92,42 @@ class Transient:
         s = self.system
         if not self.given_start:
             s.check_structure()
-            z, used, self.how = operating_point(s, t=self.start, after=False)
+            z, used, self.how = operating_point(s, t=self.start, after=False, given=self._held(lambda p: p.resting()))
         else:
             z, used = self._given()
             self.how = "from given values"
         return z, used
 
     def _given(self):
-        """Voltages of capacitors and currents of coils hold as asked (0 where nothing is given); all else follows."""
+        """Voltages of capacitors, currents of coils and other states hold as asked (0 where nothing is given); all else follows."""
         s = self.system
         s.check_structure(given_start=True)
         n = s.size
-        extra = []                       # rows: capacitor voltages, coil currents
         g, b = s.G.copy(), s.driven(self.start, False)
-        for part in s.parts:
-            index = s.index[part.path]
-            if part.type == "capacitor":
-                want = part.p["initial"]
-                extra.append(((index["p"], 1.0), (index["n"], -1.0), 0.0 if math.isnan(want) else want))
-            for branch, field in (("i", "initial"),) if part.type == "inductor" else (("i1", "initial_1"), ("i2", "initial_2")) if part.type == "coupled_inductors" else ():
-                k, want = index[branch], part.p[field]
-                g[k, :] = 0.0
-                g[k, k] = 1.0
-                b[k] = 0.0 if math.isnan(want) else -want
         # A capacitor becomes a source with a small resistance, so that rings of capacitors stay solvable.
         small = 1e-6
-        for (p, _), (m, _), want in extra:
-            for r, c, sign in ((p, p, 1), (m, m, 1), (p, m, -1), (m, p, -1)):
-                g[r, c] += sign / small
-            b[p] -= want / small
-            b[m] += want / small
+        for part in s.parts:
+            index = s.index[part.path]
+            for p, m, want in part.begin_voltages():
+                p, m = index[p], index[m]
+                for r, c, sign in ((p, p, 1), (m, m, 1), (p, m, -1), (m, p, -1)):
+                    g[r, c] += sign / small
+                b[p] -= want / small
+                b[m] += want / small
+        s.time = self.start
         try:
-            z, used, *_ = newton(s, np.zeros(n + 1), g, b, shunt=1e-12)
+            z, used, *_ = newton(s, s.first_guess(), g, b, shunt=1e-12, given=self._held(lambda p: p.begin()))
         except NotFound as exc:
             raise CircuitError("NO_START", f"No start was found from the given values; the search moved most at {s.name(exc.worst)}", s.unknowns[exc.worst][1], "initial", "nodes") from None
         return z, used
+
+    def _held(self, ask):
+        """{row: value} of the states that have a value at the start: those of the parts and all states of signals."""
+        s = self.system
+        out = {s.index[p.path][k]: v for p in s.parts for k, v in ask(p).items()}
+        if s.signals:
+            out |= dict(zip(s.signals.x_rows.tolist(), s.signals.state.x.tolist(), strict=True))
+        return out
 
     # ---- the run -----------------------------------------------------------------------------------------------------------------------
 
@@ -133,7 +139,8 @@ class Transient:
         q = s.load(z, used)[1] if not s.linear else None
         charge = self.charge(z, q)
         self.emit(t, z[:-1], np.zeros(s.size))
-        self._after_jump(t, z, used, charge)
+        z, used, charge, _ = self._arrive(t, z, used, charge)
+        self.z = z
         history = [(t, charge)]
         fresh, h = True, self.h_max if self.fixed else min(self.h_max, 1e-3 * (self.stop - self.start))
         rate = np.zeros(s.size + 1)
@@ -166,6 +173,7 @@ class Transient:
                     raise CircuitError("STEP_TOO_SMALL", f"At t = {t:.9g} s even a step of {self.h_min:.3g} s is not accurate enough" + (f"; the search moved most at {name}" if found is None else "")
                                        + ". Usual reasons: a jump without any capacitance or resistance to slow it, or a wrong value.", "solver", "min_step_s", "solver")
                 continue
+            end, found, event = self._watch(t, end, z, used, charge, rate, history, fresh, found)
             before, self.behind = rate, (t, z)
             points, (z, used, charge, rate) = found[0], found[1]
             for at, zi, slope in points:
@@ -179,20 +187,39 @@ class Transient:
             if not self.fixed:
                 grow = 0.9 * max(error, 1e-6) ** (-1 / (2 if was_fresh else 3))
                 h = min(self.h_max, taken * min(grow, 2.0)) if grow > 1.25 or grow < 1 else min(self.h_max, taken)
-            if t == corner and t < self.stop:
+            if t == corner or event:
+                z, used, charge, jumped = self._arrive(t, z, used, charge)
+                self.z = z
+            else:
+                self._pass(t, z)
+                jumped = False
+            if jumped and t < self.stop:
                 # The jump itself: capacitor voltages and coil currents stay, everything else may change at once.
                 fresh, history = True, [(t, charge)]
                 if not self.fixed:
                     h = min(h, 0.01 * (self._corner(t) - t))
                 self.restarts += 1
                 swing = None
-                self._after_jump(t, z, used, charge)
             elif self.method == "trapezoidal" and self.smooth_start and not self.fixed:
                 swing = self._ringing(before, rate, swing)
                 if swing is not None and swing[1] >= 4:
                     fresh, history, swing = True, [(t, charge)], None
                     self.restarts += 1
         return "complete"
+
+    # What a model with signals or switches does in between (mixed.py):
+
+    def _watch(self, t, end, z, used, charge, rate, history, fresh, found):
+        """Shortens an accepted step to the first event inside it. Returns (end, step, whether an event is there)."""
+        return end, found, False
+
+    def _arrive(self, t, z, used, charge):
+        """The instant of a corner or event. Returns (z, used, charge, whether anything jumped)."""
+        self._after_jump(t, z, used, charge)
+        return z, used, charge, True
+
+    def _pass(self, t, z):
+        """An instant without a corner."""
 
     def _corner(self, t):
         out = self.stop
@@ -216,6 +243,7 @@ class Transient:
 
     def _instant(self, t, h, z, used, charge):
         s = self.system
+        s.time = t
         constant = s.driven(t, True) - charge / h
         z, *_ = newton(s, z, s.G + s.C / h, constant, charge=1 / h, used=used, turns=60)
         return z

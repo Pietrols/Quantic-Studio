@@ -18,6 +18,11 @@ from qe_circuit.base import Element, P, register, show
 TNOM = 27.0      # degree Celsius at which model values are given, the convention of SPICE netlists
 
 
+def known(value):
+    """A start value that was left open counts as 0."""
+    return 0.0 if math.isnan(value) else value
+
+
 class Part(Element):
     """terminals in the order of the netlist. `current` names the unknown that is the current into the first terminal, if there is one."""
     branches: tuple = ()       # further unknowns, all of them currents
@@ -25,9 +30,26 @@ class Part(Element):
     conducts: tuple = ()       # pairs of terminals that carry a direct current
     fixes: tuple = ()          # pairs whose voltage is given in direct current: a ring of these has no solution or too many
     equation = ""
+    modes = None               # parts with modes (switches) are in switches.py
 
     def stamp(self, m):
         pass
+
+    def remark(self, now):
+        """(code, text) if the model of the part does not hold at these values."""
+        return None
+
+    def begin(self):
+        """{unknown: value} at the start of a run from given values: currents of coils and other states."""
+        return {}
+
+    def begin_voltages(self):
+        """[(a, b, value)]: voltages that hold at such a start."""
+        return []
+
+    def resting(self):
+        """{unknown: value} of states that rest does not determine, such as an angle."""
+        return {}
 
     def current(self, now):
         """Current into the first terminal; `now` reads voltages, unknowns and sources of one instant."""
@@ -87,6 +109,9 @@ class Capacitor(TwoTerminal):
     def stamp(self, m):
         m.capacitance("p", "n", self.p["capacitance"])
 
+    def begin_voltages(self):
+        return [("p", "n", known(self.p["initial"]))]
+
     def current(self, now):
         return now.rate("p", "n") * self.p["capacitance"]
 
@@ -105,6 +130,9 @@ class Inductor(TwoTerminal):
     def stamp(self, m):
         m.branch("i", "p", "n")
         m.flux("i", "i", self.p["inductance"])
+
+    def begin(self):
+        return {"i": known(self.p["initial"])}
 
     def current(self, now):
         return now.x("i")
@@ -131,6 +159,9 @@ class CoupledInductors(Part):
         m.flux("i2", "i2", b)
         m.flux("i1", "i2", mutual)
         m.flux("i2", "i1", mutual)
+
+    def begin(self):
+        return {"i1": known(self.p["initial_1"]), "i2": known(self.p["initial_2"])}
 
     def current(self, now):
         return now.x("i1")

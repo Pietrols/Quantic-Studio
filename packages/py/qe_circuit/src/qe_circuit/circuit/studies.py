@@ -23,6 +23,7 @@ from .parts import Source, Voltmeter
 from .solve import factor
 from .solve import operating_point as rest
 from .system import Now, System, short
+from .mixed import Mixed
 from .transient import Transient
 
 UNITS = {"v": "V", "i": "A", "power": "W"}
@@ -93,29 +94,51 @@ def small_current(part, now):
     return out
 
 
-class Bench:
-    """A compiled circuit with its equations and what it records."""
+class Line:
+    """A signal of the block side."""
 
-    def __init__(self, model, temperature=27.0, changes=()):
+    def __init__(self, item, signal, k, wide):
+        tail = f"[{k + 1}]" if wide else ""
+        self.port, self.label, self.unit = "signal", item["label"] + tail, item["unit"]
+        self.source, self.signal, self.k = f"{signal['path']}.{signal['port']}{tail}", item["signal"], k if wide else None
+
+    def __call__(self, now):
+        v = now.lines()[self.signal]
+        return v if self.k is None else v[self.k]
+
+
+class Bench:
+    """A compiled circuit with its equations and what it records. `mixed` allows signals and ideal switches."""
+
+    def __init__(self, model, temperature=27.0, changes=(), mixed=False):
         model = with_changes(model, changes)
         self.ir = compile_model(model)
-        if self.ir["blocks"]:
-            raise CircuitError("MIXED_MODEL", "This study takes circuits without signal blocks", self.ir["blocks"][0]["path"], "type")
+        if self.ir["blocks"] and not mixed:
+            raise CircuitError("MIXED_MODEL", "This study takes circuits without signal blocks; a run over time takes both", self.ir["blocks"][0]["path"], "type")
         apply_fields(self.ir, changes)
         self.system = System(self.ir, temperature)
+        if self.system.switching and not mixed:
+            raise CircuitError("SWITCHED_MODEL", "This study looks at one point of rest, and a circuit with ideal switches has none that stays. Use a run over time, or the averaged model of the converter.",
+                               self.system.switching[0].path, "type")
+        self.mixed = bool(self.system.switching or self.system.signals)
         self.probes = self._probes()
         self.fidelity = sorted({p.fidelity for p in self.system.parts if p.fidelity})
 
     def _probes(self):
         s, rows = self.system, []
-        asked = [r for r in self.ir["record"] if "probe" in r]
-        if asked:
-            return [Probe(s, *r["probe"], r["label"]) for r in asked]
+        for r in self.ir["record"]:
+            if "probe" in r:
+                rows.append(Probe(s, *r["probe"], r["label"]))
+            else:
+                signal = self.ir["signals"][r["signal"]]
+                rows += [Line(r, signal, k, signal["width"] > 1) for k in range(signal["width"])]
+        if rows:
+            return rows
         for name, k in s.node.items():
             if k < s.size:
                 rows.append(Probe(s, name, "node", f"v({short(name)})"))
         for part in s.parts:
-            if part.type in ("voltage_source", "ammeter"):
+            if part.type in ("voltage_source", "ammeter", "current_sensor"):
                 rows.append(Probe(s, part.path, "i", f"i({short(part.path)})"))
             elif isinstance(part, Voltmeter):
                 rows.append(Probe(s, part.path, "v", f"v({short(part.path)})"))
@@ -154,6 +177,15 @@ class Bench:
             text = part.explain(now.of(part))
             if text:
                 out.append({"title": title, "element": part.path, "equation": text[0], "substituted": text[1], "result": text[2]})
+        return out
+
+    def remarks(self, z, rate=None, t=0.0, after=True):
+        """Warnings of parts whose model does not hold at these values."""
+        now, out = Now(self.system, z, rate, t, after), []
+        for part in self.system.parts:
+            found = part.remark(now.of(part))
+            if found:
+                out.append({"code": found[0], "message": f"{short(part.path)}: {found[1]}", "severity": "warning", "element_ref": {"element_type": "element", "element_id": part.path, "field": "model"}})
         return out
 
     def balance(self, z, used, t):
@@ -218,6 +250,13 @@ def curves(axis, unit, x, columns):
     return {"axis": {"label": axis, "unit": unit, "values": [float(v) for v in x]}, "curves": columns}
 
 
+def runner(b, solver, emit, progress, start):
+    """The time stepping that a circuit needs: the plain one, or the one that knows events."""
+    if b.mixed:
+        return Mixed(b.system, solver, emit, progress, given_start=start == "given")
+    return Transient(b.system, solver, emit, progress, given_start=start == "given")
+
+
 def _points(values, what="values"):
     values = [float(v) for v in values]
     if not values or len(values) > LIMIT or not all(map(math.isfinite, values)):
@@ -236,7 +275,7 @@ def operating_point(model, *, temperature=27.0):
         if hasattr(part, "readings"):
             readings[short(part.path)] = part.readings(now.of(part))
     values = {"points": [{"label": p.label, "value": v, "unit": p.unit} for p, v in zip(b.probes, b.read(z, None, t, False), strict=True)], "devices": readings, "temperature_c": temperature}
-    return record_result(model, "operating_point", "complete", [], ir=b.ir, values=values, solver={"method": "Newton", "way": how},
+    return record_result(model, "operating_point", "complete", b.remarks(z, None, t, False), ir=b.ir, values=values, solver={"method": "Newton", "way": how},
                          working=[*b.explain(z, None, t, after=False), b.balance(z, used, t)], fidelity=b.fidelity)
 
 
@@ -409,7 +448,7 @@ def transient(model, folder, *, temperature=27.0, start="rest", progress=None, n
     """Over time, from the point of rest or, with start='given', from the initial values of capacitors and coils."""
     if start not in ("rest", "given"):
         raise CircuitError("START", "start is 'rest' or 'given'", "study", "start", "study")
-    b = Bench(model, temperature)
+    b = Bench(model, temperature, mixed=True)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     writer = WaveformWriter(folder / name, [{"label": p.label, "source": p.source, "unit": p.unit} for p in b.probes])
@@ -422,11 +461,12 @@ def transient(model, folder, *, temperature=27.0, start="rest", progress=None, n
         writer.append(t, row)
         last.update(t=t, z=z, rate=rate)
     try:
-        run = Transient(b.system, b.ir["solver"], emit, progress, given_start=start == "given")
+        run = runner(b, b.ir["solver"], emit, progress, start)
         status = run.run()
         if status == "partial":
             notes.append({"code": "RUN_STOPPED", "message": f"The run stopped at t = {run.t:.9g} s of {run.stop:.9g} s", "severity": "warning", "element_ref": None})
         working = b.explain(last["z"], last["rate"], last["t"], f"t = {show(last['t'], 9)} s", False)
+        notes += b.remarks(last["z"], last["rate"], last["t"], False)
     except CircuitError as exc:
         notes.append(exc.diagnostic())
         status = "failed"
@@ -434,6 +474,8 @@ def transient(model, folder, *, temperature=27.0, start="rest", progress=None, n
         writer.close(status)
     solver = {} if run is None else {"steps": run.steps, "rejected_steps": run.rejected, "newton_turns": run.turns, "new_starts": run.restarts, "relative_tolerance": run.rtol,
                                      "absolute_tolerance": run.atol, "way": getattr(run, "how", None), "step_s": run.fixed}
+    if b.mixed and run is not None:
+        solver |= {"events": run.events, "switchings": len(run.changes)}
     return record_result(model, "transient", status, notes, ir=b.ir, working=working, solver=solver, reached=last.get("t"), waveforms=name, fidelity=b.fidelity)
 
 
@@ -445,7 +487,9 @@ def run_rows(b, solver=None, start="rest", progress=None):
         rows.append([t, *b.read(z, rate, t, after)])
         if len(rows) * len(rows[0]) > 50_000_000:
             raise CircuitError("MEMORY_LIMIT", "The run has too many rows to keep; read fewer signals or use a longer step", b.ir["model_id"], "record", "model")
-    Transient(b.system, solver or b.ir["solver"], emit, progress, given_start=start == "given").run()
+    run = runner(b, solver or b.ir["solver"], emit, progress, start)
+    run.run()
+    b.run = run
     data = np.array(rows)
     return data[:, 0], data[:, 1:]
 

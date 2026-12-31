@@ -51,13 +51,16 @@ def columns(ir):
     return out
 
 
-def transient(model, folder, *, progress=None, working_at=(), name="waveforms"):
-    """Runs a signal model and writes `<name>.bin` and `<name>.json` into `folder`. Returns the result."""
+def transient(model, folder, *, progress=None, working_at=(), name="waveforms", start="rest"):
+    """Runs a model and writes `<name>.bin` and `<name>.json` into `folder`. Returns the result.
+
+    `start` counts for models with a circuit: from its point of rest, or from the `given` start values of its parts.
+    """
     try:
         ir = compile_model(model)
         if ir["parts"]:
             from .circuit.studies import transient as circuit_transient
-            return circuit_transient(model, folder, progress=progress, name=name)
+            return circuit_transient(model, folder, progress=progress, name=name, start=start)
         engine = Engine(ir)
         labels = columns(ir)
         if not labels:
