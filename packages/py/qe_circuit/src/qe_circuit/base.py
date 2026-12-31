@@ -22,7 +22,7 @@ class P:
     """A field. Values are in `unit`, an SI unit. `low` and `high` are allowed values, `above` and `below` are not."""
     default: object = REQUIRED
     unit: str = "1"
-    kind: str = "real"          # real, integer, logical, vector, matrix, choice, text, time, any
+    kind: str = "real"          # real, integer, logical, vector, matrix, choice, text, lines, time, any
     low: float | None = None
     high: float | None = None
     above: float | None = None
@@ -154,6 +154,12 @@ def _convert(spec, value, workspace, path, name):
     def bad(message):
         raise CircuitError("FIELD_VALUE", f"{name}: {message}", path, name)
 
+    if spec.kind == "lines":
+        # A long text, such as a program file, as a list of its lines.
+        rows = [value] if isinstance(value, str) else value
+        if not isinstance(rows, list) or not rows or not all(isinstance(r, str) for r in rows):
+            bad("expected text, or a list of lines")
+        return "\n".join(rows)
     if spec.kind in ("choice", "text"):
         if not isinstance(value, str):
             bad("expected text")

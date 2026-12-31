@@ -2075,7 +2075,7 @@ Change record: none
 
 ### WP-6.93 Delivery of batch 3: circuit engine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2089,7 +2089,7 @@ Change record: none
 
 ### WP-6.22 Linear circuit solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.02
 Owned paths: those of WP-6.93
@@ -2101,7 +2101,7 @@ Change record: none
 
 ### WP-6.23 Circuit transients
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.10, WP-6.22
 Owned paths: those of WP-6.93
@@ -2113,7 +2113,7 @@ Change record: none
 
 ### WP-6.24 Nonlinear devices
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.23
 Owned paths: those of WP-6.93
@@ -2125,7 +2125,7 @@ Change record: none
 
 ### WP-6.27 SPICE netlists and part library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
@@ -2137,7 +2137,7 @@ Change record: none
 
 ### WP-6.28 Sweeps, tolerance, noise and distortion
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
@@ -2149,7 +2149,7 @@ Change record: none
 
 ### WP-6.94 Delivery of batch 4: converters and machines
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.92, WP-6.93
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2163,7 +2163,7 @@ Change record: none
 
 ### WP-6.29 Signals and circuit solved together
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.14, WP-6.24
 Owned paths: those of WP-6.94
@@ -2175,7 +2175,7 @@ Change record: none
 
 ### WP-6.30 Ideal switch solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.13, WP-6.29
 Owned paths: those of WP-6.94
@@ -2187,7 +2187,7 @@ Change record: none
 
 ### WP-6.31 Converter library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.30
 Owned paths: those of WP-6.94
@@ -2199,7 +2199,7 @@ Change record: none
 
 ### WP-6.32 Losses and temperature
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.31
 Owned paths: those of WP-6.94
@@ -2211,7 +2211,7 @@ Change record: none
 
 ### WP-6.33 Rotational ports and machines
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.13, WP-6.29
 Owned paths: those of WP-6.94
@@ -2223,7 +2223,7 @@ Change record: none
 
 ### WP-6.95 Delivery of batch 5: digital circuits and microcontroller
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91, WP-6.93
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2237,7 +2237,7 @@ Change record: none
 
 ### WP-6.35 Event-driven logic simulator
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.02
 Owned paths: those of WP-6.95
@@ -2249,7 +2249,7 @@ Change record: none
 
 ### WP-6.36 Logic library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.35
 Owned paths: those of WP-6.95
@@ -2261,7 +2261,7 @@ Change record: none
 
 ### WP-6.37 Mixed coupling
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.24, WP-6.35
 Owned paths: those of WP-6.95
@@ -2273,7 +2273,7 @@ Change record: none
 
 ### WP-6.39 ATmega328P core
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.35
 Owned paths: those of WP-6.95
@@ -2285,7 +2285,7 @@ Change record: none
 
 ### WP-6.40 Microcontroller peripherals
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.37, WP-6.39
 Owned paths: those of WP-6.95
@@ -2297,7 +2297,7 @@ Change record: none
 
 ### WP-6.41 Virtual parts
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.36, WP-6.40
 Owned paths: those of WP-6.95
@@ -2309,7 +2309,7 @@ Change record: none
 
 ### WP-6.42 Debugger engine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.39
 Owned paths: those of WP-6.95

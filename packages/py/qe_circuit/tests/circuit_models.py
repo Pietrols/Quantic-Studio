@@ -29,6 +29,18 @@ def model(elements, lines=(), *, parameters=(), systems=(), record=None, nodes=(
     return out
 
 
+def circuit(parts, nodes, record=None, *, parameters=(), **solver):
+    """nodes: 'a.p b.n' joins terminals. record: 'R1.v C1.p'."""
+    m = model(parts, nodes=[("electrical", n) for n in nodes], parameters=parameters, **{"method": "trapezoidal", **solver})
+    if record:
+        m["record"] = [{"element": e.partition(".")[0], "port": e.partition(".")[2], "label": e} for e in record.split()]
+    return m
+
+
+def value(result, label):
+    return next(p["value"] for p in result["values"]["points"] if p["label"] == label)
+
+
 def simulate(m, progress=None):
     """(rows, run): rows are (t, value, value, ...) of the recorded signals."""
     ir = compile_model(m)
@@ -77,3 +89,19 @@ def brief(limit=200):
         count[0] += 1
         return count[0] < limit
     return progress
+
+
+def mixed(parts, lines=(), nodes=(), record=None, shafts=(), **solver):
+    """A model with both sides. nodes are electrical, shafts rotational; both are written 'a.p b.n'."""
+    m = model(parts, lines, nodes=[*(("electrical", n) for n in nodes), *(("rotational", n) for n in shafts)], **{"method": "trapezoidal", **solver})
+    if record:
+        m["record"] = [{"element": e.partition(".")[0], "port": e.partition(".")[2], "label": e} for e in record.split()]
+    return m
+
+
+def run_mixed(m, start="rest", temperature=27.0):
+    """(t, columns, run)"""
+    from qe_circuit.circuit import studies
+    b = studies.Bench(m, temperature, mixed=True)
+    t, y = studies.run_rows(b, start=start)
+    return t, y.T, b.run

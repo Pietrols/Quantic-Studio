@@ -9,7 +9,7 @@ import numpy as np
 from qe_core.provenance import provenance
 
 from .base import show
-from .compile import ModelFault, compile_model
+from .compile import ModelFault, compile_model, make_part
 from .engine import Engine, Run
 from .errors import CircuitError
 from .waveforms import WaveformWriter
@@ -51,10 +51,20 @@ def columns(ir):
     return out
 
 
-def transient(model, folder, *, progress=None, working_at=(), name="waveforms"):
-    """Runs a signal model and writes `<name>.bin` and `<name>.json` into `folder`. Returns the result."""
+def transient(model, folder, *, progress=None, working_at=(), name="waveforms", start="auto"):
+    """Runs a model and writes `<name>.bin` and `<name>.json` into `folder`. Returns the result.
+
+    `start` counts for models with a circuit: from its point of rest, or from the `given` start values of its parts.
+    """
     try:
         ir = compile_model(model)
+        if ir["parts"]:
+            from .digital import study as digital
+            parts = [make_part(item) for item in ir["parts"]]
+            if not ir["blocks"] and all(digital.is_logic(p) for p in parts):
+                return digital.transient(model, folder, ir, parts, progress=progress, name=name)
+            from .circuit.studies import transient as circuit_transient
+            return circuit_transient(model, folder, progress=progress, name=name, start=start)
         engine = Engine(ir)
         labels = columns(ir)
         if not labels:
@@ -70,7 +80,10 @@ def transient(model, folder, *, progress=None, working_at=(), name="waveforms"):
         writer.append(t, [v for i in slots for v in (y[i].tolist() if isinstance(y[i], np.ndarray) else (y[i],))])
 
     diagnostics, status, run = [], "failed", None
-    writer = WaveformWriter(folder / name, labels)
+    try:
+        writer = WaveformWriter(folder / name, labels)
+    except FileExistsError as exc:
+        return failed(model, "transient", CircuitError("RESULT_EXISTS", f"{exc.filename} already holds a run; choose another folder or name", "study", "folder", "study"))
     try:
         run = Run(engine, ir["solver"], emit, progress)
         status, state = run.run()
