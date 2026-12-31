@@ -12,10 +12,10 @@ import shutil
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from qe_circuit.catalogue import catalogue
 from qe_circuit.project import (
@@ -28,7 +28,9 @@ from qe_circuit.project import (
     element_ports,
     find,
     input_hash,
+    parse_goals,
     readings,
+    record,
     rows,
     run_circuit,
     validate_document,
@@ -36,6 +38,8 @@ from qe_circuit.project import (
 )
 from qe_circuit.waveforms import WaveformReader
 from qe_core.results import ResultStore
+from qe_report import PDFRenderError
+from qe_report.circuit import render_circuit_page, render_circuit_report
 
 from qe_api.runner import WorkerError
 
@@ -310,6 +314,28 @@ def register(api, store, jobs, lock):
             yield head
             yield from lines
         return StreamingResponse(body(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{project}-{identifier}-{run_id}.csv"'})
+
+    @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/report")
+    def report(project: str, identifier: str, run_id: str, format: Literal["pdf", "markdown"] = "pdf", goal: list[str] = Query(default=[]), band: float = 0.02, allow_stale: bool = False):
+        """One page as PDF, or everything as Markdown. `goal` is SIGNAL=VALUE for a signal that is not at rest when the run ends."""
+        run, folder = stored(project, identifier, run_id), waves(project, identifier, run_id)
+        if run["freshness"] == "stale" and not allow_stale:
+            raise fail(409, "STALE_RESULT", "The circuit changed after this run; confirm to export the historical result", run_id, "allow_stale", "run")
+        try:
+            goals = parse_goals(goal)
+        except ValueError as exc:
+            raise fail(422, "GOAL", str(exc), run_id, "goal", "run") from exc
+        if not 0 < band < 1:
+            raise fail(422, "PAGE_RANGE", "The band is a part between 0 and 1", run_id, "band", "run")
+        model = run["trace"]["input"]["model"]
+        shown = model, run["result"], run["envelope"], reading(record, run_id, model, run["result"], folder, goals, band), run["freshness"]
+        name = f'attachment; filename="{project}-{identifier}-{run_id}.{"pdf" if format == "pdf" else "md"}"'
+        try:
+            if format == "pdf":
+                return Response(render_circuit_page(*shown), media_type="application/pdf", headers={"Content-Disposition": name})
+        except PDFRenderError as exc:
+            raise fail(422, "REPORT_EXPORT", str(exc), run_id, "format", "run") from exc
+        return Response(render_circuit_report(*shown), media_type="text/markdown", headers={"Content-Disposition": name})
 
     @api.post("/projects/{project}/circuits/{identifier}/runs/{run_id}/replay", status_code=202)
     def replay(project: str, identifier: str, run_id: str):

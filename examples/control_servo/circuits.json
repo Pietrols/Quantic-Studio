@@ -1,0 +1,252 @@
+{
+  "schema_version": "1.0.0",
+  "circuits": [
+    {
+      "model": {
+        "schema_version": "1.0.0",
+        "model_id": "servo-position-loop",
+        "name": "Servo position loop with speed feedback",
+        "root_system": "main",
+        "parameters": [
+          {
+            "name": "J",
+            "value": 0.8,
+            "unit": "kg*m**2",
+            "description": "inertia of motor and load"
+          },
+          {
+            "name": "B",
+            "value": 0.6,
+            "unit": "N*m*s",
+            "description": "friction"
+          },
+          {
+            "name": "K",
+            "value": 9,
+            "description": "controller gain"
+          },
+          {
+            "name": "Kh",
+            "value": 0.15,
+            "unit": "s",
+            "description": "speed feedback"
+          }
+        ],
+        "systems": [
+          {
+            "id": "main",
+            "elements": [
+              {
+                "id": "reference",
+                "type": "step",
+                "parameters": {
+                  "time": 0,
+                  "after": 1
+                }
+              },
+              {
+                "id": "error",
+                "type": "sum",
+                "parameters": {
+                  "signs": "+--"
+                }
+              },
+              {
+                "id": "controller",
+                "type": "gain",
+                "parameters": {
+                  "gain": "K"
+                }
+              },
+              {
+                "id": "motor_and_load",
+                "type": "transfer_function",
+                "parameters": {
+                  "numerator": "[1]",
+                  "denominator": "[J B]"
+                }
+              },
+              {
+                "id": "angle",
+                "type": "integrator",
+                "parameters": {}
+              },
+              {
+                "id": "tachometer",
+                "type": "gain",
+                "parameters": {
+                  "gain": "Kh"
+                }
+              },
+              {
+                "id": "position",
+                "type": "scope",
+                "parameters": {
+                  "label": "position"
+                }
+              },
+              {
+                "id": "speed",
+                "type": "scope",
+                "parameters": {
+                  "label": "speed"
+                }
+              }
+            ],
+            "lines": [
+              {
+                "id": "l0",
+                "from": {
+                  "element": "reference",
+                  "port": "out"
+                },
+                "to": [
+                  {
+                    "element": "error",
+                    "port": "in1"
+                  }
+                ]
+              },
+              {
+                "id": "l1",
+                "from": {
+                  "element": "error",
+                  "port": "out"
+                },
+                "to": [
+                  {
+                    "element": "controller",
+                    "port": "in"
+                  }
+                ]
+              },
+              {
+                "id": "l2",
+                "from": {
+                  "element": "controller",
+                  "port": "out"
+                },
+                "to": [
+                  {
+                    "element": "motor_and_load",
+                    "port": "in"
+                  }
+                ]
+              },
+              {
+                "id": "l3",
+                "from": {
+                  "element": "motor_and_load",
+                  "port": "out"
+                },
+                "to": [
+                  {
+                    "element": "angle",
+                    "port": "in"
+                  },
+                  {
+                    "element": "tachometer",
+                    "port": "in"
+                  },
+                  {
+                    "element": "speed",
+                    "port": "in"
+                  }
+                ]
+              },
+              {
+                "id": "l4",
+                "from": {
+                  "element": "angle",
+                  "port": "out"
+                },
+                "to": [
+                  {
+                    "element": "position",
+                    "port": "in"
+                  },
+                  {
+                    "element": "error",
+                    "port": "in2"
+                  }
+                ]
+              },
+              {
+                "id": "l5",
+                "from": {
+                  "element": "tachometer",
+                  "port": "out"
+                },
+                "to": [
+                  {
+                    "element": "error",
+                    "port": "in3"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "solver": {
+          "method": "rk45",
+          "stop_s": 4,
+          "relative_tolerance": 1e-08,
+          "absolute_tolerance": 1e-10
+        },
+        "description": "A motor turns a load to the angle asked for. Speed feedback adds damping: change Kh and see the overshoot."
+      },
+      "diagram": {
+        "schema_version": "1.0.0",
+        "model_id": "servo-position-loop",
+        "sheets": [
+          {
+            "system": "main",
+            "symbols": [
+              {
+                "element": "reference",
+                "x": -330,
+                "y": 0
+              },
+              {
+                "element": "error",
+                "x": -230,
+                "y": 0
+              },
+              {
+                "element": "controller",
+                "x": -130,
+                "y": 0
+              },
+              {
+                "element": "motor_and_load",
+                "x": 0,
+                "y": 0
+              },
+              {
+                "element": "angle",
+                "x": 130,
+                "y": 0
+              },
+              {
+                "element": "tachometer",
+                "x": 0,
+                "y": 100,
+                "mirrored": true
+              },
+              {
+                "element": "position",
+                "x": 270,
+                "y": 0
+              },
+              {
+                "element": "speed",
+                "x": 270,
+                "y": -100
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

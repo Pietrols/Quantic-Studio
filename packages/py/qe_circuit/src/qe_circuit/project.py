@@ -18,7 +18,7 @@ from . import library  # noqa: F401  (fills the registry)
 from .catalogue import ports_of
 from .compile import ModelFault, compile_model, describe
 from .errors import CircuitError
-from .measure import effective, step_info, summary, value_at
+from .measure import crossing_time, effective, step_info, summary, value_at
 from .study import transient
 from .waveforms import WaveformError, WaveformReader
 
@@ -138,6 +138,13 @@ def view(folder, labels, points=1000, start_s=None, stop_s=None):
     return [{"label": name, "t": rows[:, 0].tolist(), "y": rows[:, 1].tolist()} for name in labels for rows in [reader.view(name, points, start_s, stop_s, beyond=True)]]
 
 
+def _crossings(t, y, goal):
+    """What a rise time is made of: the first value of the step and the times at 10 and 90 percent of it."""
+    first = float(y[0])
+    z = (y - first) / (goal - first)
+    return {"first": first, "start_s": float(t[0]), "ten_s": crossing_time(t, z, 0.1), "ninety_s": crossing_time(t, z, 0.9)}
+
+
 def readings(folder, labels, start_s=None, stop_s=None, band=0.02, final=None, moments=()):
     """What a user reads off a signal, from the raw rows of the range: [{"label", "rows", "summary", "step", "at"}].
 
@@ -156,7 +163,7 @@ def readings(folder, labels, start_s=None, stop_s=None, band=0.02, final=None, m
         steps = some and abs(goal - y[first]) > SMALLEST_STEP * np.ptp(part[1])
         cursors = [(moment, value_at(t, y, moment) if len(t) else None) for moment in moments]
         out.append({"label": name, "rows": max(0, last - first), "summary": summary(*part) | {"effective": effective(*part)} if some else None,
-                    "step": step_info(*part, final=final, band=band) if steps else None,
+                    "step": step_info(*part, final=final, band=band) | _crossings(*part, goal) if steps else None,
                     "at": [{"t": moment, "before": v and v[0], "after": v and v[1]} for moment, v in cursors]})
     return out
 
@@ -170,6 +177,71 @@ def rows(folder, first, count):
         if a < b:
             out += reader.chunk(k)[a - int(starts[k]):b - int(starts[k])].tolist()
     return out, reader.header["rows"]
+
+
+def _text(value):
+    if isinstance(value, dict):
+        return f"{_text(value['value'])} {value['unit']}"
+    if isinstance(value, list):
+        return "[" + ("; " if any(isinstance(v, list) for v in value) else " ").join(_text(v).strip("[]") if isinstance(v, list) else _text(v) for v in value) + "]"
+    return ("yes" if value else "no") if isinstance(value, bool) else f"{value:.10g}" if isinstance(value, float) else str(value)
+
+
+def blocks(model):
+    """The drawing in words: every block with its equation, its fields and what feeds its inputs."""
+    from .base import REGISTRY
+    out = []
+    for system in sorted(model["systems"], key=lambda s: s["id"] != model["root_system"]):
+        place = "" if system["id"] == model["root_system"] else system["id"] + "/"
+        feeds = {}
+        for line in system.get("lines", []):
+            for end in line["to"]:
+                feeds.setdefault(end["element"], []).append((end["port"], line["from"]))
+        for e in system["elements"]:
+            cls = REGISTRY.get(e["type"])
+            rows_, given = sorted(feeds.get(e["id"], [])), e.get("parameters", {})
+            # In the order of the catalogue: a stored model has its fields in another order than the file.
+            fields = [*(k for k in (cls.P if cls else ()) if k in given), *sorted(k for k in given if not cls or k not in cls.P)]
+            out.append({"id": place + e["id"], "title": cls.title if cls else e["type"], "equation": getattr(cls, "equation", "") or "",
+                        "values": ", ".join(f"{k.replace('_', ' ')} = {_text(v)}" for k, v in ((k, given[k]) for k in fields)),
+                        "fed_by": ", ".join((f"{port} from " if len(rows_) > 1 else "") + f"{f['element']}{'' if f['port'] == 'out' else '.' + f['port']}" for port, f in rows_)})
+    return out
+
+
+def parse_goals(texts):
+    """{"position": 1.0} from ["position=1"], as a terminal or an address gives it."""
+    out = {}
+    for text in texts or []:
+        label, given, value = text.rpartition("=")
+        try:
+            out[label] = float(value)
+        except ValueError:
+            given = ""
+        if not given or not label or not np.isfinite(out[label]):
+            raise ValueError(f"{text!r} is no goal; write SIGNAL=VALUE, for example position=1")
+    return out
+
+
+def record(model, result, folder, goals=None, band=0.02):
+    """Everything that a report of one run shows, all of it read from the run: {"blocks", "signals", "curves", "band"}.
+
+    `goals` gives the value that a signal goes to, for runs that end before it is at rest.
+    """
+    goals, reader = goals or {}, None
+    if result["waveforms"]:
+        reader = WaveformReader(Path(folder) / NAME)
+        unknown = [name for name in goals if name not in reader.labels]
+        if unknown:
+            raise WaveformError(f"No signal {unknown[0]!r}; the run recorded {', '.join(reader.labels)}")
+    signals = []
+    for s in reader.header["signals"] if reader and reader.header["rows"] else []:
+        found = readings(folder, [s["label"]], band=band, final=goals.get(s["label"]))[0]
+        signals.append({"label": s["label"], "unit": s["unit"], "goal": goals.get(s["label"]), "summary": found["summary"], "step": found["step"], "rows": found["rows"]})
+    # The equation with its signs and its order is in the working; the class knows only the general form.
+    used = {row["element"].partition("/")[2]: row["equation"] for row in result["working"] if "element" in row}
+    drawing = [b | {"equation": used.get(b["id"], b["equation"])} for b in blocks(model)]
+    return {"blocks": drawing, "signals": signals, "curves": view(folder, [s["label"] for s in signals], 400), "band": band,
+            "parameters": [{"name": p["name"], "value": _text(p["value"]), "unit": p.get("unit", ""), "description": p.get("description", "")} for p in model.get("parameters", [])]}
 
 
 def differences(a, b, most=20):
@@ -188,4 +260,4 @@ def differences(a, b, most=20):
     return out
 
 
-__all__ = ["ENGINE", "NAME", "WaveformError", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "readings", "rows", "run_circuit", "validate_document", "view"]
+__all__ = ["ENGINE", "NAME", "WaveformError", "blocks", "check_circuit", "check_document", "differences", "element_ports", "empty_document", "find", "input_hash", "parse_goals", "readings", "record", "rows", "run_circuit", "validate_document", "view"]

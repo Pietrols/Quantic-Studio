@@ -42,3 +42,17 @@ The input hash is the fingerprint of the model, the same in the terminal and in 
 | `rows`, `csv` | every value as recorded | readings, other programs |
 
 A number that is shown as a reading is never taken from the view.
+
+## 5. Terminal and report (WP-6.09)
+
+`qe circuit check FOLDER` and `qe circuit run FOLDER --circuit ID --goal SIGNAL=VALUE --band 0.02 --report-format pdf --out DIR` use the functions of the service. The output folder gets `results.json`, `model.json`, the waveforms, `report.md` and `report.pdf`. An earlier record there is replaced only by a new complete one. Exit codes: 0 reached the stop time, 1 ended before it, 2 refused.
+
+The report is presentation only: `qe_report/circuit.py` gets numbers from `qe_circuit.project.record` and calculates none but the edges of the settling band.
+
+| Part of the page | When it does not fit |
+| --- | --- |
+| curves: five signals, three units | the others are counted |
+| tables | get shorter until the page holds them; the missing rows are counted by table |
+| warnings of an older or broken run, settings, versions, fingerprint | always there |
+
+The page draws no block diagram: the table of blocks says what feeds each input. A picture of the sheet needs the routing of the editor, which exists only in the browser.

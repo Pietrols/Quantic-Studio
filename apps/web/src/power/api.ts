@@ -129,6 +129,8 @@ const circuits = {
   readings: (name: string, circuit: string, run: string, signals: string[], ask: { start_s: number | null; stop_s: number | null; band: number; at: number[]; final?: number }) =>
     call<{ signals: Reading[] }>(`${runAt(name, circuit, run)}/readings?${query([...signals.map((s): [string, string] => ["signal", s]), ["start_s", ask.start_s], ["stop_s", ask.stop_s], ["band", ask.band], ["final", ask.final], ...ask.at.map((t): [string, number] => ["at", t])])}`),
   csv: async (name: string, circuit: string, run: string, signals: string[], stale: boolean) => (await send(`${runAt(name, circuit, run)}/csv?${query([...signals.map((s): [string, string] => ["signal", s]), ["allow_stale", stale ? "true" : null]])}`)).blob(),
+  report: async (name: string, circuit: string, run: string, format: "pdf" | "markdown", ask: { goals: Record<string, number>; band: number }, stale: boolean) =>
+    (await send(`${runAt(name, circuit, run)}/report?${query([["format", format], ...Object.entries(ask.goals).map(([k, v]): [string, string] => ["goal", `${k}=${v}`]), ["band", ask.band], ["allow_stale", stale ? "true" : null]])}`)).blob(),
   startReplay: (name: string, circuit: string, run: string) => call<{ run_id: string }>(`${runAt(name, circuit, run)}/replay`, "POST", {}),
   replay: (name: string, run: string) => call<{ envelope: Envelope; result: Same | null }>(`/projects/${p(name)}/circuits/replay/${p(run)}`),
 };

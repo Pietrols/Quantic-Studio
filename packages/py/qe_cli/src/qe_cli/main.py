@@ -26,7 +26,7 @@ from qe_report import (
     render_study_report,
 )
 
-from . import automation, plc, power, pv
+from . import automation, circuit, plc, power, pv
 from .inputs import check_project, context
 
 # Each solver module must expose run_loadflow_file(network_path, request) -> loadflow-result.
@@ -355,6 +355,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     power.add_parser(commands)
     automation.add_parser(commands)
+    circuit.add_parser(commands)
     return parser
 
 
@@ -364,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
         return power.run(args, _print_diagnostics)
     if args.command == "automation":
         return automation.run(args, _print_diagnostics)
+    if args.command == "circuit":
+        return circuit.run(args, _print_diagnostics)
     try:
         limits = VoltageLimits(args.vmin, args.vmax)
     except ValueError as exc:

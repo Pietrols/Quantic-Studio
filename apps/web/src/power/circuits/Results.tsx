@@ -7,6 +7,7 @@ import { Scope, look, pngOf, svgText, type Curve } from "./Scope";
 import { modelDifferences, reading, shifted, timeText, usualAxes, zoomed, type Range } from "./scope";
 import { circ, outcome, useCircuits, type Listed, type Shown } from "./store";
 
+type FileKind = "pdf" | "md" | "csv" | "svg" | "png";
 const when = (id: string) => { const m = /(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/.exec(id); return m ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)).toLocaleString("en-GB") : id; };
 const messages = (e: unknown) => (e instanceof ApiError ? e.diagnostics.map(describe).join("; ") : (e as Error).message);
 const text = (r: Listed) => `${when(r.envelope.run_id)}, ${outcome(r.envelope)}${circ.fresh(circ.id, r.envelope.run_id) ? "" : ", older inputs"}`;
@@ -56,21 +57,21 @@ function Run({ shown, beside }: { shown: Shown; beside: Shown | null }) {
   const curves: Curve[] = drawn.map((label) => ({ label, unit: signals.find((s) => s.label === label)!.unit, axis: axisOf(label), look: labels.indexOf(label), first: trace(first, label), second: other ? trace(second, label) : undefined }));
   const move = (which: 0 | 1, t: number) => setCursors((c) => (which ? [c[0], t] : [t, c[1]]));
   const put = (label: string, axis: number) => { const next = { ...axes, [label]: axis }; setAxes(next); circ.set({ axes: { ...circ.state.axes, [circuit]: next } }); };
-  const file = async (what: "csv" | "svg" | "png") => {
+  const file = async (what: FileKind) => {
     setAsk(null); setError("");
     try {
-      const blob = what === "csv" ? await api.circuits.csv(project, circuit, a, [], !fresh) : what === "svg" ? new Blob([svgText(picture.current!)], { type: "image/svg+xml" }) : await pngOf(picture.current!);
+      const blob = what === "pdf" || what === "md" ? await api.circuits.report(project, circuit, a, what === "pdf" ? "pdf" : "markdown", { goals: ends, band }, !fresh) : what === "csv" ? await api.circuits.csv(project, circuit, a, [], !fresh) : what === "svg" ? new Blob([svgText(picture.current!)], { type: "image/svg+xml" }) : await pngOf(picture.current!);
       const url = URL.createObjectURL(blob), link = document.createElement("a");
       link.href = url; link.download = `${project}-${circuit}${fresh ? "" : "-older-inputs"}.${what}`; link.click(); URL.revokeObjectURL(url);
     } catch (x) { setError(messages(x)); }
   };
   /** An older run is a file for the archive, not for today's report: the user says that this is meant. */
-  const save = (what: "csv" | "svg" | "png") => { if (fresh) void file(what); else setAsk(() => () => void file(what)); };
+  const save = (what: FileKind) => { if (fresh) void file(what); else setAsk(() => () => void file(what)); };
   const again = async () => { setSame(null); setError(""); try { setSame(await circ.replay(circuit, a)); } catch (x) { setError(messages(x)); } };
   const note = !e.valid_result ? "run stopped before the end" : fresh ? "" : "older inputs", faults = [error, wrong, wrong2, wrong3].filter(Boolean);
   return <section className="run" aria-label={`Run of ${name}`}>
     <div className="bar"><span className={`badge${e.valid_result ? "" : " stale"}`}>{outcome(e)}</span>{!fresh && <span className="badge stale">Inputs changed since this run</span>}{w && <span className="note">{`${w.rows} recorded rows, ${e.engine} ${e.engine_version}`}</span>}
-      <span className="running"><button disabled={!w} onClick={() => save("csv")}>Values (CSV)</button><button disabled={!w} onClick={() => save("svg")}>Picture (SVG)</button><button disabled={!w} onClick={() => save("png")}>Picture (PNG)</button><button disabled={!w || !!state.running} title="Calculates the stored model of this run once more and compares every number" onClick={() => void again()}>Calculate again and compare</button></span></div>
+      <span className="running"><button className="primary" disabled={!w} title="One page: curves, readings and their working. Values under Goes to are used" onClick={() => save("pdf")}>Report (PDF)</button><button disabled={!w} title="Everything, as text" onClick={() => save("md")}>Report (Markdown)</button><button disabled={!w} onClick={() => save("csv")}>Values (CSV)</button><button disabled={!w} onClick={() => save("svg")}>Picture (SVG)</button><button disabled={!w} onClick={() => save("png")}>Picture (PNG)</button><button disabled={!w || !!state.running} title="Calculates the stored model of this run once more and compares every number" onClick={() => void again()}>Calculate again and compare</button></span></div>
     {ask && <p className="message" role="alert">This run belongs to older inputs. <button onClick={ask}>Export it all the same</button> <button onClick={() => setAsk(null)}>Cancel</button></p>}
     {faults.length > 0 && <p className="error" role="alert">Error: {faults.join("; ")}</p>}
     {same && (same.same ? <p className="message" role="status">Calculated again: every number is the same.</p> : <div className="message" role="alert">Calculated again: {same.differences.length} differences. <ul>{same.differences.slice(0, 8).map((d) => <li key={d.where}>{d.where}: {String(d.stored)} stored, {String(d.now)} now</li>)}</ul></div>)}
