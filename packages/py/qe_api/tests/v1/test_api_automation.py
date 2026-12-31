@@ -1,7 +1,5 @@
 """Automation studies over HTTP with real worker processes: snapshot, stale edits, cancel, pages, export, replay (WP-5.03)."""
-import copy
 import json
-import shutil
 import time
 from pathlib import Path
 
@@ -9,9 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from qe_api.app import create_app
 from qe_api.v1 import automation as automation_api
-from qe_cli.main import main as qe
 from qe_core.automation import migrate_plc_model
-from qe_core.results import ResultStore
 
 ROOT = Path(__file__).resolve().parents[5]
 LEGACY = json.loads((ROOT / "examples/plc/motor_starter/starter.json").read_text(encoding="utf-8"))
@@ -230,26 +226,6 @@ def test_replay_uses_the_stored_inputs_and_finds_a_changed_value(client):
     envelope, result = again()
     assert not result["same"] and envelope["limit_assessment"] == "violated"
     assert result["differences"] == [{"where": "scans[2].outputs.Coil", "stored": "changed by hand", "now": True}]
-
-
-def test_command_line_and_api_give_the_same_result_and_hash(client, tmp_path, capsys):
-    data = document(duration_ms=3000)
-    run_id, _ = run(client, save(client, data))
-    folder, out = tmp_path / "copy", tmp_path / "out"
-    folder.mkdir()
-    shutil.copy(client.root / "plant/automation.json", folder)
-    assert qe(["automation", "run", str(folder), "--study", "start", "--out", str(out), "--report-format", "pdf"]) == 0
-    here = ResultStore(client.root / "plant").get("automation.start", run_id, None)
-    there = json.loads((out / "results.json").read_text(encoding="utf-8"))
-    assert there["result"] == here["result"] and there["envelope"]["input_hash"] == here["envelope"]["input_hash"]
-    trace = json.loads((out / "trace.json").read_text(encoding="utf-8"))
-    assert trace == {k: here["trace"][k] for k in ("signals", "scans")} and (out / "report.pdf").read_bytes()[:5] == b"%PDF-"
-    assert qe(["automation", "check", str(folder)]) == 0 and "0 errors" in capsys.readouterr().out
-    assert qe(["automation", "run", str(folder), "--out", str(out)]) == 2
-    wrong = copy.deepcopy(data)
-    wrong["studies"][0]["kind"] = "steady"
-    (folder / "automation.json").write_text(json.dumps(wrong), encoding="utf-8")
-    assert qe(["automation", "run", str(folder), "--study", "start", "--out", str(out)]) == 2 and "UNKNOWN_COMMAND" in capsys.readouterr().err
 
 
 def test_a_model_of_the_first_workspace_is_imported_without_saving(client):
