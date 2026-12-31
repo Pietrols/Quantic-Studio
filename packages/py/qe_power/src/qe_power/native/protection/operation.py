@@ -63,7 +63,11 @@ def run(place, devices, failed=frozenset()):
 
 
 def nearest(place, devices):
-    """(relays that must open: the first ones on every way from the fault to a source, sources without any relay on the way)."""
+    """(relays that must open: the first ones on every way from the fault to a source, sources without any relay on the way).
+
+    First the zone around the fault is found: everything that no relay can separate from it. A relay at the edge of the zone must open
+    when a source stands behind it. A relay with the zone on both of its sides separates nothing, so opening it is never needed.
+    """
     model, at = place.model, {}
     for d in devices:  # several relays may trip the same breaker
         at.setdefault((place.row(d["element_id"], d["side"])[1]["id"], d["side"]), set()).add(d["id"])
@@ -79,8 +83,8 @@ def nearest(place, devices):
                 feeding.setdefault(row["bus"]["terminal"], []).append(row["id"])
 
     def supplied(start, without):
-        """Does a source stand behind this terminal, without going through the fault or back through the same element?"""
-        seen, todo = {place.terminal, start}, [start]
+        """Does a source stand behind this terminal, without going back into the zone or through the same element?"""
+        seen, todo = zone | {start}, [start]
         while todo:
             terminal = todo.pop()
             if feeding.get(terminal):
@@ -92,7 +96,7 @@ def nearest(place, devices):
                         todo.append(other)
         return False
 
-    first, bare, seen, todo = set(), set(), {place.terminal}, [place.terminal]
+    first, edge, bare, zone, todo = set(), [], set(), {place.terminal}, [place.terminal]
     while todo:
         terminal = todo.pop()
         for source in feeding.get(terminal, ()):
@@ -103,13 +107,14 @@ def nearest(place, devices):
         for element, side, others in joined.get(terminal, ()):
             for far, other in others:
                 relay = at.get((element, side)) or at.get((element, far))  # the one at the near end comes first
-                if other in seen and relay is None:
-                    continue
-                if relay is None:
-                    seen.add(other)
+                if relay is not None:
+                    edge.append((relay, element, other))
+                elif other not in zone:
+                    zone.add(other)
                     todo.append(other)
-                elif other != place.terminal and supplied(other, element):
-                    first |= relay
+    for relay, element, other in edge:
+        if other not in zone and supplied(other, element):
+            first |= relay
     return first, sorted(bare)
 
 

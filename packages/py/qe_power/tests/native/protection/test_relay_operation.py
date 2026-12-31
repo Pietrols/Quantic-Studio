@@ -180,6 +180,58 @@ def test_parallel_feeder_that_is_healthy_must_stay():
     assert row["verdict"] == "not_selective"
 
 
+def fed(network, asked, opened):
+    """Is the fault joined to a grid with these breakers open? A plain walk over the lines, apart from the engine."""
+    start, joined = "FAULT" if asked["position_percent"] is not None else asked["element_id"], []
+    for line in network["lines"]:
+        a, b = line["from"]["terminal"], line["to"]["terminal"]
+        ends = [(line["id"], side) not in opened for side in ("from", "to")]
+        if line["id"] == asked["element_id"]:
+            joined += [(t, "FAULT") for t, closed in zip((a, b), ends, strict=True) if closed]
+        elif all(ends):
+            joined.append((a, b))
+    reached, grew = {start}, True
+    while grew:
+        more = {q for p in joined for q in p if set(p) & reached} - reached
+        reached |= more
+        grew = bool(more)
+    return any(g["bus"]["terminal"] in reached for g in network["external_grids"])
+
+
+def test_two_ways_to_the_next_busbar_and_a_relay_on_only_one():
+    """Lines ab and ab2 lead from b to a, only ab has a relay. Opening it changes nothing, so it is not one that must open."""
+    network = radial(2)
+    network["lines"].append(copy.deepcopy(network["lines"][0]) | {"id": "ab2", "name": "ab2"})
+    network["external_grids"][0]["bus"]["terminal"] = "c"
+    devices = [relay("one of two", "ab", "from", 100, 0.05), relay("both", "bc", "from", 100, 0.3)]
+    row, = solve(network, devices, [fault("a")])["relay_operations"]
+    assert {t["device_id"]: t["nearest"] for t in row["trips"]} == {"one of two": False, "both": True} and row["verdict"] == "not_selective"
+
+
+def test_verdicts_in_random_meshed_networks():
+    """400 networks. Cleared means that no grid reaches the fault, and in a right order every opened breaker is needed for that."""
+    seen = set()
+    for seed in range(400):
+        draw = random.Random(seed)
+        names = "abcdef"[:draw.randint(2, 6)]
+        network = radial(len(names) - 1, tuple(draw.sample(names, draw.randint(1, 2))))
+        for k in range(draw.randint(0, 3)):
+            a, b = draw.sample(names, 2)
+            network["lines"].append(copy.deepcopy(network["lines"][0]) | {"id": f"x{k}", "name": f"x{k}", "from": {"terminal": a}, "to": {"terminal": b}})
+        ends = [(line["id"], side) for line in network["lines"] for side in ("from", "to")]
+        devices = [relay(f"{e}-{s}", e, s, draw.uniform(50, 900), draw.uniform(0.05, 0.5), draw.choice(["iec_standard_inverse", "iec_very_inverse", "definite_time"]), draw.choice([None, 3000]),
+                         earth=(draw.uniform(20, 60), draw.uniform(0.05, 0.5)) if draw.random() < 0.4 else None) for e, s in draw.sample(ends, draw.randint(1, len(ends)))]
+        kind = draw.choice(KINDS)
+        asked = fault(draw.choice(network["lines"])["id"], draw.uniform(1, 99), kind) if draw.random() < 0.6 else fault(draw.choice(names), None, kind)
+        row, = solve(network, devices, [asked])["relay_operations"]
+        opened = {(t["element_id"], t["side"]) for t in row["trips"] if t["order"] == 1}
+        assert fed(network, asked, opened) == (row["cleared_s"] is None), seed
+        if row["verdict"] in ("selective", "margin_short"):
+            assert all(fed(network, asked, opened - {end}) for end in opened), seed
+        seen.add(row["verdict"])
+    assert seen == {"selective", "margin_short", "not_selective", "not_cleared"}
+
+
 def small_steps(network, devices, asked, dt):
     """The same rules by brute force: fixed steps, no events."""
     place, share, trips, opened, t = FaultPlace(network, command(devices, [asked]), asked, None), {}, {}, set(), 0.0
