@@ -1404,6 +1404,37 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.66 Directional and differential protection, damage curves
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.65
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-32-directional-differential.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. Third of three steps of the protection work.
+
+Contract Change CC-32, additions only.
+
+1. Directional elements: the phase and the earth element of a relay may look one way only, into the element or away from it, with a characteristic angle given by the user. Phase elements compare each phase current with the voltage between the two other phases, earth elements the residual current with the residual or the negative-sequence voltage. A dead voltage uses the value from before the fault.
+2. Differential zones: a line, a transformer or a busbar with the relays at all its ends. Difference and bias current of every phase, two slopes, smallest setting and time. For a transformer the ratio and the vector group are corrected and the zero sequence is taken out. A trip opens every end. The zone works in the same run of events, so its backup is found in the same way.
+3. Damage: a short-time withstand (current and seconds, given by the user) of a line or transformer as an I2t line in the time-current chart, and for every fault the heat that the element took until the fault was cleared against what it can take.
+4. Drawing, dialogs, tables and reports show the same.
+
+Limits, stated in every result: current transformer errors, inrush and charging current compensation are left out; a zone with a tap changer away from its middle position shows a real difference current.
+
+Acceptance:
+
+- Two parallel feeders with directional relays at the far ends trip only the faulty one, for all fault types; the same relays without direction trip both.
+- Direction is right in random networks for faults in front of and behind the relay, including zero distance.
+- The difference current of a healthy zone is zero for every fault outside it, for lines, busbars and transformers of every vector group in the network contract; for a fault inside it equals the fault current by hand calculation.
+- The bias characteristic equals a hand calculation on both slopes and at the corner.
+- The heat of a fault that is cleared in steps equals the sum of I2t worked by hand.
+- Browser journey: directional relays on parallel feeders; a differential zone on a transformer with one fault inside and one outside.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
@@ -1745,6 +1776,35 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/plc-deadlines-and-watchdog.md`, explaining deadline, margin, budget and watchdog, why the watchdog is no safety function, and what a queue can and cannot repair.
+Change record: none
+
+### WP-5.13 Restart and retained values
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.11, WP-5.12
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-restart.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+A study of all tasks can switch the controller off and on again. A warm restart keeps the values that are marked `retain`, a cold restart keeps nothing. No contract changes: `retain` of tags and variables is in CC-22 already, restarts and kept values belong to the study. A study without restarts keeps its meaning and its results. Whether a real controller keeps a value also depends on its battery and its settings; nothing is claimed about one.
+
+1. Restart in a study: time, warm or cold, and how long the controller is off. Off means that no task runs, runs that had not ended are gone, and the contactors open. The world outside goes on.
+2. What is kept, per running program and tag: variables marked `retain` with everything inside them, such as a timer or a function block, as of the last completed run of their task. Everything else starts again with its start value.
+3. A controller that stopped by a fault or a watchdog goes on at its next restart. The result names each stop and each restart with its kind.
+4. The kept values of a run as a document with a version. Another study can begin with it as a warm start. A changed program takes what still fits, by name and type, and the result names what was new, gone or of another type. A damaged document, or one of an unknown version, is refused.
+5. Report, API, command line and screens show restarts, the time off, kept values and what did not fit.
+
+Acceptance:
+
+- Hand cases, warm and cold: a counter, a timer, an edge, a nested function block, an array, a structure, inputs and outputs, and tags with and without `retain`; two running copies of one program keep their own values.
+- Switched off in the middle of a run, at its end, with waiting tasks and queued events, during an event from outside, twice in a row, and after a fault and a watchdog.
+- A motor does not start by itself after a warm restart unless the program says so; a case where it does is shown and named.
+- A run that begins with the kept values of another run goes on like the restarted run would. A stored run calculates again to the same values.
+- Changed programs: a new, a removed and a renamed variable, another type, another function block, a structure with a new field. Damaged documents never raise an exception.
+- Without restarts, results are the same as before, value by value.
+- A browser journey marks a variable, sees its value after a warm and a cold restart, and starts another study with the kept values.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/plc-restart-and-retain.md`, explaining memory of a controller, warm and cold restart, what to retain and what never to retain, and why a machine must not start by itself.
 Change record: none
 
 ---
@@ -2319,4 +2379,31 @@ Acceptance:
 - No blue hue, no information by colour alone, every field with its unit, every control with a name.
 
 Learning note: `docs/learning/circuit/block-diagram-editor.md`
+Change record: none
+
+### WP-6.08 Scope and signal viewer
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.03, WP-6.04, WP-6.07
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/scope.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`
+
+Run a circuit in the workbench and read its signals.
+
+1. Run, progress in simulated time, cancel, list of stored runs with current or stale, problems in the output window.
+2. Several axes one above the other with one time axis: each signal on the axis the user gives it, with its unit. Zoom and shift in time with mouse, wheel and keys. The values come from the reduced view of the service, again for every zoom.
+3. Two cursors with the value of every signal, the difference and the time between them.
+4. Readings of every signal from the raw values: least, greatest, mean, effective value, final value, overshoot, time of the peak, rise time, settling time to a band of 2 or 5 percent, over the whole run or the part on the screen.
+5. A second run beside the first, with its readings and with what differs in the two models.
+6. Export: raw values as CSV, the picture as SVG and PNG. A stale run is marked in both and asked about.
+
+Acceptance:
+
+- Readings equal an independent calculation from the raw rows, and the closed formulas of a second-order system for the servo loop.
+- A spike of a single row is visible at every zoom.
+- No reading is taken from the reduced view: the readings do not change with the zoom unless the user asks for the part on the screen.
+- A run that was cancelled, or belongs to older inputs, is never shown without saying so.
+- Cursors, zoom and choice of signals with the keyboard alone in an end-to-end test.
+
+Learning note: `docs/learning/circuit/scope-and-readings.md`
 Change record: none
