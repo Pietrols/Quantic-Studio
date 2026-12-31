@@ -127,7 +127,7 @@ class Clock(Logic):
     """Edges are computed from their number, so a clock does not drift."""
     type, title = "logic_clock", "Clock"
     terminals, drives = {"out": D}, ("out",)
-    P = {"frequency": P(unit="hertz", above=0, high=2e11), "duty": P(0.5, above=0, below=1), "delay": P(0.0, "s", low=0, high=1e6, help="First rising edge")}
+    P = {"frequency": P(unit="hertz", low=1e-6, high=2e11), "duty": P(0.5, above=0, below=1), "delay": P(0.0, "s", low=0, high=1e6, help="First rising edge")}
 
     def check(self):
         self.count = 0

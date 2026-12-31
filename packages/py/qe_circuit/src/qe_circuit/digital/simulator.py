@@ -23,7 +23,7 @@ NOTES = 1_000             # most reports that are kept
 
 
 def picoseconds(seconds, part=None, field="delay"):
-    out = round(min(seconds, NEVER) / PS)
+    out = round(max(min(seconds, NEVER), -NEVER) / PS)
     if part is not None and seconds > 0 and out == 0:
         part.fail(field, "is shorter than 1 ps, the smallest time of the digital engine")
     return out

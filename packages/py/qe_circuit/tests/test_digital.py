@@ -286,8 +286,19 @@ def test_a_time_beyond_all_numbers_is_named(tmp_path):
     assert transient(m, tmp_path)["diagnostics"][0]["element_ref"]["field"] == "times"
 
 
+def test_a_run_whose_parts_cannot_begin_is_a_valid_result(tmp_path):
+    """The clock finds at its start that its pulse is too short for the engine; the lamp has not begun then."""
+    m = model([("c", "logic_clock", {"frequency": 1e11, "duty": 0.01}), ("p", "logic_probe", {})], nodes=[("digital", "c.out p.in")], stop_s=1e-9)
+    m["record"] = [{"element": "c", "port": "out"}]
+    r = transient(m, tmp_path)
+    assert r["status"] == "failed" and r["diagnostics"][0]["element_ref"]["field"] == "frequency" and validate_result(r) == []
+
+
 def test_open_ends_and_limits(tmp_path):
     m = counter_model()
     m["solver"]["stop_s"] = 1e9
     assert transient(m, tmp_path)["diagnostics"][0]["code"] == "RUN_TOO_LONG"
+    for stop in (1e-13, 5e-324):
+        m["solver"]["stop_s"] = stop
+        assert transient(m, tmp_path)["diagnostics"][0]["code"] == "RUN_TOO_SHORT"
     assert study.level_number("Z") == 0.5

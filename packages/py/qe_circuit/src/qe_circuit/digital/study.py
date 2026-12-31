@@ -80,6 +80,8 @@ def span(solver):
         raise CircuitError("START_TIME", "A digital run begins at 0", "solver", "start_s", "solver")
     if not math.isfinite(end) or end > 1e6:
         raise CircuitError("RUN_TOO_LONG", "A digital run may last at most 1e6 s", "solver", "stop_s", "solver")
+    if end < PS:
+        raise CircuitError("RUN_TOO_SHORT", "A digital run lasts at least 1 ps, its smallest unit of time", "solver", "stop_s", "solver")
     return picoseconds(end)
 
 
@@ -95,8 +97,10 @@ def transient(model, folder, ir, parts, *, progress=None, name="waveforms"):
     folder.mkdir(parents=True, exist_ok=True)
     writer = WaveformWriter(folder / name, [{"label": a, "source": b, "unit": "1"} for a, b, _ in reader.items])
     status, notes, rounds = "failed", [], 0
+    started = False
     try:
         sim.start()
+        started = True
         before = reader.row()
         writer.append(0.0, before)
         status = "complete"
@@ -124,6 +128,8 @@ def transient(model, folder, ir, parts, *, progress=None, name="waveforms"):
         status = "failed"
     finally:
         writer.close(status)
+    if not started:                                   # parts that never began have nothing to tell
+        return record_result(model, "transient", status, notes, ir=ir, solver={"method": "events", "events": 0}, reached=0.0, waveforms=name)
     values, found = summary(sim)
     return record_result(model, "transient", status, notes + found, ir=ir, values={"logic": values}, solver={"method": "events", "events": sim.count}, working=explain(sim), reached=sim.now * PS, waveforms=name,
                          fidelity=sorted({p.fidelity for p in sim.parts if p.fidelity} | {"digital parts: levels with strengths, delays as given and 0 otherwise"}))
