@@ -49,7 +49,13 @@ never means the same as another product. No commercial program was run.
 | Floating circuit and contradictory sources told apart | supported | 6.22 |
 | Rows scaled before rank is judged | supported | 6.12, 6.22 |
 | Start targets kept apart from equations | supported | 6.23 |
-| Exchange of signals and circuit inside one trial step | planned | 6.29 |
+| Exchange of signals and circuit inside one trial step | supported | 6.29 |
+| Ideal switches with located instants and named impossible states | supported | 6.30 |
+| Every converter switched and averaged, with the limit of the average told | supported | 6.31 |
+| Losses only from tables of the user, missing tables named | supported | 6.32 |
+| Recovery time of thyristors, dead time of a leg | missing | specification of batch 4, section 2 |
+| Machines with linear magnetic circuits | supported | 6.33 |
+| Saturation and iron losses of machines | missing | specification of batch 4, section 5 |
 | Category of a part is a label, the model decides the engine | supported | 6.27 |
 | Comparison with ngspice on the same netlist | supported | 6.24: 20 netlists, answers of ngspice-42 stored |
 | Nine drive levels of a logic pin | planned | 6.35 |

@@ -28,3 +28,14 @@ One step of rk4 computes the model five times, one of rk45 eight times with the 
 
 Times of one measurement vary by up to half on this machine. A linear circuit keeps its factors while the step stays the same. A nonlinear one needs three to five turns of the search per step, and
 each turn computes every device in Python: about 6 us per diode.
+
+## Converters and machines (batch 4)
+
+| Case | Steps | Time in s | Time per step in us |
+| --- | --- | --- | --- |
+| buck converter, 500 switching periods | 7632 | 4.15 | 544 |
+| the same, averaged | 311 | 0.09 | 279 |
+| induction machine, 40 periods of the mains | 1779 | 1.24 | 700 |
+
+One switching period costs about 15 steps, two of them only to restart after each edge. An event is found with four trial steps on average; the first version needed 28, because its bracket closed from one side only.
+The search now also accepts an answer when one more solution with the slopes at hand moves next to nothing, which saves a matrix per step.
