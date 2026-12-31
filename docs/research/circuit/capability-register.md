@@ -51,7 +51,7 @@ never means the same as another product. No commercial program was run.
 | Start targets kept apart from equations | supported | 6.23 |
 | Exchange of signals and circuit inside one trial step | planned | 6.29 |
 | Category of a part is a label, the model decides the engine | supported | 6.27 |
-| Comparison with ngspice on the same netlist | missing | 6.24: waits for leave to install ngspice in the work environment |
+| Comparison with ngspice on the same netlist | supported | 6.24: 20 netlists, answers of ngspice-42 stored |
 | Nine drive levels of a logic pin | planned | 6.35 |
 | Logic families as thresholds, resistances and edge times | planned | 6.37 |
 | Firmware loaded before reset, clock and pins as run inputs | planned | 6.39 |

@@ -250,7 +250,7 @@ class Bipolar(Device):
         self.crit = critical(self.isat, self.nf), critical(self.isat, self.nr)
 
     def law(self, vbe, vbc):
-        """(ic, ib, slopes ic to vbe and vbc, slopes ib, forward and reverse charging current with their slopes)"""
+        """(ic, ib, slopes ic to vbe and vbc, slopes ib, forward charging current If/qb with its slopes to vbe and vbc, reverse one with its slope)"""
         p, a = self.p, self.p["area"]
         f, df = junction(vbe, self.isat, self.nf, 0.0)
         r, dr = junction(vbc, self.isat, self.nr, 0.0)
@@ -271,13 +271,14 @@ class Bipolar(Device):
         ite, itc = df / qb - it * qbe / qb, -dr / qb - it * qbc / qb
         ic = it - r / self.br - lc
         ib = f / self.bf + r / self.br + le + lc
-        return ic, ib, ite, itc - dr / self.br - dlc, df / self.bf + dle, dr / self.br + dlc, f, df, r, dr
+        ff = f / qb
+        return ic, ib, ite, itc - dr / self.br - dlc, df / self.bf + dle, dr / self.br + dlc, ff, (df - ff * qbe) / qb, -ff * qbc / qb, r, dr
 
     def load(self, v, old, gmin):
         s = self.sign
         want = s * (v[1] - v[2]), s * (v[1] - v[0])
         used = want if old is None else (limit(want[0], old[0], self.nf, self.crit[0]), limit(want[1], old[1], self.nr, self.crit[1]))
-        ic, ib, gce, gcc, gbe, gbc, f, df, r, dr = self.law(*used)
+        ic, ib, gce, gcc, gbe, gbc, f, df, dfc, r, dr = self.law(*used)
         ib, gbe, gbc = ib + gmin * (used[0] + used[1]), gbe + gmin, gbc + gmin
         ic, gcc = ic - gmin * used[1], gcc - gmin
         de, dc = want[0] - used[0], want[1] - used[1]
@@ -291,9 +292,10 @@ class Bipolar(Device):
             qc, cc = depletion(used[1], a * p["bc_capacitance"], p["bc_potential"], p["bc_grading"], p["fc"])
             qe, ce = qe + p["forward_transit"] * f, ce + p["forward_transit"] * df
             qc, cc = qc + p["reverse_transit"] * r, cc + p["reverse_transit"] * dr
-            qe, qc = qe + ce * de, qc + cc * dc
+            cx = p["forward_transit"] * dfc                 # the base charge depends on the collector as well
+            qe, qc = qe + ce * de + cx * dc, qc + cc * dc
             cha = (-s * qc, s * (qe + qc), -s * qe)
-            c = (cc, -cc, 0.0, -cc, ce + cc, -ce, 0.0, -ce, ce)
+            c = (cc, -cc, 0.0, -cx - cc, ce + cx + cc, -ce, cx, -ce - cx, ce)
         moved = abs(de) > 1e-12 + 1e-9 * abs(want[0]) or abs(dc) > 1e-12 + 1e-9 * abs(want[1])
         return (s * ic, s * ib, -s * (ic + ib)), slopes, cha, c, used, moved
 

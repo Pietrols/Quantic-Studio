@@ -10,6 +10,8 @@ sources:
     access: "Read as search extract: default values EG 1.11 eV, XTI 3, VJ 1 V, M 0.5, FC 0.5, VJE and VJC 0.75 V, MJE and MJC 0.33, nominal temperature 27 degrees Celsius, and the law of the saturation current."
   - citation: "SI Brochure, 9th edition: exact values of the Boltzmann constant and of the elementary charge"
     access: "Defined constants."
+  - citation: "ngspice-42, BSD-style and other free licences"
+    access: "Run as a separate program by packages/py/qe_circuit/tests/data/make_ngspice_reference.py on netlists written here. Its answers are stored as numbers; it is not a dependency."
 accessed: 2026-12-31
 purpose: WP-6.93 circuit engine
 terms: Methods and default values cited, no text, figures or example data copied. No code of another simulator was read or used.

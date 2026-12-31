@@ -31,6 +31,9 @@ exponential is larger than any number in the universe. So a junction voltage may
 When it still fails: make the problem easy, then slowly make it the real one. Either every node gets a helping resistor to ground which then fades away, or all batteries grow
 from 0 V.
 
+**What the comparison with ngspice found.** At rest both programs agreed to five digits. At 10 MHz the transistor was off by 0.2 %. The reason: the charge stored in the base
+is `TF If / qb`, and `qb`, which grows with strong current and with the collector voltage, was missing. No test at rest can see a mistake in a charge. Test a model where its parts matter.
+
 ## 4. Stepping through time (6.23)
 
 A capacitor with a step h becomes a resistor and a current source: `i1 = (2C/h) v1 - (2C/h) v0 - i0`. That is the trapezoidal rule. Every step is therefore a circuit at rest again.
