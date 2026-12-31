@@ -15,7 +15,7 @@ from .controller import MOST_WARNINGS, _names, _said, _warning, _wire, link_prog
 from .errors import PlcError
 from .ir.machine import shown
 from .scan import MAX_SCANS
-from .schedule import NS, PORTS, Cpu, Halt, ms
+from .schedule import NS, PORTS, Cpu, Halt, Job, ms
 
 MOST_RUNS_LISTED = 2000
 
@@ -111,8 +111,11 @@ def prepare_resource(model, study, builds) -> Outcome:
     events.sort(key=lambda e: e[0])  # events of one time keep the order of the study
     if late := [t for t, _, _ in events if t >= study["duration_ms"]]:
         warnings.append(_warning("EVENT_TOO_LATE", "events", f"The study ends at {study['duration_ms']} ms. The {len(late)} event{'s' if len(late) > 1 else ''} from {late[0]} ms on change{'' if len(late) > 1 else 's'} nothing", name))
+    limits, problem = _limits(study, resource["tasks"], refuse)
+    if problem:
+        return problem
     tasks = [{"id": t["id"], "priority": t["priority"], "period_ms": t.get("period_ms"), "trigger": t.get("trigger_tag_id"),
-              "run_us": costs.get(t["id"], {}).get("run_us", 0), "statement_ns": costs.get(t["id"], {}).get("statement_ns", 0)} for t in resource["tasks"]]
+              "run_us": costs.get(t["id"], {}).get("run_us", 0), "statement_ns": costs.get(t["id"], {}).get("statement_ns", 0), **limits.get(t["id"], {})} for t in resource["tasks"]]
     run = {"kind": "resource", "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"], "most_program_runs": MAX_SCANS,
            "documents": parts.documents, "tasks": tasks, "programs": parts.programs, "tags": list(ports.values()), "processes": processes, "events": events}
     about = {"kind": "resource", "study_id": name, "study_name": study["name"], "resource_id": resource["id"], "resource_name": resource["name"], "controller_name": controller["name"],
@@ -121,6 +124,21 @@ def prepare_resource(model, study, builds) -> Outcome:
                            "ports": [v["name"] for v in parts.units[i["unit_id"]]["variables"] if v["section"] in ("input", "output")]} for i in instances],
              "task_names": names, "triggers": {t["id"]: labels[t["trigger"]] for t in tasks if t["trigger"]}}
     return Outcome({"run": run, "about": about, "signals": [[t, label, role] for t, label, role, *_ in signals]}, warnings)
+
+
+def _limits(study, tasks, refuse):
+    """({task: its limits}, None), or (None, refusal). A study without `limits` watches nothing, not even the watchdog times of the model."""
+    if "limits" not in study:
+        return {}, None
+    known, found = {t["id"]: t for t in tasks}, {t["id"]: {"deadline_ms": t.get("period_ms"), "budget_us": None, "queue": 0, "watchdog_ms": t.get("watchdog_ms")} for t in tasks}
+    for i, row in enumerate(study["limits"]):
+        task = known.get(row["task_id"])
+        if task is None:
+            return None, refuse("MISSING_LINK", f"limits.{i}.task_id", "This CPU has no such task")
+        if row.get("queue") and task["kind"] != "event":
+            return None, refuse("QUEUE_KIND", f"limits.{i}.queue", "Only an event task has a queue. A cyclic task that is late goes on with its next release")
+        found[task["id"]] |= {k: v for k, v in row.items() if k != "task_id" and v is not None}
+    return found, None
 
 
 class _Watch:
@@ -136,6 +154,8 @@ class _Watch:
         self.work = [{"most": 0, "scan": 0} for _ in self.run["programs"]]
         self.stats = {t["id"]: {"worst": -1, "worst_at": None, "delay": 0, "longest": 0, "interrupted": 0} for t in self.run["tasks"]}
         self.pending, self.unseen, self.changed, self.told = {}, [], {}, 0.0
+        self.limited = {t["id"]: t for t in self.run["tasks"] if "deadline_ms" in t}
+        self.limits = {t: {"missed": 0, "first_missed": None, "over": 0, "first_over": None, "queued": 0, "elapsed": 0} for t in self.limited}
 
     def begin(self, cpu):
         self.cpu, kinds = cpu, {t["id"]: t["type"] for t in self.run["tags"]}
@@ -188,6 +208,25 @@ class _Watch:
     def skipped(self, task):
         pass  # the task counts it
 
+    def queued(self, task):
+        self.limits[task.id]["queued"] = max(self.limits[task.id]["queued"], len(task.queue))
+
+    def judge(self, job, now=None):
+        """Compares a run with its limits: when it ended, or at the end of the study (`now`) as far as it is known then."""
+        row = self.limited.get(job.task.id)
+        if row is None:
+            return
+        seen, end, spent = self.limits[job.task.id], job.end if now is None else now, job.cost if now is None else sum(b - a for a, b in job.segments)
+        deadline = None if row["deadline_ms"] is None else job.release + row["deadline_ms"] * NS
+        if deadline is not None and (end > deadline or now is not None and end == deadline):
+            seen["missed"] += 1
+            seen["first_missed"] = deadline if seen["first_missed"] is None else min(seen["first_missed"], deadline)
+        if row["budget_us"] is not None and spent > row["budget_us"] * 1000:
+            seen["over"] += 1
+            seen["first_over"] = end if seen["first_over"] is None else min(seen["first_over"], end)
+        if job.start is not None:
+            seen["elapsed"] = max(seen["elapsed"], end - job.start)
+
     def changed_under(self, job, tag, by):
         row = self.changed.setdefault((job.task.id, tag, by.task.id), [0, self.at])
         row[0] += 1
@@ -197,6 +236,7 @@ class _Watch:
         if response > stats["worst"]:
             stats |= {"worst": response, "worst_at": job.release}
         stats["longest"] = max(stats["longest"], job.cost)
+        self.judge(job)
         stats["interrupted"] += len(job.segments) > 1
         for program in job.programs:
             most = self.work[program.pop("number")]
@@ -230,7 +270,13 @@ class _Watch:
         for task in tasks:
             if task.skipped:
                 note(ms(task.first_skipped), "RELEASE_SKIPPED", "costs", f"Task {self.names[task.id]} still ran when it was released again, {task.skipped} time{'s' if task.skipped > 1 else ''}, first at {ms(task.first_skipped)} ms. "
-                     "Such a release has no run of its own. Real controllers report this as an overlap or a missed cycle")
+                     + (f"Its queue of {task.room} was full then. " if task.room else "") + "Such a release has no run of its own. Real controllers report this as an overlap or a missed cycle")
+        for task in tasks:
+            row, seen = self.limited.get(task.id), self.limits.get(task.id)
+            if row and seen["missed"]:
+                note(ms(seen["first_missed"]), "DEADLINE_MISSED", "limits", f"Task {self.names[task.id]} had not ended {row['deadline_ms']} ms after its release, {seen['missed']} time{'s' if seen['missed'] > 1 else ''}, first at {ms(seen['first_missed'])} ms")
+            if row and seen["over"]:
+                note(ms(seen["first_over"]), "OVER_BUDGET", "limits", f"Task {self.names[task.id]} needed more than its budget of {row['budget_us']} us on the CPU, in {seen['over']} run{'s' if seen['over'] > 1 else ''}, first in the one until {ms(seen['first_over'])} ms")
         for (task, tag, by), (count, first) in list(self.changed.items())[:MOST_WARNINGS]:
             note(first, "CHANGED_WHILE_INTERRUPTED", "resource_id", f"Task {self.names[by]} changed {self.labels[tag]} while task {self.names[task]} was interrupted, in {count} of its runs, first at {first} ms. "
                  f"Here {self.names[task]} goes on with the value from its start. On a controller without such a copy the value can change in the middle of its calculation")
@@ -253,18 +299,22 @@ def simulate_resource(prepared, progress=None):
         cpu.walk(run["duration_ms"] * NS)
     except Halt as stop:
         halt = stop
-    left = sorted([*cpu.waiting, *([cpu.running] if cpu.running else []), *([halt.job] if halt and halt.job not in cpu.waiting and halt.job is not cpu.running else [])], key=lambda j: (j.release, j.key))
+    queued = [Job(task, release) for task in cpu.tasks for release in task.queue]
+    left = sorted([*cpu.waiting, *queued, *([cpu.running] if cpu.running else []), *([halt.job] if halt and halt.job not in cpu.waiting and halt.job is not cpu.running else [])], key=lambda j: (j.release, j.key))
     for job in left:
         watch.list(job)
+        watch.judge(job, cpu.now)
     reached, notes, stopped, fault = ms(cpu.now), watch.notes(cpu.tasks), None, None
     if halt:
         job = halt.job
         stopped = {"scan": watch.numbers, "time_ms": reached, "task": job.task.id, "started_ms": None if job.start is None else ms(job.start), "code": halt.code}
-        if job.fault:
+        if halt.code is None:
             fault = job.fault
             stopped |= {**job.report, "inputs": {n: shown(v) for n, v in job.report["inputs"].items()}}
         else:
-            notes.append({"code": halt.code, "severity": "error", "field": "costs" if halt.code == "EVENT_LOOP" else "duration_ms", "message": halt.message})
+            text = halt.message or (f"Task {about['task_names'][job.task.id]} started at {ms(job.start)} ms and had not ended after {job.task.watchdog // NS} ms. Its watchdog stopped the controller at {reached} ms. "
+                                    "Find out why the run was so long before you give the watchdog more time")
+            notes.append({"code": halt.code, "severity": "error", "field": {"EVENT_LOOP": "costs", "WATCHDOG": "limits"}.get(halt.code, "duration_ms"), "message": text})
         stopped = R.portable(stopped)
     rows, tasks = watch.signals.done(), []
     for task, row in zip(cpu.tasks, run["tasks"]):
@@ -274,10 +324,15 @@ def simulate_resource(prepared, progress=None):
                       "releases": task.releases, "runs": task.runs, "skipped": task.skipped, "interrupted": s["interrupted"], "worst_response_ms": ms(s["worst"]) if task.runs else None,
                       "worst_at_ms": None if s["worst_at"] is None else ms(s["worst_at"]), "longest_delay_ms": ms(s["delay"]), "longest_run_ms": ms(s["longest"]), "listed_to_ms": watch.listed_to.get(task.id), "busy_ms": ms(task.busy)})
     kept, busy = watch.kept, sum(t.busy for t in cpu.tasks)
+    limits = {} if not watch.limited else {"limits": {"kept": not (halt and halt.code == "WATCHDOG") and not any(s["missed"] or s["over"] for s in watch.limits.values()) and not any(t.skipped for t in cpu.tasks), "tasks": [
+        {"task_id": t.id, "deadline_ms": (row := watch.limited[t.id])["deadline_ms"], "missed": (seen := watch.limits[t.id])["missed"], "first_missed_ms": None if seen["first_missed"] is None else ms(seen["first_missed"]),
+         "margin_ms": None if row["deadline_ms"] is None or not t.runs else ms(row["deadline_ms"] * NS - watch.stats[t.id]["worst"]), "budget_us": row["budget_us"], "over_budget": seen["over"], "first_over_ms": None if seen["first_over"] is None else ms(seen["first_over"]),
+         "watchdog_ms": row["watchdog_ms"], "longest_elapsed_ms": ms(seen["elapsed"]), "queue": t.room, "most_queued": seen["queued"], "lost": t.skipped, "first_lost_ms": None if t.first_skipped is None else ms(t.first_skipped)} for t in cpu.tasks]}}
     result = {
         "result_version": "1.0.0", **{k: v for k, v in about.items() if k not in ("task_names", "triggers")}, "engine": R.ENGINE, "ir_version": next(iter(run["documents"].values()))["ir_version"],
         "duration_ms": run["duration_ms"], "status": "stopped" if halt else "complete", "scans": watch.numbers, "reached_ms": reached,
         "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": min(watch.listed_to.values(), default=None)}, "unfinished": sum(job.end is None for job in left),
+        **limits,
         "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], watch.work)],
         "last_scan": watch.last, "stopped": stopped, "notes": notes, "processes": [{"id": p["id"], "coil": watch.labels[p["coil"]], "task": p["task"]} for p in run["processes"]],

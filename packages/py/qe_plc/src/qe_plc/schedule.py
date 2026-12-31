@@ -8,6 +8,9 @@ Time is whole nanoseconds. What happens at one moment happens in this order:
 
 A task copies the tags it reads when it first gets the CPU and calculates with this copy to its end. So the result does not depend on
 where it was interrupted. A rising edge of a trigger tag, from 1 or 2, releases its event tasks at the same moment.
+
+A study can ask for limits (docs/specs/controller-limits.md). An event task then keeps releases that come while it runs in a queue of a
+stated length, and a run that has not ended when its watchdog time is over stops the controller at that moment, after 1.
 """
 from __future__ import annotations
 
@@ -55,6 +58,8 @@ class Task:
         self.read = {tag for p, _, _ in programs for _, tag in p["reads"]}
         self.releases = self.runs = self.skipped = self.busy = 0
         self.first_skipped = None
+        self.room, self.queue = row.get("queue", 0), []  # releases that wait until the present run has ended
+        self.watchdog = row["watchdog_ms"] * NS if row.get("watchdog_ms") else None
 
 
 class Cpu:
@@ -92,12 +97,19 @@ class Cpu:
     # tasks -------------------------------------------------------------------------------------
     def release(self, task):
         task.releases += 1
+        if task.active and len(task.queue) < task.room:
+            task.queue.append(self.now)
+            self.watch.queued(task)
+            return
         if task.active:  # it has not ended yet, so this release has no run of its own
             task.skipped += 1
             task.first_skipped = self.now if task.first_skipped is None else task.first_skipped
             self.watch.skipped(task)
             return
-        task.active = job = Job(task, self.now)
+        self.admit(task, self.now)
+
+    def admit(self, task, release):
+        task.active = job = Job(task, release)
         self.waiting.append(job)
 
     def begin(self, job):
@@ -135,6 +147,8 @@ class Cpu:
         if job.fault:
             raise Halt(job)
         task.runs += 1
+        if task.queue:  # before its outputs: an edge that this run causes comes behind those that wait already
+            self.admit(task, task.queue.pop(0))
         for tag, value in job.writes:
             for other in self.waiting:  # tasks that were interrupted and still calculate with the old value
                 if other.start is not None and tag in other.reads and other.reads[tag] != value and (tag, task.id) not in other.told:  # once for each run
@@ -164,6 +178,11 @@ class Cpu:
             if best.start is None:
                 self.begin(best)
 
+    def expiry(self):
+        """The run whose watchdog time is over first, and when: (time, run), or None."""
+        started = [(j.start + j.task.watchdog, j.key, j) for j in ([self.running] if self.running else []) + self.waiting if j.start is not None and j.task.watchdog]
+        return min(started, default=None, key=lambda e: e[:2])
+
     # time --------------------------------------------------------------------------------------
     def walk(self, until: int):
         """Runs to the time `until`. Releases and events count before it, the end of a task counts at it as well."""
@@ -173,12 +192,15 @@ class Cpu:
                 if process[port] is not None:
                     self.tags[process[port]] = value
                     self.watch.put(process[port], value)
-        due = [0 if task.period else None for task in self.tasks]
+        due, watched = [0 if task.period else None for task in self.tasks], any(task.watchdog for task in self.tasks)
         while True:
             times = [t for t in due if t is not None] + ([events[position][0] * NS] if position < len(events) else [])
             at = min((t for t in times if t < until), default=until)
             if self.running and self.now + self.running.left <= at:
                 at = self.now + self.running.left
+            limit = self.expiry() if watched else None
+            if limit and limit[0] < at:
+                at = limit[0]
             if at > self.now:
                 self.at_once = 0
                 if self.running:
@@ -195,6 +217,8 @@ class Cpu:
                 self.finish(self.running)
             if self.now >= until:
                 return
+            if watched and (limit := self.expiry()) and limit[0] <= self.now:  # a run that ends at this very moment was in time
+                raise Halt(limit[2], "WATCHDOG")
             while position < len(events) and events[position][0] * NS <= self.now:
                 _, target, value = events[position]
                 position += 1
