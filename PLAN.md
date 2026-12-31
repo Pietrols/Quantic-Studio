@@ -1330,7 +1330,7 @@ Change record: Status: [!] Changed design | due to Peter's request for a PowerFa
 
 ### WP-3.63 Tests in parallel on GitHub
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 214592e | 2026-12-31
 Lane: Product owner (Claude), reviewed by ChatGPT
 Depends on: none
 Owned paths: `.github/workflows/ci.yml`, `pyproject.toml`, `uv.lock`, `docs/learning/continuous-integration.md`
