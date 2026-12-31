@@ -87,3 +87,33 @@ test("a fault along a line, by keyboard and with two faults to choose from", asy
   await page.getByRole("button", { name: "Fault Mill" }).click();
   await expect(page.locator(".legend")).toContainText("Mill: only the nearest relays open");
 });
+
+test("a distance relay from the data of its line: zone 1, zone 2 and the R-X diagram", async ({ page }) => {
+  await open(page, project);
+  const dialog = page.getByRole("dialog");
+  await relay(page, "R F1").dblclick();
+  await dialog.getByRole("checkbox", { name: /^Phase element/ }).uncheck();
+  await dialog.getByRole("checkbox", { name: /^Earth element/ }).uncheck();
+  await expect(dialog.getByRole("status")).toContainText("The relay has no element");
+  await dialog.getByRole("checkbox", { name: /^Distance element/ }).check();
+  await dialog.getByRole("button", { name: "Fill from the line" }).click();
+  await dialog.getByLabel("Time (s), zone 1").fill("0");
+  await dialog.getByLabel("Time (s), zone 2").fill("0.4");
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await page.getByRole("button", { name: "Fault Cable F1" }).dblclick();
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(relay(page, "R F1")).toHaveAccessibleName(/trips 1st after 0\.000 s in zone 1, breaker open/, { timeout: 30000 });
+
+  await page.getByRole("button", { name: "Fault Cable F1" }).dblclick();
+  await dialog.getByLabel(/^Position/).fill("95"); // beyond 80 % of the cable
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(relay(page, "R F1")).toHaveAccessibleName(/after 0\.400 s in zone 2/, { timeout: 30000 });
+  await page.getByRole("tab", { name: "Results" }).click();
+  const measured = page.getByRole("table", { name: "What the distance relays measure" }).getByRole("row", { name: /^Cable F1/ });
+  await expect(measured).toContainText("a-earth");
+  await expect(measured).toContainText("forward");
+  await expect(page.getByRole("img", { name: /^R-X diagram of R F1.*Zone 1, Zone 2, Line F1, .*Cable F1/ })).toBeVisible();
+  const saved = stored(project, "studies.json").commands.find((c: any) => c.study === "protection").devices[0];
+  expect([saved.curve, saved.pickup_a, saved.earth]).toEqual([null, null, null]);
+  expect(saved.distance.zones.map((z: any) => [z.direction, z.time_s])).toEqual([["forward", 0], ["forward", 0.4]]);
+});

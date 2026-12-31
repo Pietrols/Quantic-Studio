@@ -14,6 +14,8 @@ export const VERDICTS: Record<Operation["verdict"], string> = {
   selective: "only the nearest relays open", margin_short: "right order, but the next relay follows too soon", not_selective: "a relay farther away opens as well",
   not_cleared: "the fault is not cleared", no_current: "no current reaches this place",
 };
+/** Which part of a relay acted, as far as its time does not say it. */
+export const zoneOf = (trip: Trip) => (trip.stage.startsWith("zone_") ? `zone ${trip.stage.slice(5)}` : "");
 export const good = (o: Operation) => o.verdict === "selective";
 
 const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);

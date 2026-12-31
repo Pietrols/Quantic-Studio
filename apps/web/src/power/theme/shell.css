@@ -197,6 +197,8 @@ textarea { width: 100%; }
 .chart .rule { stroke: var(--tab); stroke-width: 1; }
 .chart .cross { stroke: var(--strong-line); stroke-width: 1; }
 .chart .mark { stroke: var(--canvas); stroke-width: 2; }
+.chart .spot path { fill: none; stroke: var(--error); stroke-width: 2.4; }
+.chart .spot text { fill: var(--text); paint-order: stroke; stroke: var(--canvas); stroke-width: 3; }
 .chart .reading { margin: 2px 0 4px; min-height: 1.3em; color: var(--muted); }
 .chart details .scroll { display: flex; gap: 18px; overflow: auto; max-height: 240px; }
 .fact { display: contents; }
