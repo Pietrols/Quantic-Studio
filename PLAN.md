@@ -2463,7 +2463,7 @@ Change record: none
 
 ### WP-6.26 Virtual instruments
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit ff8a551 | 2027-01-01
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.08, WP-6.24, WP-6.25
 Owned paths: `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `tests/integration/circuit/**`, `examples/circuit_filter/**`, `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/instruments.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/sources/entries/**`
