@@ -84,14 +84,21 @@ def test_direction_also_holds_at_the_relay_itself(kind):
         assert started(device["distance"], seen(network, device, asked)) == expected, asked
 
 
-@pytest.mark.parametrize("seed", range(25))
-def test_a_fault_behind_never_starts_a_forward_zone(seed):
-    draw = random.Random(seed)
-    network = radial(3, ("a", "d"))
-    network["external_grids"][1]["s_sc_max_mva"] = draw.uniform(20, 2000)
-    device = distance("D", "bc", "from", [zone(0.8, 0), zone(1.2, 0.4), zone(draw.uniform(2, 8), 1.0)])
-    asked = fault("ab", draw.uniform(0.5, 99.99), draw.choice(KINDS), draw.choice([0, 0, draw.uniform(0, 0.5)]))
-    assert started(device["distance"], seen(network, device, asked)) == []
+def test_direction_and_reach_in_300_random_networks():
+    """Sources from 10 to 3000 MVA with any zero sequence, reach up to 20 lines. Without the negative sequence about 1 in 6 earth
+    faults behind the relay started a forward zone, through a loop of the healthy phases."""
+    for seed in range(300):
+        draw = random.Random(seed)
+        network, reach, kind = radial(3, ("a", "d")), draw.uniform(0.5, 20), draw.choice(KINDS)
+        for grid in network["external_grids"]:
+            grid["s_sc_max_mva"], grid["x0x1_max"] = 10 ** draw.uniform(1, 3.5), draw.uniform(0.3, 8)
+        device = distance("D", "bc", "from", [zone(reach, 0), zone(500, 0, "reverse")])
+        behind = fault("ab", draw.uniform(0.5, 99.99), kind)
+        assert started(device["distance"], seen(network, device, behind)) == [1], (seed, "behind")
+        resistive = behind | {"fault_r_ohm": draw.uniform(0, 3)}
+        assert 0 not in started(device["distance"], seen(network, device, resistive)), (seed, "behind, with resistance")
+        front = fault("bc", draw.uniform(0.01, min(99, 99 * reach)), kind)
+        assert started(device["distance"], seen(network, device, front)) == [0], (seed, "in front")
 
 
 def test_mho_circle_by_hand():
@@ -114,6 +121,7 @@ def test_two_lines_with_distance_relays_trip_in_order():
     assert {o["verdict"] for o in result["relay_operations"]} == {"selective"}
     rows = next(t for t in result["tables"] if t["title"] == "What the distance relays measure")["rows"]
     assert len(rows) == 9 and next(r["cells"] for r in rows if r["cells"][:2] == ["end", "B"])[2:] == ["a-earth", pytest.approx(0.18), pytest.approx(0.36), pytest.approx(0.9 * abs(LINE)), "forward", "2", 0.4]
+    assert next(r["cells"] for r in rows if r["cells"][:2] == ["middle", "B"])[2] == "ab"  # all six loops agree for a three-phase fault
     planes = [c for c in result["charts"] if c.get("equal")]
     assert [c["title"] for c in planes] == ["R-X diagram of A", "R-X diagram of B", "R-X diagram of C"]
     assert [s["name"] for s in planes[1]["series"]] == ["Zone 1", "Zone 2", "Zone 3", "Line bc", "middle", "end", "near"] and not any(c["title"].startswith("Time-current") for c in result["charts"])

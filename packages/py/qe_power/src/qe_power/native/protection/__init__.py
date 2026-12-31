@@ -86,7 +86,7 @@ OPERATION = ["Order of tripping: load current is neglected, current transformers
              "Order of tripping: motors no longer feed the fault, because their current dies away before a relay with time delay acts. An instantaneous element can see more than given here",
              "Order of tripping: a breaker interrupts at the end of its opening time"]
 DISTANCE = ["Distance elements: mho circles through the relay; all six loops measure at the same time, without phase selection",
-            "Distance elements: the voltage before the fault gives the direction, as the memory of a relay does. Reach is in ohm on the primary side",
+            "Distance elements: the voltage before the fault gives the direction, as the memory of a relay does, and for unequal phases the negative sequence as well. Reach is in ohm on the primary side. The line in the R-X diagram is drawn at 20 degC",
             "Distance elements: load, errors of transformers and line data, power swings and the coupling of parallel lines are left out. The 15 to 20 % margin of zone 1 has to cover them"]
 
 
@@ -180,7 +180,7 @@ def _seen(device, operation):
     if found is None:
         return ["no current", None, None, None, "", "none", None]
     loop, z, forward, zone = found
-    return [loop, z.real, z.imag, abs(z), "forward" if forward else "reverse", "none" if zone is None else str(zone + 1), None if zone is None else device["distance"]["zones"][zone]["time_s"]]
+    return [loop, z.real, z.imag, abs(z), {True: "forward", False: "reverse", None: "not clear"}[forward], "none" if zone is None else str(zone + 1), None if zone is None else device["distance"]["zones"][zone]["time_s"]]
 
 
 def _planes(model, command, operations):
@@ -193,9 +193,8 @@ def _planes(model, command, operations):
         series = [(f"Zone {n}", *circle(zone, element)) for n, zone in enumerate(element["zones"], 1)]
         line = next((row for row in model["lines"] if row["id"] == d["element_id"]), None)
         if line is not None:
-            data, level = resolve(model, "lines", line), next(t["nominal_kv"] for t in model["terminals"] if t["id"] == line["from"]["terminal"])
-            z = complex(data["r_pu"], data["x_pu"]) * level ** 2 / model["base_mva"] if data.get("r_pu") is not None else complex(data["r_ohm_per_km"], data["x_ohm_per_km"]) * data["length_km"]
-            z /= data.get("parallel", 1)
+            data = resolve(model, "lines", line)
+            z = complex(data["r_ohm_per_km"], data["x_ohm_per_km"]) * data["length_km"]
             series.append((f"Line {line['name']}", [0, z.real], [0, z.imag]))
         plane = chart(f"R-X diagram of {d['name']}", axis("Resistance", "ohm"), axis("Reactance", "ohm"), series) | {"equal": True}
         for o in operations:
