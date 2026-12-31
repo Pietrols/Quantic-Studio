@@ -28,6 +28,10 @@ def execute(payload):
 
         with contextlib.redirect_stdout(io.StringIO()):
             return execute_solar(payload)
+    if kind == "automation.v1":
+        from .v1.automation import execute as execute_automation
+
+        return execute_automation(payload)
     if kind in ("pv.yield", "plc.scan"):
         from .handlers import HANDLERS
 

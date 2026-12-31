@@ -18,6 +18,7 @@ from qe_core.automation.types import (
     SIGNED,
     UNSIGNED,
     elementary_fault,
+    integer,
 )
 
 SCALARS = frozenset(RANGES) | REALS | {"BOOL"}
@@ -158,6 +159,31 @@ def elements(kind, types, units=None, known=None) -> int:
             parts = [v["type"] for v in units[kind["unit"]]["variables"] if v["section"] != "in_out"]
         known[key] = sum(elements(p, types, units, known) for p in parts)
     return known[key]
+
+
+def given(value, kind, types):
+    """A value as projects store it (CC-22), as a complete value of the engine, or None when it does not fit the type.
+    A structure may leave out fields, and a large whole number may be a decimal string."""
+    if isinstance(kind, dict) and "array" in kind:
+        if not isinstance(value, list) or len(value) != size(kind):
+            return None
+        found = [given(v, kind["of"], types) for v in value]
+        return None if any(v is None for v in found) else found
+    if isinstance(kind, dict) and "structure" in kind:
+        fields = {f["key"]: f["type"] for f in types[kind["structure"]]["fields"]}
+        if not isinstance(value, dict) or not {str(k).upper() for k in value} <= set(fields):
+            return None
+        found = {k.upper(): given(v, fields[k.upper()], types) for k, v in value.items()}
+        return None if any(v is None for v in found.values()) else start(kind, types) | found
+    if isinstance(kind, dict) and "enumeration" in kind:
+        return next((v for v in types[kind["enumeration"]]["values"] if isinstance(value, str) and v.upper() == value.upper()), None)
+    if isinstance(kind, dict):
+        return value if "string" in kind and isinstance(value, str) and len(value) <= kind["string"] else None
+    if elementary_fault(value, kind) is not None:
+        return None
+    if kind in REALS:
+        return round32(float(value)) if kind == "REAL" else float(value)
+    return integer(value, kind) if kind in RANGES else value
 
 
 def store(container, key, value):
