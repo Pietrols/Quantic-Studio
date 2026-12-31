@@ -56,7 +56,7 @@ class LTI:
 
     @property
     def siso(self):
-        return self.d.shape == (1, 1)
+        return self.outputs == self.inputs == 1
 
     def __getitem__(self, key):
         """One path, counted from zero: system[output, input]."""
@@ -202,7 +202,6 @@ class LTI:
             num, den = self._polynomials
             if len(num) == len(den):
                 return tf(den, num, self.dt)
-            # An improper inverse has no state space; it is allowed to cancel only inside a product of polynomials.
             return _Improper(den, num, self.dt)
         if self.inputs != self.outputs or np.linalg.cond(self.d) > 1e12:
             fault("The inverse would need future values: D is singular", "NO_INVERSE")
@@ -231,11 +230,30 @@ class LTI:
 
 
 class _Improper(LTI):
-    """More zeros than poles: exists only between two factors of a product, such as 1 / G."""
+    """More zeros than poles, such as s or 1 / G: a step on the way to a system. It has polynomials and no state space."""
 
-    def __init__(self, num, den, dt):
-        super().__init__(np.zeros((0, 0)), np.zeros((0, 1)), np.zeros((1, 0)), [[0.0]], dt)
-        self._polynomials = (_trim(num), _trim(den))
+    def __init__(self, num, den, dt=0.0, delay=0.0):
+        num, den = _trim(num), _trim(den)
+        if not den.any():
+            fault("The denominator is zero")
+        self.dt, self.delay, self.warnings, self._polynomials = float(dt), float(delay), (), (num / den[0], den / den[0])
+
+    order = property(lambda self: len(self._polynomials[1]) - 1)
+    inputs = outputs = property(lambda self: 1)
+
+    @property
+    def a(self):
+        num, den = self._polynomials
+        fault(f"The numerator has degree {len(num) - 1}, the denominator {len(den) - 1}: the system would need future values", "IMPROPER_TRANSFER")
+
+    b = c = d = a
+
+    def __neg__(self):
+        return _Improper(-self._polynomials[0], self._polynomials[1], self.dt, self.delay)
+
+
+def _rational(num, den, dt=0.0, delay=0.0):
+    return (_Improper if len(_trim(num)) > len(_trim(den)) else tf)(num, den, dt, delay)
 
 
 def _reachable(a, b, c, tolerance):
@@ -280,8 +298,9 @@ def _system(value, like):
 def _same_time(p, q):
     if p.dt == q.dt:
         return p.dt
-    if not p.order and p.siso or not q.order and q.siso:      # a plain gain has no time
-        return q.dt if not p.order else p.dt
+    for one, other in ((p, q), (q, p)):
+        if not isinstance(one, _Improper) and one.siso and not one.order and not one.dt:      # a plain gain has no time
+            return other.dt
     fault(f"The sample times differ: {p.dt:g} s and {q.dt:g} s. Convert one system first.", "SAMPLE_TIMES")
 
 
@@ -333,11 +352,7 @@ def series(first, second):
     delay = first.delay + second.delay
     if first._polynomials and second._polynomials:
         num, den = np.polymul(first._polynomials[0], second._polynomials[0]), np.polymul(first._polynomials[1], second._polynomials[1])
-        if isinstance(first, _Improper) or isinstance(second, _Improper):
-            if len(_trim(num)) > len(_trim(den)):
-                fault("The result would need future values", "IMPROPER_TRANSFER")
-            return tf(num, den, dt, delay).minimal()
-        return tf(num, den, dt, delay)
+        return _rational(num, den, dt, delay)
     n1, n2 = first.order, second.order
     return LTI(np.block([[first.a, np.zeros((n1, n2))], [second.b @ first.c, second.a]]), np.vstack([first.b, second.b @ first.d]),
                np.hstack([second.d @ first.c, second.c]), second.d @ first.d, dt, delay)
@@ -345,15 +360,15 @@ def series(first, second):
 
 def parallel(p, q):
     dt = _same_time(p, q)
-    if p.d.shape != q.d.shape:
+    if (p.outputs, p.inputs) != (q.outputs, q.inputs):
         fault("Only systems with the same number of inputs and outputs can be added")
     if p.delay != q.delay:
         fault("Systems with different dead times cannot be added exactly; use pade or simulate the model", "DEAD_TIME")
     if p._polynomials and q._polynomials:
         (a, b), (c, d) = p._polynomials, q._polynomials
         if np.array_equal(b, d):
-            return tf(np.polyadd(a, c), b, dt, p.delay)
-        return tf(np.polyadd(np.polymul(a, d), np.polymul(c, b)), np.polymul(b, d), dt, p.delay)
+            return _rational(np.polyadd(a, c), b, dt, p.delay)
+        return _rational(np.polyadd(np.polymul(a, d), np.polymul(c, b)), np.polymul(b, d), dt, p.delay)
     return LTI(linalg.block_diag(p.a, q.a) if p.order and q.order else p.a if p.order else q.a, np.vstack([p.b, q.b]), np.hstack([p.c, q.c]), p.d + q.d, dt, p.delay)
 
 
@@ -370,7 +385,7 @@ def feedback(forward, back=1.0, sign=-1):
         den = np.polyadd(np.polymul(b, d), -sign * np.polymul(a, c))
         if not _trim(den).any() or len(_trim(den)) < len(np.polymul(b, d)):
             fault("The loop has no solution or infinitely many: 1 - sign * D1 * D2 = 0", "ALGEBRAIC_LOOP_NONE")
-        return tf(np.polymul(a, d), den, dt)
+        return _rational(np.polymul(a, d), den, dt)
     m = np.eye(forward.outputs) - sign * forward.d @ back.d
     if np.linalg.cond(m) > 1e12:
         fault("The loop has no solution or infinitely many: I - sign * D1 * D2 is singular", "ALGEBRAIC_LOOP_NONE")

@@ -52,7 +52,17 @@ Source jumps are not searched for: a step, ramp or pulse tells the engine its ne
 ## 6. Algebraic loops
 
 When blocks that pass their input on at once form a ring, their values are the solution of `g(z) - z = 0`. Newton iteration solves it.
-Three failures are kept apart: no solution, infinitely many, and not solved. No delay is ever inserted, because it would change the model.
+Three failures are kept apart: no solution, infinitely many, and not solved. The first two are claimed only when the error does not change along a
+free direction, near and far, because a flat slope alone proves nothing: `y = y - y^3` has exactly one solution. No delay is ever inserted, because it would change the model.
+
+## 6a. Conditional subsystems and dead time (batch 2)
+
+An `enable` port runs its subsystem while the line is above zero. At rest, outputs keep their last value; states are held, or start again
+at the next enable when `states` is `reset`. A `trigger` port runs its subsystem once per edge, in point 2 of section 4, so it can hold only blocks
+that compute at an instant or are sampled with the period `trigger`; a continuous state inside is refused. A condition inside a condition needs both.
+
+A dead time keeps the accepted past of its input, with both values of a jump, and reads it by a cubic between two rows. Steps are never
+longer than the dead time, so the past is always known.
 
 ## 7. Methods
 

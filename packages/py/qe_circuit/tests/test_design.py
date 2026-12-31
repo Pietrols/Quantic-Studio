@@ -165,7 +165,7 @@ def test_bandwidth_and_root_locus():
 
 
 def test_systems_that_cannot_exist_are_refused():
-    for call, code in ((lambda: tf([1, 0, 0], [1, 1]), "IMPROPER_TRANSFER"), (lambda: 1 / tf([1], [1, 1]), "IMPROPER_TRANSFER"), (lambda: feedback(tf([-1], [1])), "ALGEBRAIC_LOOP_NONE"),
+    for call, code in ((lambda: tf([1, 0, 0], [1, 1]), "IMPROPER_TRANSFER"), (lambda: (1 / tf([1], [1, 1])).a, "IMPROPER_TRANSFER"), (lambda: feedback(tf([-1], [1])), "ALGEBRAIC_LOOP_NONE"),
                        (lambda: c2d(tf([1], [1, 1]), 0.1) * c2d(tf([1], [1, 1]), 0.2), "SAMPLE_TIMES"), (lambda: zpk([1j], [], 1), "LINEAR_SYSTEM"), (lambda: ss([[1, 2]], [1], [1]), "LINEAR_SYSTEM"),
                        (lambda: d2c(tf([1], [1, 0.5], 0.1)), "NO_COUNTERPART"), (lambda: m.ultimate(tf([1], [1, 1])), "NO_ULTIMATE_GAIN"), (lambda: impulse(tf([1, 0], [1, 1])), "LINEAR_SYSTEM"),
                        (lambda: m.place([[1, 0], [0, 2]], [[1], [0]], [-1, -2]), "NOT_CONTROLLABLE"), (lambda: m.lqr([[1.0, 0], [0, 2]], [[1], [0]], np.eye(2), [[1]]), "NO_RICCATI")):
