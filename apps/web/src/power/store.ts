@@ -4,6 +4,7 @@ import { api, ApiError, follow, type Diagnostic, type Documents, type Envelope, 
 import { autoLayout, makeSymbol, placeFor, snap, withConnections, type Diagram, type Sym } from "./diagram/layout";
 import { CLASSES, CONTROLLERS, allIds, classOf, find, freshId, putRow, removeElements, rowsOf, scenarioValue, setOverride, terminalsOf, type Network, type Row } from "./model";
 import { EMPTY_AUTOMATION, SHAPE } from "./automation/model";
+import { EMPTY_CIRCUITS } from "./circuits/model";
 import { EMPTY_SOLAR } from "./solar/model";
 
 export type Message = { id: number; time: string; severity: "info" | "warning" | "error"; text: string; element: string | null; go?: (() => void) | undefined };
@@ -19,7 +20,7 @@ export type DialogState =
   | { kind: "plant"; study: PlantStudy }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
-export type View = "diagram" | "data" | "results" | "solar" | "automation";
+export type View = "diagram" | "data" | "results" | "solar" | "automation" | "circuits";
 
 type State = {
   projects: string[]; methods: Method[]; online: boolean; project: string | null;
@@ -29,9 +30,9 @@ type State = {
   running: Running | null; shown: Shown | null; runs: { envelope: Envelope; freshness: string }[];
   messages: Message[]; problems: Diagnostic[]; saving: boolean; focus: { id: string; tick: number } | null;
 };
-const KINDS: Kind[] = ["network", "diagrams", "studies", "solar", "automation"];
+const KINDS: Kind[] = ["network", "diagrams", "studies", "solar", "automation", "circuits"];
 const EMPTY: State = {
-  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "", automation: "" }, past: [], future: [], selection: [],
+  projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "", automation: "", circuits: "" }, past: [], future: [], selection: [],
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
   saving: false, focus: null,
 };
@@ -129,16 +130,21 @@ export class Workbench {
         if (choice !== this.choice) return;
         if (damage.length) { this.say("error", `${name} was not opened: automation.json does not have the form of a PLC document. Correct the file or put it aside`); throw new ApiError(422, damage.slice(0, 20)); }
       }
+      if (documents.circuits?.etag) {
+        const damage = (await api.validate(name, "circuits", documents.circuits.data)).diagnostics;
+        if (choice !== this.choice) return;
+        if (damage.length) { this.say("error", `${name} was not opened: circuits.json does not have the form of a circuits document. Correct the file or put it aside`); throw new ApiError(422, damage.slice(0, 20)); }
+      }
       // The old project stays usable until the new one is here. What was edited meanwhile is not thrown away without a question.
       if (this.state.doc !== before && this.dirty) { this.guard(() => void this.load(name)); return; }
       const network = documents.network.data;
       let diagrams = documents.diagrams.data;
       if (!diagrams.diagrams.length) diagrams = { ...diagrams, diagrams: [autoLayout(network)] };
-      const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR, automation: documents.automation?.data ?? EMPTY_AUTOMATION };
+      const doc = { network, diagrams, studies: documents.studies.data, solar: documents.solar?.data ?? EMPTY_SOLAR, automation: documents.automation?.data ?? EMPTY_AUTOMATION, circuits: documents.circuits?.data ?? EMPTY_CIRCUITS };
       this.session += 1;
       this.set({
         ...EMPTY, projects: this.state.projects, methods: this.state.methods, messages: this.state.messages, project: name, doc, saved: doc, dialog: FREE.has(this.state.dialog?.kind ?? "") ? this.state.dialog : null,
-        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "", automation: documents.automation?.etag ?? "" },
+        etags: { network: documents.network.etag, diagrams: documents.diagrams.etag, studies: documents.studies.etag, solar: documents.solar?.etag ?? "", automation: documents.automation?.etag ?? "", circuits: documents.circuits?.etag ?? "" },
         caseId: doc.studies.cases[0]?.id ?? "", diagramId: diagrams.diagrams[0]!.id, view: this.state.view,
       });
       history.replaceState(null, "", `?project=${encodeURIComponent(name)}`);

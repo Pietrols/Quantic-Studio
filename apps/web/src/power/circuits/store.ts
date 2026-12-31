@@ -1,0 +1,214 @@
+/** What the circuit screens hold beside the document: selection, the catalogue, ports and the messages of the check. The document itself lives in the workbench. */
+import { useSyncExternalStore } from "react";
+import { api, ApiError, type Diagnostic } from "../api";
+import { bench, describe } from "../store";
+import { arrange, boxOf, freePlace, shapeOf, snap, type Point } from "./geometry";
+import { EMPTY_CIRCUITS, addElement, clip, connect, copyCircuit, endKey, freshId, fromFile, lostWires, newCircuit, paste, place, put, removeParts, replaceElement, sheetOf, systemOf, type Circuit, type CircuitsDoc, type Clip, type Element, type End, type Kind, type Port, type PortKind, type Sym } from "./model";
+
+export type CircuitDialog = { kind: "element"; id: string; field?: string } | { kind: "connect"; from: End | null } | { kind: "new" } | { kind: "rename" } | { kind: "remove" } | { kind: "parameters" } | { kind: "solver"; field?: string } | { kind: "import" };
+export type Problem = Diagnostic & { element: string | null; field: string };
+type State = {
+  circuitId: string; selected: string[]; wires: string[]; dialog: CircuitDialog | null; kinds: Kind[]; ports: Record<string, Port[]>; placing: string | null;
+  problems: Record<string, Diagnostic[]>; form: Diagnostic[]; checked: CircuitsDoc | null; checking: boolean; focus: { id: string; tick: number } | null; said: string;
+};
+const START: State = { circuitId: "", selected: [], wires: [], dialog: null, kinds: [], ports: {}, placing: null, problems: {}, form: [], checked: null, checking: false, focus: null, said: "" };
+const UNKNOWN: Kind = { type: "", title: "Unknown element", group: "", signal: false, ports: [], shaped: false, fields: [], equation: "", fidelity: "" };
+
+/** The block of this sheet that a message speaks of, and its field. Messages about a block inside a subsystem belong to the subsystem here. */
+export function placeOf(c: Circuit, d: Diagnostic): { element: string | null; field: string } {
+  const ref = d.element_ref, s = systemOf(c);
+  if (!ref) return { element: null, field: "" };
+  const parts = ref.element_id.split("/"), inside = parts.length > 1 && parts[0] === s.id, id = inside ? parts[1]! : ref.element_id, field = ref.field?.replace(/^parameters\./, "") ?? "";
+  if (ref.element_type === "lines") { const line = s.lines?.find((l) => l.id === ref.element_id); return { element: line?.from.element ?? null, field: "" }; }
+  return { element: s.elements.some((e) => e.id === id) ? id : null, field: inside && parts.length > 2 ? "" : field };
+}
+
+class Circuits {
+  state = START;
+  private listeners = new Set<() => void>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private of: string | null = null;
+  private held: Clip | null = null;
+  private loading = false;
+  subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
+  set(next: Partial<State>) { this.state = { ...this.state, ...next }; this.listeners.forEach((l) => l()); }
+  get doc(): CircuitsDoc { return bench.state.doc?.circuits ?? EMPTY_CIRCUITS; }
+  get circuit(): Circuit | undefined { return this.doc.circuits.find((c) => c.model.model_id === this.state.circuitId) ?? this.doc.circuits[0]; }
+  get id() { return this.circuit?.model.model_id ?? ""; }
+  get system() { return this.circuit!.model.root_system; }
+  /** Read aloud by a screen reader: what a key press did. */
+  say(said: string) { this.set({ said }); }
+  complain(error: unknown) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 0) bench.set({ online: false });
+    for (const d of error.diagnostics) bench.say("error", describe(d));
+  }
+
+  /** Another project: forget all that belonged to the last one. */
+  enter(project: string) {
+    if (this.of === project) return;
+    this.of = project;
+    this.set({ ...START, kinds: this.state.kinds, ports: this.state.ports });
+  }
+  async loadKinds() {
+    if (this.state.kinds.length || this.loading) return;
+    this.loading = true;
+    try { this.set({ kinds: (await api.circuits.elements()).elements }); } catch (e) { this.complain(e); } finally { this.loading = false; }
+  }
+  kind(type: string): Kind { return this.state.kinds.find((k) => k.type === type) ?? UNKNOWN; }
+  titleOf(e: Element) { return this.kind(e.type).title; }
+  /** Ports of an element. When they follow from its fields the service was asked for them; until it answers, those of the catalogue are shown. */
+  ports(e: Element): Port[] { const k = this.kind(e.type); return (k.shaped || e.type === "subsystem" ? this.state.ports[shapeKey(e)] : undefined) ?? k.ports; }
+  /** Asks for ports that are not known yet. */
+  async learn(e: Element): Promise<Port[]> {
+    const key = shapeKey(e), k = this.kind(e.type);
+    if (!k.shaped || this.state.ports[key]) return this.ports(e);
+    const { ports } = await api.circuits.ports(this.circuit!.model, [e]);
+    this.set({ ports: { ...this.state.ports, [key]: ports[0]! } });
+    return ports[0]!;
+  }
+
+  // The drawing ------------------------------------------------------------------------------
+  /** Symbols of the sheet. Elements without a place in the file get one here, and keep it from the next change on. */
+  symbols(c = this.circuit!): Sym[] {
+    const s = systemOf(c), have = sheetOf(c).symbols;
+    return have.length === s.elements.length ? have : arrange(s, have, (e) => shapeOf(e, this.ports(e), this.titleOf(e)));
+  }
+  /** Every change is one step of undo in the workbench. */
+  edit(next: Circuit, more: Partial<State> = {}, key?: string) {
+    const c = this.circuit!;
+    const full = sheetOf(next).symbols.length === systemOf(next).elements.length ? next : place(next, next.model.root_system, this.symbols(next));
+    this.set({ ...more });
+    bench.commit({ circuits: put(this.doc, c.model.model_id, full) }, {}, key);
+  }
+  /** The circuit with a place for every element, as the base of a change. */
+  private base(): Circuit { const c = this.circuit!; return sheetOf(c).symbols.length === systemOf(c).elements.length ? c : place(c, this.system, this.symbols(c)); }
+  boxes() { const c = this.circuit!, by = new Map(systemOf(c).elements.map((e) => [e.id, e])); return this.symbols().flatMap((x) => { const e = by.get(x.element); return e ? [boxOf(e, this.ports(e), x, this.titleOf(e))] : []; }); }
+  add(type: string, at: Point, exact = false) {
+    const c = this.base(), k = this.kind(type), size = shapeOf({ id: type, type }, k.ports, k.title), p = exact ? { x: snap(at.x), y: snap(at.y) } : freePlace(at, this.boxes(), size);
+    const { circuit, id } = addElement(c, this.system, type, p.x, p.y);
+    this.edit(circuit, { selected: [id], wires: [], placing: null, focus: { id, tick: (this.state.focus?.tick ?? 0) + 1 } });
+    this.say(`${k.title} ${id} placed`);
+  }
+  /** Where the keyboard puts the next block: to the right of the chosen one, or of everything. */
+  nextPlace(): Point {
+    const c = this.circuit!, chosen = this.symbols().find((x) => x.element === this.state.selected[0]), boxes = this.boxes(), e = systemOf(c).elements.find((x) => x.id === chosen?.element);
+    if (chosen && e) { const b = boxOf(e, this.ports(e), chosen, this.titleOf(e)); return { x: b.x + b.w + 90, y: chosen.y }; }
+    return boxes.length ? { x: Math.max(...boxes.map((b) => b.x + b.w)) + 80, y: 0 } : { x: 0, y: 0 };
+  }
+  join(a: End & { kind: PortKind }, b: End & { kind: PortKind }): string | null {
+    const next = connect(this.base(), this.system, a, b);
+    if (typeof next === "string") { bench.say("warning", next); this.say(next); return next; }
+    const [from, to] = a.kind === "output" ? [a, b] : [b, a];
+    this.edit(next, { wires: [endKey(to)], selected: [] });
+    this.say(`${from.element} joined to ${to.port} of ${to.element}`);
+    return null;
+  }
+  move(ids: Set<string>, dx: number, dy: number, key?: string) {
+    if (!dx && !dy) return;
+    const c = this.base();
+    this.edit(place(c, this.system, sheetOf(c).symbols.filter((x) => ids.has(x.element)).map((x) => ({ ...x, x: snap(x.x + dx), y: snap(x.y + dy) }))), {}, key);
+  }
+  turn(what: "rotate" | "mirror", ids = this.state.selected) {
+    if (!ids.length) return;
+    const c = this.base(), set = new Set(ids);
+    this.edit(place(c, this.system, sheetOf(c).symbols.filter((x) => set.has(x.element)).map((x) => what === "mirror" ? { ...x, mirrored: !x.mirrored } : { ...x, rotation: (((x.rotation ?? 0) + 90) % 360) as 0 })));
+    this.say(`${ids.join(", ")} ${what === "mirror" ? "mirrored" : "turned"}`);
+  }
+  remove() {
+    const { selected, wires } = this.state;
+    if (!selected.length && !wires.length) return;
+    this.edit(removeParts(this.base(), this.system, new Set(selected), new Set(wires)), { selected: [], wires: [] });
+    this.say(`Deleted ${[...selected, ...wires.map((w) => `line to ${w}`)].join(", ")}. Undo brings it back`);
+  }
+  copy() {
+    if (!this.circuit || !this.state.selected.length) return;
+    this.held = clip(this.circuit, this.system, new Set(this.state.selected), this.symbols());
+    this.say(`Copied ${this.held.elements.length} block${this.held.elements.length === 1 ? "" : "s"}`);
+  }
+  paste() {
+    if (!this.circuit || !this.held?.elements.length) return;
+    const { circuit, ids } = paste(this.base(), this.system, this.held, 40, 60);
+    // Pasting again goes on from the last copy.
+    this.held = { ...this.held, symbols: this.held.symbols.map((s) => ({ ...s, x: s.x + 40, y: s.y + 60 })) };
+    this.edit(circuit, { selected: ids, wires: [], focus: { id: ids[0]!, tick: (this.state.focus?.tick ?? 0) + 1 } });
+    this.say(`Pasted ${ids.join(", ")}`);
+  }
+  /** New fields or a new name for an element. Gives back the lines that would be lost; nothing is changed then, until `sure`. */
+  replace(id: string, next: Element, ports: Port[], sure = false): End[] {
+    const c = this.base(), lost = lostWires(c, this.system, id, ports);
+    if (lost.length && !sure) return lost;
+    this.edit(replaceElement(c, this.system, id, next, ports), { selected: this.state.selected.map((s) => (s === id ? next.id : s)), dialog: null, focus: { id: next.id, tick: (this.state.focus?.tick ?? 0) + 1 } });
+    return [];
+  }
+
+  // Circuits of the project --------------------------------------------------------------------
+  choose(id: string) { this.set({ circuitId: id, selected: [], wires: [], placing: null, dialog: null }); bench.set({ view: "circuits" }); }
+  private insert(c: Circuit) { bench.commit({ circuits: { ...this.doc, circuits: [...this.doc.circuits, c] } }, { view: "circuits" }); this.choose(c.model.model_id); }
+  create(name: string) { this.insert(newCircuit(this.doc, name)); }
+  duplicate() { if (this.circuit) this.insert(copyCircuit(this.doc, this.circuit)); }
+  /** Reads a model from a file. The service looks at it before it joins the project. */
+  async import(text: string) {
+    const c = fromFile(this.doc, JSON.parse(text)), next = { ...this.doc, circuits: [...this.doc.circuits, c] }, before = bench.state.doc;
+    const { diagnostics } = await api.validate(bench.state.project!, "circuits", next);
+    if (diagnostics.length) throw new ApiError(422, diagnostics.slice(0, 12));
+    if (bench.state.doc !== before) throw new Error("The project changed while the file was read. Try again");
+    this.insert(c);
+  }
+  rename(name: string) { const c = this.circuit!; this.edit({ ...c, model: { ...c.model, name } }, { dialog: null }); }
+  removeCircuit() {
+    const c = this.circuit!;
+    bench.commit({ circuits: put(this.doc, c.model.model_id, null) });
+    this.set({ dialog: null, selected: [], wires: [], circuitId: "" });
+    bench.say("info", `Circuit ${c.model.name} deleted. Undo brings it back`);
+  }
+  editModel(change: Partial<Circuit["model"]>) { const c = this.circuit!; this.edit({ ...c, model: { ...c.model, ...change } }, { dialog: null }); }
+
+  // The check -----------------------------------------------------------------------------------
+  /** Form and every circuit of the document on the screen, a moment after the last change. */
+  check(delay = 400) {
+    clearTimeout(this.timer);
+    const doc = this.doc, project = bench.state.project;
+    if (!project || this.state.checked === doc) { if (this.state.checking) this.set({ checking: false }); return; }
+    this.set({ checking: true });
+    this.timer = setTimeout(async () => {
+      try {
+        const { circuits, diagnostics } = await api.circuits.check(project, doc);
+        if (doc !== this.doc || project !== bench.state.project) return;
+        const ports = { ...this.state.ports };
+        for (const c of circuits) for (const system of doc.circuits.find((x) => x.model.model_id === c.id)?.model.systems ?? []) for (const e of system.elements) { const p = c.ports[system.id]?.[e.id]; if (p?.length) ports[shapeKey(e)] = p; }
+        this.set({ ports, problems: Object.fromEntries(circuits.map((c) => [c.id, c.diagnostics])), form: diagnostics, checked: doc, checking: false });
+      } catch (e) {
+        if (doc === this.doc) this.set({ checking: false });
+        if (e instanceof ApiError && e.status === 0) bench.set({ online: false }); else this.complain(e);
+      }
+    }, delay);
+  }
+  get problems(): Problem[] { const c = this.circuit; return c ? [...this.state.form, ...(this.state.problems[c.model.model_id] ?? [])].map((d) => ({ ...d, ...placeOf(c, d) })) : []; }
+  /** Leads to the field that a message speaks of. */
+  goTo(p: Problem) {
+    if (p.element) {
+      const known = this.kind(systemOf(this.circuit!).elements.find((e) => e.id === p.element)!.type).fields.some((f) => f.name === p.field);
+      this.set({ selected: [p.element], wires: [], focus: { id: p.element, tick: (this.state.focus?.tick ?? 0) + 1 }, dialog: known ? { kind: "element", id: p.element, field: p.field } : null });
+    }
+    else if (p.element_ref?.element_type === "solver") this.set({ dialog: { kind: "solver", field: p.field } });
+    else if (p.element_ref?.element_type === "parameters") this.set({ dialog: { kind: "parameters" } });
+    bench.set({ view: "circuits" });
+  }
+  /** All problems of the circuit as lines of the output window. */
+  tellProblems() {
+    const c = this.circuit;
+    if (!c) return;
+    for (const p of this.problems) bench.say(p.severity === "error" ? "error" : "warning", describe(p), null, () => this.goTo(p));
+    bench.say("info", this.state.checking || this.state.checked !== this.doc ? "The check is still running" : this.problems.length ? `${c.model.name}: ${this.problems.length} problem${this.problems.length === 1 ? "" : "s"}` : `${c.model.name}: complete, it can run`);
+  }
+}
+/** Ports depend on the type and the fields only, so an answer stays right through undo and redo. */
+export const shapeKey = (e: Element) => `${e.type}|${e.system ?? ""}|${JSON.stringify(e.parameters ?? {})}`;
+export const freshElementId = (c: Circuit, wish: string) => freshId(new Set(systemOf(c).elements.map((e) => e.id)), wish);
+export const circ = new Circuits();
+export function useCircuits() {
+  useSyncExternalStore(circ.subscribe, () => circ.state);
+  useSyncExternalStore(bench.subscribe, () => bench.state);
+  return circ;
+}

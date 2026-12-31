@@ -1,0 +1,26 @@
+import { useEffect } from "react";
+import { describe, useBench } from "../store";
+import { Canvas } from "./Canvas";
+import { CircuitDialogs } from "./Dialogs";
+import { circ, useCircuits } from "./store";
+import "./circuits.css";
+
+export function Circuits() {
+  const { state: { project } } = useBench(), { state, doc } = useCircuits(), c = circ.circuit, problems = circ.problems, old = state.checking || state.checked !== doc;
+  useEffect(() => { if (project) { circ.enter(project); void circ.loadKinds(); } }, [project]);
+  useEffect(() => { if (project) circ.check(); }, [project, doc]);
+  const some = !!state.selected.length, open = (kind: "new" | "import" | "parameters" | "solver" | "rename" | "remove") => () => circ.set({ dialog: { kind } });
+  return <div className="circuits" key={project}>
+    <div className="bar circuit-bar">
+      {doc.circuits.length > 0 && <label>Circuit <select aria-label="Circuit" value={circ.id} onChange={(e) => circ.choose(e.target.value)}>{doc.circuits.map((x) => <option key={x.model.model_id} value={x.model.model_id}>{x.model.name}</option>)}</select></label>}
+      <button onClick={open("new")}>New circuit</button><button onClick={open("import")}>From file</button>
+      {c && <><span className="gap" /><button onClick={open("parameters")}>Parameters</button><button onClick={open("solver")}>Settings of the run</button><span className="gap" />
+        <button disabled={!doc.circuits.length} onClick={() => circ.set({ dialog: { kind: "connect", from: null } })}>Draw a line</button><button disabled={!some} onClick={() => circ.turn("rotate")}>Turn</button><button disabled={!some} onClick={() => circ.turn("mirror")}>Mirror</button><button disabled={!some && !state.wires.length} onClick={() => circ.remove()}>Delete</button></>}
+    </div>
+    {c ? <><Canvas />
+      <section className="circuit-problems" aria-label="Problems of the circuit"><h2>{old ? "Checking" : problems.length ? `${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Complete: this circuit can run"}</h2>
+        {problems.length > 0 && <ul>{problems.map((p, k) => <li key={`${k}${p.message}`}><button className="link" onClick={() => circ.goTo(p)}>{describe(p).replace(new RegExp(`^${circ.system}/`), "")}</button></li>)}</ul>}</section></>
+      : <div className="empty"><p>A circuit is a drawing that can be simulated: a control loop first, and electric circuits later.</p><button className="primary" onClick={open("new")}>New circuit</button></div>}
+    <p className="hidden" role="status" aria-live="polite">{state.said}</p>
+    <CircuitDialogs /></div>;
+}

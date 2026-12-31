@@ -2,13 +2,14 @@ import type { Network, Row } from "./model";
 import type { Diagrams } from "./diagram/layout";
 import type { Answer, Question } from "./automation/debugger";
 import type { AutomationDoc, Model as PlcModel, Profile, Study as PlcStudy } from "./automation/model";
+import type { CircuitsDoc, Element as CircuitElement, Kind as CircuitKind, Model as CircuitModel, Port as CircuitPort } from "./circuits/model";
 import type { Drawing, Item, Sketch, SolarDoc, SolarFile } from "./solar/model";
 
 export type LibraryType = { group: string; source: string; note: string; type: { id: string; name: string } & Record<string, unknown> };
 export type Library = { library_id: string; name: string; source: string; license: string; notes: string[]; types: LibraryType[] };
 export type Diagnostic = { code: string; message: string; severity: string; element_ref: { element_type: string; element_id: string; field?: string } | null };
 export type Studies = { schema_version: string; cases: Row[]; commands: Record<string, any>[] };
-export type Documents = { network: Network; diagrams: Diagrams; studies: Studies; solar: SolarDoc; automation: AutomationDoc };
+export type Documents = { network: Network; diagrams: Diagrams; studies: Studies; solar: SolarDoc; automation: AutomationDoc; circuits: CircuitsDoc };
 export type Kind = keyof Documents;
 export type Envelope = {
   run_id: string; study_case_id: string; command_id: string; input_hash: string; engine: string; engine_version: string;
@@ -43,6 +44,7 @@ const p = encodeURIComponent;
 export const api = {
   get solar() { return solar; },
   get automation() { return automation; },
+  get circuits() { return circuits; },
   report: async (project: string, run: Envelope, format: "markdown" | "pdf", stale: boolean) =>
     (await send(`/projects/${p(project)}/cases/${p(run.study_case_id)}/runs/${p(run.run_id)}/report?format=${format}${stale ? "&allow_stale=true" : ""}`)).blob(),
   projects: () => call<{ projects: string[] }>("/projects"),
@@ -102,6 +104,11 @@ const automation = {
   export: async (name: string, study: string, run: string, format: PlcExport, stale: boolean) => (await send(`${plcAt(name, study, run)}/export?format=${format}${stale ? "&allow_stale=true" : ""}`)).blob(),
   startReplay: (name: string, study: string, run: string) => call<{ run_id: string }>(`${plcAt(name, study, run)}/replay`, "POST", {}),
   replay: (name: string, run: string) => call<{ envelope: Envelope; result: { same: boolean; differences: { where: string; stored: unknown; now: unknown }[] } | null }>(`${plcAt(name)}/replay/${p(run)}`),
+};
+const circuits = {
+  elements: () => call<{ elements: CircuitKind[] }>("/circuits/elements"),
+  ports: (model: CircuitModel, elements: CircuitElement[]) => call<{ ports: CircuitPort[][] }>("/circuits/ports", "POST", { model, elements }),
+  check: (name: string, data: CircuitsDoc) => call<{ circuits: { id: string; ports: Record<string, Record<string, CircuitPort[]>>; diagnostics: Diagnostic[] }[]; diagnostics: Diagnostic[] }>(`/projects/${p(name)}/circuits/check`, "POST", { data }),
 };
 /** Live events of one run. Calls lost() once if the connection ends before the run does. */
 export function watch(project: string, run: string, seen: (event: RunEvent) => void, lost: () => void) {
