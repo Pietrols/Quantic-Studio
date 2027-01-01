@@ -24,7 +24,7 @@ Call it once in each run of a cyclic task. Times are TIME, all numbers of the ca
 
 ### Equations
 
-Standard form with setpoint weight $b$ and a filtered derivative of the measured value [AH pp. 76 to 78, 95 to 97], with $e = r - y$ and $K_c = K$, or $-K$ with `Direct`:
+Standard form with setpoint weight $b$ and a filtered derivative of the measured value [AH equations 3.9, 3.20 and 3.22, pp. 64, 73 and 76], with $e = r - y$ and $K_c = K$, or $-K$ with `Direct`:
 
 $$v = \underbrace{K_c\,(b\,r - y)}_{P} + \underbrace{\frac{K_c}{T_i}\int e\,dt}_{I} + D, \qquad \frac{T_d}{N}\frac{dD}{dt} + D = -K_c T_d \frac{dy}{dt}, \qquad u = \min(\max(v, \text{Low}), \text{High})$$
 

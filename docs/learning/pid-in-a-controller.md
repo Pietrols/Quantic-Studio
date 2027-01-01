@@ -116,4 +116,4 @@ And a simulation shows the loop that you described, not the plant that you have.
 3. In the cascade change `High` of `LevelPID` from 10 to 30 l/s, more than the valve can give, and run the large step. Then delete `Track` and `TrackOut` and run again. The highest level goes from 2.08 to 2.31 m. Why?
 4. Set a breakpoint in the unit `PID` at the line of the back-calculation and walk through the scan in which the valve reaches 100 %.
 
-Sources: Åström and Hägglund, *PID Controllers*, 2nd ed. 1995, pp. 76 to 77, 83 to 85, 95 to 108, 278 to 279; Seborg and others, *Process Dynamics and Control*, 4th ed. 2017, section 15.2. Details and equations: `docs/specs/control-library-1.0.md`.
+Sources: Åström and Hägglund, *PID Controllers*, 2nd ed. 1995, pp. 64, 73 to 77, 83 to 85, 95 to 108, 278 to 279; Seborg and others, *Process Dynamics and Control*, 4th ed. 2017, section 15.2. Details and equations: `docs/specs/control-library-1.0.md`.
