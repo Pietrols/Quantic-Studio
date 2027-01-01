@@ -57,14 +57,14 @@ describe("the dialogs of cards and channels", () => {
   const press = async () => { await act(async () => { fireEvent.click(screen.getByRole("button", { name: "OK" })); }); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); };
   it("changes a channel without a word of JSON", async () => {
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Edit LT101" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit channel LT101" }));
     type("Bad below", ""); type("Bad above", ""); type("Filter", ""); type("Deadband", "0,05"); await press();
     // Limits without any side are gone, and an empty box leaves nothing behind.
     expect(lt101()).toEqual({ id: "lt101", name: "LT101", direction: "input", signal: "analog", tag_id: "tag-level", scaling: { raw_low: 4000, raw_high: 20000, low: 0, high: 4, unit: "m" }, deadband: 0.05, stale_after_ms: 3000, quality_tag_id: "tag-level-ok" });
   });
   it("drops what the other kind of channel cannot have", async () => {
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Edit LT101" })); fireEvent.change(box("Direction"), { target: { value: "output" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit channel LT101" })); fireEvent.change(box("Direction"), { target: { value: "output" } });
     expect(screen.queryByLabelText("Filter")).toBeNull(); fireEvent.change(box("Signal"), { target: { value: "digital" } }); await press();
     expect(lt101()).toEqual({ id: "lt101", name: "LT101", direction: "output", signal: "digital", tag_id: null });
   });

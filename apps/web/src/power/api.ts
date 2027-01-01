@@ -89,7 +89,7 @@ const solar = {
   toNetwork: (name: string, body: Record<string, unknown>) => call<{ network: Network; generator: Record<string, any>; interval: number; start_utc: string; step_minutes: number; demand_kw: number | null; sun_kw: number; grid_on: boolean }>(`${at(name)}/to-network`, "POST", body),
 };
 const plcAt = (project: string, study?: string, run?: string) => `/projects/${p(project)}/automation${study === undefined ? "" : `/studies/${p(study)}/runs`}${run === undefined ? "" : `/${p(run)}`}`;
-export type PlcExport = "pdf" | "markdown" | "csv" | "json";
+export type PlcExport = "pdf" | "markdown" | "csv" | "trace" | "json";
 const automation = {
   profiles: () => call<{ profiles: Profile[] }>("/automation/profiles"),
   library: () => call<{ libraries: BlockLibrary[] }>("/automation/library"),

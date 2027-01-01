@@ -464,6 +464,55 @@ test("the example with one program in two languages: equal signals, a block draw
   expect(seen).toEqual([]);
 });
 
+test("M5.1: one motor starter in two languages from an empty project, proven against a sequence written first, exported, saved and opened again", async ({ page }) => {
+  const seen = watch(page), keys = page.keyboard, tab = (name: string) => page.getByRole("tab", { name }).click(), pick = async (label: string, option: string) => page.getByLabel(label, { exact: true }).selectOption({ label: option });
+  rmSync(resolve(import.meta.dirname, "../../.e2e-projects/plc_m51"), { recursive: true, force: true }); await create(page, "plc_m51");
+  await page.getByRole("button", { name: "New controller" }).first().click(); await ok(page);
+  const ports = async () => {
+    for (const _ of "1234") await page.getByRole("button", { name: "Add input" }).click();
+    for (const _ of "12") await page.getByRole("button", { name: "Add output" }).click();
+    for (const [from, to] of [["In1", "Start"], ["In2", "StopOk"], ["In3", "OverloadOk"], ["In4", "Feedback"], ["Out1", "Coil"], ["Out2", "Running"]] as const) await cell(page, `Name of ${from}`, to);
+    for (const name of ["StopOk", "OverloadOk"]) await cell(page, `Start value of ${name}`, "TRUE");
+  };
+  // Ladder.
+  await tab("2 Programs"); await page.getByRole("button", { name: "New program" }).first().click(); await cell(page, "Name", "Rungs"); await page.getByLabel("Language").selectOption("ld"); await ok(page); await ports();
+  await page.getByLabel("Rung 1, element 1, operand").fill("Start"); await keys.press("Alt+b"); await keys.type("Coil"); await page.getByLabel("Rung 1, element 3, operand").fill("Coil"); await keys.press("Enter");
+  // Behind the branch: the last place of the condition is in front of the coil.
+  await page.getByLabel("Rung 1, element 3, operand").focus(); await keys.press("Alt+c"); await keys.type("StopOk"); await keys.press("Alt+c"); await keys.type("OverloadOk"); await keys.press("Alt+r"); await keys.type("Feedback"); await keys.press("Enter"); await keys.type("Running"); await keys.press("Tab");
+  await expect(page.getByLabel("Rung 1, element 4, operand")).toHaveValue("OverloadOk"); await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+  await page.getByRole("button", { name: "Run it in a controller" }).click(); await ok(page); await page.getByRole("button", { name: "Make tags for Rungs_1" }).click();
+  // Structured Text, with the same buttons.
+  await tab("2 Programs"); await page.getByRole("button", { name: "New program" }).first().click(); await cell(page, "Name", "Words"); await ok(page); await ports();
+  await page.getByLabel("Statements of Words").fill("Coil := (Start OR Coil) AND StopOk AND OverloadOk;\nRunning := Feedback;"); await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+  await page.getByRole("button", { name: "Run it in a controller" }).click(); await pick("Tag of Start", "Start"); await pick("Tag of StopOk", "StopOk"); await ok(page); await page.getByRole("button", { name: "Make tags for Words_1" }).click();
+  for (const more of ["", "_1"]) { await page.getByRole("button", { name: "New motor starter" }).click(); await pick("Coil", `Coil${more} (PLC 1)`); await pick("Contactor feedback", `Feedback${more} (PLC 1)`); await pick("Overload healthy", `OverloadOk${more} (PLC 1)`); await ok(page); }
+  // The sequence: start, trip, relay reset, start, stop.
+  await tab("4 Studies and results"); await page.getByRole("button", { name: "New study" }).click(); await cell(page, "Name", "Sequence"); await pick("What runs", "Task Main: its 2 programs together (PLC 1)"); await cell(page, "Simulated time", "T#2s");
+  const both = (time: number, port: string, value: string) => ["motor-1", "motor-2"].map((m) => [time, `${m}: ${port}`, value] as const);
+  const events = [[150, "Start", "TRUE"], [250, "Start", "FALSE"], ...both(450, "overload trips", "TRUE"), ...both(550, "overload trips", "FALSE"), ...both(750, "overload reset pressed", "TRUE"), ...both(850, "overload reset pressed", "FALSE"), [950, "Start", "TRUE"], [1050, "Start", "FALSE"], [1250, "StopOk", "FALSE"]] as const;
+  for (const [k, [time, target, value]] of events.entries()) { await page.getByRole("button", { name: "Add event" }).click(); await page.getByLabel(`Time of event ${k + 1}`, { exact: true }).fill(String(time)); await pick(`Target of event ${k + 1}`, target); await pick(`Value of event ${k + 1}`, value); }
+  await ok(page); await page.getByRole("button", { name: "Run Sequence" }).click();
+  const result = page.getByRole("region", { name: "Result of Sequence" }); await expect(result.getByText("the whole time simulated").first()).toBeVisible();
+  const trace = async () => { const download = page.waitForEvent("download"); await result.getByRole("button", { name: "Commissioning trace (CSV)" }).click(); return readFileSync(await (await download).path(), "utf8"); }, first = await trace();
+  // By hand, scans of 100 ms: an input counts in the next scan, an output from its end. The contactor moves with the output, the lamp one scan later.
+  const expected = [[0, "FALSE", "FALSE"], [300, "TRUE", "FALSE"], [400, "TRUE", "TRUE"], [700, "FALSE", "FALSE"], [1100, "TRUE", "FALSE"], [1200, "TRUE", "TRUE"], [1400, "FALSE", "TRUE"], [1500, "FALSE", "FALSE"]];
+  const [head, ...rows] = first.trim().split("\n").map((l) => l.split(",")), column = (name: string) => rows.map((r) => r[head!.indexOf(name)]), changes = (names: string[]) => rows.map((r, k) => [Number(r[0]), ...names.map((n) => column(n)[k])]).filter((r, k, all) => k === 0 || r.slice(1).join() !== all[k - 1]!.slice(1).join());
+  expect(changes(["Coil", "Running"])).toEqual(expected); expect(changes(["Coil_1", "Running_1"])).toEqual(expected);
+  await shot(page, "14-motor-starter");
+  // Saved, closed and opened again: program, study, result and trace are as they were.
+  await page.goto("/?project=plc_basics"); await open(page, "plc_m51", "2 Programs"); await page.getByRole("button", { name: /^Rungs program/ }).click();
+  await expect(page.getByLabel("Rung 1, element 2, operand")).toHaveValue("Coil"); await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+  await tab("4 Studies and results"); await expect(page.getByText("inputs changed")).toHaveCount(0); await page.getByRole("button", { name: "Result of Sequence" }).click(); expect(await trace()).toBe(first);
+  await result.getByRole("button", { name: "Calculate again and compare" }).click(); await expect(result.getByText("Calculated again: every value is the same.")).toBeVisible();
+  expect(seen).toEqual([]);
+});
+
+test("a project of the first workspace says where its PLC program goes", async ({ page }) => {
+  await page.goto("/classic.html"); await page.getByLabel("Project", { exact: true }).selectOption("phase2_plc");
+  await expect(page.getByText(/PLC programs are edited and run in the power workbench now/)).toContainText("starter.json");
+  await page.getByRole("link", { name: "power workbench", exact: true }).click(); await page.getByRole("menuitem", { name: "PLC" }).click(); await expect(page.getByRole("menuitem", { name: "Import a PLC model" })).toBeVisible();
+});
+
 test("analog channels: a card with a scaled level, a wire that breaks, and a quality tag that stops the pump", async ({ page }) => {
   const seen = watch(page); rmSync(resolve(import.meta.dirname, "../../.e2e-projects/plc_analog"), { recursive: true, force: true });
   await create(page, "plc_analog"); await page.getByRole("button", { name: "New controller" }).first().click(); await ok(page);
@@ -495,7 +544,7 @@ test("analog channels: a card with a scaled level, a wire that breaks, and a qua
   await expect(rows.filter({ hasText: /^\d+Run/ })).toHaveText([/^300Run.*TRUE$/, /^700Run.*FALSE$/]); await expect(rows.filter({ hasText: "LT101 raw" })).toHaveText([/^150.*16000$/, /^550.*0$/]);
   await expect(rows.filter({ hasText: "LT101 quality" })).toHaveText([/^200.*GOOD$/, /^600.*UNDER$/]);
   // A deleted channel takes its events along.
-  await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByRole("button", { name: "Delete LT101" }).click(); await expect(page.getByRole("table", { name: "Channels of Card 1" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByRole("button", { name: "Delete channel LT101" }).click(); await expect(page.getByRole("table", { name: "Channels of Card 1" })).toHaveCount(0);
   expect(seen).toEqual([]);
 });
 
