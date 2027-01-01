@@ -165,10 +165,7 @@ class _Watch:
         if tag in self.pending and self.pending[tag][1] != value and self.pending[tag][1] != self.pending[tag][2]:
             self.unseen.append((tag, *self.pending[tag][:2], self.at, value))
         known = self.pending[tag][2] if tag in self.pending else self.cpu.tags[tag]
-        if tag not in self.cpu.triggers or value is not True:  # an event task starts at the edge itself
-            self.pending[tag] = (self.at, value, known)
-        else:
-            self.pending.pop(tag, None)
+        self.pending[tag] = (self.at, value, known)  # also of a trigger: its task is released now, but it reads when it starts
 
     def overwrites(self, tag, value):
         """A program gives its output to a tag. A value from outside that waited there is gone."""
