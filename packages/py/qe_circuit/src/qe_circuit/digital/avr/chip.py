@@ -191,6 +191,11 @@ class Chip(Core):
         else:
             super().write_bit(a, mask, on)
 
+    def write(self, a, v):
+        super().write(a, v)
+        if a == SREG:
+            self.dirty = True                    # an interrupt that waited may be allowed now
+
     def read_bit(self, a, bit):
         if a in (PINB, PINC, PIND):
             return self.outside.level((a - PINB) // 3, bit)
@@ -576,7 +581,7 @@ class Chip(Core):
             byte = m[EEDR]
             self.eeprom[address] = 0xFF if mode == 1 else self.eeprom[address] & byte if mode == 2 else byte
             keep |= 2
-            self.cycles += 2
+            self.extra(2)
             self.job("eeprom", now + round(EEPROM_TIMES[mode] * self.frequency), self.eeprom_done)
         elif v & 1 and not old & 2:
             m[EEDR] = self.eeprom[address]

@@ -292,3 +292,31 @@ def test_an_external_interrupt_starts_a_conversion_without_being_enabled():
     chip, _ = bare([*sts(0x7B, 1), *sts(0x7A, 0xA0), 0xCFFF])
     chip.advance(50)
     assert "ANALOG_COMPARATOR" in chip.notes
+
+
+@pytest.mark.parametrize("give", [[0x9478], [0xE800, 0xBF0F], [0xE800, 0x9300, 0x5F], [0xE800, 0xE5AF, 0xE0B0, 0x930C]], ids=["sei", "out", "sts", "st"])
+def test_a_pending_interrupt_is_served_however_the_program_allows_it(give):
+    """sei, or writing bit 7 of SREG with out, sts or st, as at the end of a section that must not be disturbed."""
+    words = [0xC000 + 9, *[0] * 9, *[0] * 10, *sts(0x3D, 1), *[0] * 5, *give, 0, 0xCFFF]
+    words[2] = 0xCFFF                            # vector 1, INT0: stay here
+    chip, _ = bare(words)
+    chip.advance(4)
+    chip.changes = 1
+    chip.advance(17)
+    assert chip.changes == 1 and not chip.s & 128
+    chip.advance(80)
+    assert chip.pc == 2 and chip.changes == 0 and not chip.s & 128
+
+
+def test_the_processor_stands_still_after_the_instruction_that_uses_the_eeprom():
+    """Chapter 12: 4 cycles for a read and 2 for the start of a write, beside those of the instruction."""
+    chip, _ = bare([*sbi(0x3F, 2), *sbi(0x3F, 1), 0, 0xCFFF])
+    chip.one()
+    chip.one()
+    assert chip.cycles == 2 + 2 + 2 and chip.m[0x3F] & 2
+    chip, _ = bare([*sbi(0x3F, 2), *sbi(0x3F, 1), 0, 0xCFFF])
+    chip.advance(6)
+    assert (chip.cycles, chip.pc) == (6, 2)
+    chip, _ = bare([*sbi(0x3F, 0), 0, 0xCFFF])
+    chip.one()
+    assert chip.cycles == 2 + 4
