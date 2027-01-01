@@ -1884,7 +1884,7 @@ Change record: none
 Status: [x] Done | implemented by Claude | commit 8e133f7 | 2027-01-01
 Lane: D (Claude, lane B), runs alone on `contracts/automation/`
 Depends on: WP-5.13
-Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
+Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/src/qe_plc/run.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
 
 Peter approved this change on 2027-01-01. Two optional additions to `automation/project`: a program body can be ladder rungs, and an analog channel can say how its raw number becomes a value. Nothing is removed or renamed. This package defines and checks the form. Running rungs is WP-5.16, calculating channels is WP-5.14; until then a project with these parts can be stored and is refused with a clear message when it should run what nobody can run yet.
 
@@ -1931,6 +1931,119 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/ladder-diagrams.md`, explaining where the picture comes from, series and parallel as AND and OR, the order of execution, seal-in, why one coil should be written once, and how a rung becomes statements.
+Change record: none
+
+### WP-5.10 Motor starter from an empty project, in both languages
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.09, WP-5.16
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `apps/web/src/workspaces/plc/**`, `apps/web/src/workspaces/SuitePanel.tsx`, `apps/web/src/App.tsx`, `apps/web/src/power/App.tsx`, `apps/web/tests/plc/**`, `apps/web/tests/suite/**`, `apps/web/e2e/plc/**`, `apps/web/e2e/start.spec.ts`, `apps/web/e2e/workspace.spec.ts`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/research/automation/capability-register.md`
+
+The first usable delivery of Phase 5 (milestone M5.1): a virtual motor starter written once in ladder and once in Structured Text, started, stopped, tripped, reset and restarted, and proven against a sequence that was written down before the run. The PLC page of the first workspace goes, because the new pages do everything that it did.
+
+1. Example project with two equal motor starters, one for each language: start, stop, latch, overload, reset, feedback watch and lamps.
+2. Commissioning trace: a table with one row for each moment at which something changed and one column for each signal. API, command line and the result page export it as CSV.
+3. Expected sequence: a table in the same form, with the columns that matter, written before the run. The command line compares a run with it, names the first difference of each signal and ends with an error when there is one.
+4. The old PLC page is removed. A project of the first workspace shows where its PLC program goes now: the import that exists since WP-5.04. Its command line, its contracts and its stored results stay.
+
+Acceptance:
+
+- The expected sequence of the example is worked by hand from the circuit and the scan rules, and both programs meet it: normal start and stop, start while tripped, trip while running, reset with and without a pressed start button, stop and start at the same moment, and a power failure of the controller with a warm and a cold restart.
+- Both programs give the same signals at every time, also for random button presses over thousands of scans.
+- The exported table is the same from the API, the command line and the page. A changed value, a missing signal, a wrong number of columns, a time that does not exist and a file that is no table are named, and never raise an exception.
+- A browser journey builds the starter in both languages from an empty project without JSON, runs the sequence, exports the trace, saves, opens the project again and finds program, study and result unchanged.
+- Everything that the old page could do is done by the new pages, item by item in the pull request. No link leads to a page that is gone.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/commissioning-a-motor-starter.md`, explaining the circuit, the sequence to test before anybody trusts a program, why it is written first, and what a simulation cannot prove about a real starter.
+Change record: none
+
+### WP-5.14 Analog channels with scaling and quality
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.49, WP-5.08, WP-5.16
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/contracts/automation-v1.md`, `docs/specs/controller-channels.md`, `docs/specs/automation-studies.md`, `docs/research/automation/capability-register.md`
+
+A study can give a raw number to an analog input, as the card of a controller sees it, and the program gets a value in engineering units with a statement about its quality. The parts of a channel are those of CC-25. Nothing has a default threshold: what the user does not enter is not checked, and the page says so.
+
+1. Input channel in a study of a task or of all tasks: raw value, straight line through the two points of the user, limits with a stated answer, first order filter, deadband, time without a new value, quality tag. One stated order of these steps and one exact formula for the filter, so a result does not depend on how often it is looked at.
+2. Events for a channel: a new raw value, a value in engineering units that is turned into a raw one, and "no new values arrive" for a broken connection.
+3. Output channel with scaling: the raw number that leaves the card.
+4. Result: raw value and quality with the reason beside the signals, and for each channel how long it was bad, since when, and when its last value arrived. Report and page show them. A study of one program alone sets its tags itself and says that the channels take no part.
+5. Forms for modules and channels, and an example with a level transmitter, a broken wire and a program that reacts to bad quality.
+
+Acceptance:
+
+- Hand cases: both end points, middle, a falling line, a value outside the two points without limits, limits exactly met and just passed, each of the four answers, a filter after one and two time constants, a deadband just below and at its size, stale to the millisecond, recovery after each kind of failure, no value yet, an integer channel without scaling.
+- The filter gives the same value for any scan period and any number of looks between two events, against the closed formula.
+- Two programs, several tasks, interrupted tasks, a restart, a checkpoint in the middle of a filter, and the debugger with a held tag see the same values as the study.
+- A tag with two sources, an event on a tag that a channel writes, a raw value that does not fit and a channel event without a channel are refused by name. Damaged documents never raise an exception.
+- Projects without these parts give the same results as before, value by value.
+- A browser journey makes a module with a channel, scales it, breaks the wire in a study and sees the quality tag stop the pump.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/analog-signals-and-quality.md`, explaining raw numbers, two point scaling, live zero, filters and what they cost, deadband, stale values, and what a program should do with a bad value.
+Change record: none
+
+### WP-5.41 Control library: PID and ratio
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.07, WP-5.11, WP-5.14
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
+
+Two function blocks, `PID` and `RATIO`, written in Structured Text and shipped as the library `quantic-control` 1.0.0. A user puts a block into the project and sees its statements, so nothing about the control law is hidden, the debugger goes inside it, and a stored project keeps the version that it has. Neither the contract nor the language profile changes.
+
+1. PID in the standard form with setpoint weight and filtered derivative of the measured value. The user chooses the discrete form: backward difference, Tustin or forward difference. The block measures the time between its calls itself, so a period that is typed in twice cannot be wrong.
+2. Output limits, anti-windup by back-calculation with a tracking time, a tracking input for an outer loop, manual and automatic without a bump, parameter changes without a bump, direct and reverse action.
+3. A bad measured value holds the output, and the return of a good one gives no kick. Settings that make no sense are named by an output and hold the output too. No tuning value has a default.
+4. Ratio station with limits and the same rule for a bad value. Cascade: two PID blocks, shown in the example, with the rules for the outer loop.
+5. Library in the API and a page that adds a block to the project. The check says when a block with the identity of the library was changed.
+6. An example with a tank as a program of its own: setpoint step, disturbance, manual, lost measurement, and a cascade.
+
+Acceptance:
+
+- All three discrete forms agree with the difference equation in the polynomial form of the literature, written separately, for random signals and parameters.
+- Hand-computed steps on an integrating process, and the closed solution of the continuous loop: the error falls with the period as the order of the method says.
+- Saturation: the recovery time with and without anti-windup, and the integral at the limit against its stationary value.
+- Manual to automatic, automatic to manual, a change of each parameter, bad value and back: no jump of the output beyond the change that the signals themselves give.
+- Uneven times between calls, two calls in one scan, an interrupted task, a restart and a checkpoint.
+- Refused or named: limits the wrong way round, negative times and gains, a forward difference that is not stable.
+- A browser journey adds the PID to a project, runs the example and walks into the block.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/pid-in-a-controller.md`, explaining what each part does, how a differential equation becomes a statement, windup, bumpless transfer, the cost of a slow task, and why nobody can give you safe tuning values.
+Change record: none
+
+### WP-5.15 Instrumentation, overrides with a trace, and task monitor
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.09, WP-5.12, WP-5.13, WP-5.14
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/study.py`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/specs/controller-overrides.md`, `docs/specs/automation-studies.md`, `docs/specs/plc-debugger.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+Three views that an engineer needs at commissioning: where each signal comes from and goes to, what was held by hand and when, and what each task did at a chosen moment. No contract changes. The form of a study gets one optional field, as in WP-5.13.
+
+1. Signal list of a controller: for each tag its sources (channel, program, motor starter, or only a study) and its users (programs, channel, coil, event task, field device). Conflicts and gaps are named: several sources, no source, nobody reads it. Forms for field devices and their tags.
+2. Overrides in a study of a task or of a CPU: a tag or an open port is held at a value from one time to another. They belong to the input hash, and the result, the report and the chart say that this is a run with overrides, when each one acted, and how often and since when the program or the plant wanted something else.
+3. In a debug session overrides have to be switched on first. The session keeps a list of what was held, changed and released and at which scan, and this list can become a study that gives the same run again.
+4. Task monitor: for a chosen moment the state of each task (runs, interrupted, waits, in the queue, not released, controller off), since when, its last and its next release, beside the schedule that exists.
+5. From a chosen moment of a result: add a restart or an override to a copy of its study.
+
+Acceptance:
+
+- Hand cases for both kinds of study: an input, an output that the program writes differently, a coil, a feedback, a tag of a channel, a trigger of an event task; start and end at a scan boundary and between two; after the end an input shows the plant again and an output the next value of its program.
+- An override goes through a restart. Two that overlap on one tag, a wrong type, an unknown tag and times outside the study are refused by name.
+- A session with overrides and the study made from its list give the same tags at every scan.
+- Results without overrides stay the same, value by value.
+- Wrong wiring of a device, two sources of one tag and a signal that does not fit its tag are shown at their place.
+- The state of the tasks at a moment agrees with the schedule at every boundary of it, checked by an independent walk over the segments.
+- A browser journey holds a feedback in a session, keeps it as a study, runs it and finds the override in the chart, the table and the report.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/commissioning-overrides-and-task-monitor.md`, explaining an I/O check, what a force does and does not prove, why each one has to be written down, and how to read the load of a CPU.
 Change record: none
 
 ---
