@@ -238,8 +238,22 @@ the same reason: no two are equal. Which line counts depends on the question:
 
 A fuse that only *nearly* melts is damaged and will blow for no reason next month. So a far fuse must not even come close to its fast edge.
 
+**The trap between the two lines.** Both lines start somewhere. Take a fuse that melts from 400 A on and whose slow edge starts at 480 A. At 450 A the element
+melts, but the maker does not say that the arc goes out. So the program gives no clearing time, writes "not verified", and lets the fault go on until another
+device clears it. Never read the first time of the slow edge (130 s, say) as the answer: a missing promise is not a long time.
+
 **What must pass.** A transformer draws several times its rated current for a tenth of a second when it is switched on, a motor for some seconds when it starts.
 The device must not act for that. In the chart such a current is a cross. It has to lie to the left of and below every curve of its element.
+
+A size alone does not answer the question for every kind of relay:
+
+    directional element     which way does it flow?                  a load that flows the other way is never seen
+    earth element           how much residual current comes along?   a balanced load has none
+    differential zone       does it leave at the other side?         an inrush does not: difference = I, bias = I / 2
+    distance element        which impedance is that?                 not checked yet
+
+If the command does not say it, the check stays "open", and the study does not report that the limits are met. An open check is no mistake in the scheme and no proof
+of it either. It is a question to you.
 
 So every good curve runs through a corridor: above the crosses, below the thermal limit. In the example, 1000 A for 0.1 s blows the fuse with
 a melting point of 400 A and 2 s, and passes the one with 600 A and 2 s.
@@ -253,6 +267,8 @@ program has none.
 | Check | Reference |
 | --- | --- |
 | time between two points | logarithmic mean by hand |
+| a fault current of 399, 401, 479 and 481 A through that fuse | silent; melts; melts; clears |
+| inrush of 1400 A, zone with 25 % slope | difference 1400 A against 0.25 x 700 = 175 A: trips, unless the relay has a harmonic restraint |
 | a formula curve sampled into 150 points | same times and same order of tripping as the formula |
 | fuse near and relay far, and the other way round | margins from the right edges, by hand |
 | start of a motor at 0.4 kV against a relay at 11 kV | current by the voltage ratio, by hand |

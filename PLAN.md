@@ -1483,7 +1483,7 @@ Acceptance:
 
 Learning note: `docs/learning/protection-and-arc-flash.md`
 
-Change record:
+Change record: 2027-01-01, review by ChatGPT. Between the two edges of a band a device no longer counts as cleared, its opening time is null. Currents that must pass may say their direction, their residual current and what leaves at the other side; whatever is not said stays open and the study does not report that its limits are met.
 
 ### WP-3.69 A complete protection scheme, worked step by step
 

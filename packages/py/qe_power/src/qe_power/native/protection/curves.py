@@ -23,9 +23,12 @@ def slowest_time(device, amperes):
 
 
 def arcing_time(device, amperes):
-    """What a fuse or band needs after its fast edge. Below the first point of the slow edge its largest time counts."""
+    """What a fuse or band needs after its fast edge. None below the first point of the slow edge: nothing says that the current stops."""
     slow, fast = device.get("clearing_points"), operating_time(device, amperes)
-    return 0.0 if not slow or fast is None else max((time_on(slow, amperes) or slow[0]["seconds"]) - fast, 0.0)
+    if not slow or fast is None:
+        return 0.0
+    cleared = time_on(slow, amperes)
+    return None if cleared is None else max(cleared - fast, 0.0)
 
 
 def operating_time(device, amperes):

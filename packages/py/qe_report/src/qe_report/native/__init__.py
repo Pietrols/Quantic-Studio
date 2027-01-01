@@ -198,7 +198,8 @@ def render_plant_study(result, diagnostics=()):
     if result["violations"]:
         lines += _table(["Element", "Check", "Value", "Limit"], ([v["element_id"], v["kind"], _n(v["value"]), f"{_n(v['limit'])} {v['unit']}"] for v in result["violations"]))
     else:
-        lines += ["None of the limits in the command is exceeded." if result["limits_checked"] else "No limit was given, so nothing was checked.", ""]
+        unsure = any(text.startswith("Not verified") for text in result["messages"])
+        lines += ["None of the limits in the command is exceeded." if result["limits_checked"] else "What could be checked is kept, but some checks stay open. See the messages." if unsure else "No limit was given, so nothing was checked.", ""]
     for t in result["tables"]:
         head = [f"{c['label']} ({c['unit']})" if c["unit"] else c["label"] for c in t["columns"]]
         rows = ([_cell(v, c["digits"]) for v, c in zip(r["cells"], t["columns"], strict=True)] for r in t["rows"])
