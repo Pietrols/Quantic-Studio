@@ -118,7 +118,7 @@ def test_course_of_temperature_that_repeats():
     course = np.where(np.arange(n) < n / 2, p, 0.0)[:, None] * np.ones(3)
     times = np.linspace(0, period, n + 1)
     a = period / 2 / tau
-    assert L.repeated([[r, tau]], times, course, np.zeros(n))[0].max() == pytest.approx(r * p * (1 - math.exp(-a)) / (1 - math.exp(-2 * a)), rel=1e-12)
+    assert L.Course([[r, tau]], times, np.stack([course, 0 * course]), np.zeros((2, n))).highest(1.0) == pytest.approx(r * p * (1 - math.exp(-a)) / (1 - math.exp(-2 * a)), rel=1e-12)
     assert L.step_response([[r, tau], [0.1, 0]], [0, tau, 1e9], p) == pytest.approx([5, 5 + 40 * (1 - math.exp(-1)), 45])
 
 
@@ -189,14 +189,19 @@ def test_the_limit_holds_for_the_hottest_moment(tau):
     assert refused["diagnostics"][0]["code"] == "NO_HEATSINK"
 
 
+def one_kind(rows, times, power, edges):
+    power, edges = np.asarray(power, dtype=float), np.asarray(edges, dtype=float)
+    return L.Course(rows, times, np.stack([power, 0 * power]), np.stack([edges, 0 * edges]))
+
+
 def test_the_energy_of_one_edge_heats_a_stage_at_once():
     """An edge of E joule lifts a stage by R E / tau, however long the steps are."""
     r, tau, e, period = 0.5, 1e-3, 2e-3, 1e-2
     for n in (2, 100):
-        inside, after = L.repeated([[r, tau]], np.linspace(0, period, n + 1), np.zeros((n, 3)), np.where(np.arange(n) == n // 2, e, 0.0))
-        assert max(inside.max(), after.max()) == pytest.approx(r * e / tau / -math.expm1(-period / tau), rel=1e-12)
-    inside, after = L.repeated([[r, 0.0]], np.arange(5.0), np.array([[4.0] * 3, [0] * 3, [0] * 3, [0] * 3]), np.array([0, 8.0, 0, 0]))
-    assert inside[:, 0] == pytest.approx([r * 6, r * 2, r * 2, r * 2]) and after == pytest.approx([r * 6, r * 2, r * 2, r * 2])
+        got = one_kind([[r, tau]], np.linspace(0, period, n + 1), np.zeros((n, 3)), np.where(np.arange(n) == n // 2, e, 0.0))
+        assert got.highest(1.0) == pytest.approx(r * e / tau / -math.expm1(-period / tau), rel=1e-12)
+    got = one_kind([[r, 0.0]], np.arange(5.0), [[4.0] * 3, [0] * 3, [0] * 3, [0] * 3], [0, 8.0, 0, 0])
+    assert got.at(np.arange(4), np.zeros(4))[0] == pytest.approx([r * 6, r * 2, r * 2, r * 2]) == got.after[0]
 
 
 @pytest.mark.parametrize("tau", [1e-7, 1e-4, 3e-3, 0.02, 1.0, 1e5, 1e12, 1e308])
@@ -205,7 +210,7 @@ def test_temperature_does_not_depend_on_the_steps(tau):
     from scipy.integrate import quad
     times, curve = np.array([0.0, 0.004, 0.01]), [[10.0, 22.5, 40.0], [30.0, 7.5, 0.0]]            # 10 (1 + x)^2 and 30 (1 - x)^2
     power = [lambda t: 10 * (1 + t / 0.004) ** 2, lambda t: 30 * (1 - (t - 0.004) / 0.006) ** 2]
-    inside, after = L.repeated([[2.0, tau]], times, curve, np.zeros(2))
+    got = one_kind([[2.0, tau]], times, curve, np.zeros(2))
 
     def exact(t):                # the sum over all that came before; whole periods add up to one factor
         total = 0.0
@@ -216,8 +221,9 @@ def test_temperature_does_not_depend_on_the_steps(tau):
                 if top > low:
                     total += quad(lambda x, p=p, s=shift: p(x - s) * math.exp(-(t - x) / tau), low, top, epsabs=0, epsrel=1e-11, limit=200)[0]
         return 2.0 / tau * total / -math.expm1(-0.01 / tau)
-    for j, s in enumerate(L.INSIDE):
-        assert inside[0, j] == pytest.approx(exact(0.004 * s), rel=1e-7) and inside[1, j] == pytest.approx(exact(0.004 + 0.006 * s), rel=1e-7)
+    for s in (0.05, 0.3, 0.8, 1.0):
+        both_steps = got.at(np.array([0, 1]), np.array([s, s]))[0]
+        assert both_steps == pytest.approx([exact(0.004 * s), exact(0.004 + 0.006 * s)], rel=1e-7)
 
 
 def test_a_long_window_does_not_hide_the_peak():
@@ -278,3 +284,30 @@ def test_a_resistance_below_zero_is_refused():
     """Minus one percent per kelvin is no resistance any more above 125 degrees."""
     r = L.losses(leg(resistance_rise=-0.01), 10 / F, 20 / F, ambient=150, sink=0.0, cooling={"S": {"limit": 200}})
     assert r["status"] == "failed" and (r["diagnostics"][0]["code"], r["diagnostics"][0]["element_ref"]["element_id"]) == ("RESISTANCE_RISE", "main/S")
+
+
+def test_the_hottest_instant_is_found_between_all_samples():
+    """100 (1 - t)^2 W for a second, again and again, on 1 K/W and 0.1 s: 65.8629 K at 0.1884 s. The stationary point follows from the closed answer."""
+    from scipy.optimize import minimize_scalar
+    rng = np.random.default_rng(6)
+    course = L.Course([[1.0, 0.1]], [0.0, 1.0], np.array([[[100.0, 25.0, 0.0]], [[0.0] * 3]]), np.zeros((2, 1)))
+    assert course.highest(1.0) == pytest.approx(65.8629, abs=1e-4)
+    for _ in range(60):
+        n = int(rng.integers(1, 6))
+        rows = [[float(rng.uniform(0.1, 2)), float(10 ** rng.uniform(-6, 2))] for _ in range(int(rng.integers(1, 4)))]
+        times, currents = np.append(0.0, np.cumsum(10 ** rng.uniform(-3, 0, n))), rng.uniform(-20, 20, (n, 2))
+        i = np.stack([currents[:, 0], currents.mean(axis=1), currents[:, 1]], axis=1)
+        course = L.Course(rows, times, np.stack([1.5 * abs(i) if (currents.prod(axis=1) > 0).all() else 0 * i, 0.05 * i * i]), rng.uniform(0, 0.1, (2, n)) * [[1], [0]])
+        factor = float(rng.uniform(0.3, 2))
+
+        def f(k, x, course=course, factor=factor):
+            return float(np.array([1.0, factor]) @ course.at(np.array([k]), np.array([x]))[:, 0])
+        best = -np.inf
+        for k in range(n):
+            grid = np.unique(np.concatenate([np.linspace(0, 1, 400), np.geomspace(1e-9, 1, 400)]))
+            seen = [f(k, x) for x in grid]
+            at = int(np.argmax(seen))
+            fine = minimize_scalar(lambda x, k=k: -f(k, x), bounds=(grid[max(at - 1, 0)], grid[min(at + 1, len(grid) - 1)]), method="bounded", options={"xatol": 1e-12})
+            best = max(best, seen[at], -fine.fun)
+        best = max(best, float((np.array([1.0, factor]) @ course.after).max()))
+        assert course.highest(factor) == pytest.approx(best, rel=1e-7)

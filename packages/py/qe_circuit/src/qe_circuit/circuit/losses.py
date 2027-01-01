@@ -23,7 +23,6 @@ from .system import Now, short
 
 STORES = ("capacitor", "inductor", "coupled_inductors", "inertia", "elastic_shaft")
 REFERENCE = 25.0          # degree Celsius of the on resistance in the model
-INSIDE = np.array([1 / 64, 1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 3 / 4, 1.0])       # where a step is looked at for its highest temperature
 TABLES = ("on_energy", "off_energy", "recovery_energy")
 
 
@@ -154,54 +153,86 @@ def temperatures(ambient, loss, growth, own, shared):
     return np.linalg.solve(np.eye(len(loss)) - loop, ambient + z @ (loss - growth * REFERENCE)) if len(loss) else np.zeros(0)
 
 
-def repeated(rows, times, power, edges):
-    """Temperature above the case when a course of power repeats for ever: (samples of each step, samples just after the energies at its end).
+class Course:
+    """Temperature above the case when a course of power repeats for ever.
 
-    power[k] is the power at the begin, in the middle and at the end of step k, a parabola as currents run straight. edges[k] is an energy
-    released in no time at the end of step k; it lifts a stage by R E / tau. Every stage is solved exactly, T + tau dT/dt = R P, so the
-    answer does not depend on the steps. A stage without a time has no heat to store: there an edge counts with its mean.
+    power[j, k] is the power of kind j at the begin, in the middle and at the end of step k: a parabola, as currents run straight. Kind 0 stays, kind 1
+    grows with the on resistance. edges[j, k] is an energy released in no time at the end of step k; it lifts a stage by R E / tau. Every stage is
+    solved exactly, T + tau dT/dt = R P, so the answer does not depend on the steps. A stage without a time has no heat to store: there an edge counts
+    with its mean.
     """
-    h, power, edges = np.diff(times), np.asarray(power, dtype=float), np.asarray(edges, dtype=float)
-    inside, after = np.zeros((len(h), len(INSIDE) + 2)), np.zeros(len(h))
-    p0, slope, bend = power[:, 0], 4 * power[:, 1] - 3 * power[:, 0] - power[:, 2], 2 * (power[:, 0] - 2 * power[:, 1] + power[:, 2])
 
-    def at(s):
-        return p0[:, None] + s * (slope[:, None] + s * bend[:, None])
-    for r, tau in rows:
-        if tau and h.sum() / tau < 1e-12:                                           # so slow that it stands still at its mean
-            mean = r * ((power @ [1, 4, 1]) / 6 @ h + edges.sum()) / h.sum()
-            inside, after = inside + mean, after + mean
-            continue
-        if tau == 0:
-            s = np.append(INSIDE, [0.0, 0.0])
-            mean = r * edges.sum() / h.sum()
-            inside += r * at(s) + mean
-            after += r * power[:, 2] + mean
-            continue
-        k = (h / tau)[:, None]
-        early = np.minimum(8 / k, INSIDE[0])                                        # a stage much faster than the step follows at once
-        s = np.concatenate([np.broadcast_to(INSIDE, (len(h), len(INSIDE))), early, early / 8], axis=1)
+    def __init__(self, rows, times, power, edges):
+        h, power, edges = np.diff(times), np.asarray(power, dtype=float), np.asarray(edges, dtype=float)
+        self.p0, self.a, self.b = power[..., 0], 4 * power[..., 1] - 3 * power[..., 0] - power[..., 2], 2 * (power[..., 0] - 2 * power[..., 1] + power[..., 2])
+        self.power = (power @ [1, 4, 1] / 6 @ h + edges.sum(axis=1)) / h.sum()          # means of both kinds
+        self.level, self.still, self.stages = np.zeros((2, 1)), 0.0, []
+        self.after = np.zeros_like(edges)                                               # just after the edge at the end of each step
+        for r, tau in rows:
+            if tau == 0:
+                self.still += r
+                self.level += r * (edges.sum(axis=1) / h.sum())[:, None]
+                self.after += r * power[..., 2]
+            elif h.sum() / tau < 1e-12:                                                 # so slow that it stands still at its mean
+                self.level += r * self.power[:, None]
+            else:
+                k, begin = h / tau, np.empty_like(edges)
+                keep, rise, lift = np.exp(-k).tolist(), self._rise(r, k, slice(None), 1.0), r * edges / tau
+                for j in range(2):
+                    gain, x = (rise[j] + lift[j]).tolist(), 0.0
+                    for f, g in zip(keep, gain, strict=True):
+                        x = x * f + g
+                    x /= -math.expm1(-h.sum() / tau)                                    # the start that the period reproduces
+                    for n, (f, g) in enumerate(zip(keep, gain, strict=True)):
+                        begin[j, n] = x
+                        x = x * f + g
+                self.stages.append((r, k, begin))
+                self.after += begin * np.exp(-k) + rise + lift
+        self.after += self.level
+
+    def _rise(self, r, k, which, s):
+        """What the power of a step adds to a stage up to the share s of the step."""
+        k, p0, a, b = k[which], self.p0[:, which], self.a[:, which], self.b[:, which]
         gone = -np.expm1(-k * s)
         # A short step: the mean power up to s. A longer one: the parabola that the temperature runs along, plus what fades away.
-        b2 = bend[:, None]
-        b1 = slope[:, None] - 2 * b2 / k
-        b0 = p0[:, None] - b1 / k
-        rise = r * np.where(k < 1e-3, (p0[:, None] + s * (slope[:, None] / 2 + s * b2 / 3)) * gone, b0 * gone + s * (b1 + s * b2))
-        full = len(INSIDE) - 1
-        lift = r * edges / tau
-        keep, gain = (1 - gone[:, full]).tolist(), (rise[:, full] + lift).tolist()
-        x = 0.0
-        for a, g in zip(keep, gain, strict=True):
-            x = x * a + g
-        x /= -math.expm1(-h.sum() / tau)                                            # the start that the period reproduces
-        begin = np.empty(len(h))
-        for j, (a, g) in enumerate(zip(keep, gain, strict=True)):
-            begin[j] = x
-            x = x * a + g
-        whole = begin[:, None] * (1 - gone) + rise
-        inside += whole
-        after += whole[:, full] + lift
-    return inside, after
+        b1 = a - 2 * b / k
+        return r * np.where(k < 1e-3, (p0 + s * (a / 2 + s * b / 3)) * gone, (p0 - b1 / k) * gone + s * (b1 + s * b))
+
+    def at(self, which, s):
+        """Temperatures of both kinds at the share s of the steps `which`."""
+        out = self.level + self.still * (self.p0[:, which] + s * (self.a[:, which] + s * self.b[:, which]))
+        for r, k, begin in self.stages:
+            out = out + begin[:, which] * np.exp(-k[which] * s) + self._rise(r, k, which, s)
+        return out
+
+    def _bend(self, which, s):
+        """No second derivative of the temperature is larger than this from s to the end of the step."""
+        p0, a, b = self.p0[:, which], self.a[:, which], self.b[:, which]
+        out = 2 * self.still * abs(b)
+        for r, k, begin in self.stages:
+            k, begin = k[which], begin[:, which]
+            slow = k * k * (abs(begin - r * p0) + r * (abs(a) / 2 + abs(b) / 3)) + r * k * (abs(a) + 2 * abs(b))
+            fast = 2 * r * abs(b) + k * k * np.exp(-k * s) * abs(begin - r * (p0 - (a - 2 * b / k) / k))
+            out = out + np.where(k < 1e-3, slow, fast)
+        return out
+
+    def highest(self, factor):
+        """The highest temperature with kind 1 taken `factor` times. No sample decides: a piece is given up only when its bend proves that nothing higher lies in it."""
+        kinds, n = np.array([1.0, factor]), len(self.p0[0])
+        which, low, high = np.repeat(np.arange(n), 4), np.tile([0.0, 0.25, 0.5, 0.75], n), np.tile([0.25, 0.5, 0.75, 1.0], n)
+        left, right = kinds @ self.at(which, low), kinds @ self.at(which, high)
+        best = max(float((kinds @ self.after).max()), float(left.max()), float(right.max()))
+        for _ in range(200):
+            above = np.maximum(left, right) + (high - low) ** 2 / 8 * (kinds @ self._bend(which, low))
+            open_ = above > best + 1e-10 * abs(best)
+            if not open_.any():
+                break
+            which, low, high, left, right = (v[open_] for v in (which, low, high, left, right))
+            middle = (low + high) / 2
+            now = kinds @ self.at(which, middle)
+            best = max(best, float(now.max()))
+            which, low, high, left, right = np.tile(which, 2), np.append(low, middle), np.append(middle, high), np.append(left, now), np.append(now, right)
+        return best
 
 
 def step_response(rows, times, power=1.0):
@@ -302,7 +333,8 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         heat = np.array([s.switching[k].p["resistance_rise"] for k in chosen])
 
         def hottest(t):
-            return np.array([x + float((stays + (1 + a * (x - REFERENCE)) * grows).max()) for x, a, (stays, grows) in zip(t, heat, swings, strict=True)])
+            factors = 1 + heat * (t - REFERENCE)
+            return np.array([x + course.highest(f) - float(mean @ [1.0, f]) for x, f, (course, mean) in zip(t, factors, swings, strict=True)])
         largest = largest_sink(ambient, loss, grow, own, limits, hottest)
         if largest is None:
             bare = temperatures(ambient, loss, grow, own, np.zeros((len(loss),) * 2))
@@ -359,16 +391,11 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
 
 
 def swing(meter, single, path, k, rows):
-    """How far the junction is above its mean at each instant: (part that stays, part that grows with the on resistance)."""
-    course = np.array(meter.course)[:, k]
+    """The course of a junction above its case, and its two means."""
     times = np.array(meter.times)
-    edges = np.zeros(len(times) - 1)
+    edges = np.zeros((2, len(times) - 1))
     for t, p, e in single:
         if p == path:
-            edges[max(int(np.searchsorted(times, t)), 1) - 1] += e
-    out = []
-    for power, hits in ((course[:, 0], edges), (course[:, 1], np.zeros_like(edges))):
-        inside, after = repeated(rows, times, power, hits)
-        mean = ((power @ [1, 4, 1]) / 6 @ np.diff(times) + hits.sum()) / (times[-1] - times[0])
-        out.append(np.append(inside.ravel(), after) - rows[:, 0].sum() * mean)
-    return out
+            edges[0, max(int(np.searchsorted(times, t)), 1) - 1] += e
+    course = Course(rows, times, np.moveaxis(np.array(meter.course)[:, k], 1, 0), edges)
+    return course, rows[:, 0].sum() * course.power

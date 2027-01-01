@@ -79,7 +79,8 @@ kelvin above 25 degrees Celsius), is a set of linear equations. It has a stable 
 limit is found. `peak_junction_c` repeats the course of power in the window for ever. The sink and coupling between chips have no time constant here.
 
 The limit holds for the peak, not for the mean: `TOO_HOT`, `NO_HEATSINK` and the largest sink all look at `peak_junction_c`. Each stage `T + tau dT/dt = R P` is solved exactly over every step, so the
-peak does not depend on the steps or on the length of the window. A switching energy `E` is released in no time and lifts a stage by `R E / tau` at once. That is too much for a stage faster than the
+peak does not depend on the steps or on the length of the window. The highest temperature is searched for inside the steps too: a piece of a step is given up only when its curvature
+proves that nothing higher lies in it. A switching energy `E` is released in no time and lifts a stage by `R E / tau` at once. That is too much for a stage faster than the
 real edge; give such a stage the time 0, then it follows the conduction at once and the edges count with their mean. The balance is judged by the power that moves between the parts, so it also holds for a
 circuit without a source, which has no efficiency.
 
