@@ -62,7 +62,7 @@ doubles, it needs 40 % of the shorter time. A digital relay copies this.
 A fault along a line is easy: the line becomes two lines, of x and 100 - x percent, with a new terminal between them.
 
 **Nearest relays.** From the fault we walk along every way to a source. The first relay on each way must open, and nothing else. If another
-one opens as well, healthy plant goes dark: not selective. If nothing stands on one of the ways, the fault goes on: not cleared.
+one opens as well, healthy plant goes dark: not selective. Either end of the same line or transformer is right, because both switch off the same element. If nothing stands on one of the ways, the fault goes on: not cleared.
 
 **Second and third.** We let all relays that tripped fail, and run the story again. Then once more.
 
