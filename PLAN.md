@@ -1437,7 +1437,7 @@ Change record:
 
 ### WP-3.67 A timeout test that does not depend on the speed of the machine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 3a72647 | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: none
 Owned paths: `tests/integration/test_phase2_routing.py`, `docs/learning/worker-timeouts.md`
