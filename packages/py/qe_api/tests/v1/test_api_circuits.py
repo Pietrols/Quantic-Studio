@@ -331,7 +331,7 @@ def test_reports_of_a_long_run_stay_far_below_the_limit_of_the_worker(monkeypatc
         report(0.5)
         return {"diagnostics": []}
     monkeypatch.setattr(circuits, "run_circuit", long_run)
-    circuits.execute({"model": {}, "folder": ".", "seconds": 1})
+    circuits.execute({"model": {}, "folder": ".", "seconds": 1, "study": "transient"})
     lines = capsys.readouterr().err.splitlines()
     assert [json.loads(line[len(circuits.PROGRESS):])["done"] for line in lines] == list(range(101))
 
