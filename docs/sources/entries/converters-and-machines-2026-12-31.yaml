@@ -1,0 +1,15 @@
+id: converters-and-machines-2026-12-31
+title: "Methods of converters, losses and machines"
+sources:
+  - id: mohan-1995-power-electronics
+    pages: "sections 5-3 and 5-6, pp. 87-91 and 103-109 (mean voltage and overlap of diode bridges); section 6-3, p. 127 (firing angle); section 7-3, pp. 164-170, and Example 7-1, pp. 176-177 (step converters, private checks); section 8-2, pp. 203-206, and section 8-4, pp. 225-228 (sine modulation)"
+  - id: rashid-2014-power-electronics
+    pages: "section 6.7, pp. 341-346 (limit of sine modulation, common part added to three phases); chapter 17, pp. 931-941 (electrical picture of heat flow)"
+  - id: krause-2023-modern-machines-drives
+    pages: "section 2.3 (axes), sections 3.4 to 3.8, pp. 62-102 (induction machine; section 3.7 as private check), section 4.2, pp. 106-117 (permanent-magnet machine), section 5.3, p. 141 (direct-current machine)"
+  - citation: "SciPy, BSD-3-Clause, integrator DOP853"
+    access: "Used in a test only, on equations written there."
+accessed: 2026-12-31
+purpose: WP-6.94 converters and machines
+terms: Methods cited, no text, figures or example data copied. Values in tests and examples are round numbers chosen here. No switching energies or thermal data of products are included.
+evidence: packages/py/qe_circuit/tests/test_circuit_mixed.py, test_circuit_converters.py, test_circuit_losses.py, test_circuit_machines.py; tests/integration/circuit

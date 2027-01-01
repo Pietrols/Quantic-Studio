@@ -2246,7 +2246,7 @@ Change record: none
 
 ### WP-6.94 Delivery of batch 4: converters and machines
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.92, WP-6.93
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2260,7 +2260,7 @@ Change record: none
 
 ### WP-6.29 Signals and circuit solved together
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.14, WP-6.24
 Owned paths: those of WP-6.94
@@ -2272,7 +2272,7 @@ Change record: none
 
 ### WP-6.30 Ideal switch solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.13, WP-6.29
 Owned paths: those of WP-6.94
@@ -2284,7 +2284,7 @@ Change record: none
 
 ### WP-6.31 Converter library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.30
 Owned paths: those of WP-6.94
@@ -2296,7 +2296,7 @@ Change record: none
 
 ### WP-6.32 Losses and temperature
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.31
 Owned paths: those of WP-6.94
@@ -2308,7 +2308,7 @@ Change record: none
 
 ### WP-6.33 Rotational ports and machines
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.13, WP-6.29
 Owned paths: those of WP-6.94

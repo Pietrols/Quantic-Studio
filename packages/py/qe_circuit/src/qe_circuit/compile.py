@@ -185,6 +185,10 @@ def compile_model(model):
         block.setup([signals[i]["width"] for i in inputs[path]])
     for path, block in blocks.items():
         _check_condition(flat, path, block)
+    for path in parts:
+        for port, i in zip(parts[path].inputs, inputs[path], strict=True):
+            if signals[i]["width"] != 1:
+                raise CircuitError("SIGNAL_WIDTH", f"{port} must be one value, the line carries {signals[i]['width']}", path, port)
     schedule, loops = _order(blocks, inputs, index)
     record = _records(model, flat, index, signals)
     ir = {"ir_version": IR_VERSION, "model_id": model["model_id"], "model_sha256": fingerprint(model),
