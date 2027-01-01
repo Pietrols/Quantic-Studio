@@ -1,0 +1,318 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "schema_version": "1.1.0",
+    "project_id": "plc-level",
+    "name": "Level transmitter",
+    "data_types": [],
+    "program_units": [
+      {
+        "id": "sump",
+        "name": "SumpPump",
+        "kind": "program",
+        "description": "A pump between two levels that stops when the level is not known",
+        "variables": [
+          {
+            "id": "sp-level",
+            "name": "Level",
+            "section": "input",
+            "type": "REAL",
+            "unit": "m",
+            "description": "Level in the sump"
+          },
+          {
+            "id": "sp-levelok",
+            "name": "LevelOk",
+            "section": "input",
+            "type": "BOOL",
+            "description": "The level is a good value"
+          },
+          {
+            "id": "sp-reset",
+            "name": "Reset",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Button that takes the message away"
+          },
+          {
+            "id": "sp-startat",
+            "name": "StartAt",
+            "section": "input",
+            "type": "REAL",
+            "unit": "m",
+            "initial": 3.0
+          },
+          {
+            "id": "sp-stopat",
+            "name": "StopAt",
+            "section": "input",
+            "type": "REAL",
+            "unit": "m",
+            "initial": 1.0
+          },
+          {
+            "id": "sp-run",
+            "name": "Run",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Pump"
+          },
+          {
+            "id": "sp-sensorfault",
+            "name": "SensorFault",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Message until somebody resets it"
+          },
+          {
+            "id": "sp-meter",
+            "name": "Meter",
+            "section": "output",
+            "type": "REAL",
+            "unit": "m"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// A sump with one pump. The level comes from a transmitter, so first ask whether the value is good.\nIF NOT LevelOk THEN\n  Run := FALSE;                      // without a level the pump could run dry\nELSIF Level >= StartAt THEN\n  Run := TRUE;\nELSIF Level <= StopAt THEN\n  Run := FALSE;\nEND_IF;\nSensorFault := (SensorFault OR NOT LevelOk) AND NOT (Reset AND LevelOk);\nMeter := Level;                      // for the panel meter in the control room\n"
+        }
+      }
+    ],
+    "controllers": [
+      {
+        "id": "plc-1",
+        "name": "PLC 1",
+        "profile": {
+          "profile_id": "quantic-st-1.0",
+          "version": "1.0.0"
+        },
+        "io_modules": [
+          {
+            "id": "card-in",
+            "name": "Inputs",
+            "channels": [
+              {
+                "id": "lt101",
+                "name": "LT101",
+                "direction": "input",
+                "signal": "analog",
+                "tag_id": "tag-level",
+                "scaling": {
+                  "raw_low": 4000,
+                  "raw_high": 20000,
+                  "low": 0,
+                  "high": 4,
+                  "unit": "m"
+                },
+                "limits": {
+                  "under": 3000,
+                  "over": 21000,
+                  "answer": "last"
+                },
+                "filter_ms": 500,
+                "stale_after_ms": 3000,
+                "quality_tag_id": "tag-level-ok"
+              }
+            ]
+          },
+          {
+            "id": "card-out",
+            "name": "Outputs",
+            "channels": [
+              {
+                "id": "li101",
+                "name": "LI101",
+                "direction": "output",
+                "signal": "analog",
+                "tag_id": "tag-meter",
+                "scaling": {
+                  "raw_low": 4000,
+                  "raw_high": 20000,
+                  "low": 0,
+                  "high": 4,
+                  "unit": "m"
+                }
+              }
+            ]
+          }
+        ],
+        "resources": [
+          {
+            "id": "cpu-1",
+            "name": "CPU",
+            "tags": [
+              {
+                "id": "tag-level",
+                "name": "LT101_Level",
+                "type": "REAL",
+                "unit": "m"
+              },
+              {
+                "id": "tag-level-ok",
+                "name": "LT101_Good",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-reset",
+                "name": "ResetButton",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-pump",
+                "name": "PumpRun",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-fault",
+                "name": "SensorFault",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-meter",
+                "name": "PanelMeter",
+                "type": "REAL",
+                "unit": "m"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "task-main",
+                "name": "Main",
+                "kind": "cyclic",
+                "period_ms": 100,
+                "priority": 1
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "run-sump",
+                "name": "SumpPump_1",
+                "unit_id": "sump",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "sp-level",
+                    "tag_id": "tag-level"
+                  },
+                  {
+                    "variable_id": "sp-levelok",
+                    "tag_id": "tag-level-ok"
+                  },
+                  {
+                    "variable_id": "sp-reset",
+                    "tag_id": "tag-reset"
+                  },
+                  {
+                    "variable_id": "sp-run",
+                    "tag_id": "tag-pump"
+                  },
+                  {
+                    "variable_id": "sp-sensorfault",
+                    "tag_id": "tag-fault"
+                  },
+                  {
+                    "variable_id": "sp-meter",
+                    "tag_id": "tag-meter"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "devices": [],
+    "processes": []
+  },
+  "studies": [
+    {
+      "id": "wire-break",
+      "name": "The wire breaks",
+      "kind": "controller",
+      "task_id": "task-main",
+      "duration_ms": 10000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 0,
+          "target_id": "lt101",
+          "value": 2,
+          "port": "value"
+        },
+        {
+          "time_ms": 1000,
+          "target_id": "lt101",
+          "value": 3.2,
+          "port": "value"
+        },
+        {
+          "time_ms": 4000,
+          "target_id": "lt101",
+          "value": 2.5,
+          "port": "value"
+        },
+        {
+          "time_ms": 5000,
+          "target_id": "lt101",
+          "value": 0
+        },
+        {
+          "time_ms": 6500,
+          "target_id": "lt101",
+          "value": 2.5,
+          "port": "value"
+        },
+        {
+          "time_ms": 7000,
+          "target_id": "tag-reset",
+          "value": true
+        },
+        {
+          "time_ms": 7300,
+          "target_id": "tag-reset",
+          "value": false
+        },
+        {
+          "time_ms": 8000,
+          "target_id": "lt101",
+          "value": 3.2,
+          "port": "value"
+        }
+      ]
+    },
+    {
+      "id": "no-new-values",
+      "name": "No new values arrive",
+      "kind": "controller",
+      "task_id": "task-main",
+      "duration_ms": 9000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 0,
+          "target_id": "lt101",
+          "value": 3.5,
+          "port": "value"
+        },
+        {
+          "time_ms": 2000,
+          "target_id": "lt101",
+          "value": false,
+          "port": "updates"
+        },
+        {
+          "time_ms": 2500,
+          "target_id": "lt101",
+          "value": 0.5,
+          "port": "value"
+        },
+        {
+          "time_ms": 7000,
+          "target_id": "lt101",
+          "value": true,
+          "port": "updates"
+        }
+      ]
+    }
+  ]
+}

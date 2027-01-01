@@ -463,3 +463,38 @@ test("the example with one program in two languages: equal signals, a block draw
   await page.getByRole("button", { name: "Step out" }).click(); await expect(page.getByRole("status", { name: "Position" })).toContainText("before rung 4, element 4 of Sump"); await expect(page.getByRole("region", { name: "Rungs of Sump" })).toBeVisible();
   expect(seen).toEqual([]);
 });
+
+test("analog channels: a card with a scaled level, a wire that breaks, and a quality tag that stops the pump", async ({ page }) => {
+  const seen = watch(page); rmSync(resolve(import.meta.dirname, "../../.e2e-projects/plc_analog"), { recursive: true, force: true });
+  await create(page, "plc_analog"); await page.getByRole("button", { name: "New controller" }).first().click(); await ok(page);
+  await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: "New program" }).first().click(); await cell(page, "Name", "Sump"); await ok(page);
+  await page.getByRole("button", { name: "Add input" }).click(); await page.getByRole("button", { name: "Add input" }).click(); await page.getByRole("button", { name: "Add output" }).click();
+  await cell(page, "Name of In1", "Level"); await cell(page, "Type of Level", "REAL"); await cell(page, "Name of In2", "LevelOk"); await cell(page, "Name of Out1", "Run");
+  await page.getByLabel("Statements of Sump").fill("Run := LevelOk AND Level > 2.0;");
+  await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+  await page.getByRole("button", { name: "Run it in a controller" }).click(); await ok(page); await page.getByRole("button", { name: "Make tags for Sump_1" }).click();
+
+  await page.getByRole("button", { name: "New card" }).click(); await ok(page);
+  await page.getByRole("button", { name: "New channel in Card 1" }).click(); await cell(page, "Name", "LT101"); await page.getByLabel("Tag", { exact: true }).selectOption({ label: "Level" });
+  await page.getByLabel("Turn the raw number into engineering units").check();
+  await cell(page, "Raw value 1", "4000"); await cell(page, "Raw value 2", "20000"); await cell(page, "Value 1", "0"); await cell(page, "Value 2", "4");
+  await cell(page, "Bad below", "3000"); await page.getByLabel("Good value in").selectOption({ label: "LevelOk" }); await shot(page, "14-channel-dialog"); await ok(page);
+  await expect(page.getByRole("table", { name: "Channels of Card 1" })).toContainText("4000 to 20000 is 0 to 4; bad below 3000, then the last good value"); await shot(page, "14-cards");
+
+  await page.getByRole("tab", { name: "4 Studies and results" }).click(); await page.getByRole("button", { name: "New study" }).click(); await cell(page, "Simulated time", "T#1s");
+  await page.getByLabel("What runs").selectOption({ label: "Task Main: its program (PLC 1)" });
+  for (const _ of "12") await page.getByRole("button", { name: "Add event" }).click();
+  await page.getByLabel("Time of event 1").fill("150"); await page.getByLabel("Target of event 1").selectOption({ label: "LT101: value" }); await page.getByLabel("Value of event 1").fill("3");
+  await page.getByLabel("Time of event 2").fill("550"); await page.getByLabel("Target of event 2").selectOption({ label: "LT101: raw value" }); await page.getByLabel("Value of event 2").fill("0");
+  await ok(page); await page.getByRole("button", { name: "Run Study 1" }).click();
+  const result = page.getByRole("region", { name: "Result of Study 1" }); await expect(result.getByText("the whole time simulated").first()).toBeVisible(); await shot(page, "14-result");
+  // 3 m is the raw value 4000 + 16000 * 3 / 4. The scan at 200 ms reads it and the one at 600 ms sees the broken wire; outputs count 100 ms later.
+  const row = result.getByRole("table", { name: "Channels of the run" }).getByRole("row").nth(1); await expect(row).toContainText("below the lower limit"); await expect(row).toContainText("600 ms");
+  await result.getByRole("button", { name: "Table of changes" }).click();
+  const rows = result.getByRole("table", { name: "Changes" }).getByRole("row");
+  await expect(rows.filter({ hasText: /^\d+Run/ })).toHaveText([/^300Run.*TRUE$/, /^700Run.*FALSE$/]); await expect(rows.filter({ hasText: "LT101 raw" })).toHaveText([/^150.*16000$/, /^550.*0$/]);
+  await expect(rows.filter({ hasText: "LT101 quality" })).toHaveText([/^200.*GOOD$/, /^600.*UNDER$/]);
+  // A deleted channel takes its events along.
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByRole("button", { name: "Delete LT101" }).click(); await expect(page.getByRole("table", { name: "Channels of Card 1" })).toHaveCount(0);
+  expect(seen).toEqual([]);
+});

@@ -40,6 +40,9 @@ The target of an event is a tag, an open input (an input without a tag), or a mo
 `overload_reset`. For `scan` an open input is named by the ID of the variable. A task can hold the same program twice, so for `controller`
 and `resource` it is named by the ID of the running program, with the ID of the variable as `port`.
 
+For `controller` and `resource` a target can also be an analog input channel: a raw value, a value in engineering units (`port` `value`), or whether new values arrive (`port` `updates`).
+The tags of such a channel are then no targets. [What a channel does](controller-channels.md).
+
 ## Rules of a run of one program
 
 1. An input that is connected to a tag starts with the initial value of the tag, or zero. An open input starts with its own initial value.

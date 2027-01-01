@@ -1,0 +1,13 @@
+id: bentley-2005-measurement-systems
+title: "Principles of Measurement Systems"
+edition: fourth
+authors:
+  - John P. Bentley
+publisher: Pearson Education Limited, Harlow
+year: 2005
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: Ideal straight line through the two end points of a range, equation 2.1, pp. 9-10; first-order element and its time constant, equation 4.5, p. 52; current signal with a live zero, p. 228.
+purpose: WP-5.14 analog channels (scaling, filter, why a wire break can be seen)
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed; the two equations are cited facts.
+evidence: docs/specs/controller-channels.md; packages/py/qe_plc/tests/test_channels.py

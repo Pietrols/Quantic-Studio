@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.1.0",
+  "network_id": "plc_level",
+  "base_mva": 100,
+  "types": {},
+  "grids": [
+    {
+      "id": "grid",
+      "name": "Grid",
+      "frequency_hz": 50
+    }
+  ],
+  "terminals": [],
+  "switches": [],
+  "lines": [],
+  "transformers_2w": [],
+  "transformers_3w": [],
+  "loads": [],
+  "synchronous_machines": [],
+  "asynchronous_machines": [],
+  "static_generators": [],
+  "external_grids": [],
+  "shunts": [],
+  "series_reactors": [],
+  "earthing_transformers": [],
+  "scenarios": []
+}

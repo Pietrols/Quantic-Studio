@@ -60,8 +60,7 @@ not given is not checked.
 | `stale_after_ms` | | without a new raw value for this long the value is bad |
 | `quality_tag_id` | | a BOOL tag of its own that is TRUE while the value is good |
 
-Until WP-5.14 calculates them, a program whose project has one of these parts is not run (`CHANNEL_PART`). It is never run as if the
-part were not there.
+What a run does with them, in which order and with which events: `docs/specs/controller-channels.md`.
 
 ## Diagnostics
 
