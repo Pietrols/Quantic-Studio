@@ -7,7 +7,7 @@ import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
 import { Diagram } from "../../src/power/diagram/Diagram";
 import type { Network } from "../../src/power/model";
 import { Chart, type ChartData } from "../../src/power/plant/Chart";
-import { relayConflicts } from "../../src/power/plant/commands";
+import { parsePoints, pointsText, relayConflicts } from "../../src/power/plant/commands";
 import { fromLine, lineData } from "../../src/power/plant/Distance";
 import { PlantDialog } from "../../src/power/plant/PlantDialog";
 import { newFault, newRelay, newZone, PartDialog } from "../../src/power/plant/PartDialog";
@@ -243,5 +243,47 @@ describe("direction, differential zones and winding faults", () => {
     set("Element, Thermal limits 1", "F1"); set("Side, Thermal limits 1", "from"); set("Carries (kA), Thermal limits 1", "20"); set("for (s), Thermal limits 1", "1");
     press("OK");
     expect((bench.command("protection") as any).withstands).toEqual([{ element_id: "F1", side: "from", ka: 20, seconds: 1 }]);
+  });
+});
+
+describe("curves from a data sheet", () => {
+  const set = (name: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } }), ok = () => screen.getByRole("button", { name: "OK" }) as HTMLButtonElement;
+  it("points are read with commas, tabs or line breaks, and nothing else is accepted", () => {
+    const rows = [{ amperes: 400, seconds: 100 }, { amperes: 1000, seconds: 2 }];
+    expect(parsePoints("400, 100; 1000, 2")).toEqual(rows);
+    expect(parsePoints("400\t100\n1000\t2\n")).toEqual(rows); // pasted from a spreadsheet
+    expect(pointsText(rows)).toBe("400, 100; 1000, 2");
+    for (const wrong of ["400", "400, x", "400, 100, 3", "0, 1", "-5, 1"]) expect(parsePoints(wrong), wrong).toBeNull();
+  });
+  it("a fuse has points in place of settings, and going back asks for the settings again", () => {
+    start([]);
+    render(<PartDialog part={newRelay("F1", "from")} />);
+    set(/^Breaker/, "0"); set(/^Needed margin/, "0.3"); set(/^Curve/, "points");
+    expect(screen.queryByLabelText(/^Setting \(A\)/)).toBeNull();
+    set(/^Points/, "400, 100; 300, 2");
+    expect(screen.getByText(/The current must rise/)).toBeTruthy();
+    set(/^Points/, "400, 100; 1000, 2; 4000, 0.02"); set(/^Slow edge/, "480, 130; 4000, 0.05");
+    fireEvent.click(ok());
+    expect((bench.command("protection") as any).devices[0]).toMatchObject({ curve: "points", pickup_a: null, time_setting: null, instantaneous_a: null, points: [{ amperes: 400, seconds: 100 }, { amperes: 1000 }, { seconds: 0.02 }], clearing_points: [{ amperes: 480 }, { seconds: 0.05 }] });
+    cleanup();
+    render(<PartDialog part={{ kind: "relay", isNew: false, row: (bench.command("protection") as any).devices[0] }} />);
+    set(/^Curve/, "iec_very_inverse");
+    expect(ok().disabled).toBe(true);
+    set(/^Setting \(A\)/, "200"); set(/^Time setting/, "0.1");
+    fireEvent.click(ok());
+    const stored = (bench.command("protection") as any).devices[0];
+    expect([stored.curve, "points" in stored, "clearing_points" in stored]).toEqual(["iec_very_inverse", false, false]);
+  });
+  it("a current that must pass is a row of the study dialog and a cross in the chart", () => {
+    render(<PlantDialog study="protection" />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Currents that must pass" })).getByRole("button", { name: "Add" }));
+    set("Name, Currents that must pass 1", "Pump start"); set("Flows through, Currents that must pass 1", "T3"); set("Side, Currents that must pass 1", "lv"); set("This current for this long: A, s, Currents that must pass 1", "900, 5");
+    fireEvent.click(ok());
+    expect((bench.command("protection") as any).must_pass).toEqual([{ name: "Pump start", element_id: "T3", side: "lv", points: [{ amperes: 900, seconds: 5 }] }]);
+    cleanup();
+    const axis = (label: string, unit: string) => ({ label, unit, log: true });
+    const { container } = render(<Chart data={{ title: "t", x: axis("Current", "A"), y: axis("Time", "s"), series: [{ name: "R", x: [100, 1000], y: [10, 1] }, { name: "Pump start", x: [150], y: [5], points: true }] }} />);
+    expect(container.querySelectorAll("polyline")).toHaveLength(1);
+    expect(container.querySelectorAll("path.single")).toHaveLength(2); // one in the chart, one beside its name
   });
 });

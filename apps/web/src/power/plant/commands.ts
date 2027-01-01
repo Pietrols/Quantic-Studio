@@ -33,7 +33,7 @@ const LABELS: Record<string, string> = {
   load_breakaway_percent: "Load torque at standstill (%)", load_torque_percent: "Load torque at rated speed (%)", load_exponent: "Load exponent", min_voltage_pu: "Lowest voltage allowed (pu)",
   sources: "Distorting loads", load_id: "Load", spectrum: "Spectrum: order, percent, angle", grid_level: "Grid fault level", load_model: "Damping by other loads", scan_terminal_ids: "Frequency scan at", scan_from: "Scan from order", scan_to: "Scan to order",
   scan_step: "Scan step", thd_limit_percent: "Largest distortion allowed (%)", case: "Fault level", voltage_pu: "Voltage before the fault (pu)", devices: "Overcurrent devices", pairs: "Pairs to grade", margin_s: "Needed margin (s)", faults: "Faults", position_percent: "Position on the line (%)", fault_type: "Fault type", earth: "Earth element",
-  id: "ID", name: "Name", element_id: "Measures the current of", side: "Side", curve: "Curve", pickup_a: "Setting (A)", time_setting: "Time setting", instantaneous_a: "Instantaneous (A)", breaker_s: "Breaker (s)", line_angle_degree: "Line angle (degree)", k0_magnitude: "k0", k0_degree: "Angle of k0 (degree)", zones: "Zones", direction: "Direction", looks: "Looks", angle_degree: "Characteristic angle (degree)", polarised_by: "Compared with", slope_1_percent: "First slope (%)", corner_a: "Second slope from bias (A)", slope_2_percent: "Second slope (%)", differentials: "Differential zones", withstands: "Thermal limits", ka: "Carries (kA)", seconds: "for (s)", reach_ohm: "Reach (ohm, primary)", time_s: "Time (s)",
+  id: "ID", name: "Name", element_id: "Measures the current of", side: "Side", curve: "Curve", pickup_a: "Setting (A)", time_setting: "Time setting", instantaneous_a: "Instantaneous (A)", breaker_s: "Breaker (s)", line_angle_degree: "Line angle (degree)", k0_magnitude: "k0", k0_degree: "Angle of k0 (degree)", zones: "Zones", direction: "Direction", looks: "Looks", angle_degree: "Characteristic angle (degree)", polarised_by: "Compared with", slope_1_percent: "First slope (%)", corner_a: "Second slope from bias (A)", slope_2_percent: "Second slope (%)", differentials: "Differential zones", withstands: "Thermal limits", must_pass: "Currents that must pass", points: "Points: A, s", clearing_points: "Slow edge: A, s", ka: "Carries (kA)", seconds: "for (s)", reach_ohm: "Reach (ohm, primary)", time_s: "Time (s)",
   primary_id: "Primary", backup_id: "Backup", fault_terminal_id: "Fault at", method: "Method", locations: "Places", terminal_id: "Terminal", equipment: "Equipment", earthing: "Earthing", gap_mm: "Gap (mm)", working_distance_mm: "Working distance (mm)",
   device_id: "Cleared by", clearing_s: "or fixed time (s)", breaker_cycles: "Breaker time above 1 kV (cycles)", motor_classes: "Motor groups", size: "Size class", breakers: "Breakers to check", interrupting_ka: "Interrupting rating (kA)", close_latch_peak_ka: "Close and latch peak (kA)", low_voltage_kind: "Low-voltage type",
   terminal_ids: "Terminals", load_ids: "Loads that grow", generation: "Growth is covered by", consider_q_limits: "Respect reactive limits", margin_percent: "Load growth that must be possible (%)",
@@ -55,15 +55,15 @@ const CHOICES: Record<string, string> = {
   max: "Maximum", min: "Minimum", direct: "Direct on line", star_delta: "Star-delta", autotransformer: "Autotransformer", series_reactor: "Series reactor", parallel: "R and X in parallel", none: "None",
   ieee1584_2002: "IEEE 1584, 2002 (superseded)", lee: "Lee", switchgear: "Switchgear", mcc_panel: "MCC or panel", cable: "Cable box", open_air: "Open air", earthed: "Solidly earthed", unearthed_or_resistance: "Unearthed or through resistance",
   iec_standard_inverse: "IEC standard inverse", iec_very_inverse: "IEC very inverse", iec_extremely_inverse: "IEC extremely inverse", iec_long_time: "IEC long time", ieee_moderately_inverse: "IEEE moderately inverse",
-  ieee_very_inverse: "IEEE very inverse", ieee_extremely_inverse: "IEEE extremely inverse", definite_time: "Definite time",
+  ieee_very_inverse: "IEEE very inverse", ieee_extremely_inverse: "IEEE extremely inverse", definite_time: "Definite time", points: "Points from a data sheet",
   slack: "The reference source", proportional: "All generators, by schedule", star: "Star", delta: "Delta", cost: "Lowest cost", losses: "Smallest losses", large: "Large", medium: "Medium", small: "Small",
   steam: "Steam", hydro: "Hydro", three_phase: "Three-phase", phase_to_phase: "Phase to phase", phase_to_earth: "Phase to earth", two_phase_to_earth: "Two phases to earth", forward: "Forward", reverse: "Reverse", residual_voltage: "Residual voltage", negative_sequence: "Negative-sequence voltage",
   power: "Power circuit breaker", molded_above_20ka: "Molded case, above 20 kA", molded_10_to_20ka: "Molded case, 10 to 20 kA", molded_below_10ka: "Molded case, below 10 kA",
 };
 /** Names that mean something else in one study. */
-const SPECIAL: Record<string, string> = { "fault.element_id": "Place", "zone.element_id": "Protects", "zone.pickup_a": "Smallest difference (A)", "limit.element_id": "Element", "transient_stability.clearing_s": "Fault cleared after (s)", "optimal_power_flow.sources": "Sources to dispatch", "optimal_power_flow.element_id": "Source", "voltage_stability.terminal_ids": "Terminals in the chart", "ansi_duty.terminal_ids": "Faults at", "battery_sizing.curve": "Discharge curve of the cell", "battery_sizing.name": "Load" };
+const SPECIAL: Record<string, string> = { "fault.element_id": "Place", "zone.element_id": "Protects", "zone.pickup_a": "Smallest difference (A)", "limit.element_id": "Element", "load.element_id": "Flows through", "load.points": "This current for this long: A, s", "transient_stability.clearing_s": "Fault cleared after (s)", "optimal_power_flow.sources": "Sources to dispatch", "optimal_power_flow.element_id": "Source", "voltage_stability.terminal_ids": "Terminals in the chart", "ansi_duty.terminal_ids": "Faults at", "battery_sizing.curve": "Discharge curve of the cell", "battery_sizing.name": "Load" };
 /** Which words fit a row: a fault has a place where a relay has something to measure. */
-export const topic = (command: Row, row?: Record<string, unknown>) => (!row ? command.study : "fault_type" in row ? "fault" : "corner_a" in row ? "zone" : "seconds" in row && "ka" in row ? "limit" : command.study);
+export const topic = (command: Row, row?: Record<string, unknown>) => (!row ? command.study : "fault_type" in row ? "fault" : "corner_a" in row ? "zone" : "seconds" in row && "ka" in row ? "limit" : "points" in row && !("curve" in row) ? "load" : command.study);
 export const label = (key: string, study?: unknown) => SPECIAL[`${study}.${key}`] ?? LABELS[key] ?? key.replaceAll("_", " ");
 export const choice = (value: string) => CHOICES[value] ?? value;
 
@@ -128,11 +128,23 @@ export function parseSpectrum(text: string): unknown[] | null {
   return rows.map(([order, percent, angle_degree = 0]) => ({ order, percent, angle_degree }));
 }
 
+/** Text form of a curve: 400, 100; 1000, 2; 4000, 0.02 */
+export const isPoints = (key: string) => key === "points" || key === "clearing_points";
+export const pointsText = (rows: any[] | null | undefined) => (rows ?? []).map((p) => `${p.amperes}, ${p.seconds}`).join("; ");
+export function parsePoints(text: string): unknown[] | null {
+  const rows = text.split(/[;\n]/).map((part) => part.trim()).filter(Boolean).map((part) => part.split(/[,\t ]+/).filter(Boolean).map(Number));
+  return rows.length && rows.every((r) => r.length === 2 && r.every((n) => Number.isFinite(n) && n > 0)) ? rows.map(([amperes, seconds]) => ({ amperes, seconds })) : null;
+}
 /** First problem of one value against its schema, in words. */
 export function problem(key: string, spec: Spec, value: unknown): string {
   const s = inner(spec);
   if (value === null && optional(spec)) return "";
   if (value === undefined || value === "" || value === null) return "Needed";
+  if (isPoints(key)) {
+    const rows = value as { amperes: number; seconds: number }[];
+    if (rows.length < (s.minItems ?? 1)) return `At least ${s.minItems} points`;
+    return (s.minItems ?? 1) > 1 && rows.some((p, n) => n > 0 && (p.amperes <= rows[n - 1]!.amperes || p.seconds > rows[n - 1]!.seconds)) ? "The current must rise and the time must not" : "";
+  }
   if (key === "spectrum") return (value as any[]).some((r) => r.order < 2) ? "Orders start at 2" : (value as any[]).some((r) => r.order % 3 === 0) ? "Multiples of 3 flow in zero sequence and are not solved" : "";
   if (s.type === "number" || s.type === "integer") {
     if (typeof value !== "number" || !Number.isFinite(value)) return "Enter a number";
@@ -145,7 +157,9 @@ export function problem(key: string, spec: Spec, value: unknown): string {
 }
 /** What does not fit together in the settings of one relay. */
 export function relayConflicts(d: Row): string[] {
-  const found: string[] = [], given = [d.curve, d.pickup_a, d.time_setting].map((v) => v !== null);
+  const found: string[] = [], drawn = d.curve === "points", given = [d.curve, ...(drawn ? [d.points ?? null] : [d.pickup_a, d.time_setting])].map((v) => v !== null);
+  if (drawn && [d.pickup_a, d.time_setting, d.instantaneous_a].some((v) => v != null)) found.push("the points already say when it acts, so setting, time setting and instantaneous stay empty");
+  if (drawn ? given.includes(false) : d.points || d.clearing_points) return [drawn ? "type the points of the curve" : "points need the curve type Points from a data sheet"];
   if (given.some(Boolean) && !given.every(Boolean)) found.push("the overcurrent element needs a curve, a setting and a time setting");
   if (!given.some(Boolean) && d.instantaneous_a != null) found.push("an instantaneous setting needs a curve");
   if (!given.some(Boolean) && !d.earth && !d.distance) found.push("the relay has no element: give it a curve, or an earth or distance element from the drawing");
