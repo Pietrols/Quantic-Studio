@@ -219,6 +219,19 @@ def test_either_end_of_the_last_line_is_right():
     assert blind["relay_operations"][0]["verdict"] == "not_cleared" and "f: far or near should open and does not" in blind["messages"]
 
 
+def test_faults_need_no_data_of_motors_and_pairs_do():
+    plant = copy.deepcopy(PLANT)
+    for motor in plant["asynchronous_machines"]:
+        for key in ("locked_rotor_current_ratio", "locked_rotor_rx"):
+            motor.pop(key, None)
+    devices, asked = [relay("near", "F3", "from"), relay("far", "T1", "lv", 900, 0.3)], [fault("pumps")]
+    result, notes = run_plant_study(plant, command(devices, asked))
+    assert result, [n.message for n in notes]
+    assert result["relay_operations"] == run_plant_study(PLANT, command(devices, asked))[0]["relay_operations"]
+    refused, notes = run_plant_study(plant, command(devices, asked, [("near", "far", "pumps")]))
+    assert refused is None and "MISSING_FAULT_DATA" in [n.code for n in notes]
+
+
 @pytest.mark.parametrize("how", ["terminal", "grid", "both"])
 def test_a_way_that_the_calculation_leaves_out_is_no_way(how):
     """A bypass a-x-c over a dead terminal or another grid, and a source behind it. The relay at bc clears the fault at c alone."""

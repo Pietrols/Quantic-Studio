@@ -87,7 +87,9 @@ OPERATION = ["Order of tripping: load current is neglected, current transformers
 
 def protection_study(model, command, grid_ids, progress):
     model = with_relay_switches(model, command["devices"])
-    faults, devices = ThroughFault(model, command, grid_ids), {d["id"]: d for d in command["devices"]}
+    # Motors count for the grading of pairs only. Without pairs nobody needs their short-circuit data.
+    feeding = model if command["pairs"] else model | {"asynchronous_machines": [motor | {"out_of_service": True} for motor in model["asynchronous_machines"]]}
+    faults, devices = ThroughFault(feeding, command, grid_ids), {d["id"]: d for d in command["devices"]}
     times, grading, violations, solved = [], [], [], {}
     places = list(dict.fromkeys(pair["fault_terminal_id"] for pair in command["pairs"]))
     for k, place in enumerate(places, 1):

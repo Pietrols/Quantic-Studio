@@ -125,6 +125,18 @@ describe("the dialog of one relay or fault", () => {
     expect(stored).toMatchObject({ element_id: "F2", side: "from" });
     expect(Object.keys(stored).filter((key) => !(key in (SCHEMAS.protection as any).properties.devices.items.properties))).toEqual([]);
   });
+  it("a fault that moves from line to line keeps the position that is shown", () => {
+    render(<PartDialog part={{ kind: "fault", isNew: false, row: { ...command.faults[0], element_id: "F1", position_percent: 25 } }} />);
+    const shown = () => (screen.getByLabelText(/^Position/) as HTMLInputElement).value;
+    set(/^Place/, "F2");
+    expect(shown()).toBe("25");
+    set(/^Place/, "mill"); set(/^Place/, "F2");
+    expect(shown()).toBe("50");
+    set(/^Position/, "70"); set(/^Place/, "F1");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect((bench.command("protection") as any).faults[0]).toMatchObject({ element_id: "F1", position_percent: 70 });
+    expect(shown()).toBe("70");
+  });
   it("changes the place of a fault between a line and a busbar", () => {
     render(<PartDialog part={{ kind: "fault", isNew: false, row: command.faults[0] }} />);
     set(/^Place/, "mill");

@@ -57,7 +57,7 @@ export function PartDialog({ part }: { part: Part }) {
       {part.kind === "fault" && <button className="primary" disabled={bad || !!state.running} onClick={() => accept(true)}>Execute</button>}</>}>
       <p className="note">{part.kind === "relay" ? "It measures at one end of the element and opens the breaker there." : "The study works out which relay trips first, second and third."}</p>
       <div className="grid">{shown.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row}
-        onChange={(v) => setRow((r) => ({ ...r, [k]: v, ...(k === "element_id" ? (part.kind === "fault" ? { position_percent: rowsOf(network, "lines").some((l) => l.id === v) ? 50 : null } : { side: undefined }) : {}) }))} />)}</div>
+        onChange={(v) => setRow((r) => ({ ...r, [k]: v, ...(k === "element_id" ? (part.kind === "fault" ? { position_percent: rowsOf(network, "lines").some((l) => l.id === v) ? r.position_percent ?? 50 : null } : { side: undefined }) : {}) }))} />)}</div>
       {part.kind === "relay" && <fieldset><legend>Earth fault</legend>
         <label className="check"><input type="checkbox" checked={!!earth} onChange={(e) => setRow((r) => ({ ...r, earth: e.target.checked ? { curve: r.curve, pickup_a: undefined, time_setting: undefined, instantaneous_a: null } : null }))} /> Earth element, measures the residual current 3 I0</label>
         {earth && <div className="grid">{earthFields.map(([k, s]) => <Input key={k} name={k} shown="earth" spec={s} value={earth[k]} network={network} command={command} row={row} onChange={(v) => setRow((r) => ({ ...r, earth: { ...(r.earth as object), [k]: v } }))} />)}</div>}</fieldset>}
