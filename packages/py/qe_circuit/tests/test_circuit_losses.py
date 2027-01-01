@@ -17,7 +17,7 @@ def leg(**switch):
     """A chopper into a stiff current: every number follows by hand."""
     return mixed([V(dc=VIN), part("p", "pwm", frequency=F), part("d", "constant", value=D),
                   part("S", "transistor_switch", on_resistance=0.05, forward_voltage=0.8, on_energy=TABLE, off_energy=TABLE, reference_voltage=400, **switch),
-                  part("D", "ideal_diode", on_resistance=0.02, forward_voltage=1.1, off_energy=[[0, 2e-4]], reference_voltage=400),
+                  part("D", "ideal_diode", on_resistance=0.02, forward_voltage=1.1, on_energy=[[0, 0]], off_energy=[[0, 2e-4]], reference_voltage=400),
                   part("I", "current_source", dc=I0), G], [("d", "p.duty"), ("p.gate", "S.gate")], ["V.p S.p", "S.n D.n I.p", "V.n D.p I.n g.t"], "S.i", stop_s=20 / F)
 
 
@@ -222,3 +222,20 @@ def test_a_long_window_does_not_hide_the_peak():
     cooling = {"S": {"stages": [[1.0, 1e-5]]}}
     short, long = (both(study(m, 10 / F, (10 + n) / F, cooling=cooling, sink=0.1))[0] for n in (10, 200))
     assert long["peak_junction_c"] == pytest.approx(short["peak_junction_c"], rel=1e-5) and long["peak_junction_c"] > long["junction_c"] + 10
+
+
+def test_every_change_without_an_energy_table_is_named():
+    """One filled table says nothing about the others: a loss that is left out is unknown, and [[0, 0]] says that there is none."""
+    def left_out(**gone):
+        m = leg()
+        for e in m["systems"][0]["elements"]:
+            for name in gone.get(e["id"], []):
+                del e["parameters"][name]
+        return [d for d in study(m, 10 / F, 20 / F)["diagnostics"] if d["code"] == "NO_ENERGY_TABLE"]
+    assert left_out() == []
+    (d,) = left_out(S=["off_energy"])
+    assert d["element_ref"] == {"element_type": "element", "element_id": "main/S", "field": "off_energy"} and "S: off_energy." in d["message"]
+    (d,) = left_out(D=["on_energy", "off_energy"])
+    assert "D: " in d["message"] and "on_energy" in d["message"] and "off_energy" in d["message"] and "S: " not in d["message"]
+    (d,) = left_out(S=["on_energy"], D=["off_energy"])
+    assert "D: off_energy; S: on_energy." in d["message"]

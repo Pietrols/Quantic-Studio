@@ -28,6 +28,8 @@ TABLES = ("on_energy", "off_energy", "recovery_energy")
 
 def table(part, name):
     rows = np.asarray(part.p[name], dtype=float)
+    if not rows.size:
+        return None                                     # left out: the energy is unknown, which is not the same as [[0, 0]]
     if rows.ndim != 2 or rows.shape[1] != 2 or not np.isfinite(rows).all() or (rows < 0).any() or (np.diff(rows[:, 0]) <= 0).any():
         part.fail(name, "needs rows [current, energy] with rising currents and no negative value")
     return rows
@@ -90,10 +92,10 @@ class Meter:
 
 
 def switched(run, meter, tables):
-    """Energies of all changes in the window: {path: {on, off, recovery}} , [(t, path, energy)] and the parts whose table was too short."""
+    """Energies of all changes in the window: {path: {on, off, recovery}}, [(t, path, energy)], the parts whose table was too short and {path: what has no table}."""
     parts = {p.path: p for p in run.system.switching}
     total = {path: dict.fromkeys(("on", "off", "recovery"), 0.0) for path in parts}
-    single, beyond = [], set()
+    single, beyond, missing = [], set(), {}
     for c in run.changes:
         if not meter.begin < c.t <= meter.end:
             continue
@@ -106,13 +108,16 @@ def switched(run, meter, tables):
         if names[c.before] == "diode":
             found.append(("recovery", "recovery_energy", c.i0, c.v1))
         for kind, name, current, voltage in found:
+            if tables[c.path][name] is None:
+                missing.setdefault(c.path, {})[name] = None
+                continue
             energy, out = read(tables[c.path][name], current)
             energy *= abs(voltage) / part.p["reference_voltage"]
             if out:
                 beyond.add(c.path)
             total[c.path][kind] += energy
             single.append((c.t, c.path, energy))
-    return total, single, sorted(beyond)
+    return total, single, sorted(beyond), missing
 
 
 # ---- heat -------------------------------------------------------------------------------------------------------------------------------
@@ -256,7 +261,7 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
     run = runner(b, solver, meter.add, progress, start)
     run.system = s
     status = run.run()
-    total, single, beyond = switched(run, meter, tables)
+    total, single, beyond, missing = switched(run, meter, tables)
     span = end - begin
     notes = [{"code": "TABLE_RANGE", "message": f"{short(p)}: the current goes beyond the last row of an energy table; the last piece was continued", "severity": "warning", "element_ref": None} for p in beyond]
     if status == "partial":
@@ -323,8 +328,11 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
                "efficiency": kinds["taken"] / (given + added) if given + added > 0 else None}
     working.append({"title": "balance", "equation": "given = taken + stored + conduction", "substituted": f"{show(given)} = {show(kinds['taken'])} + {show(kinds['stored'])} + {show(kinds['conduction'])} W",
                     "result": f"{show(rest)} W are left over, by the length of the steps"})
-    if not any(rows[:, 1].any() for found in tables.values() for rows in found.values()):
-        notes.append({"code": "NO_ENERGY_TABLE", "message": "No switch has an energy table, so the losses of switching are missing here, not zero", "severity": "warning", "element_ref": None})
+    if missing:
+        which = "; ".join(f"{short(p)}: {', '.join(names)}" for p, names in sorted(missing.items()))
+        first = min(missing)
+        notes.append({"code": "NO_ENERGY_TABLE", "message": f"Changes without an energy table, so their losses are missing here, not zero: {which}. Give the table, or [[0, 0]] where there is no such loss",
+                      "severity": "warning", "element_ref": {"element_type": "element", "element_id": first, "field": next(iter(missing[first]))}})
     if abs(kinds["stored"]) > 0.02 * abs(given):
         notes.append({"code": "NOT_SETTLED", "message": f"Coils and capacitors take {show(kinds['stored'])} W in this window, so it is not a steady state. Efficiency and temperatures need a later window of whole periods", "severity": "warning", "element_ref": None})
     moved = float(np.abs(meter.energy).sum()) / 2 / span         # what goes from one part to another; without a source the stores give it

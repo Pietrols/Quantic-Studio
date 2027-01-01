@@ -66,7 +66,7 @@ The phase of `firing_pulses` counts from the zero of the voltage a (one phase) o
 | conduction | `Vf |i| + Ron i^2`, integrated exactly for currents of straight pieces |
 | switching | tables `[current, energy]` of the user at a `reference_voltage`, read at the current of each change and scaled in proportion to the blocked voltage |
 
-There are no built-in energies. Without a table the losses of switching are missing and the result says so (`NO_ENERGY_TABLE`). Beyond the last row the last piece is continued, with a warning.
+There are no built-in energies. Where a switch changes without a table, its loss is missing and the result names the switch and the table (`NO_ENERGY_TABLE`). `[[0, 0]]` says that there is no such loss. Beyond the last row the last piece is continued, with a warning.
 An ideal switch changes in no time, so its switching energy does not show in the waveforms. It is added to the loss and to the power of the source when the efficiency is computed.
 The balance of the circuit itself, given = taken + stored + conduction, is a separate line, and what is left over is the error of the steps.
 
