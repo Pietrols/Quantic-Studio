@@ -2568,7 +2568,7 @@ Authorized by Peter on 2026-12-31: build WP-6.04, WP-6.07, WP-6.08 and WP-6.09, 
 
 ### WP-6.04 Simulation runs in the shared job system
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit ea8387d | 2026-12-31
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.02, WP-6.03, WP-5.03
 Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `tools/ci/check_repository.py` and `tools/ci/tests/test_guards.py` (the API may use the circuit engine, as it may use the other engines), `pyproject.toml`, `uv.lock`

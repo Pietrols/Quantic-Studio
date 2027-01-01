@@ -969,6 +969,7 @@ version = "0.1.0"
 source = { editable = "packages/py/qe_api" }
 dependencies = [
     { name = "fastapi" },
+    { name = "qe-circuit" },
     { name = "qe-core" },
     { name = "qe-plc" },
     { name = "qe-power" },
@@ -980,6 +981,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "qe-circuit", editable = "packages/py/qe_circuit" },
     { name = "qe-core", editable = "packages/py/qe_core" },
     { name = "qe-plc", editable = "packages/py/qe_plc" },
     { name = "qe-power", editable = "packages/py/qe_power" },
