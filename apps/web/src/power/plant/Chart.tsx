@@ -1,12 +1,13 @@
 import { useState, type PointerEvent } from "react";
 import { format } from "../preferences";
+import { Plane } from "./Plane";
 
 export type Axis = { label: string; unit: string; log: boolean };
-export type ChartData = { title: string; x: Axis; y: Axis; series: { name: string; x: number[]; y: number[] }[] };
+export type ChartData = { title: string; x: Axis; y: Axis; series: { name: string; x: number[]; y: number[]; points?: boolean }[]; equal?: boolean };
 const W = 760, H = 330, L = 62, R = 150, T = 14, B = 44;
 const DASHES = ["", "7 4", "2 3"];
 /** Colour belongs to the series, dashes and direct labels say the same without colour. */
-const look = (k: number) => ({ stroke: `var(--series-${(k % 5) + 1})`, strokeDasharray: DASHES[(Math.floor(k / 5) + k) % 3] });
+export const look = (k: number) => ({ stroke: `var(--series-${(k % 5) + 1})`, strokeDasharray: DASHES[(Math.floor(k / 5) + k) % 3] });
 
 function scale(values: number[], log: boolean, from: number, to: number) {
   let low = Math.min(...values), high = Math.max(...values);
@@ -23,11 +24,18 @@ function scale(values: number[], log: boolean, from: number, to: number) {
   const top = log ? b : high;
   return { at: (v: number) => from + ((f(v) - a) / (top - a)) * (to - from), back: (p: number) => { const v = a + ((p - from) / (to - from)) * (top - a); return log ? 10 ** v : v; }, ticks };
 }
-const title = (a: Axis) => (a.unit ? `${a.label} (${a.unit})` : a.label);
-const short = (v: number) => (v !== 0 && (Math.abs(v) >= 1e6 || Math.abs(v) < 1e-2) ? v.toExponential(0) : String(Number(v.toPrecision(4))));
+export const title = (a: Axis) => (a.unit ? `${a.label} (${a.unit})` : a.label);
+export const short = (v: number) => (v !== 0 && (Math.abs(v) >= 1e6 || Math.abs(v) < 1e-2) ? v.toExponential(0) : String(Number(v.toPrecision(4))));
 
+/** The values behind the picture. */
+export function Numbers({ data }: { data: ChartData }) {
+  const series = data.series.map((s, k) => ({ ...s, k })).filter((s) => s.x.length);
+  return <details><summary>Numbers</summary><div className="scroll">{series.map((s) => { const step = Math.max(1, Math.ceil(s.x.length / 25)); return <table key={s.k}><caption>{s.name}</caption><thead><tr><th>{title(data.x)}</th><th>{title(data.y)}</th></tr></thead><tbody>{s.x.map((v, j) => [v, s.y[j]!] as const).filter((_, j) => j % step === 0 || j === s.x.length - 1).map(([a, b], j) => <tr key={j}><td>{format(a, 3)}</td><td>{format(b, 3)}</td></tr>)}</tbody></table>; })}</div></details>;
+}
+
+export const Chart = ({ data }: { data: ChartData }) => (data.equal ? <Plane data={data} /> : <Lines data={data} />);
 /** Line chart with a crosshair that lists every series, end labels, and the numbers as a table. */
-export function Chart({ data }: { data: ChartData }) {
+function Lines({ data }: { data: ChartData }) {
   const [x, setX] = useState<number | null>(null), series = data.series.map((s, k) => ({ ...s, k })).filter((s) => s.x.length);
   if (!series.length) return <p className="note">{data.title}: nothing to draw.</p>;
   const across = scale(series.flatMap((s) => s.x), data.x.log, L, W - R), up = scale(series.flatMap((s) => s.y), data.y.log, H - B, T);
@@ -48,7 +56,7 @@ export function Chart({ data }: { data: ChartData }) {
         {x !== null && read.length > 0 && <><line className="cross" x1={across.at(x)} x2={across.at(x)} y1={T} y2={H - B} />{read.map((r) => <circle key={r.s.k} cx={across.at(r.vx)} cy={up.at(r.vy)} r={4} fill={look(r.s.k).stroke} className="mark" />)}</>}
       </svg>
       <p className="reading" aria-live="off">{read.length ? <>{title(data.x)} {short(read[0]!.vx)}: {read.map((r) => `${series.length > 1 ? `${r.s.name} ` : ""}${format(r.vy, 3)} ${data.y.unit}`.trim()).join(", ")}</> : "Point at the chart to read values."}</p>
-      <details><summary>Numbers</summary><div className="scroll">{series.map((s) => { const step = Math.max(1, Math.ceil(s.x.length / 25)); return <table key={s.k}><caption>{s.name}</caption><thead><tr><th>{title(data.x)}</th><th>{title(data.y)}</th></tr></thead><tbody>{s.x.map((v, j) => [v, s.y[j]!] as const).filter((_, j) => j % step === 0 || j === s.x.length - 1).map(([a, b], j) => <tr key={j}><td>{format(a, 3)}</td><td>{format(b, 3)}</td></tr>)}</tbody></table>; })}</div></details>
+      <Numbers data={data} />
     </figure>
   );
 }

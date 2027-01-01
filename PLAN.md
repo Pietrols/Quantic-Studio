@@ -1346,7 +1346,7 @@ Change record: none
 
 ### WP-3.64 Relays and faults on the drawing
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 549bcf7 | 2026-12-31
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: WP-3.25, WP-3.62
 Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-30-relay-operation.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
@@ -1377,7 +1377,7 @@ Change record:
 
 ### WP-3.65 Distance protection
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 7c53f78 | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: WP-3.64
 Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-31-distance-protection.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
@@ -1406,7 +1406,7 @@ Change record:
 
 ### WP-3.66 Directional and differential protection, damage curves
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 97d5c8d | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: WP-3.65
 Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-32-directional-differential.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
@@ -1433,11 +1433,11 @@ Acceptance:
 
 Learning note: `docs/learning/protection-and-arc-flash.md`
 
-Change record:
+Change record: [!] Changed design | due to healthy phases that looked like a fault in front in more than half of 1505 random earth faults behind the relay, while original was phase elements that only compare with the voltage between the two other phases, as it was better for direction to ask the negative sequence as well | Claude | 2027-01-01
 
 ### WP-3.67 A timeout test that does not depend on the speed of the machine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 3a72647 | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: none
 Owned paths: `tests/integration/test_phase2_routing.py`, `docs/learning/worker-timeouts.md`
@@ -1877,6 +1877,31 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/plc-restart-and-retain.md`, explaining memory of a controller, warm and cold restart, what to retain and what never to retain, and why a machine must not start by itself.
+Change record: none
+
+### WP-5.49 Contract Change CC-25: ladder programs and analog channels
+
+Status: [ ] Not started
+Lane: D (Claude, lane B), runs alone on `contracts/automation/`
+Depends on: WP-5.13
+Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
+
+Peter approved this change on 2027-01-01. Two optional additions to `automation/project`: a program body can be ladder rungs, and an analog channel can say how its raw number becomes a value. Nothing is removed or renamed. This package defines and checks the form. Running rungs is WP-5.16, calculating channels is WP-5.14; until then a project with these parts can be stored and is refused with a clear message when it should run what nobody can run yet.
+
+1. Body with `language: ld`: rungs with a condition of series, parallel, contacts, comparisons and blocks, and outputs of coils and calculations. Operands and values are short Structured Text expressions. The order of the lists is the order of execution, and no positions are stored.
+2. Analog channel: `scaling`, `limits`, `filter_ms`, `deadband`, `stale_after_ms`, `quality_tag_id`. No default thresholds.
+3. Version 1.1.0 is needed exactly when one of the new parts is used. A document of version 1.0.0 is valid as before; one with a new part and the old version is refused.
+4. Python checks for what a schema cannot say: identities, sizes, order of limits, units, types of tags. TypeScript bindings are generated.
+
+Acceptance:
+
+- Every stored example and every test project of version 1.0.0 stays valid and gives the same input hash and results.
+- The two examples of the proposal are valid. Each rule has a case that breaks it and is refused with the element and field.
+- A reader that knows only 1.0.0 refuses 1.1.0 by its version. Damaged documents never raise an exception.
+- The web pages show a ladder program that they cannot edit yet without an error and without changing it.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/automation-project-model.md` stays valid; the additions are explained in `docs/contracts/automation-v1.md`.
 Change record: none
 
 ---

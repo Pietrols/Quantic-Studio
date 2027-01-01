@@ -10,11 +10,16 @@ from .events import Moded
 CARRIERS = ("triangle", "sawtooth")
 
 
+def against(duty, c):
+    """Positive while a gate with this duty is on. A duty of 0 has no pulse, one of 1 no gap, also where the carrier touches it."""
+    return -1.0 if duty <= 0 else 1.0 if duty >= 1 else duty - c
+
+
 class Modulator(Moded):
-    """Compares its inputs with a carrier. The stored state is (number of the carrier half, gate of each output)."""
+    """Compares its inputs with a carrier. The stored state is (number of the carrier half, None before the first look, gate of each output)."""
 
     def check(self):
-        self.d0 = (0, (False,) * self.count)
+        self.d0 = (None, (False,) * self.count)
 
     direct = frozenset()     # the gates follow the stored state
 
@@ -25,6 +30,7 @@ class Modulator(Moded):
 
     def carrier(self, t, number):
         """0 to 1. The triangle begins at 1 and is lowest in the middle of a period, so that a pulse lies in the middle."""
+        number = self.number(t) if number is None else number
         s = t * self.p["frequency"] * (2 if self.p["carrier"] == "triangle" else 1) - number
         return 1 - s if self.p["carrier"] == "triangle" and number % 2 == 0 else s
 
@@ -48,7 +54,10 @@ class Modulator(Moded):
 
     def sync(self, t, x, d, u):
         number = self.number(t)
-        s = self.compare(self.carrier(t, number), u)
+        c = self.carrier(t, number)
+        if d[0] is None:                       # the carrier may meet a duty just at the start: what holds a moment later holds now
+            c += -1e-9 if self.p["carrier"] == "triangle" and number % 2 == 0 else 1e-9
+        s = self.compare(c, u)
         # The same rule by which the solver finds a crossing: only the sign counts, and exactly 0 keeps the gate.
         gates = tuple(bool(v > 0) if v else g for v, g in zip(s, d[1], strict=True))
         return (x, (number, gates)) if (number, gates) != d else None
@@ -62,11 +71,7 @@ class PulseWidth(Modulator):
     count = 2
 
     def compare(self, c, u):
-        v = u[0] - c
-        if u[0] <= 0:            # a duty of 0 has no pulse, one of 1 no gap
-            v = -1.0
-        elif u[0] >= 1:
-            v = 1.0
+        v = against(u[0], c)
         return [v, -v]
 
     def explain(self, t, x, d, u, y):
@@ -86,7 +91,7 @@ class ThreePhasePulseWidth(Modulator):
     def compare(self, c, u):
         # Space vectors in their centred form: the largest and the smallest reference are moved to equal distance from the limits.
         common = -(max(u) + min(u)) / 2 if self.p["method"] == "space_vector" else 0.0
-        v = [(1 + r + common) / 2 - c for r in u]
+        v = [against((1 + r + common) / 2, c) for r in u]
         return [*v, *(-x for x in v)]
 
 

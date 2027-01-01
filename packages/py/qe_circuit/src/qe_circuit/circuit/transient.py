@@ -99,9 +99,12 @@ class Transient:
         i = s.load(z, used)[0] if not s.linear else 0.0
         return -(s.G @ z + i + s.driven(t, after))
 
+    still = False               # whether the first instant is a point of rest, where nothing changes
+
     def begin(self):
         s = self.system
         if not self.given_start:
+            self.still = True
             s.check_structure()
             z, used, self.how = operating_point(s, t=self.start, after=False, given=self._held(lambda p: p.resting()))
         else:
@@ -142,7 +145,7 @@ class Transient:
         self.z, self.t = z, t
         q = s.load(z, used)[1] if not s.linear else None
         charge, self.pins = self.charge(z, q), np.array(s.pins)
-        self.slope = self._slope_at(t, z, used, False) if self.given_start else np.zeros(s.size + len(self.pins))
+        self.slope = self._slope_at(t, z, used, False) if not self.still else np.zeros(s.size + len(self.pins))
         self.emit(t, z[:-1], self.slope)
         self.held = z                    # the unknowns that `charge` belongs to: just after a jump z has already moved a little
         z, used, charge, _ = self._arrive(t, z, used, charge)

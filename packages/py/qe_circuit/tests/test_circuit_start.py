@@ -69,3 +69,75 @@ def test_a_start_value_holds_beside_a_closed_switch():
     parts = [C("C1", 1e-6, initial=5), part("D", "ideal_diode", forward_voltage=0, on_resistance=1e-3), G]
     t, y, _ = run_mixed(mixed(parts, [], ["C1.p D.p", "C1.n D.n g.t"], "C1.v", stop_s=5e-9), start="given")
     assert y[0, 0] == pytest.approx(5, rel=1e-12) and y[0, -1] == pytest.approx(5 * math.exp(-5), rel=2e-2)
+
+
+def test_messages_of_the_first_instant_name_speeds_and_voltages():
+    """The equations of the start name their unknowns as the circuit does; a shaft is a speed there too."""
+    from circuit_models import mixed
+    from qe_circuit.circuit.start import Held
+    from qe_circuit.circuit.studies import Bench
+    m = mixed([("V", "voltage_source", {"dc": 1}), ("R", "resistor", {"resistance": 1}), ("g", "ground", {}), ("J", "inertia", {"inertia": 1.0, "initial_speed": 2.0}), ("f", "friction", {"coefficient": 1.0})], [], ["V.p R.p", "V.n R.n g.t"], shafts=["J.shaft f.shaft"])
+    s = Bench(m, mixed=True).system
+    wide = Held(s, [(next(p for p in s.parts if p.type == "inertia"), "shaft", "ground", 2.0, "initial_speed")])
+    assert [wide.name(k) for k in range(s.size)] == [s.name(k) for k in range(s.size)] and {"v(n_0)", "w(n_2)"} <= {s.name(k) for k in range(s.size)}
+    assert wide.name(s.size) == "i(J)" and "w(n_2)" in str(wide.explain_singular(np.zeros((wide.size, wide.size)) + np.diag([0.0 if s.name(k) == "w(n_2)" else 1.0 for k in range(s.size)] + [1.0])))
+
+
+def loop(ki=50.0, r=1e3, c=1e-6, ref=2.0, x0=0.0, extra=(), lines=()):
+    """An integrator steers the voltage of an RC circuit to a reference: v' = (ki x - v) / RC, x' = ref - v."""
+    return mixed([part("ref", "constant", value=ref), part("e", "sum", signs="+-"), part("x", "integrator", initial=x0), part("k", "gain", gain=ki), part("E", "controlled_voltage"), R("R", r), C("C", c, initial=0.7), part("s", "voltage_sensor"), G, *extra],
+                 [("ref", "e.in1"), ("s", "e.in2"), ("e", "x"), ("x", "k"), ("k", "E.u"), *lines], ["E.p R.p", "R.n C.p s.p", "E.n C.n s.n g.t"], "C.v x.out", stop_s=0.2)
+
+
+def test_a_start_at_rest_is_the_equilibrium_of_controller_and_circuit():
+    """At rest the input of the integrator is zero, so the voltage is the reference and the integrator has what that takes, whatever its initial value."""
+    for x0 in (0.0, 0.3):
+        t, (v, x), run = run_mixed(loop(x0=x0), start="rest")
+        assert np.abs(v - 2.0).max() < 1e-8 and np.abs(x - 2.0 / 50).max() < 1e-9 and run.unsettled == []
+        t, (v, x), _ = run_mixed(loop(x0=x0), start="given")
+        assert v[0] == pytest.approx(0.7, abs=1e-9) and x[0] == x0 and v[-1] == pytest.approx(2.0, rel=1e-3)
+
+
+def test_a_filter_and_a_proportional_loop_rest_together():
+    """Statically v = k (ref - f), f = v: a first-order filter in the way changes nothing at rest."""
+    m = mixed([part("ref", "constant", value=2), part("e", "sum", signs="+-"), part("k", "gain", gain=9), part("E", "controlled_voltage"), R("R", 1e3), C("C", 1e-6), part("s", "voltage_sensor"), part("f", "transfer_function", denominator=[0.01, 1]), G],
+              [("ref", "e.in1"), ("s", "f"), ("f", "e.in2"), ("e", "k"), ("k", "E.u")], ["E.p R.p", "R.n C.p s.p", "E.n C.n s.n g.t"], "C.v f.out", stop_s=0.05)
+    _, (v, f), _ = run_mixed(m, start="rest")
+    assert np.abs(v - 1.8).max() < 1e-8 and np.abs(f - 1.8).max() < 1e-8
+
+
+def test_a_state_without_a_rest_begins_from_its_own_value_and_is_named(tmp_path):
+    """A meter that adds up for ever has no rest. It must not keep the loop beside it from its own."""
+    m = loop(extra=[part("meter", "integrator", initial=5)], lines=[("s", "meter")])
+    m["record"].append({"element": "meter", "port": "out", "label": "meter"})
+    t, (v, x, total), run = run_mixed(m, start="rest")
+    assert np.abs(v - 2.0).max() < 1e-8 and total == pytest.approx(5 + 2 * t, rel=1e-6) and [name.split(".")[0] for name in run.unsettled] == ["main/meter"]
+    r = studies.transient(m, tmp_path / "a", start="auto")
+    (note,) = [d for d in r["diagnostics"] if d["code"] == "STATE_WITHOUT_REST"]
+    assert note["severity"] == "info" and "meter" in note["message"] and "k" not in note["message"].split(": ")[0].split()
+
+
+@pytest.mark.parametrize("value, x0", [(1.0, 0.3), (0.0, 0.3), (-2.0, 0.0)])
+def test_an_open_integrator_begins_from_its_own_value(value, x0):
+    """Nothing says where an integrator with a constant input rests; with an input of zero every place would do."""
+    m = mixed([part("u", "constant", value=value), part("x", "integrator", initial=x0), part("E", "controlled_voltage"), R("R", 1), C("C", 1e-6), G], [("u", "x"), ("x", "E.u")], ["E.p R.p", "R.n C.p", "E.n C.n g.t"], "x.out C.v", stop_s=0.1)
+    t, (x, v), run = run_mixed(m, start="rest")
+    assert x == pytest.approx(x0 + value * t, abs=1e-9) and v[0] == pytest.approx(x0, abs=1e-9) and len(run.unsettled) == 1
+
+
+def test_a_reference_out_of_reach_leaves_the_start_as_given():
+    """The limited integrator can give 1 V of the 2 V that are asked for, so there is no rest inside its limits."""
+    m = loop(x0=0.01)
+    next(e for e in m["systems"][0]["elements"] if e["id"] == "x")["parameters"] |= {"upper": 0.02}
+    t, (v, x), run = run_mixed(m, start="rest")
+    assert x[0] == pytest.approx(0.01) and v[0] == pytest.approx(0.5, abs=1e-6) and x[-1] == pytest.approx(0.02) and v[-1] == pytest.approx(1.0, rel=1e-3) and run.unsettled
+
+
+def test_currents_of_the_first_instant_when_a_run_falls_back_to_given_values():
+    """Control by a relay never rests, so its run begins as given; the capacitor then takes the current of the coil from the first instant on."""
+    m = mixed([V(dc=10), part("S", "ideal_switch"), part("D", "ideal_diode"), part("L", "inductor", inductance=1e-3, initial=3.0), C("C", 1e-5, initial=5.0), R("R", 5), part("s", "voltage_sensor"), part("k", "gain", gain=-1), part("y", "relay", on_point=-4, off_point=-6), G],
+              [("s.out", "k"), ("k", "y"), ("y", "S.gate")], ["V.p S.p", "S.n D.n L.p", "L.n C.p R.p s.p", "V.n D.p C.n R.n s.n g.t"], "C.i L.i R.i", stop_s=1e-4)
+    for start in ("auto", "given"):
+        b = studies.Bench(m, mixed=True)
+        _, y = studies.run_rows(b, start=start)
+        assert y[0] == pytest.approx([2.0, 3.0, 1.0], rel=1e-6)
