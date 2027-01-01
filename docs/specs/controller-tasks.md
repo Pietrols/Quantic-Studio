@@ -14,7 +14,7 @@ It is a study tool. It is no real-time controller and no safety controller, and 
 | `costs` | for each task that needs time: `task_id`, `run_us` (each run, 0 to 60,000,000 us) and `statement_ns` (each executed statement, 0 to 1,000,000 ns) |
 | `duration_ms`, `detail_from_ms`, `events` | as in every automation study |
 
-A run with $n$ executed statements needs $C = c_{run} + n\,c_{statement}$. **These times are assumptions of the user.** The time of a real
+Every executed statement counts as one, and so does every turn of a loop: `FOR` with 5 turns of one statement is $1 + 5 \cdot 2 = 11$. A run with $n$ executed statements needs $C = c_{run} + n\,c_{statement}$. **These times are assumptions of the user.** The time of a real
 controller depends on its hardware, firmware and compiler, and nothing here estimates it. A task that is not in `costs` needs no time:
 it ends at the moment when it starts, and the study shows the logic alone. Inside, time is a whole number of nanoseconds, so no rounding
 can change an order.

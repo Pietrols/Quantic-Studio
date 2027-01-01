@@ -55,15 +55,16 @@ def test_a_deadline_at_the_end_of_the_study():
 
 
 def test_a_loop_that_grows_exceeds_its_budget_and_nothing_else():
+    # Counted by hand, one millisecond each: the FOR statement is 1, every turn is 1, and its one statement is 1 (docs/specs/automation-ir.md).
+    # 5 turns: 1 + 5 x 2 = 11 ms. 40 turns: 1 + 40 x 2 = 81 ms.
     m = cpu({"Main": (100, 5, ["Loop"])}, [LOOP], {"Turns": "INT"}, {"Loop/Turns": "Turns"})
-    events = [event(0, "t-Turns", 5), event(100, "t-Turns", 50), event(200, "t-Turns", 5)]
-    study = ask(300, {"Main": (0, 1_000_000)}, events)
-    free = go(m, study)[0]
-    needed = [round(r[3] - r[2]) for r in table(free)]
-    result, _, found, _ = go(m, watch(study, Main={"budget_us": needed[0] * 1000}))
-    main = limits(result)["Main"]
-    assert needed[1] > 90 and (main["over_budget"], main["first_over_ms"]) == (1, 100 + needed[1]) and "OVER_BUDGET" in codes(found) and table(result) == table(free)
-    assert limits(go(m, watch(study, Main={"budget_us": needed[1] * 1000}))[0])["Main"]["over_budget"] == 0
+    study = ask(300, {"Main": (0, 1_000_000)}, [event(0, "t-Turns", 5), event(100, "t-Turns", 40), event(200, "t-Turns", 5)])
+    runs = [("Main", 0, 0, 11, [[0, 11]]), ("Main", 100, 100, 181, [[100, 181]]), ("Main", 200, 200, 211, [[200, 211]])]
+    assert table(go(m, study)[0]) == runs
+    for budget, over, first in ((11_000, 1, 181), (80_999, 1, 181), (81_000, 0, None), (10_999, 3, 11)):
+        result, _, found, _ = go(m, watch(study, Main={"budget_us": budget}))
+        main = limits(result)["Main"]
+        assert (main["over_budget"], main["first_over_ms"]) == (over, first) and ("OVER_BUDGET" in codes(found)) == (over > 0) and table(result) == runs
 
 
 def test_interruptions_do_not_count_against_the_budget():

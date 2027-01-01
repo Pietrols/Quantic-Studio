@@ -257,6 +257,17 @@ def test_the_order_of_signals_does_not_depend_on_the_hash_seed_of_python():
     assert len(answers) == 1 and [n for n in json.loads(answers.pop())[1] if n.startswith("Trip")] == [f"Trip{n}" for n in "ABCDEF"]
 
 
+def test_an_event_task_that_had_to_wait_did_not_see_its_short_pulse():
+    m = cpu({"Busy": (100, 1, ["Tick"]), "Alarm": ("Go", 5, ["Count"])}, [TICK, COUNT], {**TAGS, "Hits": "INT"}, {"Count/Go": "Go", "Count/N": "N", "Tick/N": "Hits"})
+    short = [event(5, "t-Go", True), event(6, "t-Go", False)]
+    # Busy has the CPU until 20 ms. Alarm was released at 5 ms, starts at 20 ms and reads FALSE.
+    result, signals, found, _ = go(m, ask(50, {"Busy": 20}, short))
+    assert [r[:3] for r in table(result) if r[0] == "Alarm"] == [("Alarm", 5, 20)] and signals["N"] == [[0, 0]]
+    assert [d.code for d in found] == ["EVENT_TOO_SHORT"] and "Go becomes TRUE at 5 ms and FALSE at 6 ms" in found[0].message
+    # With a free CPU it starts at the edge and sees the pulse.
+    assert go(m, ask(50, None, short))[1]["N"][-1][1] == 1 and go(m, ask(50, None, short))[2] == []
+
+
 # motor starter ---------------------------------------------------------------------------------
 def test_another_task_sees_the_feedback_of_a_motor_starter():
     drive, look = program("Drive", "Coil := Go AND Ok;", In_Go="BOOL", In_Ok="BOOL", Out_Coil="BOOL"), program("Look", "Seen := Fb;", In_Fb="BOOL", Out_Seen="BOOL")
