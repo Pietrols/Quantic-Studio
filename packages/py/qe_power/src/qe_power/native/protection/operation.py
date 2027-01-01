@@ -67,6 +67,10 @@ def nearest(place, devices):
 
     First the zone around the fault is found: everything that no relay can separate from it. A relay at the edge of the zone must open
     when a source stands behind it. A relay with the zone on both of its sides separates nothing, so opening it is never needed.
+    The relay at the other end of the same line or two-winding transformer does as well: it switches off
+    the same element and nothing else.
+    That one is often the right one, as a relay that looks into its line
+    does not see a fault at the busbar beside it.
     """
     model, at = place.model, {}
     for d in devices:  # several relays may trip the same breaker
@@ -106,8 +110,8 @@ def nearest(place, devices):
                 bare.add(source)
         for element, side, others in joined.get(terminal, ()):
             for far, other in others:
-                relay = at.get((element, side)) or at.get((element, far))  # the one at the near end comes first
-                if relay is not None:
+                relay = at.get((element, side), set()) | at.get((element, far), set()) if len(others) == 1 else at.get((element, side)) or at.get((element, far))
+                if relay:
                     edge.append((relay, element, other))
                 elif other not in zone:
                     zone.add(other)
@@ -141,7 +145,7 @@ def operate(model, command, fault, grid_ids):
     first = found["orders"][0] if found["orders"] else {}
     for name, (_, seconds, _) in first.items():
         trips, cleared = run(place, devices, frozenset({name}))
-        behind = {n: t for n, t in trips.items() if n not in first}
+        behind = {n: t for n, t in trips.items() if n not in first and n not in must}  # only these switch off more than needed
         if cleared is None and found["cleared"] is not None:
             found["alone"].append(name)
         if behind:
