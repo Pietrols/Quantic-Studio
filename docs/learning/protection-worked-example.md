@@ -114,13 +114,14 @@ the 0.4 kV side through.
 | Element | Can take | Worst case* |
 | --- | --- | --- |
 | cables | 28 kA for 1 s, 784 kA2 s | 30 kA2 s for a fault at the mill board |
-| T1, T2 | 10 x 175 A for 2 s, 6.1 kA2 s | 4.2 kA2 s for an earth fault at the 66 kV terminals |
-| T3 | 1.4 kA for 2 s, 3.9 kA2 s | 0.3 kA2 s |
+| T1, T2 | 10 x 175 A for 2 s, 6.1 kA2 s | 0.85 kA2 s for a fault at the mill board |
+| T3 | 1.4 kA for 2 s, 3.9 kA2 s | 0.58 kA2 s for an earth fault at the LV board |
 
 A transformer limits its own current to rated current / short-circuit voltage, and has to carry that for 2 s: Alstom guide, section 16.2.8.2. The 28 kA are an
 assumption for this example; take yours from the cable data.
 
-Only the near relays of the cables go close to the limits that count, and they have a factor of 20 in reserve. That is normal for cables chosen by load.
+The slowest clearing decides, not the largest current: the worst cases are the boards without a zone of their own. Even so the cables use 4 % of what they can take
+and the transformers about 15 %.
 
 ## Step 9: what the scheme still cannot do
 

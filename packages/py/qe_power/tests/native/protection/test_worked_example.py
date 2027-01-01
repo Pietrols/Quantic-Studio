@@ -122,7 +122,7 @@ def test_step_8_heat():
         worst[row[1]] = max(worst.get(row[1], (0, "")), (row[2], row[0]))
     cables = max(worst[f"F{n}"] for n in range(1, 5))
     assert cables[0] == pytest.approx(30, abs=0.5) and cables[1].startswith("mill")
-    assert worst["T1"][0] == pytest.approx(4.2, abs=0.1) and worst["T1"][1] == "T1 hv phase_to_earth" and worst["T3"][0] < 0.35
+    assert worst["T1"] == (pytest.approx(0.85, abs=0.005), "mill None phase_to_phase") and worst["T3"] == (pytest.approx(0.58, abs=0.005), "lv-mcc None phase_to_earth")
 
 
 def test_step_9_the_gaps_are_named():
