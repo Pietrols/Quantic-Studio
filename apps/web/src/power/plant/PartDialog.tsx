@@ -60,7 +60,7 @@ export function PartDialog({ part }: { part: Part }) {
       {part.kind === "fault" && <button className="primary" disabled={bad || !!state.running} onClick={() => accept(true)}>Execute</button>}</>}>
       <p className="note">{part.kind === "relay" ? "It measures at one end of the element and opens the breaker there." : "The study works out which relay trips first, second and third."}</p>
       <div className="grid">{shown.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row}
-        onChange={(v) => setRow((r) => ({ ...r, [k]: v, ...(k === "element_id" ? { side: undefined, position_percent: rowsOf(network, "lines").some((l) => l.id === v) ? 50 : null } : {}) }))} />)}</div>
+        onChange={(v) => setRow((r) => ({ ...r, [k]: v, ...(k === "element_id" ? (part.kind === "fault" ? { position_percent: rowsOf(network, "lines").some((l) => l.id === v) ? r.position_percent ?? 50 : null } : { side: undefined }) : {}) }))} />)}</div>
       {part.kind === "relay" && <fieldset><legend>Overcurrent</legend>
         <label className="check"><input type="checkbox" checked={over} onChange={(e) => setRow((r) => ({ ...r, ...Object.fromEntries(CURRENT.map((k) => [k, e.target.checked && k !== "instantaneous_a" ? undefined : null])) }))} /> Phase element, measures the largest phase current</label>
         {over && <div className="grid">{current.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row} onChange={(v) => setRow((r) => ({ ...r, [k]: v }))} />)}</div>}</fieldset>}

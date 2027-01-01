@@ -10,7 +10,8 @@
 
 A relay belongs to order 1 when it trips in this run, to order 2 when it trips after all of order 1 failed, and so on.
 """
-from .anywhere import TINY, FaultPlace, amperes
+
+from .anywhere import TINY, FaultPlace, active_rows, amperes
 from .curves import operating_time
 from .distance import loops, started
 
@@ -94,18 +95,20 @@ def nearest(place, devices):
     That one is often the right one, as a relay that looks into its line
     does not see a fault at the busbar beside it.
     """
+    place.at()  # tells which sources feed a fault at all
     model, at = place.model, {}
     for d in devices:  # several relays may trip the same breaker
         at.setdefault((place.row(d["element_id"], d["side"])[1]["id"], d["side"]), set()).add(d["id"])
-    joined, feeding = {}, {}
+    # The same selection as the calculation: nothing in other grids, and nothing that touches a terminal out of service.
+    joined, feeding, active = {}, {}, active_rows(model, place.grid_ids)
     for kind, sides in JOINING.items():
-        for row in model[kind]:
-            if not row.get("out_of_service") and row.get("closed", True):
+        for row in active[kind]:
+            if row.get("closed", True):
                 for side in sides:
                     joined.setdefault(row[side]["terminal"], []).append((row["id"], side, [(s, row[s]["terminal"]) for s in sides if s != side]))
     for kind in SOURCES:
-        for row in model[kind]:
-            if not row.get("out_of_service"):
+        for row in active[kind]:
+            if (kind, row["id"]) in place.feeding:
                 feeding.setdefault(row["bus"]["terminal"], []).append(row["id"])
 
     def supplied(start, without):

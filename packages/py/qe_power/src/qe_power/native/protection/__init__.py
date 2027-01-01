@@ -92,7 +92,9 @@ DISTANCE = ["Distance elements: mho circles through the relay; all six loops mea
 
 def protection_study(model, command, grid_ids, progress):
     model = with_relay_switches(model, command["devices"])
-    faults, devices = ThroughFault(model, command, grid_ids), {d["id"]: d for d in command["devices"]}
+    # Motors count for the grading of pairs only. Without pairs nobody needs their short-circuit data.
+    feeding = model if command["pairs"] else model | {"asynchronous_machines": [motor | {"out_of_service": True} for motor in model["asynchronous_machines"]]}
+    faults, devices = ThroughFault(feeding, command, grid_ids), {d["id"]: d for d in command["devices"]}
     times, grading, violations, solved = [], [], [], {}
     places = list(dict.fromkeys(pair["fault_terminal_id"] for pair in command["pairs"]))
     for k, place in enumerate(places, 1):
@@ -194,7 +196,12 @@ def _planes(model, command, operations):
         line = next((row for row in model["lines"] if row["id"] == d["element_id"]), None)
         if line is not None:
             data = resolve(model, "lines", line)
-            z = complex(data["r_ohm_per_km"], data["x_ohm_per_km"]) * data["length_km"]
+            if data.get("r_pu") is not None:  # imported lines have no length that means anything
+                level = next(t["nominal_kv"] for t in model["terminals"] if t["id"] == line["from"]["terminal"])
+                z = complex(data["r_pu"], data["x_pu"]) * level ** 2 / model["base_mva"]
+            else:
+                z = complex(data["r_ohm_per_km"], data["x_ohm_per_km"]) * data["length_km"]
+            z /= data.get("parallel", 1)
             series.append((f"Line {line['name']}", [0, z.real], [0, z.imag]))
         plane = chart(f"R-X diagram of {d['name']}", axis("Resistance", "ohm"), axis("Reactance", "ohm"), series) | {"equal": True}
         for o in operations:
