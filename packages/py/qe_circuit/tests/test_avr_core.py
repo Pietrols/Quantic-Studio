@@ -189,3 +189,65 @@ def test_every_word_is_either_an_instruction_or_refused():
     # Words without a meaning, counted from the opcode table of the manual for this processor.
     assert seen["mul"] == seen["add"] == 1024 and seen["ldi"] == 4096 and seen["movw"] == 256 and seen["sei"] == seen["cli"] == 1
     assert seen["ret"] == seen["reti"] == seen["sleep"] == seen["break"] == seen["wdr"] == seen["spm"] == seen["ijmp"] == seen["icall"] == 1
+
+
+EDGES = (0, 1, 2, 7, 8, 9, 15, 16, 17, 0x55, 0x7E, 0x7F, 0x80, 0x81, 0xAA, 0xEF, 0xF0, 0xF8, 0xFE, 0xFF)
+BEFORE = (0, 1, 2, 3, 0xFC, 0xFD, 0xFE, 0xFF)
+
+
+def by_the_rule(name, a, b, s):
+    """(result, flags) from whole numbers. Flags that an instruction leaves alone stay as they were: AVR Instruction Set Manual, section 5."""
+    c, h = s & 1, None
+    s8 = lambda v: (v ^ 128) - 128  # noqa: E731
+    kind, uses = {"add": ("+", 0), "adc": ("+", 1), "sub": ("-", 0), "subi": ("-", 0), "cp": ("-", 0), "cpi": ("-", 0), "sbc": ("-", 1), "sbci": ("-", 1), "cpc": ("-", 1), "neg": ("-", 0)}.get(name, ("", 0))
+    if kind:
+        sign = 1 if kind == "+" else -1
+        if name == "neg":
+            a, b = 0, a
+        whole, small, true = a + sign * (b + uses * c), a % 16 + sign * (b % 16 + uses * c), s8(a) + sign * (s8(b) + uses * c)
+        y, h, v, c = whole % 256, not 0 <= small < 16, not -128 <= true <= 127, not 0 <= whole < 256
+    elif name in ("inc", "dec"):
+        true = s8(a) + (1 if name == "inc" else -1)
+        y, v = true % 256, not -128 <= true <= 127
+    elif name in ("lsr", "asr", "ror"):
+        y, c = a // 2 + {"lsr": 0, "asr": a & 128, "ror": 128 * c}[name], a % 2
+        v = (y > 127) != bool(c)
+    else:
+        y, v = {"and": a & b, "andi": a & b, "or": a | b, "ori": a | b, "eor": a ^ b, "com": 255 - a}[name], False
+        c = 1 if name == "com" else c
+    n, z = y > 127, y == 0
+    if name in ("sbc", "sbci", "cpc"):
+        z = z and bool(s & 2)
+    h = bool(s & 32) if h is None else h
+    return a if name in ("cp", "cpi", "cpc") else y, s & 0xC0 | h << 5 | (n != v) << 4 | v << 3 | n << 2 | z << 1 | int(c)
+
+
+@pytest.mark.parametrize("name, word", [("add", 0x0F01), ("adc", 0x1F01), ("sub", 0x1B01), ("sbc", 0x0B01), ("cp", 0x1701), ("cpc", 0x0701), ("and", 0x2301), ("or", 0x2B01), ("eor", 0x2701),
+                                        ("subi", 0x5000), ("sbci", 0x4000), ("cpi", 0x3000), ("andi", 0x7000), ("ori", 0x6000),
+                                        ("com", 0x9500), ("neg", 0x9501), ("inc", 0x9503), ("dec", 0x950A), ("asr", 0x9505), ("lsr", 0x9506), ("ror", 0x9507)])
+def test_all_flags_after_all_flags(name, word):
+    """Every instruction that counts, at the edges of its numbers and from different flags before: the zero flag set and not, carry, half carry."""
+    constant, single = name in ("subi", "sbci", "cpi", "andi", "ori"), word >> 8 == 0x95
+    for b in (0,) if single else EDGES:
+        core = program(word | (b & 0xF0) << 4 | b & 15 if constant else word)
+        for a in EDGES:
+            for s in BEFORE:
+                core.pc, core.m[16], core.m[17], core.s = 0, a, b, s
+                core.one()
+                want = by_the_rule(name, a, b, s)
+                assert (core.m[16], core.s) == want, f"{name} {a:#x}, {b:#x} with flags {s:#04x}: {core.m[16]:#x} {core.s:#04x} instead of {want[0]:#x} {want[1]:#04x}"
+
+
+@pytest.mark.parametrize("word, sign", [(0x9601, 1), (0x96CF, 1), (0x9701, -1), (0x97CF, -1)])
+def test_flags_of_adding_to_a_pair(word, sign):
+    """adiw and sbiw on r25:r24, with 1 and with 63."""
+    k = word & 15 | word >> 2 & 48
+    core = program(word)
+    for a in (0, 1, 62, 63, 64, 255, 256, 0x7FC0, 0x7FC1, 0x7FFE, 0x7FFF, 0x8000, 0x8001, 0x803E, 0x803F, 0xFFC0, 0xFFC1, 0xFFFF):
+        for s in BEFORE:
+            core.pc, core.m[24], core.m[25], core.s = 0, a & 255, a >> 8, s
+            core.one()
+            whole, true = a + sign * k, (a ^ 0x8000) - 0x8000 + sign * k
+            y = whole % 65536
+            n, v = y > 0x7FFF, not -0x8000 <= true <= 0x7FFF
+            assert core.m[24] | core.m[25] << 8 == y and core.s == s & 0xE0 | (n != v) << 4 | v << 3 | n << 2 | (y == 0) << 1 | (not 0 <= whole < 65536), (a, s)

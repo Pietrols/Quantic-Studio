@@ -205,3 +205,18 @@ def test_an_address_made_from_a_register_has_both_bytes_whatever_lies_there(size
     assert look(0x70 + 28, 1, 0x93, 1, 0x70 + 28, 2, 0x93, 1) == [("memory", 0x08F1, 1), ("memory", 0x08F2, 1)]
     ((kind, value, n),) = look(0x70 + 24, 1, 0x9F)          # a value, not a place: the bytes of the variable count
     assert (kind, value & 0xFF, n) == ("value", 0x11, size)
+
+
+def test_pieces_of_a_variable_may_be_numbers():
+    """A byte that the compiler knows, next to one in a register: the number is no address, and what follows is no number."""
+    from qe_circuit.digital.avr import debugger, dwarf
+    machine = object.__new__(debugger.Machine)
+    machine.registers, machine.sp = [0] * 32, 0x08FF
+    look = lambda *text: dwarf.Debug._expression(None, bytes(text), type("E", (), {"unit": {"size": 4}}), machine, 2)  # noqa: E731
+    assert look(0x30, 0x9F, 0x93, 1, 0x50, 0x93, 1) == [("value", 0, 1), ("register", 0, 1)]
+    assert look(0x50, 0x93, 1, 0x35, 0x9F, 0x93, 1) == [("register", 0, 1), ("value", 5, 1)]
+    assert look(0x35, 0x9F, 0x93, 1, 0x0A, 0x00, 0x02, 0x93, 1) == [("value", 5, 1), ("memory", 0x200, 1)]
+    assert look(0x9E, 2, 0x34, 0x12) == [("value", 0x1234, 2)]                                     # the bytes stand in the expression itself
+    assert look(0x9E, 1, 0x34, 0x93, 1, 0x51, 0x93, 1) == [("value", 0x34, 1), ("register", 1, 1)]
+    ((_, value, _),) = look(0x09, 0xFE, 0x31, 0x25, 0x9F)                                         # -2 >> 1 without a sign, in 32 bits
+    assert value == 0x7FFFFFFF

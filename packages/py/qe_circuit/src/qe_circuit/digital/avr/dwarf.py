@@ -424,7 +424,7 @@ class Debug:
                 stack.append(stack.pop() + b.leb())
             elif op in (0x1A, 0x1C, 0x1E, 0x21, 0x22, 0x24, 0x25, 0x27):
                 y, x = stack.pop(), stack.pop()
-                stack.append({0x1A: x & y, 0x1C: x - y, 0x1E: x * y, 0x21: x | y, 0x22: x + y, 0x24: x << (y & 63), 0x25: x >> (y & 63), 0x27: x ^ y}[op])
+                stack.append({0x1A: x & y, 0x1C: x - y, 0x1E: x * y, 0x21: x | y, 0x22: x + y, 0x24: x << (y & 63), 0x25: (x & (1 << 8 * entry.unit["size"]) - 1) >> (y & 63), 0x27: x ^ y}[op])
             elif op == 0x20:
                 stack.append(~stack.pop())
             elif op == 0x1F:
@@ -433,15 +433,18 @@ class Debug:
                 stack.append(stack[-1])
             elif op == 0x9F:
                 done = True
+            elif op == 0x9E:
+                stack.append(int.from_bytes(b.take(b.leb()), "little"))
+                done = True
             elif op == 0x93:
                 n = b.leb()
                 if place:
                     out.append((place[0], place[1], n))
                 elif stack:
-                    out.append(("memory", stack.pop(), n))
+                    out.append(("value" if done else "memory", stack.pop(), n))
                 else:
                     raise Unknown("a part of it was removed by the compiler")
-                place = None
+                place, done = None, False
             else:
                 raise Unknown("its value is only known where the function was called" if op in (0xF3, 0xA3) else f"its place needs an operation ({op:#04x}) that is not known here")
         if out:

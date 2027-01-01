@@ -44,7 +44,7 @@ class Step:
 HSVNZC, SVNZC, SVNZ, ZC = 0x3F, 0x1F, 0x1E, 0x03
 ADD = "s = s & 0xC0 | ((a ^ b ^ x) & 16) << 1 | x >> 8 | (Z[y] ^ 24 if (a ^ y) & (b ^ y) & 128 else Z[y])"
 SUB = "s = s & 0xC0 | ((a ^ b ^ x) & 16) << 1 | x >> 8 & 1 | (Z[y] ^ 24 if (a ^ b) & (a ^ y) & 128 else Z[y])"
-SBC = "s = s & 0xC0 | ((a ^ b ^ x) & 16) << 1 | x >> 8 & 1 | ((Z[y] ^ 24 if (a ^ b) & (a ^ y) & 128 else Z[y]) if y else s & 2)"
+SBC = "s = s & 0xC0 | ((a ^ b ^ x) & 16) << 1 | x >> 8 & 1 | (Z[y] ^ 24 if (a ^ b) & (a ^ y) & 128 else Z[y]) & (s | 0xFD)"        # Z stays only if it was set
 LOGIC = "s = s & 0xE1 | Z[y]"
 SHIFT = "s = s & 0xE0 | a & 1 | Z[y] & 6 | (8 if (y >> 7 ^ a) & 1 else 0) | (a & 1) << 4"        # V = N xor C, so S = N xor V = C
 
