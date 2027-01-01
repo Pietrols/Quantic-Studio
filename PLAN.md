@@ -1904,6 +1904,35 @@ Acceptance:
 Learning note: `docs/learning/automation-project-model.md` stays valid; the additions are explained in `docs/contracts/automation-v1.md`.
 Change record: none
 
+### WP-5.16 Ladder diagram editor
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.49, WP-5.07, WP-5.09
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `tests/benchmarks/automation/**`, `docs/api/v1.md`, `docs/contracts/automation-v1.md`, `docs/specs/plc-ladder.md`, `docs/specs/plc-debugger.md`, `docs/specs/structured-text-1.0.md`, `docs/research/automation/capability-register.md`
+
+Programs, function blocks and functions can be drawn as ladder rungs, in the form of CC-25. Rungs are compiled to the same tree as Structured Text, so types, messages, blocks, studies, the debugger and restarts are the same for both languages and both can stand in one project. No contract changes: the capability profile keeps naming the text language, and the specification names which profile also takes rungs.
+
+1. Compiler from rungs to the native program: contacts, comparisons, series, parallel, blocks with named instances, four kinds of coils and calculations. Strict order: rungs from top to bottom, a rung from left to right, branches from top to bottom, outputs after the condition. Every message names the rung and the element.
+2. Duplicate outputs: a target of a normal or negated coil that another coil or calculation of the program also writes is a warning that names both places. The last one wins. A set and a reset coil belong together and give no warning.
+3. Editor with rows for rungs and no free positions: add, delete, move and copy rungs; add contacts, comparisons, blocks and coils at the selected place; put a branch around the selection; comments; names offered from the declared variables. All of it with the keyboard too. Undo as everywhere else. A rung that is not complete can be stored, and the check names what is missing.
+4. Power flow in the debugger: the elements that carry power at the position, with the values of their operands. Breakpoints stand on rungs, steps go from element to element.
+5. An example project with the same program in both languages, the report, the API and the command line.
+
+Acceptance:
+
+- Truth tables worked by hand for every element and for series, parallel, nested parallel and empty series; all combinations of the inputs run.
+- Seal-in, feedback through a coil of an earlier and of a later rung, one scan delay by order, edge blocks, timers and counters in a branch, two blocks in parallel branches, a block whose output an earlier branch reads.
+- Random rungs give the same as an independent evaluation written in the test, which does not use the compiler.
+- Duplicate outputs, and every wrong operand, target, block, port and argument, are named with rung and element. Damaged projects never raise an exception.
+- The same program in ladder and Structured Text gives equal signals for a motor starter, a tank and a timer sequence. Lossless conversion between the languages is not offered and not claimed.
+- Projects without ladder programs give the same results as before, value by value.
+- A browser journey builds the motor starter in ladder from an empty project with the keyboard, runs it, and sees the power flow in the debugger.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/ladder-diagrams.md`, explaining where the picture comes from, series and parallel as AND and OR, the order of execution, seal-in, why one coil should be written once, and how a rung becomes statements.
+Change record: none
+
 ---
 
 ## 16. Phase 4: solar plants
