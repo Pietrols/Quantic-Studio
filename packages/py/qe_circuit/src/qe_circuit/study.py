@@ -55,6 +55,9 @@ def transient(model, folder, *, progress=None, working_at=(), name="waveforms"):
     """Runs a signal model and writes `<name>.bin` and `<name>.json` into `folder`. Returns the result."""
     try:
         ir = compile_model(model)
+        if ir["parts"]:
+            from .circuit.studies import transient as circuit_transient
+            return circuit_transient(model, folder, progress=progress, name=name)
         engine = Engine(ir)
         labels = columns(ir)
         if not labels:
@@ -70,7 +73,10 @@ def transient(model, folder, *, progress=None, working_at=(), name="waveforms"):
         writer.append(t, [v for i in slots for v in (y[i].tolist() if isinstance(y[i], np.ndarray) else (y[i],))])
 
     diagnostics, status, run = [], "failed", None
-    writer = WaveformWriter(folder / name, labels)
+    try:
+        writer = WaveformWriter(folder / name, labels)
+    except FileExistsError as exc:
+        return failed(model, "transient", CircuitError("RESULT_EXISTS", f"{exc.filename} already holds a run; choose another folder or name", "study", "folder", "study"))
     try:
         run = Run(engine, ir["solver"], emit, progress)
         status, state = run.run()

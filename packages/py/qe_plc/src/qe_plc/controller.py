@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from types import SimpleNamespace
 
 from qe_core.validation import Diagnostic, Outcome
 
@@ -27,19 +28,19 @@ def _names(rows):
     return rows[0] if len(rows) == 1 else f"{', '.join(rows[:-1])} and {rows[-1]}"
 
 
-def _wire(model, resource, readers, writers, other_writers, tags, study):
+def _wire(model, resource, readers, writers, other_writers, tags, study, field="task_id", what="the task", advice="Run all tasks of the controller together instead"):
     """The motor starters whose coil a program of the task drives, or the reason why one cannot be part of the run."""
     found, drivers = [], {}
 
     def refuse(row, text):
-        return [], R._issue("NEEDS_RUNTIME", "task_id", f"Process {row['id']}: {text}. Tasks that work together come with a later package", study["id"])
+        return [], R._issue("NEEDS_RUNTIME", field, f"Process {row['id']}: {text}. {advice}", study["id"])
 
     for row in model["processes"]:
         wiring = row["wiring"]
         if not any(tag in readers or tag in writers for tag in wiring.values()):
             continue
         if wiring["coil"] not in writers:
-            return refuse(row, "the task is connected to it but does not drive its coil")
+            return refuse(row, f"{what} is connected to it but does not drive its coil")
         if wiring["coil"] in other_writers:
             return refuse(row, "another task writes its coil as well")
         for port in ("contactor_feedback", "overload_ok"):
@@ -82,26 +83,8 @@ def _unseen(events, period, total, labels, start, name):
     return found
 
 
-def prepare_task(model, study, builds) -> Outcome:
-    """The complete run of a task, or the reasons why it cannot run. The model is valid and is not changed."""
-    name = study["id"]
-
-    def refuse(code, field, message):
-        return Outcome(diagnostics=[R._issue(code, field, message, name)])
-
-    found = next(((c, r, t) for c in model["controllers"] for r in c["resources"] for t in r["tasks"] if t["id"] == study["task_id"]), None)
-    if found is None:
-        return refuse("MISSING_LINK", "task_id", "The task does not exist")
-    controller, resource, task = found
-    if task["kind"] != "cyclic":
-        return refuse("NEEDS_RUNTIME", "task_id", "Only a cyclic task can run. Event tasks come with a later package")
-    instances = [i for i in resource["program_instances"] if i["task_id"] == task["id"]]
-    if not instances:
-        return refuse("EMPTY_TASK", "task_id", f"No program runs in task {task['name']}")
-    total = -(-study["duration_ms"] // task["period_ms"])
-    if total * len(instances) > MAX_SCANS:
-        return refuse("RUN_LIMIT", "duration_ms", f"{total} scans of {len(instances)} program{'s' if len(instances) > 1 else ''} exceed the limit of {MAX_SCANS} program scans")
-
+def link_programs(model, controller, resource, instances, builds, name, field):
+    """The built programs of a run with their links to the tags, or an Outcome with the reasons why they cannot run together."""
     units, rows, warnings, errors = {u["id"]: u for u in model["program_units"]}, {t["id"]: t for t in resource["tags"]}, [], []
     documents, programs = {}, []
     readers, writers = defaultdict(list), defaultdict(list)  # tag -> numbers of the programs, in their order
@@ -131,7 +114,7 @@ def prepare_task(model, study, builds) -> Outcome:
             elif tag not in ports:
                 value = T.given(rows[tag]["initial"], kind, document["types"]) if "initial" in rows[tag] else T.start(kind, document["types"])
                 if value is None:
-                    return refuse("EVENT_VALUE", "task_id", f"The initial value of tag {rows[tag]['name']} does not fit {T.text(kind)}")
+                    return Outcome(diagnostics=[R._issue("EVENT_VALUE", field, f"The initial value of tag {rows[tag]['name']} does not fit {T.text(kind)}", name)])
                 ports[tag] = {"id": tag, "document": instance["unit_id"], "type": kind, "value": value}
             program["reads" if reads else "writes"].append([v["name"], tag])
             (readers if reads else writers)[tag].append(number)
@@ -140,6 +123,35 @@ def prepare_task(model, study, builds) -> Outcome:
         return Outcome(diagnostics=errors)
     # The tags first, in the order of the tag table; then what has no tag.
     signals = [(t, rows[t]["name"], "output" if t in writers else "input", ports[t]["type"], rows[t].get("unit")) for t in rows if t in ports] + signals
+    return SimpleNamespace(units=units, rows=rows, warnings=warnings, documents=documents, programs=programs, readers=readers, writers=writers,
+                           ports=ports, open_inputs=open_inputs, signals=signals)
+
+
+def prepare_task(model, study, builds) -> Outcome:
+    """The complete run of a task, or the reasons why it cannot run. The model is valid and is not changed."""
+    name = study["id"]
+
+    def refuse(code, field, message):
+        return Outcome(diagnostics=[R._issue(code, field, message, name)])
+
+    found = next(((c, r, t) for c in model["controllers"] for r in c["resources"] for t in r["tasks"] if t["id"] == study["task_id"]), None)
+    if found is None:
+        return refuse("MISSING_LINK", "task_id", "The task does not exist")
+    controller, resource, task = found
+    if task["kind"] != "cyclic":
+        return refuse("NEEDS_RUNTIME", "task_id", "Only a cyclic task can run alone. Run all tasks of the controller together to see an event task")
+    instances = [i for i in resource["program_instances"] if i["task_id"] == task["id"]]
+    if not instances:
+        return refuse("EMPTY_TASK", "task_id", f"No program runs in task {task['name']}")
+    total = -(-study["duration_ms"] // task["period_ms"])
+    if total * len(instances) > MAX_SCANS:
+        return refuse("RUN_LIMIT", "duration_ms", f"{total} scans of {len(instances)} program{'s' if len(instances) > 1 else ''} exceed the limit of {MAX_SCANS} program scans")
+
+    parts = link_programs(model, controller, resource, instances, builds, name, "task_id")
+    if isinstance(parts, Outcome):
+        return parts
+    units, rows, warnings, documents, programs = parts.units, parts.rows, parts.warnings, parts.documents, parts.programs
+    readers, writers, ports, open_inputs, signals, errors = parts.readers, parts.writers, parts.ports, parts.open_inputs, parts.signals, []
 
     others = {link["tag_id"] for i in resource["program_instances"] if i["task_id"] != task["id"] for link in i["connections"]
               if any(v["id"] == link["variable_id"] and v["section"] == "output" for v in units[i["unit_id"]]["variables"])}
@@ -150,7 +162,7 @@ def prepare_task(model, study, builds) -> Outcome:
             warnings.append(_warning("SEVERAL_WRITERS", "task_id", f"Tag {rows[tag]['name']} is written by {_names(who)}{' more than once' if len(who) < len(numbers) else ''}; in each scan the last one, {called[numbers[-1]]}, wins", name))
     for tag in rows:
         if tag in others and (tag in readers or tag in writers):
-            warnings.append(_warning("OTHER_WRITER", "task_id", f"A program of another task writes tag {rows[tag]['name']}. This run does not contain that program", name))
+            warnings.append(_warning("OTHER_WRITER", "task_id", f"A program of another task writes tag {rows[tag]['name']}. This run does not contain that program; run all tasks of the controller to see them together", name))
     processes, error = _wire(model, resource, readers, writers, others, rows, study)
     if error:
         return Outcome(diagnostics=[error])
