@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+import { open, status, stored, symbol } from "./helpers";
+
+const project = "power_plant_studies";
+const relay = (page: Page, name: string) => page.getByRole("button", { name: new RegExp(`^Relay ${name}`) });
+/** Pick the tool, click the element near one of its ends, fill the settings. */
+async function place(page: Page, element: string, side: string, settings: { name: string; amps: string; time: string; earth?: [string, string] }) {
+  await page.getByRole("complementary", { name: "Drawing tools" }).getByRole("button", { name: "Relay", exact: true }).click();
+  const symbolOf = symbol(page, element).locator(".hit"), box = (await symbolOf.boundingBox())!;
+  // The side follows from where the element is clicked: the upper end of these symbols is the side of the supply.
+  await page.mouse.click(box.x + box.width / 2, side === "lv" ? box.y + box.height - 2 : box.y + 2);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel(/^Side/)).toHaveValue(side);
+  await dialog.getByLabel(/^Name/).fill(settings.name);
+  await dialog.getByLabel(/^Curve/).first().selectOption("iec_standard_inverse");
+  await dialog.getByLabel(/^Setting \(A\)( \*)?$/).first().fill(settings.amps);
+  await dialog.getByLabel(/^Time setting/).first().fill(settings.time);
+  await dialog.getByLabel(/^Breaker/).fill("0.06");
+  if (settings.earth) {
+    await dialog.getByRole("checkbox", { name: /Earth element/ }).check();
+    await dialog.getByLabel("Setting (A), earth").fill(settings.earth[0]);
+    await dialog.getByLabel("Time setting, earth").fill(settings.earth[1]);
+  }
+  const margin = dialog.getByLabel(/^Needed margin/);
+  if (await margin.count()) await margin.fill("0.3");
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test("relays and a fault on the drawing: the wrong order is seen, corrected, and seen again", async ({ page }) => {
+  await open(page, project);
+  await place(page, "F1", "from", { name: "R F1", amps: "400", time: "0.2", earth: ["20", "0.1"] });
+  await place(page, "F2", "from", { name: "R F2", amps: "400", time: "0.2" });
+  await place(page, "T1", "lv", { name: "R T1", amps: "1400", time: "0.05" }); // the incomer is far too fast
+  await place(page, "T2", "lv", { name: "R T2", amps: "1400", time: "0.3" });
+
+  await page.getByRole("button", { name: "Fault", exact: true }).click();
+  await symbol(page, "mill").locator(".hit").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel(/^Position/)).toHaveCount(0); // a busbar has no position along it
+  await dialog.getByLabel(/^Name/).fill("Mill");
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(status(page)).toContainText("limits exceeded", { timeout: 30000 });
+  await expect(page.getByRole("tab", { name: "Single-line diagram" })).toHaveAttribute("aria-selected", "true"); // the answer is on the drawing
+  await expect(relay(page, "R T1")).toHaveAccessibleName(/trips 1st.*breaker open, not the nearest/);
+  await expect(page.locator(".legend")).toContainText("Mill: a relay farther away opens as well");
+
+  await relay(page, "R T1").dblclick();
+  await dialog.getByLabel(/^Time setting/).first().fill("0.4");
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(page.locator(".legend")).toContainText("Results are stale");
+  await expect(relay(page, "R T1")).toHaveAccessibleName("Relay R T1");
+  await page.getByRole("button", { name: "Fault Mill" }).dblclick();
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(status(page)).toContainText("limits met", { timeout: 30000 });
+  await expect(relay(page, "R F1")).toHaveAccessibleName(/trips 1st/);
+  await expect(relay(page, "R T1")).toHaveAccessibleName(/trips 2nd/);
+  await expect(page.locator(".legend")).toContainText("Mill: only the nearest relays open. Cleared after");
+
+  // The same answer in the tables, and the same relays in the study's own dialog.
+  await page.getByRole("tab", { name: "Results" }).click();
+  await expect(page.getByRole("table", { name: "Order of tripping" })).toContainText("R F1");
+  const saved = stored(project, "studies.json").commands.find((c: any) => c.study === "protection");
+  expect(saved.devices.map((d: any) => [d.name, d.element_id, d.side])).toEqual([["R F1", "F1", "from"], ["R F2", "F2", "from"], ["R T1", "T1", "lv"], ["R T2", "T2", "lv"]]);
+  expect(saved.devices[0].earth).toEqual({ curve: "iec_standard_inverse", pickup_a: 20, time_setting: 0.1, instantaneous_a: null });
+  expect(saved.faults).toMatchObject([{ element_id: "mill", position_percent: null, fault_type: "three_phase" }]);
+});
+
+test("a fault along a line, by keyboard and with two faults to choose from", async ({ page }) => {
+  await open(page, project);
+  await page.getByRole("button", { name: "Fault", exact: true }).click();
+  await symbol(page, "F1").focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^Name/).fill("Cable F1");
+  await dialog.getByLabel(/^Position/).fill("100");
+  await dialog.getByLabel(/^Position/).blur();
+  await expect(dialog.getByText("Below 100")).toBeVisible();
+  await dialog.getByLabel(/^Position/).fill("40");
+  await dialog.getByLabel(/^Fault type/).selectOption("phase_to_earth");
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(page.locator(".legend")).toContainText("Cable F1", { timeout: 30000 });
+  // The earth element of F1 acts at once. The far end is still fed over F2, where only the phase element is left to see the earth fault, seconds later.
+  await expect(relay(page, "R F1")).toHaveAccessibleName(/trips 1st after 0\.\d+ s/);
+  await expect(relay(page, "R F2")).toHaveAccessibleName(/trips 1st after 3\.\d+ s/);
+  await expect(page.locator(".legend")).toContainText("Cable F1: only the nearest relays open. Cleared after 3.");
+  await page.getByRole("button", { name: "Fault Mill" }).click();
+  await expect(page.locator(".legend")).toContainText("Mill: only the nearest relays open");
+});

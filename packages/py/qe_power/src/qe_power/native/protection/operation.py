@@ -1,0 +1,163 @@
+"""Which relay trips first, second and third for a fault (WP-3.64).
+
+    time = 0, every breaker closed
+    repeat
+        solve the network for the fault with the breakers that are open now
+        each relay adds  dt / t(I)  to its share, phase and earth element apart; below its setting the share falls to 0
+        next event = the first relay whose share reaches 1, or the first breaker that has finished opening
+    until nothing flows into the fault, or no relay acts
+
+A relay belongs to order 1 when it trips in this run, to order 2 when it trips after all of order 1 failed, and so on.
+"""
+
+from .anywhere import TINY, FaultPlace, active_rows, amperes
+from .curves import operating_time
+
+LONGEST = 1000.0  # seconds; a relay that needs longer does not protect anything
+ORDERS = 3
+SOURCES = ("external_grids", "synchronous_machines", "static_generators")
+JOINING = {"lines": ("from", "to"), "series_reactors": ("from", "to"), "switches": ("from", "to"), "transformers_2w": ("hv", "lv"), "transformers_3w": ("hv", "lv", "tv")}
+
+
+def _stages(device):
+    return [("phase", device)] + ([("earth", device["earth"])] if device.get("earth") else [])
+
+
+def run(place, devices, failed=frozenset()):
+    """({device id: (stage, relay time, opening time)}, clearing time or None). failed: relays that do nothing."""
+    share = {(d["id"], stage): 0.0 for d in devices for stage, _ in _stages(d)}
+    trips, opening, opened, now, cleared = {}, {}, frozenset(), 0.0, None
+    while True:
+        total, through, _ = place.at(opened)
+        flows = total > TINY
+        if not flows and cleared is None:
+            cleared = now
+        needed = {}
+        for d in devices if flows else ():
+            if d["id"] in trips or d["id"] in failed:
+                continue
+            phase, earth = amperes(through[d["element_id"], d["side"]]) if (d["element_id"], d["side"]) in through else (0.0, 0.0)
+            for stage, setting in _stages(d):
+                seconds = operating_time(setting, phase if stage == "phase" else earth)
+                if seconds is None:
+                    share[d["id"], stage] = 0.0
+                else:
+                    needed[d["id"], stage] = seconds
+        ahead = [((1 - share[key]) * seconds, key) for key, seconds in needed.items()]
+        wait = min([w for w, _ in ahead] + [t - now for t in opening.values()], default=None)
+        if wait is None or now + wait > LONGEST:
+            return trips, cleared
+        wait = max(wait, 0.0)
+        now += wait
+        for remaining, (name, stage) in sorted(ahead):
+            if remaining <= wait * (1 + 1e-12) and name not in trips:
+                device = next(d for d in devices if d["id"] == name)
+                trips[name] = stage, now, now + device["breaker_s"]
+                opening[name] = trips[name][2]
+            elif needed[name, stage] > 0:
+                share[name, stage] += wait / needed[name, stage]
+        done = [name for name, t in opening.items() if t <= now + 1e-12]
+        for name in done:
+            del opening[name]
+            device = next(d for d in devices if d["id"] == name)
+            opened |= {(device["element_id"], device["side"])}
+
+
+def nearest(place, devices):
+    """(relays that must open: the first ones on every way from the fault to a source, sources without any relay on the way).
+
+    First the zone around the fault is found: everything that no relay can separate from it. A relay at the edge of the zone must open
+    when a source stands behind it. A relay with the zone on both of its sides separates nothing, so opening it is never needed.
+    The relay at the other end of the same line or two-winding transformer does as well: it switches off
+    the same element and nothing else.
+    That one is often the right one, as a relay that looks into its line
+    does not see a fault at the busbar beside it.
+    """
+    place.at()  # tells which sources feed a fault at all
+    model, at = place.model, {}
+    for d in devices:  # several relays may trip the same breaker
+        at.setdefault((place.row(d["element_id"], d["side"])[1]["id"], d["side"]), set()).add(d["id"])
+    # The same selection as the calculation: nothing in other grids, and nothing that touches a terminal out of service.
+    joined, feeding, active = {}, {}, active_rows(model, place.grid_ids)
+    for kind, sides in JOINING.items():
+        for row in active[kind]:
+            if row.get("closed", True):
+                for side in sides:
+                    joined.setdefault(row[side]["terminal"], []).append((row["id"], side, [(s, row[s]["terminal"]) for s in sides if s != side]))
+    for kind in SOURCES:
+        for row in active[kind]:
+            if (kind, row["id"]) in place.feeding:
+                feeding.setdefault(row["bus"]["terminal"], []).append(row["id"])
+
+    def supplied(start, without):
+        """Does a source stand behind this terminal, without going back into the zone or through the same element?"""
+        seen, todo = zone | {start}, [start]
+        while todo:
+            terminal = todo.pop()
+            if feeding.get(terminal):
+                return True
+            for element, _, others in joined.get(terminal, ()):
+                for _, other in others:
+                    if other not in seen and element != without:
+                        seen.add(other)
+                        todo.append(other)
+        return False
+
+    first, edge, bare, zone, todo = set(), [], set(), {place.terminal}, [place.terminal]
+    while todo:
+        terminal = todo.pop()
+        for source in feeding.get(terminal, ()):
+            if (source, "bus") in at:
+                first |= at[source, "bus"]
+            else:
+                bare.add(source)
+        for element, side, others in joined.get(terminal, ()):
+            for far, other in others:
+                relay = at.get((element, side), set()) | at.get((element, far), set()) if len(others) == 1 else at.get((element, side)) or at.get((element, far))
+                if relay:
+                    edge.append((relay, element, other))
+                elif other not in zone:
+                    zone.add(other)
+                    todo.append(other)
+    for relay, element, other in edge:
+        if other not in zone and supplied(other, element):
+            first |= relay
+    return first, sorted(bare)
+
+
+def operate(model, command, fault, grid_ids):
+    """Everything the study says about one fault."""
+    place, devices = FaultPlace(model, command, fault, grid_ids), command["devices"]
+    total, through, _ = place.at()
+    found = {"fault": fault, "ka": total, "notes": place.notes, "through": through, "orders": [], "cleared": None, "margins": [], "alone": [], "bare": [], "live": False}
+    if total <= TINY:
+        return found | {"verdict": "no_current", "nearest": set()}
+    must, bare = nearest(place, devices)
+    failed = frozenset()
+    for order in range(ORDERS):
+        trips, cleared = run(place, devices, failed)
+        fresh = {name: trip for name, trip in trips.items() if name not in failed}
+        if order == 0:
+            found["cleared"] = cleared
+            end = frozenset((d["element_id"], d["side"]) for d in devices if d["id"] in trips)
+            found["live"] = cleared is not None and place.at(end)[2]
+        if not fresh:
+            break
+        found["orders"].append(fresh)
+        failed |= set(fresh)
+    first = found["orders"][0] if found["orders"] else {}
+    for name, (_, seconds, _) in first.items():
+        trips, cleared = run(place, devices, frozenset({name}))
+        behind = {n: t for n, t in trips.items() if n not in first and n not in must}  # only these switch off more than needed
+        if cleared is None and found["cleared"] is not None:
+            found["alone"].append(name)
+        if behind:
+            follower = min(behind, key=lambda n: behind[n][1])
+            found["margins"].append((name, follower, behind[follower][1] - seconds))
+    if found["cleared"] is None:
+        verdict = "not_cleared"
+    elif set(first) - must:
+        verdict = "not_selective"
+    else:
+        verdict = "margin_short" if any(m < command["margin_s"] * (1 - 1e-9) for _, _, m in found["margins"]) else "selective"
+    return found | {"verdict": verdict, "nearest": must, "bare": bare}

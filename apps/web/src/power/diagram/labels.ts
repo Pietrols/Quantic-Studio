@@ -109,6 +109,12 @@ export const besideSymbol = (s: Point) => (w: number, h: number): Point[] => [
   ...[0.5, -0.5].flatMap((d) => [{ x: s.x - 18 - w, y: s.y - h / 2 + d * h }, { x: s.x + 18, y: s.y - h / 2 + d * h }]),
   { x: s.x - w / 2, y: s.y + 26 }, { x: s.x - w / 2, y: s.y - 26 - h }, { x: s.x + 6, y: s.y + 26 }, { x: s.x - 6 - w, y: s.y + 26 },
 ];
+/** Beside a relay or a fault mark, close to it on every side. */
+export const besideMark = (s: Point) => (w: number, h: number): Point[] => [
+  { x: s.x + 13, y: s.y - h / 2 }, { x: s.x - 13 - w, y: s.y - h / 2 },
+  ...[0.4, -0.4].flatMap((d) => [{ x: s.x + 13, y: s.y - h / 2 + d * h }, { x: s.x - 13 - w, y: s.y - h / 2 + d * h }]),
+  { x: s.x + 6, y: s.y + 13 }, { x: s.x + 6, y: s.y - 13 - h }, { x: s.x - 6 - w, y: s.y + 13 }, { x: s.x - 6 - w, y: s.y - 13 - h },
+];
 /** Beside a busbar: its ends first, then above and below it. */
 export const besideBar = (s: Point, half: number, side: "left" | "right") => (w: number, h: number): Point[] => {
   const left = { x: s.x - half - 5 - w, y: s.y - h / 2 }, right = { x: s.x + half + 5, y: s.y - h / 2 };

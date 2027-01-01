@@ -3,7 +3,9 @@ import { CLASSES, classOf, find, terminalsOf } from "../model";
 import { bench, useBench } from "../store";
 import { boxLines, format, usePreferences } from "../preferences";
 import { barsOf, boundsOf, reach, routesOf, snap, type Diagram as Drawing, type Point, type Sym } from "./layout";
-import { around, besideBar, besideSymbol, besideWire, factorOf, folded, legible, LINE, PAD, place, type Ask, type Part, type Rect } from "./labels";
+import { around, besideBar, besideMark, besideSymbol, besideWire, factorOf, folded, legible, LINE, PAD, place, type Ask, type Part, type Rect } from "./labels";
+import { newFault, newRelay, protection, takesRelay } from "../plant/PartDialog";
+import { faultMarks, good, ordinal, RADIUS, relayMarks, sideAt, VERDICTS, type Fault, type Operation, type Relay, type Trip } from "../plant/relays";
 import { SYMBOLS } from "./symbols";
 
 type Drag = { kind: "move"; start: Point; dx: number; dy: number } | { kind: "box"; start: Point; end: Point } | { kind: "pan"; start: Point; view: Box } | { kind: "resize"; sym: Sym; half: number } | null;
@@ -74,6 +76,13 @@ export function Diagram() {
   const byTerminal = useMemo(() => new Map<string, any>(results?.terminals.map((t: any) => [t.terminal_id, t])), [results]);
   const byBranch = useMemo(() => new Map<string, any>(results?.branches.map((b: any) => [b.element_id, b])), [results]);
   const bySource = useMemo(() => new Map<string, any>(results?.sources.map((s: any) => [s.node_id, s])), [results]);
+  // The relays and faults of the protection study. The order of tripping is shown as long as it belongs to what is drawn.
+  const guard = bench.command("protection") as { id: string; devices: Relay[]; faults?: Fault[] } | undefined;
+  // A study case may hold several protection commands, and their relays may have the same ids. A result counts only for its own command.
+  const foreign = !stale && !!shown?.result?.relay_operations && shown.envelope.command_id !== guard?.id;
+  const operations: Operation[] = (!stale && !foreign && shown?.result?.relay_operations) || [], operation = operations.find((o) => o.fault_id === state.faultId) ?? operations[0];
+  const relays = useMemo(() => relayMarks(guard?.devices ?? [], symbols, routes), [guard, symbols, routes]), marks = useMemo(() => faultMarks(guard?.faults ?? [], symbols, routes), [guard, symbols, routes]);
+  const trips = useMemo(() => new Map<string, Trip>(operation?.trips.map((t) => [t.device_id, t])), [operation]);
   const exceeded = useMemo(() => new Set<string>(results?.violations.map((v: any) => v.element_id)), [results]);
 
   const down = (e: PointerEvent, sym?: Sym) => {
@@ -92,6 +101,14 @@ export function Diagram() {
   const capture = (e: PointerEvent) => svg.current?.setPointerCapture?.(e.pointerId);
   /** Pick a tool, then click one terminal per side; the dialog opens for the data. */
   const draw = (at: Point, sym?: Sym) => {
+    if (tool === "relay" || tool === "fault") {
+      const fits = sym && (tool === "relay" ? takesRelay(sym.symbol) : ["terminals", "lines"].includes(sym.symbol));
+      if (!fits) { bench.say("warning", tool === "relay" ? "Relay: click a line, transformer, switch or source" : "Fault: click a busbar or a line"); return; }
+      if (tool === "fault" && !protection().devices.length) { bench.say("warning", "Fault: place at least one relay first"); return; }
+      const part = tool === "relay" ? newRelay(sym.element_id, sideAt(at, routes.get(sym.id) ?? [])) : newFault(sym.element_id, sym.symbol === "lines");
+      bench.set({ tool: null, picked: [], dialog: { kind: "plant", study: "protection", part } });
+      return;
+    }
     const { sides, short } = classOf(tool!);
     if (!sides.length) { bench.begin(tool!, [], { x: snap(at.x), y: snap(at.y) }); return; }
     if (sym?.symbol !== "terminals") { bench.say("warning", `${short}: click a terminal for side ${sides[picked.length]}`); return; }
@@ -123,8 +140,13 @@ export function Diagram() {
   };
   /** Pointer capture sends the double click to the drawing itself, so look up what lies under it. */
   const open = (e: React.MouseEvent) => {
-    const id = !tool && document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-element]")?.getAttribute("data-element");
+    const node = tool ? null : document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-element], [data-mark]"), id = node?.getAttribute("data-element");
     if (id) bench.edit(id);
+    else if (node) editMark(node.getAttribute("data-mark")!);
+  };
+  const editMark = (name: string) => {
+    const kind = name.startsWith("relay:") ? "relay" as const : "fault" as const, row = ((kind === "relay" ? guard?.devices : guard?.faults) as { id: string }[] | undefined)?.find((x) => x.id === name.slice(6));
+    if (row) bench.set({ dialog: { kind: "plant", study: "protection", part: { kind, row, isNew: false } } });
   };
   const key = (e: React.KeyboardEvent, sym: Sym) => {
     const step = { ArrowUp: [0, -10], ArrowDown: [0, 10], ArrowLeft: [-10, 0], ArrowRight: [10, 0] }[e.key];
@@ -177,12 +199,22 @@ export function Diagram() {
           if (source && "control" in row && row.control !== "pq") values(wire.side, 3 + important, [`P ${format(source.p_mw, preferences.decimals)} MW`, `Q ${format(source.q_mvar, preferences.decimals)} Mvar`], besideSymbol(sym));
         }
       }
+      for (const [number, { row, at }] of relays.entries()) {
+        const owner = `relay:${row.id}`, trip = trips.get(row.id), when = trip && `${ordinal(trip.order)} ${format(trip.relay_s, 3)} s`;
+        solid.push({ owner, x: at.x - RADIUS, y: at.y - RADIUS, w: 2 * RADIUS, h: 2 * RADIUS });
+        if (readable) asks.push({ id: `v:${owner}:${number}`, owner, rank: trip ? 0.5 + trip.order / 10 : 3, variants: when ? [[row.name, when], [when]] : [[row.name]], places: besideMark(at), glyph: 6.1, named: when && `${row.name}: ${when}` });
+      }
+      for (const [number, { row, at }] of marks.entries()) {
+        const owner = `fault:${row.id}`, result = operations.find((o) => o.fault_id === row.id);
+        solid.push({ owner, x: at.x - 8, y: at.y - 14, w: 16, h: 28 });
+        if (readable) asks.push({ id: `v:${owner}:${number}`, owner, rank: 0.4, variants: result?.fault_ka ? [[row.name, `${format(result.fault_ka, 3)} kA`], [row.name]] : [[row.name]], places: besideMark(at), glyph: 6.1, named: row.name });
+      }
       return place(asks, solid, [...routes].flatMap(([owner, wires]) => wires.map((w) => ({ owner, points: w.points }))), k, boundsOf(diagram, k));
     };
     // Choosing an element only moves labels when some are hidden: then its own values come first.
     const plain = all([]);
     return plain.hidden.length && selection.length ? all(selection) : plain;
-  }, [rows, routes, k, readable, selection, results, faults, into, preferences]);
+  }, [rows, routes, k, readable, selection, results, faults, into, preferences, relays, marks, trips, operations.length]);
   const drawn = useMemo(() => rows.map(({ sym, kind, row, out, isOpen, dead, over, half: wide }) => {
     const info = classOf(kind), wires = routes.get(sym.id)!, name = labels.placed.get(`n:${sym.id}`)!;
     const classes = ["symbol", selection.includes(row.id) && "selected", out && "out", dead && "dead", over && "exceeded", picked.includes(row.id) && "picked"].filter(Boolean).join(" ");
@@ -208,20 +240,32 @@ export function Diagram() {
   const boxes = useMemo(() => [...labels.placed.values()].filter((l) => l.id.startsWith("v:")).map((l) => <g key={l.id} className={stale ? "result stale" : "result"} transform={`translate(${l.x} ${l.y})`}>
     <rect width={l.w} height={l.h} />{l.lines.map((line, n) => <text key={n} x={PAD * l.k} y={(n + 0.85) * LINE * l.k} style={{ fontSize: 10 * l.k }}>{line}</text>)}
   </g>), [labels, stale]);
-  const over = !stale && rows.some((r) => r.over), unsupplied = rows.some((r) => r.dead), any = !!results || faults.size > 0;
+  const protect = <>
+    {relays.map(({ row, at }) => { const trip = trips.get(row.id), first = trip?.order === 1; return <g key={row.id} className={`relay${trip ? " trips" : ""}${first ? " first" : ""}${first && !trip.nearest ? " wrong" : ""}`} data-mark={`relay:${row.id}`} tabIndex={0} role="button"
+      aria-label={`Relay ${row.name}${trip ? `, trips ${ordinal(trip.order)} after ${format(trip.relay_s, 3)} s${first ? ", breaker open" : ""}${first && !trip.nearest ? ", not the nearest" : ""}` : operation ? ", does not trip" : ""}`}
+      transform={`translate(${at.x} ${at.y})`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); editMark(`relay:${row.id}`); } }}>
+      <title>{row.name}. Double-click to change it</title><circle r={RADIUS} />{first ? <path d="M-5-5L5 5M5-5L-5 5" /> : trip ? <text y="3.5" textAnchor="middle">{trip.order}</text> : <path d="M-3-4V4M1-3.5L4.5 0L1 3.5" />}</g>; })}
+    {marks.map(({ row, at }) => <g key={row.id} className={`fault${row.id === operation?.fault_id ? " shown" : ""}`} data-mark={`fault:${row.id}`} tabIndex={0} role="button" aria-pressed={row.id === operation?.fault_id} aria-label={`Fault ${row.name}`}
+      transform={`translate(${at.x} ${at.y})`} onPointerDown={(e) => { e.stopPropagation(); bench.set({ faultId: row.id }); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); editMark(`fault:${row.id}`); } else if (e.key === " ") { e.preventDefault(); bench.set({ faultId: row.id }); } }}>
+      <title>{row.name}. Click to see its order of tripping, double-click to change it</title><rect className="hit" x="-10" y="-16" width="20" height="32" /><path d="M5-15L-7 2H3L-4 15" /></g>)}
+  </>;
+  const over = !stale && rows.some((r) => r.over), unsupplied = rows.some((r) => r.dead), any = !!results || faults.size > 0 || !!operation || foreign || (stale && !!shown?.result?.relay_operations);
   return (
     <div className={`canvas${tool ? " drawing" : ""}`}>
       <svg ref={svg} role="group" aria-label={`Diagram ${diagram.name}`} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onDoubleClick={open}>
-        {drawn.map((d) => d.wires)}{drawn.map((d) => d.body)}{boxes}
+        {drawn.map((d) => d.wires)}{drawn.map((d) => d.body)}{protect}{boxes}
         {drag?.kind === "box" && <rect className="marquee" x={Math.min(drag.start.x, drag.end.x)} y={Math.min(drag.start.y, drag.end.y)} width={Math.abs(drag.end.x - drag.start.x)} height={Math.abs(drag.end.y - drag.start.y)} />}
       </svg>
       <div className="canvas-tools">
         <button onClick={() => zoom(1 / 1.25)} aria-label="Zoom in">+</button><button onClick={() => zoom(1.25)} aria-label="Zoom out">-</button>
         <button onClick={() => { show(fit(diagram, size)); untouched.current = true; }}>Fit</button>
       </div>
-      {tool && <p className="hint" role="status">{classOf(tool).sides.length ? `${classOf(tool).short}: click the terminal for side ${classOf(tool).sides[picked.length]}` : "Click where the busbar goes"}. Esc stops.</p>}
+      {(tool === "relay" || tool === "fault") && <p className="hint" role="status">{tool === "relay" ? "Relay: click a line, transformer, switch or source, near the end where it measures" : "Fault: click a busbar or a line"}. Esc stops.</p>}
+      {tool && tool !== "relay" && tool !== "fault" && <p className="hint" role="status">{classOf(tool).sides.length ? `${classOf(tool).short}: click the terminal for side ${classOf(tool).sides[picked.length]}` : "Click where the busbar goes"}. Esc stops.</p>}
       {!diagram.symbols.length && !tool && <p className="empty">This diagram is empty. Pick <b>Terminal</b> on the right to draw the first busbar{bench.missing.length ? ", or use Edit, Draw missing elements" : ""}.</p>}
-      {any && (stale || over || unsupplied || !readable || labels.hidden.length > 0) && <p className="legend">
+      {any && (!!operation || foreign || stale || over || unsupplied || !readable || labels.hidden.length > 0) && <p className="legend">
+        {foreign && <span className="mark-exceeded">The result belongs to the protection study {shown!.envelope.command_id}, the relays drawn here to {guard?.id ?? "no study of this case"}</span>}
+        {operation && <span className={good(operation) ? "" : "mark-exceeded"}><b>{operation.name}:</b> {VERDICTS[operation.verdict]}{operation.cleared_s !== null && `. Cleared after ${format(operation.cleared_s, 3)} s`}</span>}{operations.length > 1 && <span>Click another fault to see its order</span>}
         {stale && <span>Results are stale: the inputs changed after this run</span>}{over && <span><span className="mark-exceeded">! thick</span> limit exceeded</span>}{unsupplied && <span><span className="mark-dead">- - -</span> no supply</span>}
         {(!readable || labels.hidden.length > 0) && <span>Zoom in to see {readable ? "all values" : "the values"}</span>}</p>}
     </div>
