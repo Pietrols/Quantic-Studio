@@ -218,7 +218,8 @@ class Mixed(Transient):
         logic.read(read)
         changed = False
         for part in s.givers:
-            level = part.node.driven if part.node is not None else "Z"
+            # A pin must not drive what it reads from the circuit itself. A signal takes the level as all others see it, also one that came from a pin.
+            level = "Z" if part.node is None else part.node.driven if part.modes else part.node.value
             if level != part.given:
                 part.drive(level, s.time)
                 changed = True

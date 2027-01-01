@@ -130,5 +130,16 @@ def test_no_damage_to_a_model_with_logic_and_circuit_ends_in_an_exception(tmp_pa
 def test_a_signal_exactly_at_the_threshold_is_not_above_it(value, level):
     """Without hysteresis there is nothing between the levels, so the level is known from the first instant."""
     m = model([part("s", "constant", value=value), part("a", "signal_to_logic"), part("c", "logic_to_signal"), part("k", "gain", gain=1), V(dc=1), part("R", "resistor", resistance=1)], ["V.p R.p", "V.n R.n g.t"], digital=["a.d c.d"], lines=[("s", "a.in"), ("c", "k")], record="k.out", stop_s=1e-3)
-    _, (y,), _ = run_mixed(m)
-    assert set(y.tolist()) == {float(level)}
+    t, (y,), _ = run_mixed(m)
+    assert set(y[t > 0].tolist()) == {float(level)} and y[t == 0][-1] == level
+
+
+def test_a_level_read_from_the_circuit_reaches_a_signal_without_a_gate_between():
+    """A sine at a pin that only reads, and the signal of its level: 1 from the upper threshold to the lower one."""
+    m = model([V(dc=2.5, shape="sine", amplitude=2.5, frequency=50), pin("P"), part("c", "logic_to_signal", high=3), part("k", "gain", gain=1)],
+              ["V.p P.p", "V.n P.n g.t"], digital=["P.d c.d"], lines=[("c", "k")], record="V.v k.out", stop_s=0.04)
+    t, (v, y), _ = run_mixed(m)
+    late = t > 0.005
+    assert (y[late & (v > HIGH + 1e-6)] == 3).all() and (y[late & (v < LOW - 1e-6)] == 0).all()
+    w, down, up = 100 * math.pi, math.asin(0.4), math.asin(0.2)              # 1.5 V on the way down, 3 V on the way up
+    assert flips(t[late], y[late]) == pytest.approx([(math.pi + down) / w, (2 * math.pi + up) / w, (3 * math.pi + down) / w], abs=1e-7)
