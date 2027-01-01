@@ -212,3 +212,83 @@ def test_the_model_and_the_study_are_not_changed():
     before = copy.deepcopy((m, row))
     R.run_study(m, row)
     assert (m, row) == before
+
+
+# against a simulation in steps of one millisecond ------------------------------------------------
+def walk(sizes, events, holds, restarts, until):
+    """Tasks (period, priority, cost) with the program `N := N + X; Out := N + Y`, Y being the Out of the task before, written without looking at the engine.
+    Returns the tags {name: value} at the end of each millisecond. `holds` are (tag, value, from, until)."""
+    count = len(sizes)
+    outside, written = {f"X{k}": 0 for k in range(count)}, {f"O{k}": 0 for k in range(count)}
+    memory, ready, begin, asleep, stuck, seen = [0] * count, [], 0, None, {}, []
+
+    def tag(name):
+        return held[name] if name in held else stuck.get(name, written[name]) if name in written else outside[name]
+    held = {}
+    for now in range(until):
+        for job in [j for j in ready if j["left"] == 0]:
+            ready.remove(job)
+            name = f"O{job['task']}"
+            written[name] = job["out"]
+            if name not in held:
+                stuck.pop(name, None)
+        for start, length in restarts:
+            if start == now:
+                memory, ready, asleep = [0] * count, [], now + length
+                for name in written:
+                    written[name] = 0
+                    if name not in held:
+                        stuck.pop(name, None)
+        for at, name, value in events:
+            if at == now:
+                outside[name] = value
+        active = {name: value for name, value, a, b in holds if a <= now < b}
+        for name in held:
+            if name not in active and name in written:
+                stuck[name] = held[name]  # keeps the value until the program writes again
+        held = active
+        if asleep is not None and now < asleep:
+            seen.append({n: tag(n) for n in [*outside, *written]})
+            continue
+        if asleep is not None:
+            begin, asleep = now, None
+        for k, (period, _, cost) in enumerate(sizes):
+            if (now - begin) % period == 0 and not any(j["task"] == k for j in ready):
+                ready.append({"task": k, "release": now, "left": cost, "out": None})
+        seen.append({n: tag(n) for n in [*outside, *written]})
+        if ready:
+            job = min(ready, key=lambda j: (sizes[j["task"]][1], j["release"], j["task"]))
+            if job["out"] is None:
+                k = job["task"]
+                memory[k] += tag(f"X{k}")
+                job["out"] = memory[k] + tag(f"O{(k - 1) % count}")
+            job["left"] -= 1
+    return seen
+
+
+def test_random_overrides_agree_with_a_simulation_in_steps_of_time():
+    chance = random.Random(5150)
+    for _ in range(150):
+        until, sizes = chance.randint(40, 160), [(chance.randint(3, 30), chance.randint(0, 3), chance.randint(1, 9)) for _ in range(chance.randint(1, 3))]
+        names, tags = [f"T{k}" for k in range(len(sizes))], [f"{p}{k}" for k in range(len(sizes)) for p in "XO"]
+        units = [program(n, "N := N + X; Out := N + Y;", In_X="DINT", In_Y="DINT", Out_Out="DINT", N="DINT") for n in names]
+        links = {f"{n}/{port}": tag for k, n in enumerate(names) for port, tag in (("X", f"X{k}"), ("Y", f"O{(k - 1) % len(names)}"), ("Out", f"O{k}"))}
+        m = cpu({n: (period, priority, [n]) for n, (period, priority, _) in zip(names, sizes)}, units, dict.fromkeys(tags, "DINT"), links)
+        events = sorted((chance.randrange(until), f"X{chance.randrange(len(sizes))}", chance.randint(-3, 9)) for _ in range(chance.randint(0, 8)))
+        holds = []
+        for tag in tags:
+            at = chance.randrange(until)
+            while at < until - 1 and chance.random() < 0.7:
+                end = at + chance.randint(1, 50)
+                holds.append((tag, chance.randint(-99, 99), at, end))
+                at = end + chance.choice((0, 0, chance.randint(1, 20)))
+        restarts, free = [], 1
+        while free < until and chance.random() < 0.4:
+            restarts.append((chance.randint(free, until - 1), chance.choice((0, chance.randint(1, 20)))))
+            free = restarts[-1][0] + restarts[-1][1] + 1
+        row = {**ask(until, {n: s[2] for n, s in zip(names, sizes)}, [event(t, f"t-{tag}", v) for t, tag, v in events]), "overrides": [hold(f"t-{tag}", v, a, b) for tag, v, a, b in holds],
+               "restarts": [{"time_ms": t, "mode": "cold", "off_ms": length} for t, length in restarts]}
+        _, seen, _, _ = go(m, row)
+        for now, expected in enumerate(walk(sizes, events, holds, restarts, until)):
+            found = {tag: next(v for t, v in reversed(seen[tag]) if t <= now) for tag in tags}
+            assert found == expected, (now, sizes, events, holds, restarts)
