@@ -29,6 +29,8 @@ class Part(Element):
     internal: tuple = ()       # further nodes inside the part
     conducts: tuple = ()       # pairs of terminals that carry a direct current
     fixes: tuple = ()          # pairs whose voltage is given in direct current: a ring of these has no solution or too many
+    wires: tuple = ()          # pairs that are one point for the circuit: no voltage at any current, as in an ideal meter
+    source_of: tuple = ()      # pairs that hold a voltage whatever the current: a source, steered or not
     follows: tuple = ()        # pairs whose voltage another reading of the circuit gives: only the numbers say whether a ring has a solution
     equation = ""
     modes = None               # parts with modes (switches) are in switches.py
@@ -299,6 +301,7 @@ class Source(TwoTerminal):
 @register
 class VoltageSource(Source):
     type, title, equation = "voltage_source", "Voltage source", "v = E(t)"
+    source_of = (("p", "n"),)
     P = source_fields("volt")
     branches = ("i",)
     conducts = fixes = (("p", "n"),)
@@ -330,6 +333,7 @@ class CurrentSource(Source):
 @register
 class Ammeter(TwoTerminal):
     type, title, equation = "ammeter", "Ammeter", "v = 0, i is read"
+    wires = (("p", "n"),)
     P = {}
     branches = ("i",)
     conducts = fixes = (("p", "n"),)
@@ -361,6 +365,7 @@ class Controlled(Part):
 @register
 class VoltageControlledVoltage(Controlled):
     type, title, equation = "vcvs", "Voltage source controlled by a voltage", "v(p, n) = gain v(cp, cn)"
+    source_of = (("p", "n"),)
     P = {"gain": P()}
     branches = ("i",)
     conducts = follows = (("p", "n"),)
@@ -389,6 +394,7 @@ class VoltageControlledCurrent(Controlled):
 @register
 class CurrentControlledVoltage(Controlled):
     type, title, equation = "ccvs", "Voltage source controlled by a current", "v(p, n) = r i(cp to cn), v(cp, cn) = 0"
+    wires, source_of = (("cp", "cn"),), (("p", "n"),)
     P = {"transresistance": P(unit="ohm")}
     branches = ("i", "control")
     conducts = (("p", "n"), ("cp", "cn"))
@@ -406,6 +412,7 @@ class CurrentControlledVoltage(Controlled):
 @register
 class CurrentControlledCurrent(Controlled):
     type, title, equation = "cccs", "Current source controlled by a current", "i from p to n = gain i(cp to cn), v(cp, cn) = 0"
+    wires = (("cp", "cn"),)
     P = {"gain": P()}
     branches = ("control",)
     conducts = fixes = (("cp", "cn"),)

@@ -34,6 +34,7 @@ class VoltageSensor(Sensor):
 @register
 class CurrentSensor(Sensor):
     type, title, equation = "current_sensor", "Current sensor", "out = i from p to n, v = 0"
+    wires = (("p", "n"),)
     terminals = {"p": "electrical", "n": "electrical"}
     P = {}
     branches = ("i",)
@@ -60,6 +61,9 @@ class SpeedSensor(Sensor):
         m.g("out", "out", 1.0)
         m.g("out", "shaft", -1.0)
 
+    def current(self, now):
+        return 0.0
+
 
 @register
 class AngleSensor(Sensor):
@@ -70,6 +74,9 @@ class AngleSensor(Sensor):
     def sense(self, m):
         m.c("out", "out", 1.0)
         m.g("out", "shaft", -1.0)
+
+    def current(self, now):
+        return 0.0
 
     def begin(self):
         return {"out": self.p["initial"]}
@@ -83,6 +90,7 @@ class AngleSensor(Sensor):
 @register
 class ControlledVoltage(TwoTerminal):
     type, title, equation = "controlled_voltage", "Voltage source that follows a signal", "v(p, n) = u"
+    source_of = (("p", "n"),)
     P = {}
     inputs = ("u",)
     branches = ("i",)
@@ -126,6 +134,9 @@ class ControlledTorque(Part):
 
     def sense(self, m):
         pass
+
+    def current(self, now):
+        return -now.x("u")                 # into the part, as for every other
 
 
 @register

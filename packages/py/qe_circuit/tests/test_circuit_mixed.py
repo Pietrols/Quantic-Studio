@@ -215,6 +215,37 @@ def test_faults_of_switches_are_named():
     assert studies.operating_point(wrong)["diagnostics"][0]["code"] == "SWITCHED_MODEL"
 
 
+@pytest.mark.parametrize("meter", [[], [("ammeter", "p", "n", {})], [("current_sensor", "p", "n", {})], [("current_sensor", "n", "p", {})], [("ccvs", "cp", "cn", {"transresistance": 1})], [("cccs", "cp", "cn", {"gain": 1})],
+                                   [("ammeter", "p", "n", {}), ("current_sensor", "p", "n", {})]])
+@pytest.mark.parametrize("source", ["voltage_source", "controlled_voltage", "vcvs", "ccvs"])
+def test_shoot_through_is_found_behind_every_meter_and_source(meter, source):
+    """Whatever measures the current of a bridge has no voltage of its own, so it does not hide that both switches short the supply."""
+    parts, nodes, line = [part("one", "constant", value=1), part("S1", "ideal_switch"), part("S2", "ideal_switch"), R("R", 1), G], ["S1.n S2.p R.p"], [("one", "S1.gate S2.gate")]
+    if source == "voltage_source":
+        parts.append(part("E", source, dc=100))
+    elif source == "controlled_voltage":
+        parts += [part("E", source), part("u", "constant", value=100)]
+        line.append(("u", "E.u"))
+    elif source == "vcvs":
+        parts += [part("E", source, gain=100), part("c", "voltage_source", dc=1)]
+        nodes.append("c.p E.cp")
+    else:
+        parts += [part("E", source, transresistance=100), part("c", "current_source", dc=1)]
+        nodes.append("c.n E.cp")
+    low = "E.n S2.n R.n g.t" + (" c.n E.cn" if source == "vcvs" else " c.p E.cn" if source == "ccvs" else "")
+    here = "E.p"
+    for k, (kind, a, b, fields) in enumerate(meter):
+        parts.append(part(f"M{k}", kind, **fields))
+        nodes.append(f"{here} M{k}.{a}")
+        here = f"M{k}.{b}"
+        if kind in ("ccvs", "cccs"):                  # its output feeds a resistor
+            parts.append(R(f"RM{k}", 1))
+            nodes.append(f"M{k}.p RM{k}.p")
+            low += f" M{k}.n RM{k}.n"
+    d = fault(mixed(parts, line, [*nodes, f"{here} S1.p", low]), code="SHORTED_SOURCE")
+    assert " s S1, S2 are" in d["message"] and d["element_ref"]["element_id"] == "main/E"
+
+
 def test_transistor_with_its_diode_carries_both_directions():
     """An LC swing through a transistor that is off after its first half: the way back goes through the diode, then all rests."""
     m = mixed([part("p", "step", time=1e-4, before=1, after=0), C("C", 1e-6, initial=10), part("Q", "transistor_switch"), L("L", 1e-3), G], [("p", "Q.gate")], ["C.p Q.p", "Q.n L.p", "C.n L.n g.t"], "C.v L.i", stop_s=4e-4, relative_tolerance=1e-6)

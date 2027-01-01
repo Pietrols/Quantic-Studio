@@ -195,7 +195,7 @@ class Mixed(Transient):
             self._shorted(*ring[:2])
 
     def _shorted(self, source, members):
-        names = ", ".join(sorted({short(p.path) for p, _ in members}))
+        names = ", ".join(sorted({short(p.path) for p, _ in members if p.modes}))
         raise CircuitError("SHORTED_SOURCE", f"At t = {self.system.time:.9g} s {names} are closed together and short the source {short(source.path)}. Leave a pause between switching one off "
                            "and the other on, or put an inductance or resistance into the path.", source.path, "terminals")
 

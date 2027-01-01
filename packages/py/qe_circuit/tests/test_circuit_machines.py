@@ -164,3 +164,39 @@ def test_the_file_of_a_run_says_radians_per_second(tmp_path):
     r = studies.transient(m, tmp_path, start="given")
     assert r["status"] == "complete", r["diagnostics"]
     assert [(s["label"], s["unit"]) for s in json.loads((tmp_path / "waveforms.json").read_text())["signals"]] == [("w(n_0)", "rad/s")]
+
+
+def test_torques_of_every_shaft_part_add_up_to_zero():
+    """Torque into each part, read one by one: at every shaft their sum is zero, and torque times speed is the power."""
+    from qe_circuit.circuit import studies
+    parts = [part("u", "constant", value=5), part("T", "controlled_torque"), part("J", "inertia", inertia=0.02, initial_speed=10), part("f", "friction", coefficient=0.03), part("k", "elastic_shaft", stiffness=50, damping=0.2, initial_twist=0.01),
+             part("J2", "inertia", inertia=0.05, initial_speed=7), part("fan", "fan_load", rated_torque=2, rated_speed=100), part("n", "gearbox", ratio=4), part("L", "load_torque", torque=1.5), part("J3", "inertia", inertia=0.1), part("w", "speed_sensor"), part("a", "angle_sensor")]
+    near, far, slow = ["T", "J", "f", "k", "w", "a"], ["J2", "fan", "n"], ["L", "J3"]
+    first = {"k": "one", "n": "fast"}
+    one = {p: f"{p}.{first.get(p, 'shaft')}" for p in near + far}
+    m = mixed(parts, [("u", "T.u")], [], " ".join(f"{p}.i {p}.power" for p in near + far + slow) + " J.shaft J2.shaft J3.shaft",
+              shafts=[" ".join(one[p] for p in near), " ".join([*(one[p] for p in far), "k.two"]), " ".join(["n.slow", *(f"{p}.shaft" for p in slow)])], stop_s=0.5)
+    b = studies.Bench(m, mixed=True)
+    t, y = studies.run_rows(b, start="given")
+    c = dict(zip([p.label for p in b.probes], y.T, strict=True))
+    assert np.abs(sum(c[f"{p}.i"] for p in near)).max() < 1e-9 and np.abs(c["T.i"] + 5).max() < 1e-12
+    assert np.abs(sum(c[f"{p}.i"] for p in far) - c["k.i"]).max() < 1e-9
+    assert np.abs(sum(c[f"{p}.i"] for p in slow) - 4 * c["n.i"]).max() < 1e-9
+    assert c["f.i"] == pytest.approx(0.03 * c["J.shaft"], rel=1e-12) and set(c["L.i"]) == {1.5} and not c["w.i"].any() and not c["a.i"].any()
+    for p, w in [*((p, "J") for p in ("T", "J", "f")), ("J2", "J2"), ("fan", "J2"), ("L", "J3"), ("J3", "J3")]:
+        assert c[f"{p}.power"] == pytest.approx(c[f"{p}.i"] * c[f"{w}.shaft"], rel=1e-9, abs=1e-9), p
+
+
+def test_torques_of_a_small_swing():
+    """Friction and inertia against a swing of torque: the readings of ac() are the same laws with j w for d/dt."""
+    from qe_circuit.circuit import studies
+    from qe_circuit.circuit.parts import Part
+    m = mixed([V(dc=0, ac=1), part("M", "dc_machine", resistance=1, inductance=1e-3, constant=0.1), part("J", "inertia", inertia=0.01), part("f", "friction", coefficient=0.02), part("k", "elastic_shaft", stiffness=5, damping=0.1), part("J2", "inertia", inertia=0.02), G],
+              [], ["V.p M.p", "V.n M.n g.t"], "J.shaft J.i f.i k.i J2.i M.i", shafts=["M.shaft J.shaft f.shaft k.one", "k.two J2.shaft"])
+    r = studies.ac(m, [0.5, 3.0])
+    assert r["status"] == "complete", r["diagnostics"]
+    c = {x["label"]: np.array(x["real"]) + 1j * np.array(x["imaginary"]) for x in r["values"]["curves"]}
+    jw = 2j * math.pi * np.array([0.5, 3.0])
+    assert abs(c["J.i"] - jw * 0.01 * c["J.shaft"]).max() < 1e-12 and abs(c["f.i"] - 0.02 * c["J.shaft"]).max() < 1e-12
+    assert abs(c["k.i"] - c["J2.i"]).max() < 1e-12 and abs(c["J.i"] + c["f.i"] + c["k.i"] - 0.1 * c["M.i"]).max() < 1e-12
+    assert [n for n, k in REGISTRY.items() if getattr(k, "terminals", None) and getattr(k, "current", None) is Part.current] == ["ground"]

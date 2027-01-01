@@ -285,14 +285,14 @@ class System:
                 a = root[a]
             return a
         chain = {}
-        for part, a, b in [*closed, *((p, "p", "n") for p in self.parts if p.type == "ammeter")]:
+        for part, a, b in [*closed, *((p, a, b) for p in self.parts for a, b in p.wires)]:
             a, b = self.index[part.path][a], self.index[part.path][b]
             root[find(a)] = find(b)
             chain.setdefault(a, []).append((b, (part, True)))
             chain.setdefault(b, []).append((a, (part, False)))
         for part in self.parts:
-            if part.type in ("voltage_source", "controlled_voltage"):
-                a, b = self.index[part.path]["p"], self.index[part.path]["n"]
+            for p, n in part.source_of:
+                a, b = self.index[part.path][p], self.index[part.path][n]
                 if a != b and find(a) == find(b):
                     return part, _path(chain, a, b)
         return None

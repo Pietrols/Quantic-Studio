@@ -154,6 +154,24 @@ def test_rectifiers(kind, phases, angle):
     assert v[-1] == pytest.approx(want, rel=1e-6)
 
 
+@pytest.mark.parametrize("kind, phases", [("thyristor_bridge", 1), ("thyristor_bridge_three_phase", 3)])
+@pytest.mark.parametrize("degrees", [0, 60, 119, 121, 150, 170])
+def test_a_bridge_fires_at_every_angle(kind, phases, degrees):
+    """Above 90 degrees the bridge gives power back: a battery drives the current and the mean voltage is negative."""
+    peak = 325 if phases == 1 else 325 * math.sqrt(3)
+    want = (2 if phases == 1 else 3) / math.pi * peak * math.cos(math.radians(degrees))
+    m = rectifier(kind, phases, fields={"angle": math.radians(degrees), "Ron": 1e-5}, inductance=0.2, load=10.0, stop_s=0.2, relative_tolerance=1e-5)
+    main = m["systems"][0]
+    main["elements"].append({"id": "E", "type": "voltage_source", "parameters": {"dc": 100 - want}})          # with 10 ohm: 10 A at every angle
+    node = next(n for n in main["nodes"] if {"element": "R", "port": "n"} in n["terminals"])
+    node["terminals"].remove({"element": "R", "port": "n"})
+    node["terminals"].append({"element": "E", "port": "p"})
+    main["nodes"].append({"id": "battery", "kind": "electrical", "terminals": [{"element": "R", "port": "n"}, {"element": "E", "port": "n"}]})
+    m["record"] = [{"element": "R", "port": "i", "label": "i"}]
+    t, (i,), _ = run_mixed(m, start="given")
+    assert i[t > 0.18].min() > 0 and mean(t, i, 0.18, 0.2) == pytest.approx(10, abs=0.1)
+
+
 def test_overlap_of_the_three_phase_bridge():
     """Coils of 2 mH in the supply: the mean falls by 6 f L I, which the averaged bridge holds as a resistance."""
     m = rectifier("diode_bridge_three_phase", 3, fields={"Ron": 1e-5}, load=10.0, inductance=0.2, stop_s=0.2, relative_tolerance=1e-5)

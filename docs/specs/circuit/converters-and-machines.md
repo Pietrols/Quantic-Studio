@@ -28,7 +28,7 @@ the user may change, not data of a product.
 
 | Fault | Meaning |
 | --- | --- |
-| `SHORTED_SOURCE` | closed switches join both ends of a source |
+| `SHORTED_SOURCE` | closed switches join both ends of one voltage source of any kind, directly or through an ammeter, a current sensor or the input of a current-controlled source |
 | `INTERRUPTED_CURRENT` | a switch opens while a coil drives a current that has no other way |
 | `NO_SWITCH_STATE` | no choice of modes fits the circuit |
 | `ENDLESS_SWITCHING` | events come closer and closer |
