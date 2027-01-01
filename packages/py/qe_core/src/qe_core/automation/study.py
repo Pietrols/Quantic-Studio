@@ -25,6 +25,7 @@ COST = {"task_id", "run_us", "statement_ns"}
 LIMITS = {"deadline_ms": (1, 10**6), "budget_us": (1, 60_000_000), "queue": (0, 100)}  # of a task; each one can be left out
 LONGEST_RUN_US, LONGEST_STATEMENT_NS = 60_000_000, 1_000_000  # one minute for a run, one millisecond for a statement
 EVENT = {"time_ms", "target_id", "value"}
+OVERRIDE, MOST_OVERRIDES = {"target_id", "value", "from_ms"}, 100  # and, when needed, port and until_ms
 # Kept values of a controller, see docs/specs/controller-restart.md. Every document that the engine writes must pass here: a level of a type is an array
 # of structures at most, which is three levels of its shape, and a path goes through as many blocks as types can be nested, each with a name and an index.
 MEMORY_VERSION, MOST_MEMORY, KEPT_DEPTH, KEPT_TEXT = "1.0.0", 4_000_000, 3 * MAX_TYPE_NESTING + 16, 10_000
@@ -103,6 +104,23 @@ def _restarts(rows, issue):
     return errors
 
 
+def _overrides(rows, issue):
+    """Values that a study holds by hand. Without until_ms one acts to the end."""
+    if not isinstance(rows, list) or len(rows) > MOST_OVERRIDES:
+        return [issue("SCHEMA_INVALID", "overrides", f"A list of at most {MOST_OVERRIDES} overrides")]
+    errors = []
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict) or not OVERRIDE <= set(row) <= OVERRIDE | {"port", "until_ms"} or not isinstance(row["target_id"], str) or not isinstance(row.get("port", ""), str) \
+                or not _plain(row["value"]) or row["value"] is None:
+            errors.append(issue("SCHEMA_INVALID", f"overrides.{i}", "An override has target_id, value and from_ms. It can have until_ms, and port for an input or output without a tag"))
+            continue
+        if not _whole(row["from_ms"], 0, LONGEST_MS):
+            errors.append(issue("SCHEMA_INVALID", f"overrides.{i}.from_ms", f"A whole number from 0 to {LONGEST_MS}"))
+        elif "until_ms" in row and not _whole(row["until_ms"], row["from_ms"] + 1, LONGEST_MS):
+            errors.append(issue("SCHEMA_INVALID", f"overrides.{i}.until_ms", "A whole number later than from_ms. Leave it out when the override acts to the end"))
+    return errors
+
+
 def _memory(kept, issue):
     """The form of kept values. Whether each one fits the program is found when the study runs, because the program may have changed."""
     def text(value):
@@ -147,7 +165,7 @@ def validate_study_row(row):
 
     fields, runs, what = {"controller": (TASK_FIELDS, "task_id", "a task"), "resource": (RESOURCE_FIELDS, "resource_id", "a controller CPU")}.get(
         row["kind"] if isinstance(row.get("kind"), str) else "", (FIELDS, "instance_id", "a program instance"))
-    given = set(row) - ({"limits", "restarts", "memory"} if fields is RESOURCE_FIELDS else set())  # what a study of a CPU can have
+    given = set(row) - ({"limits", "restarts", "memory", "overrides"} if fields is RESOURCE_FIELDS else {"overrides"} if fields is TASK_FIELDS else set())  # what a study of a CPU or of a task can have
     if given != fields:
         wrong = sorted(given ^ fields, key=str)[0]
         return [issue("SCHEMA_INVALID", str(wrong)[:60], "This field is missing or not known")]
@@ -163,6 +181,7 @@ def validate_study_row(row):
     if "costs" in fields:
         errors += _costs(row["costs"], issue)
         errors += _limits(row.get("limits", []), issue) + _restarts(row.get("restarts", []), issue) + (_memory(row["memory"], issue) if "memory" in row else [])
+    errors += _overrides(row.get("overrides", []), issue)
     if not _whole(row["duration_ms"], 1, LONGEST_MS):
         errors.append(issue("SCHEMA_INVALID", "duration_ms", f"A whole number from 1 to {LONGEST_MS}"))
     if not _whole(row["detail_from_ms"], 0, LONGEST_MS):

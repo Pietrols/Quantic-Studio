@@ -27,6 +27,7 @@ from . import values as T
 from .errors import PlcError
 from .ir.machine import DamagedState, Frame, LibraryBlock, SubsetBlock, shown
 from .ir.model import LIBRARIES
+from .overrides import Schedule
 from .runtime import PORTS, Controller, Stopped
 from .st.ladder import hidden, lit
 from .st.project import locate
@@ -183,6 +184,7 @@ class _Outside:
         for at, target, value in run["events"]:
             self.times.setdefault(target, []).append(at)
             self.values.setdefault(target, []).append(value)
+        self.hand = Schedule(run)  # what the study itself holds
         self.written = {tag for p in run["programs"] for _, tag in p["writes"]} | {p[port] for p in run["processes"] for port in ("contactor_feedback", "overload_ok")} \
             | {c[part] for c in run.get("channels", ()) if c["direction"] == "input" for part in ("tag", "quality_tag")}
 
@@ -239,9 +241,10 @@ class _Outside:
         return self.values[key][k - 1] if k else self.tags[key]["value"] if key in self.tags else False
 
     def cycle(self, controller, before, held):
-        """One cycle with the overrides `held`. What was held in the cycle `before` and is released now goes back to the outside.
-        A tag that a program or a motor starter writes keeps its value until the next time it is written."""
+        """One cycle with the overrides `held` of the session, which come before those of the study. What was held in the cycle `before` and is
+        released now goes back to the outside. A tag that a program or a motor starter writes keeps its value until the next time it is written."""
         k = controller.cycles
+        before, held = {**(self.hand.at((k - 1) * controller.period_ms) if k else {}), **before}, {**self.hand.at(k * controller.period_ms), **held}
         changes = [(self.target(key), self.value(key, k * controller.period_ms)) for key in before if key not in held and key not in self.written]
         changes += self.due(k) + [(self.target(key), value) for key, value in held.items() if key[0] == "."]
         return controller.cycle(changes, {key: value for key, value in held.items() if key[0] != "."})
@@ -501,12 +504,12 @@ def _answer(model, study, ready, state, command, breakpoints, forces, watch):
         if status != "finished" and (walk.total >= MOST_STATEMENTS or time.monotonic() - began > MOST_SECONDS or timeline.size > MOST_CHANGES):
             status = "working"
             break
-    return _report(model, prepared, controller, status, pause, fault, watch, timeline.rows, bound, look_all=(programs, names), held=held, total=total, nodes=walk.nodes) | {
+    return _report(model, prepared, controller, status, pause, fault, watch, timeline.rows, bound, look_all=(programs, names), held=held, study_holds=outside.hand.at((controller.cycles - (not pause and not fault)) * run["period_ms"]), total=total, nodes=walk.nodes) | {
         "forces": outside.echo(forces, held),
         "state": None if fault else _pack(checkpoint, count, before if count else {}, held), "diagnostics": [d.to_dict() for d in ready.diagnostics]}
 
 
-def _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all, held, total, nodes):
+def _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all, held, study_holds, total, nodes):
     run, about, seen = prepared["run"], prepared["about"], _Shown()
     ids = {u["name"].upper(): u["id"] for u in model["program_units"]}
     owner = {id(m): p for p, (_, m) in zip(about["programs"], controller.programs)}
@@ -545,9 +548,9 @@ def _report(model, prepared, controller, status, pause, fault, watch, trail, bou
         except ValueError as error:
             rows.append({"name": text, "error": str(error)})
     kinds, tags = {t["id"]: t["type"] for t in run["tags"]}, []
-    held_value = lambda key: {"forced": True, "held": seen.value(held[key])} if key in held else {"forced": False}  # noqa: E731
+    held_value = lambda key: {"forced": True, "held": seen.value(held[key])} if key in held else {"forced": True, "held": seen.value(study_holds[key]), "by": "study"} if key in study_holds else {"forced": False}  # noqa: E731
     for number, (tag, label, role) in enumerate(prepared["signals"]):
-        if number >= ROWS and tag not in held:
+        if number >= ROWS and tag not in held and tag not in study_holds:
             continue
         target, _, port = tag.partition(".")
         tags.append({"target_id": target, **({"port": port} if port else {}), "name": label, "role": role, "type": T.text(kinds[tag]), "value": seen.value(controller.tags[tag]), **held_value(tag)})

@@ -79,8 +79,10 @@ class Controller:
             for port, value in (("contactor_feedback", starter.contactor_closed), ("overload_ok", not starter.overload_tripped)):
                 if process[port] is not None:
                     write(process[port], value)
-        for tag, value in (forced or {}).items():
-            write(tag, T.copy(value))
+        if forced:
+            trace["wanted"] = {tag: tags[tag] for tag in forced}  # what there is without the override; for a tag that only the outside gives the caller knows it
+            for tag, value in forced.items():
+                write(tag, T.copy(value))
         trace["sampled"] = {tag: T.copy(tags[tag]) for tag in before}
         for number, (program, machine) in enumerate(self.programs):
             image = {port: tags[tag] for port, tag in program["reads"]}
@@ -95,8 +97,11 @@ class Controller:
             for port, tag in program["writes"]:
                 write(tag, T.copy(scan["outputs"][port]))
             trace["programs"].append({"instance": program["id"], "executed": machine.executed} | {k: v for k, v in scan.items() if k not in ("scan", "time_ms")})
-        for tag, value in (forced or {}).items():
-            write(tag, T.copy(value))
+        if forced:
+            given = {tag for program, _ in self.programs for _, tag in program["writes"]}
+            trace["wanted"] |= {tag: tags[tag] for tag in forced if tag in given}
+            for tag, value in forced.items():
+                write(tag, T.copy(value))
         for process, starter, held in self.starters:
             trace["processes"][process["id"]] = starter.advance(tags[process["coil"]], **held)
         self.cycles += 1

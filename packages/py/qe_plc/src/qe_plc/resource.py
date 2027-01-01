@@ -11,6 +11,7 @@ from qe_core.automation.study import MOST_MEMORY
 from qe_core.validation import Outcome
 
 from . import channels as C
+from . import overrides as O
 from . import memory as M
 from . import run as R
 from . import values as T
@@ -126,6 +127,8 @@ def prepare_resource(model, study, builds) -> Outcome:
             errors.append(R._issue("EVENT_VALUE", f"events.{i}.value", f"The value does not fit {T.text(ports[tag]['type'])}", name))
         else:
             events.append([event["time_ms"], tag, fitting])
+    forced, told, wrong = O.take(study, parts, labels, lambda code, field, text: R._issue(code, field, text, name))
+    errors += wrong
     if errors:
         return Outcome(diagnostics=errors)
     events.sort(key=lambda e: e[0])  # events of one time keep the order of the study
@@ -146,12 +149,12 @@ def prepare_resource(model, study, builds) -> Outcome:
     tasks = [{"id": t["id"], "priority": t["priority"], "period_ms": t.get("period_ms"), "trigger": t.get("trigger_tag_id"),
               "run_us": costs.get(t["id"], {}).get("run_us", 0), "statement_ns": costs.get(t["id"], {}).get("statement_ns", 0), **limits.get(t["id"], {})} for t in resource["tasks"]]
     run = {"kind": "resource", "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"], "most_program_runs": MAX_SCANS,
-           **restarts, "documents": parts.documents, "tasks": tasks, "programs": parts.programs, "tags": list(ports.values()), "processes": processes, "events": events, **({"channels": channels} if channels else {})}
+           **restarts, "documents": parts.documents, "tasks": tasks, "programs": parts.programs, "tags": list(ports.values()), "processes": processes, "events": events, **({"channels": channels} if channels else {}), **({"overrides": forced} if forced else {})}
     about = {"kind": "resource", "study_id": name, "study_name": study["name"], "resource_id": resource["id"], "resource_name": resource["name"], "controller_name": controller["name"],
              "profile": dict(controller["profile"]), "units": {label: unit for _, label, _, _, unit in signals if unit},
              "programs": [{"instance_id": i["id"], "instance_name": i["name"], "program_unit_id": i["unit_id"], "program_name": parts.units[i["unit_id"]]["name"], "task_id": i["task_id"],
                            "ports": [v["name"] for v in parts.units[i["unit_id"]]["variables"] if v["section"] in ("input", "output")]} for i in instances],
-             **({"channels": channel_rows} if channels else {}), "task_names": names, "triggers": {t["id"]: labels[t["trigger"]] for t in tasks if t["trigger"]}}
+             **({"channels": channel_rows} if channels else {}), **({"overrides": told} if forced else {}), "task_names": names, "triggers": {t["id"]: labels[t["trigger"]] for t in tasks if t["trigger"]}}
     return Outcome({"run": run, "about": about, "signals": [[t, label, role] for t, label, role, *_ in signals]}, warnings)
 
 
@@ -206,6 +209,7 @@ class _Watch:
         self.work = [{"most": 0, "scan": 0} for _ in self.run["programs"]]
         self.stats = {t["id"]: {"worst": -1, "worst_at": None, "delay": 0, "longest": 0, "interrupted": 0} for t in self.run["tasks"]}
         self.pending, self.unseen, self.changed, self.told = {}, [], {}, 0.0
+        self.overrides = O.Book(prepared)
         self.gone, self.offs, self.stops, self.motors, self.closed, self.edges, self.dogs = [], [], [], {}, [], {}, 0
         self.limited = {t["id"]: t for t in self.run["tasks"] if "deadline_ms" in t}
         self.limits = {t: {"missed": 0, "first_missed": None, "over": 0, "first_over": None, "queued": 0, "elapsed": 0, "margin": None} for t in self.limited}
@@ -366,7 +370,7 @@ class _Watch:
                      "Check that this is wanted: a machine that starts by itself can hurt people")
         for tag, times in list(self.edges.items())[:MOST_WARNINGS]:
             note(times[0], "EVENT_WHILE_OFF", "events", f"{self.labels[tag]} became TRUE at {times[0]} ms while the controller did not run{f', and {len(times) - 1} more times' if len(times) > 1 else ''}. The task that it starts did not run for it")
-        for at, code, field, message in self.outside_cards:
+        for at, code, field, message in [*self.hints, *self.outside_cards]:
             note(at, code, field, message)
         for task in tasks:
             if task.skipped:
@@ -429,6 +433,7 @@ def simulate_resource(prepared, progress=None):
             watch.judge(job, cpu.now)
     reached, notes, stopped, fault = ms(cpu.now), None, None, None
     channels, watch.outside_cards = watch.book.done(reached, cpu.tags)
+    forced, watch.hints = watch.overrides.done()
     memory = _memory(cpu, run, about, watch.labels) if cpu.remembers else None
     notes = watch.notes(cpu.tasks, too_many=cpu.remembers and memory is None)
     if halt:
@@ -459,7 +464,7 @@ def simulate_resource(prepared, progress=None):
         "duration_ms": run["duration_ms"], "status": "stopped" if halt else "complete", "scans": watch.numbers, "reached_ms": reached,
         "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": min(watch.listed_to.values(), default=None)}, "unfinished": sum(job.end is None for job in left if job not in watch.gone),
         **limits, **({"restarts": watch.offs, "stops": [R.portable(row) for row in watch.stops], "memory": memory} if cpu.remembers else {}),
-        **channels, "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
+        **channels, **forced, "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], watch.work)],
         "last_scan": watch.last, "stopped": stopped, "notes": notes, "processes": [{"id": p["id"], "coil": watch.labels[p["coil"]], "task": p["task"]} for p in run["processes"]],
         "detail": {"from_scan": kept[0]["scan"] if kept else None, "scans": len(kept), "complete": bool(kept) and kept[-1]["scan"] == watch.numbers - 1}}

@@ -24,6 +24,7 @@ from .channels import Input
 from .errors import PlcError
 from .ir import Machine
 from .memory import count, keep, read, recall
+from .overrides import Schedule, same
 from .process import MotorStarter
 
 PORTS = ("overload_event", "overload_reset")
@@ -107,10 +108,39 @@ class Cpu:
                     self.remarks += [(tag, word, where) for word, where in found]
             self.remarks += [(None, "gone", row["name"]) for row in tags.values()]
         self.at_once, self.program_runs = 0, 0
+        # Overrides. `under` is what a held tag would have, and comes back at the end for a tag that no program writes.
+        self.hand, self.held, self.under = Schedule(run), {}, {}
+        self.bounds = sorted({t * NS for r in self.hand.rows for t in (r["from_ms"], r["until_ms"]) if t is not None})
         self.channels = [Input(row) for row in run.get("channels", ()) if row["direction"] == "input"]
 
     # tags --------------------------------------------------------------------------------------
     def put(self, tag, value):
+        """Something gives a tag a value. While the study holds the tag it does not get there."""
+        if tag in self.held:
+            self.under[tag] = value
+            self.watch.overrides.wanted(tag, value, ms(self.now))
+        else:
+            self.set(tag, value)
+
+    def hold(self):
+        """The overrides that begin or end at this moment."""
+        before, self.held = self.held, self.hand.at(ms(self.now))
+        self.watch.overrides.see(ms(self.now), self.held)
+        for tag in before:
+            if tag not in self.held:
+                value = self.under.pop(tag)
+                if tag not in self.hand.programs and not same(self.tags[tag], value):
+                    self.set(tag, value)
+        for tag, value in self.held.items():
+            if tag not in before:
+                self.under[tag] = self.tags[tag]
+                self.watch.overrides.wanted(tag, self.tags[tag], ms(self.now))
+            if not same(self.tags[tag], value):
+                if self.wake is not None and tag in self.triggers and value is True:
+                    self.watch.edge_while_off(tag)
+                self.set(tag, T.copy(value))
+
+    def set(self, tag, value):
         """A new value of a tag, seen by every task that starts from now on."""
         rising = tag in self.triggers and value is True and self.tags[tag] is False
         self.tags[tag] = value
@@ -194,7 +224,7 @@ class Cpu:
             self.admit(task, task.queue.pop(0))
         for tag, value in job.writes:
             for other in self.waiting:  # tasks that were interrupted and still calculate with the old value
-                if other.start is not None and tag in other.reads and other.reads[tag] != value and (tag, task.id) not in other.told:  # once for each run
+                if tag not in self.held and other.start is not None and tag in other.reads and other.reads[tag] != value and (tag, task.id) not in other.told:  # once for each run
                     other.told.add((tag, task.id))
                     self.watch.changed_under(other, tag, job)
             self.watch.overwrites(tag, value)
@@ -328,6 +358,7 @@ class Cpu:
         times = [t for t in self.due if t is not None] if on else [self.wake]
         times += [events[self.position][0] * NS] if self.position < len(events) else []
         times += [self.restarts[0]["time_ms"] * NS] if self.restarts else []
+        times += self.bounds[:1]
         at = min((t for t in times if t < until), default=until)
         if self.running and self.now + self.running.left <= at:
             at = self.now + self.running.left
@@ -363,8 +394,12 @@ class Cpu:
             else:
                 if self.wake is not None and target in self.triggers and value is True and self.tags[target] is False:
                     self.watch.edge_while_off(target)
-                self.watch.outside(target, value)
+                if target not in self.held:
+                    self.watch.outside(target, value)
                 self.put(target, T.copy(value))
+        if self.bounds and self.bounds[0] <= self.now:
+            self.bounds.pop(0)
+            self.hold()
         if self.wake is not None and self.wake <= self.now:
             self.switch_on()
         if self.wake is None:

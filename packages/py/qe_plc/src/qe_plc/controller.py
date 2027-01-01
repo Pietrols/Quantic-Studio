@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from qe_core.validation import Diagnostic, Outcome
 
 from . import channels as C
+from . import overrides as O
 from . import run as R
 from . import values as T
 from .ir.machine import shown
@@ -214,6 +215,8 @@ def prepare_task(model, study, builds) -> Outcome:
             errors.append(R._issue("EVENT_VALUE", f"events.{i}.value", f"The value does not fit {T.text(ports[tag]['type'])}", name))
         else:
             events.append([event["time_ms"], tag, fitting])
+    forced, told, wrong = O.take(study, parts, labels, lambda code, field, text: R._issue(code, field, text, name))
+    errors += wrong
     if errors:
         return Outcome(diagnostics=errors)
     events.sort(key=lambda e: e[0])  # events of one time keep the order of the study
@@ -221,17 +224,19 @@ def prepare_task(model, study, builds) -> Outcome:
     warnings += _unseen(events, task["period_ms"], total, labels, {t: p["value"] for t, p in ports.items()} | dict.fromkeys((f".{p}.{port}" for p in starters for port in PORTS), False), name)
     warnings += C.late(channels, (total - 1) * task["period_ms"], name, _warning)
     run = {"kind": "controller", "period_ms": task["period_ms"], "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"],
-           "documents": documents, "programs": programs, "tags": list(ports.values()), "processes": processes, "events": events, **({"channels": channels} if channels else {})}
+           "documents": documents, "programs": programs, "tags": list(ports.values()), "processes": processes, "events": events, **({"channels": channels} if channels else {}), **({"overrides": forced} if forced else {})}
     about = {"kind": "controller", "study_id": name, "study_name": study["name"], "task_id": task["id"], "task_name": task["name"], "controller_name": controller["name"],
              "profile": dict(controller["profile"]), "units": {label: unit for _, label, _, _, unit in signals if unit},
              "programs": [{"instance_id": i["id"], "instance_name": i["name"], "program_unit_id": i["unit_id"], "program_name": units[i["unit_id"]]["name"],
-                          "ports": [v["name"] for v in units[i["unit_id"]]["variables"] if v["section"] in ("input", "output")]} for i in instances], **({"channels": channel_rows} if channels else {})}
+                          "ports": [v["name"] for v in units[i["unit_id"]]["variables"] if v["section"] in ("input", "output")]} for i in instances], **({"channels": channel_rows} if channels else {}), **({"overrides": told} if forced else {})}
     return Outcome({"run": run, "about": about, "signals": [[t, label, role] for t, label, role, *_ in signals]}, warnings)
 
 
 def _brief(scan, labels):
     """A cycle as it is stored: tags by their name, large values by their size."""
     parts = [{**p, **{part: {k: shown(v) for k, v in p[part].items()} for part in ("inputs", "outputs")}} for p in scan["programs"]]
+    if "wanted" in scan:
+        scan = {**{k: v for k, v in scan.items() if k != "wanted"}, "wanted": {labels[t]: shown(v) for t, v in scan["wanted"].items()}}
     return R.portable({**scan, "sampled": {labels[t]: shown(v) for t, v in scan["sampled"].items()}, "programs": parts})
 
 
@@ -252,6 +257,7 @@ def simulate_task(prepared, progress=None):
         for state, value in {**starter.state(), "motor_running": starter.contactor_closed}.items():
             signals.add(f"{process['id']}.{state}", "process", "BOOL", value)
     book = C.Book(prepared, controller.channels, signals, controller.tags)
+    hand, overrides, before = O.Schedule(run), O.Book(prepared), {}
     targets = {f".{p['id']}.{port}": (p["id"], port) for p in run["processes"] for port in PORTS}
     events, work = run["events"], [{"most": 0, "scan": 0} for _ in run["programs"]]
     kept, budget, position, last, fault, stopped = [], R.DETAIL_BYTES, 0, None, None, None
@@ -260,15 +266,24 @@ def simulate_task(prepared, progress=None):
         while position < len(events) and events[position][0] <= start:
             due.append((targets.get(events[position][1], events[position][1]), events[position][2]))
             position += 1
+        held = hand.at(start)
+        if held or before:
+            due = [*hand.released(before, held, start), *due]
+            overrides.see(start, held)
+        before = held
         wanted = start >= run["detail_from_ms"] and budget > 0
         controller.record(wanted or k == total - 1)
         try:
-            scan = controller.cycle(due)
+            scan = controller.cycle(due, held)
         except Stopped as stop:
             fault = stop.fault
             stopped = R.portable({**stop.report, "inputs": {n: shown(v) for n, v in stop.report["inputs"].items()}, "program": run["programs"][stop.number]["id"],
                                   "finished": [p["id"] for p in run["programs"][:stop.number]]})
             break
+        if held:
+            scan["wanted"] |= {tag: hand.outside(tag, start) for tag in held if tag not in hand.written}
+            for tag, value in scan["wanted"].items():
+                overrides.wanted(tag, value, start)
         book.see(start)
         book.give(end, controller.tags)
         for tag, value in scan["sampled"].items():
@@ -291,6 +306,7 @@ def simulate_task(prepared, progress=None):
             progress(k / total)
     done = controller.cycles
     channels, remarks = book.done(done * period, controller.tags)
+    forced, hints = overrides.done()
     rows = signals.done()
     if last is not None and (not kept or kept[-1] is not last):
         last = _brief(last, labels)
@@ -298,7 +314,7 @@ def simulate_task(prepared, progress=None):
         "result_version": "1.0.0", **about, "engine": R.ENGINE, "ir_version": next(iter(run["documents"].values()))["ir_version"],
         "period_ms": period, "duration_ms": run["duration_ms"], "status": "complete" if fault is None else "stopped",
         "scans": done, "scans_asked": total, "reached_ms": done * period,
-        **channels, **_notes(remarks), "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
+        **channels, **forced, **_notes([*hints, *remarks]), "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], work)],
         "last_scan": last, "stopped": stopped, "processes": [{"id": p["id"], "coil": labels[p["coil"]]} for p in run["processes"]],
         "detail": {"from_scan": kept[0]["scan"] if kept else None, "scans": len(kept), "complete": bool(kept) and kept[-1]["scan"] == done - 1}}
