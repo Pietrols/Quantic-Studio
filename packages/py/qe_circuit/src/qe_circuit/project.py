@@ -133,7 +133,7 @@ def run_circuit(model, folder, *, seconds=None, report=None):
 def view(folder, labels, points=1000, start_s=None, stop_s=None):
     """The reduced view of several signals: every spike stays visible. [{"label", "t", "y"}]"""
     reader = WaveformReader(Path(folder) / NAME)
-    return [{"label": name, "t": rows[:, 0].tolist(), "y": rows[:, 1].tolist()} for name in labels for rows in [reader.view(name, points, start_s, stop_s)]]
+    return [{"label": name, "t": rows[:, 0].tolist(), "y": rows[:, 1].tolist()} for name, rows in zip(labels, reader.views(labels, points, start_s, stop_s), strict=True)]
 
 
 def rows(folder, first, count):

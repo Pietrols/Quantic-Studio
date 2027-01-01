@@ -5,13 +5,16 @@ export type Simple = string | { string_length: number };
 export type TypeRef = Simple | { array: { low: number; high: number }[]; of: Simple };
 export type Section = "input" | "output" | "in_out" | "internal" | "temporary" | "external";
 export type Variable = { id: string; name: string; section: Section; type: TypeRef; initial?: unknown; constant?: boolean; retain?: boolean; unit?: string; description?: string };
-export type Unit = { id: string; name: string; kind: "program" | "function" | "function_block"; variables: Variable[]; body: { language: "st"; text: string }; return_type?: TypeRef; description?: string };
+export type Unit = { id: string; name: string; kind: "program" | "function" | "function_block"; variables: Variable[]; body: { language: "st"; text: string } | Ladder; return_type?: TypeRef; description?: string };
+/** A program of rungs (CC-25). The pages keep it as it is until the ladder editor exists. */
+export type Ladder = { language: "ld"; rungs: unknown[] };
 export type DataType = { id: string; name: string; description?: string } & ({ kind: "enumeration"; values: string[]; initial?: string } | { kind: "structure"; fields: { name: string; type: TypeRef; initial?: unknown; unit?: string }[] } | { kind: "alias"; type: TypeRef; initial?: unknown });
 export type Tag = { id: string; name: string; type: TypeRef; initial?: unknown; retain?: boolean; unit?: string; description?: string };
 export type Task = { id: string; name: string; kind: "cyclic" | "event"; period_ms?: number; trigger_tag_id?: string; priority: number; watchdog_ms?: number };
 export type Instance = { id: string; name: string; unit_id: string; task_id: string; connections: { variable_id: string; tag_id: string }[] };
 export type Resource = { id: string; name: string; tags: Tag[]; tasks: Task[]; program_instances: Instance[] };
-export type Controller = { id: string; name: string; profile: { profile_id: string; version: string }; resources: Resource[]; io_modules: { id: string; name: string; channels: { id: string; name: string; direction: string; signal: string; tag_id: string | null }[] }[] };
+export type Channel = { id: string; name: string; direction: string; signal: string; tag_id: string | null; quality_tag_id?: string };
+export type Controller = { id: string; name: string; profile: { profile_id: string; version: string }; resources: Resource[]; io_modules: { id: string; name: string; channels: Channel[] }[] };
 export type Process = { id: string; kind: "motor_starter"; wiring: { coil: string; contactor_feedback: string; overload_ok: string }; initial: { contactor_closed: boolean; overload_tripped: boolean } };
 export type Model = { schema_version: string; project_id: string; name: string; data_types: DataType[]; program_units: Unit[]; controllers: Controller[]; devices: { id: string; label: string; tag_ids: string[] }[]; processes: Process[] };
 export type StudyEvent = { time_ms: number; target_id: string; port?: string; value: unknown };
@@ -142,13 +145,16 @@ export function newController(model: Model): Controller {
   return { id, name: `PLC ${model.controllers.length + 1}`, profile: { profile_id: "quantic-st-1.0", version: "1.0.0" }, io_modules: [], resources: [{ id: resource, name: "CPU", tags: [], tasks: [{ id: task, name: "Main", kind: "cyclic", period_ms: 100, priority: 1 }], program_instances: [] }] };
 }
 
+function unlink({ quality_tag_id: quality, ...channel }: Channel, id: string): Channel {
+  return { ...channel, tag_id: channel.tag_id === id ? null : channel.tag_id, ...(quality && quality !== id ? { quality_tag_id: quality } : {}) };
+}
 /** Deletes a tag with its connections, channels and events. A motor starter needs its tags, so it is named instead. */
 export function removeTag(doc: AutomationDoc, id: string): AutomationDoc | Error {
   const user = doc.model.processes.find((p) => Object.values(p.wiring).includes(id));
   if (user) return new Error(`The motor starter ${user.id} is wired to this tag. Change the starter first`);
   const task = places(doc.model).flatMap((p) => p.resource.tasks).find((t) => t.trigger_tag_id === id);
   if (task) return new Error(`Task ${task.name} starts with this tag. Change the task first`);
-  const controllers = doc.model.controllers.map((c) => ({ ...c, io_modules: c.io_modules.map((m) => ({ ...m, channels: m.channels.map((x) => (x.tag_id === id ? { ...x, tag_id: null } : x)) })),
+  const controllers = doc.model.controllers.map((c) => ({ ...c, io_modules: c.io_modules.map((m) => ({ ...m, channels: m.channels.map((x) => unlink(x, id)) })),
     resources: c.resources.map((r) => ({ ...r, tags: without(r.tags, id), program_instances: r.program_instances.map((i) => ({ ...i, connections: i.connections.filter((x) => x.tag_id !== id) })) })) }));
   const devices = doc.model.devices.map((d) => ({ ...d, tag_ids: d.tag_ids.filter((t) => t !== id) }));
   return { ...doc, model: { ...doc.model, controllers, devices }, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id) })) };
@@ -162,6 +168,8 @@ export function removeVariable(doc: AutomationDoc, unitId: string, id: string): 
   return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id && !(e.port === id && mine.has(e.target_id))) })) };
 }
 
+/** The statements of a program in Structured Text. A ladder program has none. */
+export const textOf = (unit: Unit) => (unit.body.language === "st" ? unit.body.text : "");
 export function taskOf(model: Model, id: string | undefined) {
   for (const place of places(model)) {
     const task = place.resource.tasks.find((t) => t.id === id);

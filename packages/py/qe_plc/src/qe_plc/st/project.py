@@ -45,6 +45,8 @@ def _unit(row):
     variables = [Node("variable", HERE, name=v["name"], key=v["name"].upper(), section=v["section"], type=_type(v["type"]),
                       initial=_initial(v), constant=v.get("constant", False), retain=v.get("retain", False)) for v in row["variables"]]
     try:
+        if row["body"]["language"] != "st":
+            raise PlcError("LANGUAGE", "Ladder programs can be stored, but not run yet", 1, 1)
         body = Parser(row["body"]["text"]).body()
     except PlcError as error:
         error.unit = row["name"].upper()

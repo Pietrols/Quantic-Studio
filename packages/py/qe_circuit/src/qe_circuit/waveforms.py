@@ -127,20 +127,55 @@ class WaveformReader:
         rows = np.concatenate(parts)
         return rows[(rows[:, 0] >= start_s) & (rows[:, 0] <= stop_s)]
 
-    def view(self, label, points, start_s=None, stop_s=None):
-        """At most 2 * points samples (t, y): the least and the greatest value of each group of rows, in time order.
+    def _span(self, start_s, stop_s):
+        """Numbers of the first row in the range and of the first one behind it. Reads at most the two chunks at its ends."""
+        chunks, first, last = self.header["chunks"], 0, self.header["rows"]
+        if start_s is not None:
+            k = next((i for i, c in enumerate(chunks) if c["stop_s"] >= start_s), None)
+            first = last if k is None else int(self._starts[k] + np.searchsorted(self.chunk(k)[:, 0], start_s, "left"))
+        if stop_s is not None:
+            k = next((i for i in reversed(range(len(chunks))) if chunks[i]["start_s"] <= stop_s), None)
+            last = first if k is None else int(self._starts[k] + np.searchsorted(self.chunk(k)[:, 0], stop_s, "right"))
+        return first, max(first, last)
 
-        Both extremes of every group are kept, so a spike of one row stays visible at any zoom.
+    def view(self, label, points, start_s=None, stop_s=None):
+        return self.views([label], points, start_s, stop_s)[0]
+
+    def views(self, labels, points, start_s=None, stop_s=None):
+        """Of each signal at most 2 * points samples (t, y): the least and the greatest value of each group of rows, in time order.
+
+        Both extremes of every group are kept, so a spike of one row stays visible at any zoom. A recording may be larger than the memory:
+        it is read once for all signals, and only one chunk is held at a time.
         """
         if points < 2:
             raise WaveformError("A view needs at least 2 points")
-        column = self.column(label)
-        rows = self.read(-np.inf if start_s is None else start_s, np.inf if stop_s is None else stop_s)[:, [0, column]]
-        if len(rows) <= 2 * points:
-            return rows
-        edges = np.linspace(0, len(rows), points + 1).astype(int)
-        keep = []
-        for a, b in zip(edges[:-1], edges[1:], strict=True):
-            group = rows[a:b, 1]
-            keep += sorted({a + int(group.argmin()), a + int(group.argmax())})
-        return rows[keep]
+        columns = [self.column(name) for name in labels]
+        first, last = self._span(start_s, stop_s)
+        n = last - first
+        edges = first + (np.linspace(0, n, points + 1).astype(int) if n > 2 * points else np.arange(n + 1))
+        # [least, greatest] of each group and signal: number of the row, time and value
+        shape = (2, len(edges) - 1, len(columns))
+        number, time, value = np.full(shape, -1), np.empty(shape), np.empty(shape)
+        each = np.arange(len(columns))
+        for k in range(len(self.header["chunks"])):
+            base = int(self._starts[k])
+            a, b = max(first, base), min(last, int(self._starts[k + 1]))
+            if a >= b:
+                continue
+            rows = self.chunk(k)
+            data = rows[:, columns]
+            for g in range(int(np.searchsorted(edges, a, "right")) - 1, int(np.searchsorted(edges, b, "left"))):
+                low = max(int(edges[g]), a) - base
+                block = data[low:min(int(edges[g + 1]), b) - base]
+                for side, at in ((0, block.argmin(axis=0)), (1, block.argmax(axis=0))):
+                    found = block[at, each]
+                    new = (number[side, g] < 0) | (found < value[0, g] if side == 0 else found > value[1, g])          # the first of equal ones stays
+                    number[side, g, new], time[side, g, new], value[side, g, new] = (base + low + at)[new], rows[low + at, 0][new], found[new]
+        out = []
+        for c in range(len(columns)):
+            order = np.argsort(number[:, :, c], axis=0, kind="stable")
+            t, y = (np.take_along_axis(what[:, :, c], order, axis=0).T.ravel() for what in (time, value))
+            keep = np.ones(len(t), dtype=bool)
+            keep[1::2] = number[0, :, c] != number[1, :, c]
+            out.append(np.column_stack([t[keep], y[keep]]))
+        return out
