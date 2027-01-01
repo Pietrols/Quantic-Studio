@@ -67,6 +67,7 @@ The phase of `firing_pulses` counts from the zero of the voltage a (one phase) o
 | Loss | From |
 | --- | --- |
 | conduction | `Vf |i| + Ron i^2`, integrated exactly for currents of straight pieces |
+| leakage | `Goff v^2` while the part blocks; it does not change with temperature |
 | switching | tables `[current, energy]` of the user at a `reference_voltage`, read at the current of each change and scaled in proportion to the blocked voltage |
 
 There are no built-in energies. Where a switch changes without a table, its loss is missing and the result names the switch and the table (`NO_ENERGY_TABLE`). `[[0, 0]]` says that there is no such loss. Beyond the last row the last piece is continued, with a warning.
@@ -74,7 +75,7 @@ An ideal switch changes in no time, so its switching energy does not show in the
 The balance of the circuit itself, given = taken + stored + conduction, is a separate line, and what is left over is the error of the steps.
 
 Heat flows through stages `[K/W, s]` from junction to case, then `to_sink`, then one common sink to the air. `T = Ta + Z P(T)`, with an on resistance that rises in a straight line (`resistance_rise` per
-kelvin above 25 degrees Celsius), is a set of linear equations. It has a stable answer only while every root of `Z dP/dT` lies below 1; otherwise `THERMAL_RUNAWAY`. Without `--sink` the largest resistance that keeps every
+kelvin above 25 degrees Celsius), is a set of linear equations. It has a stable answer only while every root of `Z dP/dT` lies below 1 (they are real, because `Z` is symmetric; a loss that falls with temperature gives negative roots and is always stable); otherwise `THERMAL_RUNAWAY`. Without `--sink` the largest resistance that keeps every
 limit is found. `peak_junction_c` repeats the course of power in the window for ever. The sink and coupling between chips have no time constant here.
 
 The limit holds for the peak, not for the mean: `TOO_HOT`, `NO_HEATSINK` and the largest sink all look at `peak_junction_c`. Each stage `T + tau dT/dt = R P` is solved exactly over every step, so the

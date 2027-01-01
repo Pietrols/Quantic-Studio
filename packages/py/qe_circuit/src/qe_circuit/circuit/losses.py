@@ -1,6 +1,7 @@
 """Losses and temperature of switches (WP-6.32).
 
     conduction   integral of (Vf + Ron i) i over every step, exact for a current of straight pieces
+    leakage      integral of Goff v^2 while the part blocks
     switching    energy tables of the user, read at the current of each change and scaled with the blocked voltage
     temperature  junction -> case (stages R, tau) -> sink -> air; the loss of a hot switch is larger, so both are solved together
 
@@ -53,9 +54,9 @@ class Meter:
         self.last = None
         self.energy = np.zeros(len(system.parts))
         n = len(system.switching)
-        self.fixed, self.ohmic = np.zeros(n), np.zeros(n)      # by the forward voltage, by the resistance
+        self.fixed, self.ohmic, self.leak = np.zeros(n), np.zeros(n), np.zeros(n)      # by the forward voltage, by the resistance, while it blocks
         self.square = np.zeros(n)
-        self.times, self.course = [begin], []              # of every step: [Vf, Ron, current at its begin, at its end] of each switch
+        self.times, self.course = [begin], []              # of every step: power of each switch at its begin, middle and end, [that stays, that grows with the on resistance]
 
     def add(self, t, z, rate, after=False):
         s = self.system
@@ -77,7 +78,7 @@ class Meter:
             now = Now(s, z[:-1] if len(z) > s.size else z, slope, at, at == t0)
             for k, part in enumerate(s.parts):
                 self.energy[k] += share * h / 6 * s.power(part, now.of(part))
-        course = np.zeros((len(s.switching), 4))
+        course = np.zeros((len(s.switching), 2, 3))
         for k, (part, mode) in enumerate(zip(s.switching, s.mode, strict=True)):
             row = s.index[part.path]["i"]
             i0, i1 = z0[row], z1[row]
@@ -85,7 +86,13 @@ class Meter:
                 vf, r, _ = part.drop(mode)
                 self.fixed[k] += vf * abs(i0 + i1) / 2 * h
                 self.ohmic[k] += r * h / 3 * (i0 * i0 + i0 * i1 + i1 * i1)
-                course[k] = vf, r, i0, i1
+                i = np.array([i0, (i0 + i1) / 2, i1])
+                course[k] = vf * abs(i), r * i * i
+            else:
+                p, n = s.index[part.path]["p"], s.index[part.path]["n"]
+                v0, v1, g = z0[p] - z0[n], z1[p] - z1[n], part.p["off_conductance"]
+                self.leak[k] += g * h / 3 * (v0 * v0 + v0 * v1 + v1 * v1)
+                course[k, 0] = g * np.array([v0, (v0 + v1) / 2, v1]) ** 2
             self.square[k] += h / 3 * (i0 * i0 + i0 * i1 + i1 * i1) if mode else 0.0
         self.times.append(t1)
         self.course.append(course)
@@ -141,7 +148,8 @@ def temperatures(ambient, loss, growth, own, shared):
     """
     z = np.diag(own) + shared
     loop = z * growth
-    if len(loss) and max(abs(np.linalg.eigvals(loop))) >= 1:
+    # Z is symmetric and not negative, so the roots of Z dP/dT are real. A loss that falls with temperature only steadies the system.
+    if len(loss) and np.linalg.eigvals(loop).real.max() >= 1:
         return None                                     # each kelvin makes more heat than the cooling carries away for it
     return np.linalg.solve(np.eye(len(loss)) - loop, ambient + z @ (loss - growth * REFERENCE)) if len(loss) else np.zeros(0)
 
@@ -267,7 +275,7 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
     if status == "partial":
         raise CircuitError("RUN_STOPPED", "The run was stopped before the end of the window", "study", "end", "study")
 
-    fixed, ohmic = meter.fixed / span, meter.ohmic / span
+    fixed, ohmic, leak = meter.fixed / span, meter.ohmic / span, meter.leak / span
     switching = np.array([sum(total[p.path].values()) for p in s.switching]) / span
     growth = ohmic * np.array([p.p["resistance_rise"] for p in s.switching])
     rows, working = [], []
@@ -288,7 +296,7 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         parts = [stages(c.get("stages", []), n) for n, c in cooling.items()]
         own = np.array([r[:, 0].sum() + number(c.get("to_sink", 0.0), "to_sink") for r, c in zip(parts, cooling.values(), strict=True)])
         limits = np.array([number(c.get("limit", 150.0), "limit", -273.15) for c in cooling.values()])
-        loss, grow = (fixed + ohmic + switching)[chosen], growth[chosen]
+        loss, grow = (fixed + ohmic + leak + switching)[chosen], growth[chosen]
         ambient = number(ambient, "ambient", -273.15)
         swings = [swing(meter, single, s.switching[k].path, k, r) for k, r in zip(chosen, parts, strict=True)]
         heat = np.array([s.switching[k].p["resistance_rise"] for k in chosen])
@@ -308,6 +316,9 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         t = temperatures(ambient, loss, grow, own, np.full((len(loss),) * 2, used))
         if t is None:
             raise CircuitError("THERMAL_RUNAWAY", f"On a sink of {used:g} K/W the loss rises faster with temperature than the heat leaves. The largest sink resistance that keeps all limits is {largest:.4g} K/W", "study", "sink", "study")
+        for j, k in enumerate(chosen):
+            if 1 + heat[j] * (t[j] - REFERENCE) < 0:
+                raise CircuitError("RESISTANCE_RISE", f"At {t[j]:.4g} degrees the on resistance of {list(cooling)[j]} would be below zero: {heat[j]:g} per kelvin does not hold that far", s.switching[k].path, "resistance_rise")
         hot, peak = loss + grow * (t - REFERENCE), hottest(t)
         for j, (n, k) in enumerate(zip(cooling, chosen, strict=True)):
             warm[k] = {"junction_c": float(t[j]), "peak_junction_c": float(peak[j]), "limit_c": float(limits[j]), "loss_when_warm_w": float(hot[j])}
@@ -318,10 +329,10 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
                             f"{show(ambient)} + {show(float(hot[j]))} * {show(float(own[j]))} + {show(used)} * {show(float(hot.sum()))}", "result": f"{show(float(t[j]))} degrees Celsius"})
     for k, part in enumerate(s.switching):
         e = {n: v / span for n, v in total[part.path].items()}
-        rows.append({"element": short(part.path), "forward_w": float(fixed[k]), "resistance_w": float(ohmic[k]), **{f"{n}_w": float(v) for n, v in e.items()},
-                     "total_w": float(fixed[k] + ohmic[k] + switching[k]), "rms_a": math.sqrt(meter.square[k] / span), **warm.get(k, {})})
-        working.append({"title": f"mean loss, {show(begin)} to {show(end)} s", "element": part.path, "equation": "P = Vf mean(i) + Ron mean(i^2) + (sum Eon + sum Eoff + sum Erec) / T",
-                        "substituted": f"{show(float(fixed[k]))} + {show(float(ohmic[k]))} + ({show(total[part.path]['on'])} + {show(total[part.path]['off'])} + {show(total[part.path]['recovery'])}) J / {show(span)} s",
+        rows.append({"element": short(part.path), "forward_w": float(fixed[k]), "resistance_w": float(ohmic[k]), "leakage_w": float(leak[k]), **{f"{n}_w": float(v) for n, v in e.items()},
+                     "total_w": float(fixed[k] + ohmic[k] + leak[k] + switching[k]), "rms_a": math.sqrt(meter.square[k] / span), **warm.get(k, {})})
+        working.append({"title": f"mean loss, {show(begin)} to {show(end)} s", "element": part.path, "equation": "P = Vf mean(i) + Ron mean(i^2) + Goff mean(v^2) + (sum Eon + sum Eoff + sum Erec) / T",
+                        "substituted": f"{show(float(fixed[k]))} + {show(float(ohmic[k]))} + {show(float(leak[k]))} + ({show(total[part.path]['on'])} + {show(total[part.path]['off'])} + {show(total[part.path]['recovery'])}) J / {show(span)} s",
                         "result": f"{show(rows[-1]['total_w'])} W"})
     moved = float(np.abs(meter.energy).sum()) / 2 / span         # what goes from one part to another; without a source the stores give it
     added = float(switching.sum())
@@ -350,15 +361,13 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
 def swing(meter, single, path, k, rows):
     """How far the junction is above its mean at each instant: (part that stays, part that grows with the on resistance)."""
     course = np.array(meter.course)[:, k]
-    vf, ron, i0, i1 = course.T
-    current = np.stack([i0, (i0 + i1) / 2, i1], axis=1)
     times = np.array(meter.times)
     edges = np.zeros(len(times) - 1)
     for t, p, e in single:
         if p == path:
             edges[max(int(np.searchsorted(times, t)), 1) - 1] += e
     out = []
-    for power, hits in ((vf[:, None] * abs(current), edges), (ron[:, None] * current**2, np.zeros_like(edges))):
+    for power, hits in ((course[:, 0], edges), (course[:, 1], np.zeros_like(edges))):
         inside, after = repeated(rows, times, power, hits)
         mean = ((power @ [1, 4, 1]) / 6 @ np.diff(times) + hits.sum()) / (times[-1] - times[0])
         out.append(np.append(inside.ravel(), after) - rows[:, 0].sum() * mean)

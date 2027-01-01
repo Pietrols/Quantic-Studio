@@ -65,7 +65,7 @@ def test_junction_temperature_and_sink():
     r = study(leg(resistance_rise=rise), 10 / F, 20 / F, ambient=40, cooling=cooling, sink=0.5)
     s, d = both(r)
     on, edges = by_hand(rise, s["junction_c"])
-    loss = on + edges
+    loss = on + edges + (1 - D) * (VIN + 1.1 + 0.02 * I0) ** 2 * 1e-9          # the last term is the leakage
     assert s["loss_when_warm_w"] == pytest.approx(loss, rel=1e-6)
     assert s["junction_c"] == pytest.approx(40 + 0.7 * loss + 0.5 * (loss + d["loss_when_warm_w"]), rel=1e-6)
     assert d["junction_c"] == pytest.approx(40 + 1.0 * d["loss_when_warm_w"] + 0.5 * (loss + d["loss_when_warm_w"]), rel=1e-6)
@@ -244,3 +244,37 @@ def test_every_change_without_an_energy_table_is_named():
     assert "D: " in d["message"] and "on_energy" in d["message"] and "off_energy" in d["message"] and "S: " not in d["message"]
     (d,) = left_out(S=["on_energy"], D=["off_energy"])
     assert "D: off_energy; S: on_energy." in d["message"]
+
+
+def test_leakage_of_a_blocking_part_is_a_loss():
+    """100 V across 1 mS are 10 W, in the table, in the balance and in the junction; the resistance that grows with temperature has no part in it."""
+    m = mixed([V(dc=100), part("D", "ideal_diode", off_conductance=1e-3, resistance_rise=5e-3), part("R", "resistor", resistance=1e-6), G], [], ["V.p D.n", "D.p R.p", "V.n R.n g.t"], "D.v", stop_s=1e-3)
+    r = study(m, 0, 1e-3, ambient=40, sink=0.5, cooling={"D": {"stages": [[2.0, 1e-4]]}})
+    (d,) = r["values"]["switches"]
+    assert d["leakage_w"] == pytest.approx(10, rel=1e-6) == d["total_w"] and d["forward_w"] == d["resistance_w"] == 0
+    assert d["junction_c"] == pytest.approx(65, rel=1e-6) == d["peak_junction_c"] and d["loss_when_warm_w"] == pytest.approx(10, rel=1e-6)
+    assert r["values"]["balance"]["conduction_w"] == pytest.approx(10, rel=1e-6) and "BALANCE" not in {x["code"] for x in r["diagnostics"]}
+
+
+def test_losses_of_all_switches_are_the_conduction_of_the_balance():
+    """Leaky switches in a chopper: what the table says part by part is what the circuit lost in them."""
+    r = study(leg(off_conductance=1e-3), 10 / F, 20 / F)
+    rows = r["values"]["switches"]
+    assert sum(x["forward_w"] + x["resistance_w"] + x["leakage_w"] for x in rows) == pytest.approx(r["values"]["balance"]["conduction_w"], rel=1e-9)
+    assert both(r)[0]["leakage_w"] == pytest.approx((1 - D) * 201.3**2 * 1e-3, rel=1e-4)
+
+
+def test_a_loss_that_falls_with_temperature_settles():
+    """1 W that falls by 0.02 W per kelvin at 100 K/W: T = 25 + 100 (1 - 0.02 (T - 25)), so 58.33 degrees and a third of a watt."""
+    t = L.temperatures(25.0, np.array([1.0]), np.array([-0.02]), np.array([100.0]), np.zeros((1, 1)))
+    assert t == pytest.approx([25 + 100 / 3]) and L.largest_sink(25.0, np.array([1.0]), np.array([-0.02]), np.array([100.0]), np.array([60.0])) > 0
+    both_ways = L.temperatures(25.0, np.array([1.0, 1.0]), np.array([-0.5, 0.005]), np.array([50.0, 50.0]), np.full((2, 2), 10.0))
+    loop = (np.diag([50.0, 50.0]) + 10) * [-0.5, 0.005]
+    assert both_ways == pytest.approx(np.linalg.solve(np.eye(2) - loop, 25 + (np.diag([50.0, 50.0]) + 10) @ (np.array([1.0, 1.0]) - np.array([-0.5, 0.005]) * 25)))
+    assert L.temperatures(25.0, np.array([1.0]), np.array([0.0101]), np.array([100.0]), np.zeros((1, 1))) is None
+
+
+def test_a_resistance_below_zero_is_refused():
+    """Minus one percent per kelvin is no resistance any more above 125 degrees."""
+    r = L.losses(leg(resistance_rise=-0.01), 10 / F, 20 / F, ambient=150, sink=0.0, cooling={"S": {"limit": 200}})
+    assert r["status"] == "failed" and (r["diagnostics"][0]["code"], r["diagnostics"][0]["element_ref"]["element_id"]) == ("RESISTANCE_RISE", "main/S")
