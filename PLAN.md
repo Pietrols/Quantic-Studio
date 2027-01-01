@@ -2147,7 +2147,7 @@ Change record: none
 
 ### WP-6.93 Delivery of batch 3: circuit engine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2161,7 +2161,7 @@ Change record: none
 
 ### WP-6.22 Linear circuit solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.02
 Owned paths: those of WP-6.93
@@ -2173,7 +2173,7 @@ Change record: none
 
 ### WP-6.23 Circuit transients
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.10, WP-6.22
 Owned paths: those of WP-6.93
@@ -2185,7 +2185,7 @@ Change record: none
 
 ### WP-6.24 Nonlinear devices
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.23
 Owned paths: those of WP-6.93
@@ -2197,7 +2197,7 @@ Change record: none
 
 ### WP-6.27 SPICE netlists and part library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
@@ -2209,7 +2209,7 @@ Change record: none
 
 ### WP-6.28 Sweeps, tolerance, noise and distortion
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
