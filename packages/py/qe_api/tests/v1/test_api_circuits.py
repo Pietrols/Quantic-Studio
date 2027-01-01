@@ -380,3 +380,38 @@ def test_two_starts_at_the_same_time_leave_each_other_alone(client, monkeypatch)
     for run_id in runs:
         assert follow(client, run_id)[-1]["envelope"]["lifecycle"] == "completed"
         assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code == 200
+
+
+DAMAGE = {"no json": "{\"envelope\": ", "a list": "[]", "empty": "{}", "no envelope": "{\"envelope\": null, \"result\": null}", "no hash": "{\"envelope\": {}, \"result\": null}",
+          "no run id": "{\"envelope\": {\"input_hash\": \"x\"}, \"result\": null}", "strange result": "{\"envelope\": {\"input_hash\": \"x\", \"run_id\": \"y\"}, \"result\": {\"status\": 1}}", "no text": b"\xff\xfe\x00"}
+
+
+@pytest.mark.parametrize("damage", [*DAMAGE, "trace"])
+def test_a_damaged_result_file_is_told_at_every_address(client, damage):
+    """The list of runs and every address of the run answer with a diagnostic that names it, and without a path of the server."""
+    etag = save(client, document(SERVO))
+    run_id, _ = run(client, etag)
+    address = f"{BASE}/circuits/{SERVO['model_id']}/runs"
+    file = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}{'.trace' if damage == 'trace' else ''}.json"
+    file.chmod(0o644)
+    text = "{" if damage == "trace" else DAMAGE[damage]
+    file.write_bytes(text if isinstance(text, bytes) else text.encode())
+    circuits._read.cache_clear()
+    answers = [client.get(f"{address}/{run_id}{end}") for end in ("", "/model", "/rows", "/view?signal=x", "/csv")] + [client.post(f"{address}/{run_id}/replay")]
+    if damage in ("trace", "strange result"):                      # the list shows the envelope only
+        assert client.get(address).status_code == 200
+    else:
+        answers.append(client.get(address))
+    for r in answers:
+        assert r.status_code == 409 and codes(r) == ["RESULT_FILE"] and str(client.root) not in r.text and SERVO["model_id"] in r.text, r.text[:200]
+
+
+@pytest.mark.parametrize("link", ["results", "case"])
+def test_the_list_of_runs_refuses_a_linked_folder(client, tmp_path_factory, link):
+    run(client, save(client, document(SERVO)))
+    place, outside = client.root / "plant/results" / ("" if link == "results" else f"circuit.{SERVO['model_id']}"), tmp_path_factory.mktemp("outside")
+    place.rename(outside / "moved")
+    place.symlink_to(outside / "moved", target_is_directory=True)
+    circuits._read.cache_clear()
+    r = client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs")
+    assert r.status_code == 422 and codes(r) == ["PROJECT_PATH"]

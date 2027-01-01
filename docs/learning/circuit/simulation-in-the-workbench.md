@@ -31,6 +31,42 @@ The cure is old and simple: write under a temporary name, and rename at the end.
 
 Taking every thousandth value is fast and wrong: a spike of one value would vanish, and the spike is often what you are looking for. The view takes groups of values and keeps the **least and the greatest** of each. The picture is the same as with all values, and a spike stays at any zoom.
 
+**The groups.** The range on the screen holds `n` rows, numbered from 0, and the screen wants `G` groups. Group `g` holds the rows
+
+```
+e(g) <= k < e(g + 1)      with  e(g) = floor(g n / G),  g = 0 ... G
+```
+
+The groups touch each other, none is empty when `n > 2 G`, and together they hold every row exactly once: `e(0) = 0` and `e(G) = n`. Of each group two rows stay:
+
+```
+k_min(g) = the first k in the group with the least    y(k)
+k_max(g) = the first k in the group with the greatest y(k)
+```
+
+They are drawn in the order of `k`, not "least first". So time never runs backwards, and a rising piece stays a rising piece. At most `2 G` rows remain; with `n <= 2 G` all rows are shown as they are.
+
+**Example.** Twelve rows, three groups, so `e = 0, 4, 8, 12`:
+
+```
+k   0  1  2  3 | 4  5  6  7 | 8  9 10 11
+y   0  0  1  1 | 1  9  1  1 | 1  0  0  0
+```
+
+Group 1 keeps `k = 4` (1) and `k = 5` (9): the spike of one row is there. Every fourth row (`k = 0, 4, 8`) would give 0, 1, 1, and the spike would be gone. The reason is simple: the greatest value of all rows is the greatest value of its own group, so it is always kept:
+
+```
+max over g of y(k_max(g)) = max over all k of y(k)
+```
+
+**A recording larger than the memory.** The file is stored in chunks. A group may begin in one chunk and end in the next, but that does no harm, because
+
+```
+min(A and B together) = min(min(A), min(B))
+```
+
+So the service reads one chunk after the other, remembers the best value of each group so far, and forgets the chunk. A recording of 1 GB needs only the memory of one chunk.
+
 But never read a number from that picture. Overshoot and rise time come from the raw values.
 
 ## Try it
