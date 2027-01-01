@@ -400,7 +400,7 @@ test("a warm and a cold restart, a motor that starts by itself, and a study that
 
 test("a motor starter as rungs, drawn with the keyboard from an empty project, run, and its power seen step by step", async ({ page }) => {
   const seen = watch(page), keys = page.keyboard, element = (rung: number, n: number) => page.getByRole("group", { name: new RegExp(`^Rung ${rung}, element ${n}:`) });
-  await create(page, "plc_rungs");
+  rmSync(resolve(import.meta.dirname, "../../.e2e-projects/plc_rungs"), { recursive: true, force: true }); await create(page, "plc_rungs");
   await page.getByRole("button", { name: "New controller" }).first().click(); await ok(page);
   await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: "New program" }).first().click();
   await cell(page, "Name", "Starter"); await page.getByLabel("Language").selectOption("ld"); await ok(page);
