@@ -1884,7 +1884,7 @@ Change record: none
 Status: [x] Done | implemented by Claude | commit 8e133f7 | 2027-01-01
 Lane: D (Claude, lane B), runs alone on `contracts/automation/`
 Depends on: WP-5.13
-Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
+Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/src/qe_plc/run.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
 
 Peter approved this change on 2027-01-01. Two optional additions to `automation/project`: a program body can be ladder rungs, and an analog channel can say how its raw number becomes a value. Nothing is removed or renamed. This package defines and checks the form. Running rungs is WP-5.16, calculating channels is WP-5.14; until then a project with these parts can be stored and is refused with a clear message when it should run what nobody can run yet.
 
@@ -1906,7 +1906,7 @@ Change record: none
 
 ### WP-5.16 Ladder diagram editor
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2e7ede3 | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.49, WP-5.07, WP-5.09
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `tests/benchmarks/automation/**`, `docs/api/v1.md`, `docs/contracts/automation-v1.md`, `docs/specs/plc-ladder.md`, `docs/specs/plc-debugger.md`, `docs/specs/structured-text-1.0.md`, `docs/research/automation/capability-register.md`
@@ -1957,7 +1957,7 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/commissioning-a-motor-starter.md`, explaining the circuit, the sequence to test before anybody trusts a program, why it is written first, and what a simulation cannot prove about a real starter.
-Change record: none
+Change record: Status: [!] Changed design | due to the old PLC page also drawing the controller and its field devices on a canvas, while original was that the new pages do everything that it did, as it was better for showing the same links in tables now and leaving a drawing to the shared canvas of WP-5.39 | Claude | 2027-01-01
 
 ### WP-5.14 Analog channels with scaling and quality
 
@@ -1992,7 +1992,7 @@ Change record: none
 Status: [ ] Not started
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.07, WP-5.11, WP-5.14
-Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
 
 Two function blocks, `PID` and `RATIO`, written in Structured Text and shipped as the library `quantic-control` 1.0.0. A user puts a block into the project and sees its statements, so nothing about the control law is hidden, the debugger goes inside it, and a stored project keeps the version that it has. Neither the contract nor the language profile changes.
 
@@ -2015,6 +2015,35 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/pid-in-a-controller.md`, explaining what each part does, how a differential equation becomes a statement, windup, bumpless transfer, the cost of a slow task, and why nobody can give you safe tuning values.
+Change record: none
+
+### WP-5.15 Instrumentation, overrides with a trace, and task monitor
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.09, WP-5.12, WP-5.13, WP-5.14
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/study.py`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/specs/controller-overrides.md`, `docs/specs/automation-studies.md`, `docs/specs/plc-debugger.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+Three views that an engineer needs at commissioning: where each signal comes from and goes to, what was held by hand and when, and what each task did at a chosen moment. No contract changes. The form of a study gets one optional field, as in WP-5.13.
+
+1. Signal list of a controller: for each tag its sources (channel, program, motor starter, or only a study) and its users (programs, channel, coil, event task, field device). Conflicts and gaps are named: several sources, no source, nobody reads it. Forms for field devices and their tags.
+2. Overrides in a study of a task or of a CPU: a tag or an open port is held at a value from one time to another. They belong to the input hash, and the result, the report and the chart say that this is a run with overrides, when each one acted, and how often and since when the program or the plant wanted something else.
+3. In a debug session overrides have to be switched on first. The session keeps a list of what was held, changed and released and at which scan, and this list can become a study that gives the same run again.
+4. Task monitor: for a chosen moment the state of each task (runs, interrupted, waits, in the queue, not released, controller off), since when, its last and its next release, beside the schedule that exists.
+5. From a chosen moment of a result: add a restart or an override to a copy of its study.
+
+Acceptance:
+
+- Hand cases for both kinds of study: an input, an output that the program writes differently, a coil, a feedback, a tag of a channel, a trigger of an event task; start and end at a scan boundary and between two; after the end an input shows the plant again and an output the next value of its program.
+- An override goes through a restart. Two that overlap on one tag, a wrong type, an unknown tag and times outside the study are refused by name.
+- A session with overrides and the study made from its list give the same tags at every scan.
+- Results without overrides stay the same, value by value.
+- Wrong wiring of a device, two sources of one tag and a signal that does not fit its tag are shown at their place.
+- The state of the tasks at a moment agrees with the schedule at every boundary of it, checked by an independent walk over the segments.
+- A browser journey holds a feedback in a session, keeps it as a study, runs it and finds the override in the chart, the table and the report.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/commissioning-overrides-and-task-monitor.md`, explaining an I/O check, what a force does and does not prove, why each one has to be written down, and how to read the load of a CPU.
 Change record: none
 
 ---
@@ -2539,7 +2568,7 @@ Authorized by Peter on 2026-12-31: build WP-6.04, WP-6.07, WP-6.08 and WP-6.09, 
 
 ### WP-6.04 Simulation runs in the shared job system
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit ea8387d | 2026-12-31
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.02, WP-6.03, WP-5.03
 Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `tools/ci/check_repository.py` and `tools/ci/tests/test_guards.py` (the API may use the circuit engine, as it may use the other engines), `pyproject.toml`, `uv.lock`

@@ -3,6 +3,7 @@ import copy
 import json
 import math
 import random
+from pathlib import Path
 
 import pytest
 from qe_plc import run as R
@@ -340,3 +341,23 @@ def test_damaged_channels_and_events_never_raise():
             m = plant({**parts, name: value} if value is not None else {k: v for k, v in parts.items() if k != name})
             _, _, found = R.run_study(m, study(300, [raw(0, 2), raw(100, rng.choice([1, 7, False]), rng.choice([None, "value", "updates"]))]))
             assert all(d.code and d.message for d in found)
+
+
+def test_a_program_of_the_first_profile_alone_says_that_its_channel_takes_no_part():
+    """The first profile has a builder of its own. Its study of one program must name the channel like every other one."""
+    document = json.loads((Path(__file__).parents[4] / "examples/automation/plc_basics/automation.json").read_text(encoding="utf-8"))
+    m, row = document["model"], next(s for s in document["studies"] if s["id"] == "starter-scan")
+    controller = next(c for c in m["controllers"] if c["profile"]["profile_id"] == "quantic-st-0.1")
+    resource = controller["resources"][0]
+    used = next(c["tag_id"] for c in resource["program_instances"][0]["connections"] if next(v for u in m["program_units"] for v in u["variables"] if v["id"] == c["variable_id"])["section"] == "input"
+                and c["tag_id"] not in {t for p in m["processes"] for t in p["wiring"].values()})
+    before, _, _ = R.run_study(m, row)
+    m["schema_version"] = "1.1.0"
+    for wire in (c for card in controller["io_modules"] for c in card["channels"] if c["tag_id"] == used):
+        wire["tag_id"] = None  # a tag has one source
+    resource["tags"].append({"id": "level", "name": "Level", "type": "REAL"})
+    controller["io_modules"].append({"id": "card", "name": "Card", "channels": [
+        {"id": "ai", "name": "AI0", "direction": "input", "signal": "analog", "tag_id": "level", "filter_ms": 100, "quality_tag_id": used}]})
+    result, _, found = R.run_study(m, row)
+    assert result["status"] == "complete" and [d.code for d in found] == ["CHANNEL_NOT_USED"] and "channels" not in result
+    assert result["signals"] == before["signals"]
