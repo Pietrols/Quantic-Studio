@@ -29,6 +29,18 @@ def model(elements, lines=(), *, parameters=(), systems=(), record=None, nodes=(
     return out
 
 
+def circuit(parts, nodes, record=None, *, parameters=(), **solver):
+    """nodes: 'a.p b.n' joins terminals. record: 'R1.v C1.p'."""
+    m = model(parts, nodes=[("electrical", n) for n in nodes], parameters=parameters, **{"method": "trapezoidal", **solver})
+    if record:
+        m["record"] = [{"element": e.partition(".")[0], "port": e.partition(".")[2], "label": e} for e in record.split()]
+    return m
+
+
+def value(result, label):
+    return next(p["value"] for p in result["values"]["points"] if p["label"] == label)
+
+
 def simulate(m, progress=None):
     """(rows, run): rows are (t, value, value, ...) of the recorded signals."""
     ir = compile_model(m)

@@ -1,0 +1,710 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "schema_version": "1.0.0",
+    "project_id": "plc_tasks",
+    "name": "PLC tasks",
+    "data_types": [],
+    "program_units": [
+      {
+        "id": "pulses",
+        "name": "CountPulses",
+        "kind": "program",
+        "description": "Counts the pulses of the belt scale",
+        "variables": [
+          {
+            "id": "p-pulse",
+            "name": "Pulse",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "p-count",
+            "name": "Count",
+            "section": "output",
+            "type": "DINT"
+          },
+          {
+            "id": "p-new",
+            "name": "NewPulse",
+            "section": "internal",
+            "type": "R_TRIG"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// A pulse is counted when a run sees it after a run without it.\n// This task must run at least once in each pulse and once in each pause.\nNewPulse(CLK := Pulse);\nIF NewPulse.Q THEN Count := Count + 1; END_IF;\n"
+        }
+      },
+      {
+        "id": "flow",
+        "name": "MassFlow",
+        "kind": "program",
+        "description": "Mass flow from the pulses of the last periods",
+        "variables": [
+          {
+            "id": "f-count",
+            "name": "Count",
+            "section": "input",
+            "type": "DINT"
+          },
+          {
+            "id": "f-flow",
+            "name": "Flow",
+            "section": "output",
+            "type": "REAL",
+            "unit": "t/h"
+          },
+          {
+            "id": "f-kg",
+            "name": "KgPerPulse",
+            "section": "internal",
+            "type": "REAL",
+            "initial": 0.5,
+            "constant": true,
+            "unit": "kg"
+          },
+          {
+            "id": "f-last",
+            "name": "Last",
+            "section": "internal",
+            "type": "DINT"
+          },
+          {
+            "id": "f-window",
+            "name": "Window",
+            "section": "internal",
+            "type": {
+              "array": [
+                {
+                  "low": 1,
+                  "high": 5
+                }
+              ],
+              "of": "DINT"
+            }
+          },
+          {
+            "id": "f-sum",
+            "name": "Sum",
+            "section": "temporary",
+            "type": "DINT"
+          },
+          {
+            "id": "f-i",
+            "name": "I",
+            "section": "temporary",
+            "type": "INT"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// Pulses of this period go to the end of a window of five periods\nFOR I := 1 TO 4 DO Window[I] := Window[I + 1]; END_FOR;\nWindow[5] := Count - Last;\nLast := Count;\nSum := 0;\nFOR I := 1 TO 5 DO Sum := Sum + Window[I]; END_FOR;\n// kg in 0.5 s, times 7200 for one hour, divided by 1000 for tonnes\nFlow := DINT_TO_REAL(Sum) * KgPerPulse * 7.2;\n"
+        }
+      },
+      {
+        "id": "belt",
+        "name": "BeltDrive",
+        "kind": "program",
+        "description": "Runs the belt until the pull cord was pulled",
+        "variables": [
+          {
+            "id": "b-start",
+            "name": "Start",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "b-pulled",
+            "name": "Pulled",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "b-run",
+            "name": "Run",
+            "section": "output",
+            "type": "BOOL"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "Run := (Start OR Run) AND NOT Pulled;\n"
+        }
+      },
+      {
+        "id": "cord",
+        "name": "CordPulled",
+        "kind": "program",
+        "description": "Runs once when somebody pulls the cord and remembers it",
+        "variables": [
+          {
+            "id": "c-pulled",
+            "name": "Pulled",
+            "section": "output",
+            "type": "BOOL"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "Pulled := TRUE;\n"
+        }
+      }
+    ],
+    "controllers": [
+      {
+        "id": "scale-plc",
+        "name": "Belt scale PLC",
+        "profile": {
+          "profile_id": "quantic-st-1.0",
+          "version": "1.0.0"
+        },
+        "io_modules": [],
+        "resources": [
+          {
+            "id": "scale-cpu",
+            "name": "CPU",
+            "tags": [
+              {
+                "id": "t-pulse",
+                "name": "ScalePulse",
+                "type": "BOOL",
+                "description": "one pulse for each 0.5 kg on the belt"
+              },
+              {
+                "id": "t-count",
+                "name": "PulseCount",
+                "type": "DINT",
+                "description": "written by CountPulses, read by MassFlow"
+              },
+              {
+                "id": "t-flow",
+                "name": "MassFlow_tph",
+                "type": "REAL",
+                "description": "average of 0.5 s",
+                "unit": "t/h"
+              },
+              {
+                "id": "t-start",
+                "name": "StartButton",
+                "type": "BOOL",
+                "description": "pushbutton"
+              },
+              {
+                "id": "t-cord",
+                "name": "PullCord",
+                "type": "BOOL",
+                "description": "TRUE when somebody pulls the cord"
+              },
+              {
+                "id": "t-pulled",
+                "name": "CordLatched",
+                "type": "BOOL",
+                "description": "written by the event task, read by the belt program"
+              },
+              {
+                "id": "t-run",
+                "name": "BeltRun",
+                "type": "BOOL",
+                "description": "belt motor"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "task-fast",
+                "name": "Fast",
+                "kind": "cyclic",
+                "period_ms": 10,
+                "priority": 2
+              },
+              {
+                "id": "task-main",
+                "name": "Main",
+                "kind": "cyclic",
+                "period_ms": 50,
+                "priority": 5
+              },
+              {
+                "id": "task-slow",
+                "name": "Slow",
+                "kind": "cyclic",
+                "period_ms": 100,
+                "priority": 10
+              },
+              {
+                "id": "task-cord",
+                "name": "Cord",
+                "kind": "event",
+                "trigger_tag_id": "t-cord",
+                "priority": 1
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "run-pulses",
+                "name": "CountPulses_1",
+                "unit_id": "pulses",
+                "task_id": "task-fast",
+                "connections": [
+                  {
+                    "variable_id": "p-pulse",
+                    "tag_id": "t-pulse"
+                  },
+                  {
+                    "variable_id": "p-count",
+                    "tag_id": "t-count"
+                  }
+                ]
+              },
+              {
+                "id": "run-flow",
+                "name": "MassFlow_1",
+                "unit_id": "flow",
+                "task_id": "task-slow",
+                "connections": [
+                  {
+                    "variable_id": "f-count",
+                    "tag_id": "t-count"
+                  },
+                  {
+                    "variable_id": "f-flow",
+                    "tag_id": "t-flow"
+                  }
+                ]
+              },
+              {
+                "id": "run-belt",
+                "name": "BeltDrive_1",
+                "unit_id": "belt",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "b-start",
+                    "tag_id": "t-start"
+                  },
+                  {
+                    "variable_id": "b-pulled",
+                    "tag_id": "t-pulled"
+                  },
+                  {
+                    "variable_id": "b-run",
+                    "tag_id": "t-run"
+                  }
+                ]
+              },
+              {
+                "id": "run-cord",
+                "name": "CordPulled_1",
+                "unit_id": "cord",
+                "task_id": "task-cord",
+                "connections": [
+                  {
+                    "variable_id": "c-pulled",
+                    "tag_id": "t-pulled"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "devices": [],
+    "processes": []
+  },
+  "studies": [
+    {
+      "id": "with-times",
+      "name": "All tasks with assumed execution times",
+      "kind": "resource",
+      "resource_id": "scale-cpu",
+      "costs": [
+        {
+          "task_id": "task-fast",
+          "run_us": 1000,
+          "statement_ns": 0
+        },
+        {
+          "task_id": "task-main",
+          "run_us": 2000,
+          "statement_ns": 0
+        },
+        {
+          "task_id": "task-slow",
+          "run_us": 40000,
+          "statement_ns": 20000
+        },
+        {
+          "task_id": "task-cord",
+          "run_us": 200,
+          "statement_ns": 0
+        }
+      ],
+      "duration_ms": 1000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 0,
+          "target_id": "t-start",
+          "value": true
+        },
+        {
+          "time_ms": 100,
+          "target_id": "t-start",
+          "value": false
+        },
+        {
+          "time_ms": 105,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 125,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 145,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 165,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 185,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 205,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 225,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 245,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 265,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 285,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 305,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 325,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 345,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 365,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 385,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 405,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 425,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 445,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 465,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 485,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 505,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 525,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 545,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 565,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 585,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 605,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 625,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 645,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 665,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 685,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 705,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 725,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 733,
+          "target_id": "t-cord",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "without-times",
+      "name": "All tasks without execution times",
+      "kind": "resource",
+      "resource_id": "scale-cpu",
+      "costs": [],
+      "duration_ms": 1000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 0,
+          "target_id": "t-start",
+          "value": true
+        },
+        {
+          "time_ms": 100,
+          "target_id": "t-start",
+          "value": false
+        },
+        {
+          "time_ms": 105,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 125,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 145,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 165,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 185,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 205,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 225,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 245,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 265,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 285,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 305,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 325,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 345,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 365,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 385,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 405,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 425,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 445,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 465,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 485,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 505,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 525,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 545,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 565,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 585,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 605,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 625,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 645,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 665,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 685,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 705,
+          "target_id": "t-pulse",
+          "value": true
+        },
+        {
+          "time_ms": 725,
+          "target_id": "t-pulse",
+          "value": false
+        },
+        {
+          "time_ms": 733,
+          "target_id": "t-cord",
+          "value": true
+        }
+      ]
+    }
+  ]
+}
