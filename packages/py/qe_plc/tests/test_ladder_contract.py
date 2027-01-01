@@ -3,6 +3,7 @@ import copy
 import json
 from pathlib import Path
 
+import pytest
 from qe_core.automation import validate_project
 from qe_plc import run as R
 
@@ -38,3 +39,31 @@ def test_a_channel_part_is_not_ignored_in_silence():
         {"id": "card-0", "name": "AI0", "direction": "input", "signal": "analog", "tag_id": "level", "filter_ms": 100}]})
     assert [d for d in validate_project(model) if d.severity == "error"] == []
     assert ("CHANNEL_PART", "channels", "card-0") in refused(document)
+
+
+@pytest.mark.parametrize("with_rungs", [False, True])
+def test_every_profile_and_every_kind_of_study_refuses_a_channel_part(with_rungs):
+    """The first profile has a builder of its own, and rungs elsewhere in the project must not hide the channel."""
+    document = example()
+    model = document["model"]
+    model["schema_version"] = "1.1.0"
+    model["controllers"][0]["resources"][0]["tags"].append({"id": "level", "name": "Level", "type": "REAL"})
+    model["controllers"][0]["io_modules"].append({"id": "card", "name": "Card", "channels": [
+        {"id": "card-0", "name": "AI0", "direction": "input", "signal": "analog", "tag_id": "level", "filter_ms": 100}]})
+    if with_rungs:
+        model["program_units"].append(copy.deepcopy(LADDER))
+    assert {c["profile"]["profile_id"] for c in model["controllers"]} == {"quantic-st-0.1", "quantic-st-1.0"}
+    for study in document["studies"]:
+        outcome = R.prepare(model, study)
+        assert outcome.value is None and [(d.code, d.element_ref["element_id"]) for d in outcome.diagnostics] == [("CHANNEL_PART", "card-0")], study["id"]
+
+
+def test_the_first_profile_refuses_rungs_by_name():
+    document = example()
+    model = document["model"]
+    model["schema_version"] = "1.1.0"
+    study = next(s for s in document["studies"] if s["id"] == "starter-scan")
+    instance = next(i for c in model["controllers"] for r in c["resources"] for i in r["program_instances"] if i["id"] == study["instance_id"])
+    next(u for u in model["program_units"] if u["id"] == instance["unit_id"])["body"] = {"language": "ld", "rungs": []}
+    errors = [d for d in validate_project(model) if d.severity == "error"] or R.prepare(model, study).diagnostics
+    assert errors and all(d.severity == "error" and d.element_ref["element_id"] for d in errors)

@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 from qe_core import Diagnostic
 from qe_core.automation import fingerprint, load_profile, validate_project
-from qe_core.automation.project import newer_part
 from qe_core.validation import Outcome, diagnostic
 
 from ..errors import PlcError
@@ -82,8 +81,6 @@ def build_project(project, instance_id) -> Outcome:
     controller, instance = found
     if controller["profile"]["profile_id"] != LANGUAGE:
         return Outcome(diagnostics=[diagnostic("PROFILE_LANGUAGE", f"This front end builds {LANGUAGE} only", "controllers", controller["id"], "profile")])
-    if (part := newer_part(project)) and part[0] == "channels":
-        return Outcome(diagnostics=[diagnostic("CHANNEL_PART", "This part of an analog channel can be stored, but no run uses it yet", *part)])
     try:
         units = [_unit(u) for u in project["program_units"]]
         program = units[next(k for k, u in enumerate(project["program_units"]) if u["id"] == instance["unit_id"])]
