@@ -107,8 +107,13 @@ class PushButton(Switching):
 
 @register
 class Keypad(Logic):
-    """A pressed key joins its row and its column: each side sees the level that others put on the other side."""
+    """A pressed key joins its row and its column: each side sees the level that others put on the other side.
+
+    A line may also lie at a pin of the circuit. Its voltage then tells what the joined lines carry, unless somebody drives them firmly.
+    Two things keep this honest. What the keypad itself puts on that pin comes only from the other lines, never from the pin, so nothing holds
+    itself. And after the pin was given a new level, it is read one picosecond later, when the circuit has answered."""
     type, title = "keypad", "Matrix of keys"
+    sees_drivers = True
     P = {"rows": P(4, kind="integer", low=1, high=8), "columns": P(4, kind="integer", low=1, high=8), "presses": P([], kind="matrix", help="Rows [row, column, pressed at, let go at], counted from 0")}
 
     @classmethod
@@ -123,7 +128,7 @@ class Keypad(Logic):
                 self.fail("presses", "needs rows [row, column, pressed at, let go at] with a key of this pad")
 
     def begin(self, sim):
-        self.down = set()
+        self.down, self.given, self.asked, self.told = set(), dict.fromkeys(self.drives, "Z"), {}, set()
         for r, c, a, b in self.keys:
             sim.wake(self, picoseconds(a), (int(r), int(c), True))
             sim.wake(self, picoseconds(b), (int(r), int(c), False))
@@ -131,24 +136,58 @@ class Keypad(Logic):
             self.put(sim, port, "Z")
 
     def wake(self, sim, tag):
-        (self.down.add if tag[2] else self.down.discard)(tag[:2])
+        if tag:
+            (self.down.add if tag[2] else self.down.discard)(tag[:2])
         self.evaluate(sim, None)
 
-    def outside(self, port):
-        """What everybody else puts on a line."""
+    def at_pin(self, port):
+        """Whether a voltage decides what is read here, and the keypad can act on it."""
         node = self.at.get(port)
-        return resolve(o.value for (path, _), o in node.drivers.items() if path != self.path) if node else "Z"
+        return node is not None and node.owner is not None and bool(node.owner.modes)
+
+    def outside(self, port):
+        """What everybody else puts on a line. A signal of the control side does not give way, so its level counts like a driver."""
+        node = self.at.get(port)
+        if node is None:
+            return "Z"
+        if node.owner is not None and not node.owner.modes:
+            return node.value
+        return resolve(o.value for (path, _), o in node.drivers.items() if path != self.path)
+
+    def give(self, sim, port, levels):
+        value = resolve(levels) if levels else "Z"
+        if value != self.given[port]:
+            self.given[port] = value
+            if self.at_pin(port):
+                self.asked[port] = sim.now + 1
+                sim.wake(self, sim.now + 1)
+        self.put(sim, port, value)
 
     def evaluate(self, sim, changed):
         # Lines that pressed keys join, also over several keys, carry one level.
-        joined = {p: {p} for p in self.drives}
+        joined = {p: frozenset([p]) for p in self.drives}
         for r, c in self.down:
             both = joined[f"row{r}"] | joined[f"column{c}"]
             for p in both:
                 joined[p] = both
-        for port in self.drives:
-            others = [self.outside(p) for p in joined[port] if p != port]
-            self.put(sim, port, resolve(others) if others else "Z")
+        for group in sorted(set(joined.values()), key=sorted):
+            level = {p: self.outside(p) for p in group}
+            pins = sorted(p for p in group if self.at_pin(p))
+            for port in pins:
+                self.give(sim, port, [level[p] for p in group if p != port])
+            seen = {}
+            if resolve(level.values()) in "ZHLW":                        # nobody drives firmly, so the voltages decide
+                seen = {p: self.at[p].value for p in pins if sim.now >= self.asked.get(p, 0)}
+                if len(set(seen.values())) > 1:
+                    self.tell(sim, pins)
+            for port in group.difference(pins):
+                self.give(sim, port, [*(level[p] for p in group if p != port), *seen.values()])
+
+    def tell(self, sim, pins):
+        if (names := ", ".join(pins)) not in self.told:
+            self.told.add(names)
+            self.report(sim, "KEY_IN_THE_CIRCUIT", f"A pressed key joins {names}, which are wires of the circuit with different voltages, and no digital part drives them. "
+                        "The keypad carries levels, no current; use a push_button between these wires", "presses")
 
 
 # ---- light and displays -----------------------------------------------------------------------------------------------------------------------------

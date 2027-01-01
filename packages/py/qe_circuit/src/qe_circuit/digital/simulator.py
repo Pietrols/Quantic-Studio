@@ -52,6 +52,7 @@ class Logic(Element):
     reads: tuple = ()
     drives: tuple = ()
     memory = False            # parts with memory are asked only after everything else has settled at the start
+    sees_drivers = False      # asked again also when one of several drivers of its node changes and the level stays
     optional: dict = {}       # value of a terminal that is left open: {"reset": "0"}
     P: dict = {}
 
@@ -260,6 +261,9 @@ class Simulator:
     def _resolve(self, nodes, changed):
         fresh = []
         for node in nodes:
+            for part, port in node.readers:
+                if part.sees_drivers:
+                    changed.setdefault(part, []).append(port)
             driven = resolve(o.value for o in node.drivers.values())
             if driven == "X" and sum(o.value in "01" for o in node.drivers.values()) > 1:
                 self._clash(node)

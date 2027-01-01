@@ -240,3 +240,59 @@ def test_speed_of_sound_of_the_standard_atmosphere():
     """340.294 m/s at 15 degrees Celsius, as table 10 of the U.S. Standard Atmosphere 1976 prints for sea level."""
     from qe_circuit.digital.virtual import speed_of_sound
     assert speed_of_sound(15.0) == pytest.approx(340.294, abs=5e-4)
+
+
+PAD = {"rows": 1, "columns": 1, "presses": [[0, 0, 1e-3, 3e-3]]}
+
+
+def steps(t, x):
+    """[(time in ms, level)] of a recorded logic level, with the start."""
+    return [(0.0, int(round(x[0])))] + [(round(1e3 * b, 2), int(round(w))) for a, b, v, w in zip(t, t[1:], x, x[1:], strict=False) if round(v) != round(w)]
+
+
+@pytest.mark.parametrize("line, other", [("row0", "column0"), ("column0", "row0")])
+@pytest.mark.parametrize("through", ["pin", "signal"])
+def test_a_line_that_the_circuit_drives_goes_through_a_key(line, other, through):
+    """The circuit holds one line low until 2 ms, then high. While the key is down the other line, which has a pull-up, follows it."""
+    source = [V(shape="table", points=[[0, 0], [2e-3, 0], [2.000001e-3, 5]]), part("R", "resistor", resistance=100.0), part("a", "logic_pin", supply=5.0, low=0.3, high=0.6, resistance_low=25.0, resistance_high=25.0, pull=35e3)]
+    nets, signals = ["V.p R.p", "R.n a.p", "V.n a.n g.t"], []
+    if through == "signal":
+        source, nets, signals = [part("s", "step", time=2e-3), part("a", "signal_to_logic"), V(dc=1), part("R", "resistor", resistance=1)], ["V.p R.p", "V.n R.n g.t"], [("s.out", "a.in")]
+    parts = [*source, part("k", "keypad", **PAD), part("u", "pull_up")]
+    t, (d,), _ = run_mixed(model(parts, nets, [f"a.d k.{line}", f"u.out k.{other}"], signals, record="u.out", stop_s=4e-3))
+    assert steps(t, d) == [(0.0, 1), (1.0, 0), (2.0, 1)]
+
+
+def test_a_pull_up_in_the_circuit_gives_way_to_a_row_that_is_driven():
+    """The usual wiring: a resistor of 10 kiloohm at the column, the row from a pin. No conflict is told, and letting the row go frees both lines."""
+    parts = [V(dc=5), part("R", "resistor", resistance=1e4), part("a", "logic_pin", supply=5.0, low=0.3, high=0.6, resistance_low=25.0, resistance_high=25.0, pull=35e3),
+             part("k", "keypad", **PAD), pattern("r", (0, "0"), (2e3, "Z"))]
+    t, (row, column), run = run_mixed(model(parts, ["V.p R.p", "R.n a.p", "V.n a.n g.t"], ["a.d k.column0", "r.out k.row0"], record="r.out a.d", stop_s=4e-3))
+    assert steps(t, column) == [(0.0, 1), (1.0, 0), (2.0, 1)]
+    assert steps(t, row)[:2] == [(0.0, 0), (2.0, 1)]
+    assert not [n for n in run.logic.reports if n["code"] == "BUS_CONFLICT"]
+
+
+def test_a_weak_level_goes_to_the_circuit_first():
+    """A wire that only leaks reads low by itself. The pull-up behind the key lifts it; the pulled line never falls, not even for an instant."""
+    parts = [V(dc=0), part("S", "resistor", resistance=1e7), part("R", "resistor", resistance=1e7), part("a", "logic_pin", supply=5.0, low=0.3, high=0.6, resistance_low=25.0, resistance_high=25.0, pull=35e3),
+             part("k", "keypad", **PAD), part("u", "pull_up")]
+    t, (line, pulled), _ = run_mixed(model(parts, ["V.p S.p", "S.n R.p a.p", "V.n R.n a.n g.t"], ["a.d k.row0", "u.out k.column0"], record="a.d u.out", stop_s=4e-3))
+    assert steps(t, line) == [(0.0, 0), (1.0, 1), (3.0, 0)] and steps(t, pulled) == [(0.0, 1)]
+
+
+def test_lines_that_held_each_other_are_free_when_both_drivers_let_go():
+    """Both lines are driven low; one lets go, later the other. A key holds nothing by itself."""
+    parts = [("k", "keypad", {"rows": 1, "columns": 1, "presses": [[0, 0, 0, 1]]}), pattern("r", (0, "0"), (1, "Z")), pattern("c", (0, "0"), (2, "Z")), ("u", "pull_up", {})]
+    sim, trace = net(parts, "r.out k.row0", "c.out u.out k.column0")
+    sim.run(3 * US)
+    assert [course(trace, n)[-1] for n in ("n0", "n1")] == [(2 * US, "H")] * 2
+
+
+def test_a_key_between_two_wires_of_the_circuit_is_told():
+    """Nobody on the digital side drives either line: what such a key does is for the equations, so the study says what to use."""
+    pin = {"supply": 5.0, "low": 0.3, "high": 0.6, "resistance_low": 25.0, "resistance_high": 25.0, "pull": 35e3}
+    parts = [V(dc=5), part("R", "resistor", resistance=1e4), part("S", "resistor", resistance=1e3), part("a", "logic_pin", **pin), part("b", "logic_pin", **pin), part("k", "keypad", **PAD)]
+    _, _, run = run_mixed(model(parts, ["V.p R.p", "R.n a.p", "S.p b.p", "V.n S.n a.n b.n g.t"], ["a.d k.column0", "b.d k.row0"], record="a.d", stop_s=4e-3))
+    (note,) = [n for n in run.logic.reports if n["code"] == "KEY_IN_THE_CIRCUIT"]
+    assert "push_button" in note["message"] and "row0" in note["message"] and "column0" in note["message"]

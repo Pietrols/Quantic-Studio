@@ -61,6 +61,8 @@ check these four by whole-number arithmetic written from the manual instead.
 ## 5. Virtual parts (6.41)
 
 Key with bounce, keypad, LED, character display with two lines, servo, stepper, ultrasonic distance sensor, temperature sensor, serial terminal, two-wire memory; `converter motor_driver` for a full bridge with logic inputs.
+
+A line of the keypad may lie at a pin of the circuit, for example with a resistor as its pull-up. A firm digital level on the joined lines decides; without one the voltage at the pin does. A key that joins two wires of the circuit with different voltages is not worked out and told as `KEY_IN_THE_CIRCUIT`: the keypad carries levels, no current, so use `push_button` there.
 They check their partner as a real part would: `DISPLAY_BUSY`, `SERVO_PULSE`, `STEP_LOST`, `TRIGGER_SHORT`, `FRAME_ERROR`, `PARITY_ERROR`, `WRITE_ADDRESS`.
 What they show is in the result under `values.logic.displays`, each entry with its time.
 
