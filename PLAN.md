@@ -2013,7 +2013,7 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/commissioning-a-motor-starter.md`, explaining the circuit, the sequence to test before anybody trusts a program, why it is written first, and what a simulation cannot prove about a real starter.
-Change record: none
+Change record: Status: [!] Changed design | due to the old PLC page also drawing the controller and its field devices on a canvas, while original was that the new pages do everything that it did, as it was better for showing the same links in tables now and leaving a drawing to the shared canvas of WP-5.39 | Claude | 2027-01-01
 
 ### WP-5.14 Analog channels with scaling and quality
 
