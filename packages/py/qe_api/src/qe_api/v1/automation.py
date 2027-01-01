@@ -22,6 +22,7 @@ from qe_plc.run import (
     check_document,
     differences,
     input_hash,
+    limit_assessment,
     prepare,
     run_study,
 )
@@ -90,7 +91,7 @@ class AutomationJob(Job):
         # "converged" means for a program that every scan asked for was completed. A program that stopped keeps its scans as evidence.
         whole = answer["result"]["status"] == "complete"
         envelope.update(lifecycle="completed", convergence="converged" if whole else "not_converged", diagnostics=answer["diagnostics"],
-                        valid_result=whole, trace_ref=f"{envelope['run_id']}.trace.json")
+                        limit_assessment=limit_assessment(answer["result"]), valid_result=whole, trace_ref=f"{envelope['run_id']}.trace.json")
         return answer["result"], {"input": {"model": self.payload["model"], "study": self.payload["study"]}, **answer["trace"]}
 
 

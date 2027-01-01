@@ -15,6 +15,7 @@ from qe_core.automation.types import (
     MAX_ELEMENTS,
     RANGES,
     REALS,
+    SAFE_INTEGER,
     SIGNED,
     UNSIGNED,
     elementary_fault,
@@ -81,6 +82,15 @@ def common(left, right):
 def converts(source, target) -> bool:
     """Conversions that a program may ask for by name (SOURCE_TO_TARGET)."""
     return isinstance(source, str) and isinstance(target, str) and source != target and {source, target} <= SCALARS
+
+
+def portable(value):
+    """JSON value that a browser reads without loss: a larger whole number becomes a decimal string."""
+    if isinstance(value, dict):
+        return {k: portable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [portable(v) for v in value]
+    return str(value) if type(value) is int and abs(value) > SAFE_INTEGER else value
 
 
 def start(kind, types):

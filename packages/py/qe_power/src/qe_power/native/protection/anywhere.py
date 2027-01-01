@@ -12,7 +12,7 @@ import numpy as np
 from qe_core.validation import diagnostic
 
 from qe_power.native.core.equipment import resolve
-from qe_power.native.core.network import CONNECTIONS
+from qe_power.native.core.network import CONNECTIONS, _select
 from qe_power.native.fault import EARTH, PHASES, _earth_problems, sequence_currents
 from qe_power.native.fault.network import FaultNetwork
 from qe_power.native.fault.sources import sources_of
@@ -57,6 +57,11 @@ def _tap(model, fault):
     return {(row["id"], side): (row["id"] + NEAR, "from")}
 
 
+def active_rows(model, grid_ids):
+    """The equipment that the calculation uses, per kind: nothing in other grids, and nothing that touches a terminal out of service."""
+    return _select(model, {g["id"] for g in model["grids"]} if grid_ids is None else set(grid_ids))[1]
+
+
 def _split(model, fault):
     """The faulted line as two lines. Returns {(line, side): (new id, side)}."""
     line = next(row for row in model["lines"] if row["id"] == fault["element_id"])
@@ -94,11 +99,20 @@ class FaultPlace:
             motor["out_of_service"] = True
         self.original, self.moved, self.terminal = model, {}, fault["element_id"]
         if fault["position_percent"] is not None:
+            self._check_in_use()
             self.moved, self.terminal = _split(self.model, fault), PLACE
         elif fault.get("side"):
+            self._check_in_use()
             self.moved, self.terminal = _tap(self.model, fault), PLACE
         self.back = {new: old for old, new in self.moved.items()}
-        self.solved, self.voltages, self.notes = {}, {}, []
+        self.solved, self.voltages, self.notes, self.feeding = {}, {}, [], None
+
+    def _check_in_use(self):
+        """Half of a divided line would touch active terminals only, and take part although the whole line does not. A transformer as well."""
+        name = self.fault["element_id"]
+        rows = [(kind, row) for kind in CONNECTIONS for row in self.model[kind] if row["id"] == name and not row.get("out_of_service")]
+        if rows and not any(row["id"] == name for row in active_rows(self.model, self.grid_ids)[rows[0][0]]):
+            raise StudyError(f"{self.fault['name']}: {name} is left out of this study, because one of its terminals is out of service or in a grid that is not chosen")
 
     def row(self, element, side):
         """(kind, row, side) of an end of an element, in the network with the split line."""
@@ -151,6 +165,8 @@ class FaultPlace:
         if sources.diagnostics:
             raise StudyError(diagnostics=sources.diagnostics)
         net = FaultNetwork(shot, sources.value, unbalanced, zero_parts(model, shot, sources.value, case) if earth else ())
+        if self.feeding is None:  # a converter without fault current, or in the minimum case, feeds nothing
+            self.feeding = {(s.kind, s.id) for s in net.sources if s.z1 is not None or s.current_pu}
         node = shot.terminal_to_node[self.terminal]
         if node not in net.island_of:
             return 0.0, {}, False

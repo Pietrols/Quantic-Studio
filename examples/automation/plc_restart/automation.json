@@ -1,0 +1,297 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "schema_version": "1.0.0",
+    "project_id": "plc_restart",
+    "name": "PLC restart",
+    "data_types": [],
+    "program_units": [
+      {
+        "id": "pump",
+        "name": "PumpControl",
+        "kind": "program",
+        "description": "Runs a pump and counts its water and its starts",
+        "variables": [
+          {
+            "id": "p-start",
+            "name": "Start",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "p-stop",
+            "name": "Stop",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "p-running",
+            "name": "Running",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "p-ok",
+            "name": "RelayOk",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "p-run",
+            "name": "Run",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "p-total",
+            "name": "Total",
+            "section": "output",
+            "type": "REAL",
+            "unit": "m^3",
+            "retain": true
+          },
+          {
+            "id": "p-starts",
+            "name": "Starts",
+            "section": "output",
+            "type": "INT",
+            "retain": true
+          },
+          {
+            "id": "p-today",
+            "name": "SinceStart",
+            "section": "output",
+            "type": "REAL",
+            "unit": "m^3"
+          },
+          {
+            "id": "p-edge",
+            "name": "NewStart",
+            "section": "internal",
+            "type": "R_TRIG"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// Holds itself after the start button. Run is not kept, so the pump stays off after a restart\nRun := (Start OR Run) AND NOT Stop AND RelayOk;\n\n// 20 litres in each run of 100 ms while the contactor is closed\nIF Running THEN\n  Total := Total + 0.02;\n  SinceStart := SinceStart + 0.02;\nEND_IF;\n\nNewStart(CLK := Running);\nIF NewStart.Q THEN Starts := Starts + 1; END_IF;\n"
+        }
+      }
+    ],
+    "controllers": [
+      {
+        "id": "pump-plc",
+        "name": "Pump PLC",
+        "profile": {
+          "profile_id": "quantic-st-1.0",
+          "version": "1.0.0"
+        },
+        "io_modules": [],
+        "resources": [
+          {
+            "id": "pump-cpu",
+            "name": "CPU",
+            "tags": [
+              {
+                "id": "t-start",
+                "name": "StartButton",
+                "type": "BOOL",
+                "description": "pushbutton"
+              },
+              {
+                "id": "t-stop",
+                "name": "StopButton",
+                "type": "BOOL",
+                "description": "pushbutton"
+              },
+              {
+                "id": "t-fb",
+                "name": "PumpRunning",
+                "type": "BOOL",
+                "description": "contact of the contactor"
+              },
+              {
+                "id": "t-ok",
+                "name": "OverloadOk",
+                "type": "BOOL",
+                "description": "contact of the overload relay"
+              },
+              {
+                "id": "t-run",
+                "name": "PumpCoil",
+                "type": "BOOL",
+                "description": "coil of the contactor"
+              },
+              {
+                "id": "t-total",
+                "name": "TotalWater",
+                "type": "REAL",
+                "description": "since the plant was built",
+                "unit": "m^3",
+                "retain": true
+              },
+              {
+                "id": "t-starts",
+                "name": "PumpStarts",
+                "type": "INT",
+                "description": "for the maintenance",
+                "retain": true
+              },
+              {
+                "id": "t-today",
+                "name": "WaterSinceStart",
+                "type": "REAL",
+                "description": "since the controller was switched on",
+                "unit": "m^3"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "task-main",
+                "name": "Main",
+                "kind": "cyclic",
+                "period_ms": 100,
+                "priority": 5
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "run-pump",
+                "name": "PumpControl_1",
+                "unit_id": "pump",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "p-start",
+                    "tag_id": "t-start"
+                  },
+                  {
+                    "variable_id": "p-stop",
+                    "tag_id": "t-stop"
+                  },
+                  {
+                    "variable_id": "p-running",
+                    "tag_id": "t-fb"
+                  },
+                  {
+                    "variable_id": "p-ok",
+                    "tag_id": "t-ok"
+                  },
+                  {
+                    "variable_id": "p-run",
+                    "tag_id": "t-run"
+                  },
+                  {
+                    "variable_id": "p-total",
+                    "tag_id": "t-total"
+                  },
+                  {
+                    "variable_id": "p-starts",
+                    "tag_id": "t-starts"
+                  },
+                  {
+                    "variable_id": "p-today",
+                    "tag_id": "t-today"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "devices": [],
+    "processes": [
+      {
+        "id": "pump-motor",
+        "kind": "motor_starter",
+        "wiring": {
+          "coil": "t-run",
+          "contactor_feedback": "t-fb",
+          "overload_ok": "t-ok"
+        },
+        "initial": {
+          "contactor_closed": false,
+          "overload_tripped": false
+        }
+      }
+    ]
+  },
+  "studies": [
+    {
+      "id": "warm",
+      "name": "Power fails, warm restart",
+      "kind": "resource",
+      "resource_id": "pump-cpu",
+      "costs": [],
+      "restarts": [
+        {
+          "time_ms": 1050,
+          "mode": "warm",
+          "off_ms": 400
+        }
+      ],
+      "duration_ms": 3000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 200,
+          "target_id": "t-start",
+          "value": true
+        },
+        {
+          "time_ms": 350,
+          "target_id": "t-start",
+          "value": false
+        },
+        {
+          "time_ms": 2050,
+          "target_id": "t-start",
+          "value": true
+        },
+        {
+          "time_ms": 2200,
+          "target_id": "t-start",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "cold",
+      "name": "Cold restart",
+      "kind": "resource",
+      "resource_id": "pump-cpu",
+      "costs": [],
+      "restarts": [
+        {
+          "time_ms": 1050,
+          "mode": "cold",
+          "off_ms": 400
+        }
+      ],
+      "duration_ms": 3000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 200,
+          "target_id": "t-start",
+          "value": true
+        },
+        {
+          "time_ms": 350,
+          "target_id": "t-start",
+          "value": false
+        },
+        {
+          "time_ms": 2050,
+          "target_id": "t-start",
+          "value": true
+        },
+        {
+          "time_ms": 2200,
+          "target_id": "t-start",
+          "value": false
+        }
+      ]
+    }
+  ]
+}

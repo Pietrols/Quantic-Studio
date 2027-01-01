@@ -1,0 +1,17 @@
+id: alstom-2011-distance-protection-2027-01-01
+title: "Network Protection and Automation Guide: distance protection"
+edition: May 2011
+authors:
+  - Alstom Grid
+publisher: Alstom Grid
+year: 2011
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: >-
+  Section 11.6, printed pages 11-4 and 11-5, reach of the zones (zone 1 at 80 to 85 percent of the line, zone 2 at least 120 percent), used as
+  80 and 120 percent by "Fill from the line"; section 11.9, printed page 11-17, residual compensation; section 9.17.3, printed page 9-18,
+  direction by the negative sequence. Read in the text of the guide on 2027-01-01.
+used_in: packages/py/qe_power/src/qe_power/native/protection/distance.py and apps/web/src/power/plant/Distance.tsx
+purpose: WP-3.65 distance protection
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2027-01-01-Claude-WP-3.65-completed.md

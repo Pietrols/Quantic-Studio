@@ -16,10 +16,13 @@ export function lineData(network: Network, id: unknown): LineData | null {
   const row = rowsOf(network, "lines").find((l) => l.id === id);
   if (!row) return null;
   const type = row.type_id ? (network.types[row.type_kind === "cable" ? "cable" : "line"] ?? []).find((t) => t.id === row.type_id) : undefined;
-  const of = (key: string): number | undefined => row[key] ?? row.overrides?.[key] ?? type?.[key], r = of("r_ohm_per_km"), x = of("x_ohm_per_km"), r0 = of("r0_ohm_per_km"), x0 = of("x0_ohm_per_km");
-  if (r === undefined || x === undefined || !(row.length_km > 0) || !(r > 0 || x > 0)) return null;
+  const of = (key: string): number | undefined => row[key] ?? row.overrides?.[key] ?? type?.[key], unit = of("r_pu") === undefined ? "ohm_per_km" : "pu";
+  const r = of(`r_${unit}`), x = of(`x_${unit}`), r0 = of(`r0_${unit}`), x0 = of(`x0_${unit}`);
+  // Imported lines are in per unit of the network base. Parallel circuits share the current, so the relay of all of them measures less.
+  const level = rowsOf(network, "terminals").find((t) => t.id === row.from.terminal)?.nominal_kv, scale = (unit === "pu" ? level ** 2 / network.base_mva : row.length_km) / (of("parallel") ?? 1);
+  if (r === undefined || x === undefined || !(scale > 0) || !(r > 0 || x > 0)) return null;
   const dr = (r0 ?? 0) - r, dx = (x0 ?? 0) - x, square = 3 * (r * r + x * x), re = (dr * r + dx * x) / square, im = (dx * r - dr * x) / square;
-  return { ohm: Math.hypot(r, x) * row.length_km, degree: degrees(r, x), k0: r0 === undefined || x0 === undefined ? null : { magnitude: Math.hypot(re, im), degree: degrees(re, im) } };
+  return { ohm: Math.hypot(r, x) * scale, degree: degrees(r, x), k0: r0 === undefined || x0 === undefined ? null : { magnitude: Math.hypot(re, im), degree: degrees(re, im) } };
 }
 /** Zone 1 ends at 80 % so that errors never make it trip for the next line; zone 2 goes to 120 % so that it surely covers the rest.
  *  Alstom Grid, Network Protection and Automation Guide (May 2011), section 11.6, printed pages 11-4 and 11-5. Times are a choice of the engineer. */

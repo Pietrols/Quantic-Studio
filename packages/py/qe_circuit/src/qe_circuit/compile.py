@@ -336,15 +336,22 @@ def _records(model, flat, index, signals):
     for item in asked or []:
         path = "/".join(x for x in (item.get("system_path", model["root_system"]), item["element"]) if x)
         source = (path, item["port"])
+        element = flat.elements.get(path)
+        if element is not None and not isinstance(element, Block) and element.terminals and source not in index:
+            rows.append((item.get("label") or f"{item['port']}({'/'.join(path.split('/')[1:])})", None, [path, item["port"]]))
+            continue
         if source not in index:       # an input: what feeds it; an output of a subsystem: what feeds its inner port
             source = flat.source(source if path in flat.elements else (f"{path}/{item['port']}", "in")) or source
         if source not in index:
             raise CircuitError("MISSING_LINK", f"No signal {item['port']!r} at {path!r} to record", path, item["port"], "record")
         rows.append((item.get("label") or "/".join(path.split("/")[1:]) + "." + item["port"], source))
     out, seen = [], {}
-    for label, source in rows:
+    for label, source, *probe in rows:
         seen[label] = seen.get(label, 0) + 1
         label = label if seen[label] == 1 else f"{label} ({seen[label]})"
+        if probe:
+            out.append({"label": label, "probe": probe[0]})
+            continue
         element = flat.elements[source[0]]
         out.append({"label": label, "signal": index[source], "unit": element.output_units.get(source[1], "1")})
     return out

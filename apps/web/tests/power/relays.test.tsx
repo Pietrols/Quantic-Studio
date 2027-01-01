@@ -7,7 +7,7 @@ import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
 import { Diagram } from "../../src/power/diagram/Diagram";
 import type { Network } from "../../src/power/model";
 import { Chart, type ChartData } from "../../src/power/plant/Chart";
-import { relayConflicts } from "../../src/power/plant/commands";
+import { relayConflicts, SCHEMAS } from "../../src/power/plant/commands";
 import { fromLine, lineData } from "../../src/power/plant/Distance";
 import { PlantDialog } from "../../src/power/plant/PlantDialog";
 import { newFault, newRelay, newZone, PartDialog } from "../../src/power/plant/PartDialog";
@@ -81,6 +81,16 @@ describe("the order of tripping", () => {
     expect(document.querySelector(".legend")!.textContent).toContain("mcc: only the nearest relays open");
     expect(screen.getByRole("button", { name: "Relay Pump feeder F3, trips 1st after 0.490 s, breaker open" })).toBeTruthy();
   });
+  it("is not mixed with the relays of another protection study of the same case", () => {
+    start([command, { ...command, id: "second" }]);
+    render(<Diagram />);
+    show(inputKey(bench.state.doc!, "normal", "grading"));
+    act(() => bench.set({ shown: { ...bench.state.shown!, envelope: { ...bench.state.shown!.envelope, command_id: "second" } } as any }));
+    act(() => bench.set({ shown: { ...bench.state.shown!, key: inputKey(bench.state.doc!, "normal", "second") } as any }));
+    expect(screen.getByRole("button", { name: "Relay Pump feeder F3" })).toBeTruthy();
+    expect(document.querySelectorAll(".relay.trips")).toHaveLength(0);
+    expect(document.querySelector(".legend")!.textContent).toContain("The result belongs to the protection study second, the relays drawn here to grading");
+  });
   it("is gone as soon as it belongs to other inputs", () => {
     render(<Diagram />);
     show("something else");
@@ -119,6 +129,28 @@ describe("the dialog of one relay or fault", () => {
     render(<PartDialog part={{ kind: "relay", isNew: false, row: command.devices[0] }} />);
     expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true);
   });
+  it("a relay that moves to another element stays a relay: no field of a fault, and the command still fits its schema", () => {
+    render(<PartDialog part={{ kind: "relay", isNew: false, row: command.devices[0] }} />);
+    const place = screen.getByLabelText(/^Measures the current of/) as HTMLSelectElement;
+    for (const element of ["T1", "F2"]) fireEvent.change(place, { target: { value: element } });
+    fireEvent.change(screen.getByLabelText(/^Side/), { target: { value: "from" } });
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    const stored = (bench.command("protection") as any).devices[0];
+    expect(stored).toMatchObject({ element_id: "F2", side: "from" });
+    expect(Object.keys(stored).filter((key) => !(key in (SCHEMAS.protection as any).properties.devices.items.properties))).toEqual([]);
+  });
+  it("a fault that moves from line to line keeps the position that is shown", () => {
+    render(<PartDialog part={{ kind: "fault", isNew: false, row: { ...command.faults[0], element_id: "F1", position_percent: 25 } }} />);
+    const shown = () => (screen.getByLabelText(/^Position/) as HTMLInputElement).value;
+    set(/^Place/, "F2");
+    expect(shown()).toBe("25");
+    set(/^Place/, "mill"); set(/^Place/, "F2");
+    expect(shown()).toBe("50");
+    set(/^Position/, "70"); set(/^Place/, "F1");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect((bench.command("protection") as any).faults[0]).toMatchObject({ element_id: "F1", position_percent: 70 });
+    expect(shown()).toBe("70");
+  });
   it("changes the place of a fault between a line and a busbar", () => {
     render(<PartDialog part={{ kind: "fault", isNew: false, row: command.faults[0] }} />);
     set(/^Place/, "mill");
@@ -142,6 +174,10 @@ describe("the distance element", () => {
     expect(first.zones.map((z) => z.reach_ohm! / line.ohm).map((v) => Number(v.toFixed(4)))).toEqual([0.8, 1.2]);
     expect(fromLine(line, { zones: [{ time_s: 0 }, { time_s: 0.4 }, { direction: "reverse", reach_ohm: 1, time_s: 2 }] }).zones.map((z) => z.time_s)).toEqual([0, 0.4, 2]);
     expect(lineData(network, "T1")).toBeNull();
+    const other = (change: object) => ({ ...network, lines: network.lines.map((l: any) => (l.id === "F3" ? { ...l, ...change } : l)) }) as Network;
+    expect(lineData(other({ parallel: 2 }), "F3")!.ohm).toBeCloseTo(line.ohm / 2, 12);
+    const base = 11 ** 2 / network.base_mva, imported = lineData(other({ type_id: undefined, length_km: 0, r_pu: 0.096 / base, x_pu: 0.12 / base, r0_pu: 0.6 / base, x0_pu: 0.36 / base }), "F3")!;
+    expect([imported.ohm, imported.degree, imported.k0!.magnitude, imported.k0!.degree].map((v) => Number(v.toFixed(9)))).toEqual([line.ohm, line.degree, line.k0!.magnitude, line.k0!.degree].map((v) => Number(v.toFixed(9))));
     const own = { ...network, lines: network.lines.map((l: any) => (l.id === "F3" ? { ...l, overrides: { r0_ohm_per_km: null, x_ohm_per_km: 0.2 } } : l)) } as Network;
     expect(lineData(own, "F3")!.ohm).toBeCloseTo(1.2 * Math.hypot(0.08, 0.2), 12); // an empty override means the value of the type
   });
