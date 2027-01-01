@@ -1,0 +1,23 @@
+id: plc-limit-pages-2026-12-31
+title: "Public product help pages on the watchdog of a task and the queue of events"
+publisher: ABB; CODESYS; Rockwell Automation; Siemens
+urls:
+  - https://help.plc.abb.com/AB270_en/_cds_obj_task_configuration.html
+  - https://help.plc.abb.com/watchdog_handling_in_iec_tasks.html
+  - https://faq.codesys.com/x/WAB3C
+  - https://www.rockwellautomation.com/en-au/docs/technical/logix5000/_online/1756-rm012/guardlogix-5580-and-compact-guardlogix-5580-safety/safety-programming-considerations/safety-task.html
+  - https://www.rockwellautomation.com/en-be/docs/factorytalk-design-studio/current/contents-ditamap/using-the-software/tasks/edit-task-properties.html
+  - https://Manualslib.com/manual/1475155/Siemens-Simatic-S7-1500.html?page=19
+accessed: 2026-12-31
+type: free-vendor-documentation
+citation: >-
+  W1 (ABB, task object) a task that exceeds its watchdog time is halted with an error, and so is its application with all tasks.
+  W2 (ABB, watchdog handling) in the worked examples a less urgent task trips its watchdog because more urgent tasks hold the CPU.
+  W3 (CODESYS FAQ) a sensitivity can allow a number of overruns in a row before the watchdog acts.
+  W4 (Rockwell, safety task) the watchdog is the longest time from the start of the task to its completion.
+  W5 (Rockwell, task properties) the watchdog is the longest time a task can run before a fault.
+  W6 (Siemens S7-1500 manual, program execution) events that come while their block still runs wait in a queue of a configured length; more events are discarded and counted.
+gaps: Read as search extracts or summaries, not as whole pages. W1 to W3 belong to one product family. W2 does not state the rule about interruptions, its examples show it. W4 describes a safety task; here only the meaning of the time is used and no safety function is modelled.
+purpose: WP-5.12 deadlines, budget, watchdog and event queue
+terms: Behaviour cited, no vendor text, figures or code copied.
+evidence: docs/specs/controller-limits.md; packages/py/qe_plc/tests/test_limits.py

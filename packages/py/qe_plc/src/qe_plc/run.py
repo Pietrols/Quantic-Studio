@@ -356,6 +356,12 @@ def run_study(model, study, progress=None):
     return result, trace, [*prepared.diagnostics, *seen, *([locate(fault, model)] if fault else [])]
 
 
+def limit_assessment(result):
+    """The word of a result envelope for the limits of a study: only a study that has limits is assessed."""
+    limits = result.get("limits")
+    return "not_evaluated" if limits is None else "passed" if limits["kept"] and result["status"] == "complete" else "violated"
+
+
 def differences(old, new, most=20):
     """The first places where two results differ, as (path, old value, new value)."""
     found, stack = [], [("", old, new)]

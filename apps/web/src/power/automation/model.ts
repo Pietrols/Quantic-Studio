@@ -17,9 +17,12 @@ export type Model = { schema_version: string; project_id: string; name: string; 
 export type StudyEvent = { time_ms: number; target_id: string; port?: string; value: unknown };
 /** Assumed execution time of a task: a fixed part and a part for each executed statement. */
 export type Cost = { task_id: string; run_us: number; statement_ns: number };
+/** What a study watches of a task. Without a deadline a cyclic task has its period. Only an event task has a queue. */
+export type Limit = { task_id: string; deadline_ms?: number; budget_us?: number; queue?: number };
 /** `scan` runs one program alone and has an instance_id. `controller` runs all programs of a task together and has a task_id.
- * `resource` runs all tasks of a CPU by their priority and has a resource_id and the execution times of its tasks. */
-export type Study = { id: string; name: string; kind: "scan" | "controller" | "resource"; instance_id?: string; task_id?: string; resource_id?: string; costs?: Cost[]; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
+ * `resource` runs all tasks of a CPU by their priority and has a resource_id and the execution times of its tasks. With `limits`, also an
+ * empty list, it watches deadlines, budgets, queues and the watchdog times of the tasks. */
+export type Study = { id: string; name: string; kind: "scan" | "controller" | "resource"; instance_id?: string; task_id?: string; resource_id?: string; costs?: Cost[]; limits?: Limit[]; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
 export type AutomationDoc = { schema_version: string; model: Model; studies: Study[] };
 export type Profile = { profile_id: string; version: string; name?: string; types: string[]; library: { blocks: string[]; functions?: string[] }; symbols?: Symbols } & Record<string, any>;
 
@@ -220,10 +223,10 @@ export function followLinks(studies: Study[], model: Model, before: Instance | u
 }
 /** The same study for one program, for a whole task or for a CPU (`i|id`, `t|id` or `r|id`). Events of open inputs are named in the way of the new kind. */
 export function runAs(study: Study, model: Model, choice: string): Study {
-  const id = choice.slice(2), { kind: _k, instance_id: _i, task_id: _t, resource_id: _r, costs, events, ...rest } = study, whole = !choice.startsWith("i|");
+  const id = choice.slice(2), { kind: _k, instance_id: _i, task_id: _t, resource_id: _r, costs, limits, events, ...rest } = study, whole = !choice.startsWith("i|");
   const owner = study.kind === "scan" ? study.instance_id : undefined, open = new Set(instanceOf(model, owner ?? "")?.unit?.variables.map((v) => v.id) ?? []);
   const turned = events.map((e) => (whole && owner && e.port === undefined && open.has(e.target_id) ? { time_ms: e.time_ms, target_id: owner, port: e.target_id, value: e.value } : !whole && e.port !== undefined && e.target_id === id ? { time_ms: e.time_ms, target_id: e.port, value: e.value } : e));
-  return { ...rest, ...(choice.startsWith("r|") ? { kind: "resource", resource_id: id, costs: study.resource_id === id ? costs ?? [] : [] } : whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), events: turned } as Study;
+  return { ...rest, ...(choice.startsWith("r|") ? { kind: "resource", resource_id: id, ...(study.resource_id === id ? { costs: costs ?? [], ...(limits ? { limits } : {}) } : { costs: [], limits: [] }) } : whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), events: turned } as Study;
 }
 /** The running program one place earlier or later among the programs of its task. The order of the list is the order of the calls. */
 export function moveInstance(resource: Resource, id: string, by: -1 | 1): Resource {

@@ -69,6 +69,21 @@ def _tasks(r):
     return [*lines, ""]
 
 
+def _limits(r):
+    """What the study watched, and what was violated."""
+    names = {t["task_id"]: t["name"] for t in r["tasks"]}
+
+    def show(value, first=None):
+        return "none" if value is None else f"{value}, first at {first} ms" if first is not None else value
+
+    lines = ["## Limits", "", "| Task | Deadline (ms) | Missed | Smallest margin (ms) | Budget (us) | Runs over it | Watchdog (ms) | Longest run with interruptions (ms) | Queue | Most in it | Lost releases |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for t in r["limits"]["tasks"]:
+        lines.append(f"| {_cell(names[t['task_id']])} | {show(t['deadline_ms'])} | {show(t['missed'], t['first_missed_ms'])} | {'' if t['margin_ms'] is None else t['margin_ms']} | {show(t['budget_us'])} | {show(t['over_budget'], t['first_over_ms'])} "
+                     f"| {show(t['watchdog_ms'])} | {t['longest_elapsed_ms']} | {t['queue']} | {t['most_queued']} | {show(t['lost'], t['first_lost_ms'])} |")
+    return [*lines, "", "All limits were kept in this study." if r["limits"]["kept"] and r["status"] == "complete" else "**A limit was violated.**" if not r["limits"]["kept"] else "The controller stopped before the end, so the limits are not proven for the whole time.",
+            "This holds for the assumed times and the events of this study. It is no guarantee about a real controller.", ""]
+
+
 def render_automation(result, trace, envelope, freshness):
     r = result
     profile = f"{r['profile']['profile_id']} {r['profile']['version']}"
@@ -80,13 +95,15 @@ def render_automation(result, trace, envelope, freshness):
         else f"Task {_cell(r['task_name'])} on controller {_cell(r['controller_name'])}, all programs together." if task
         else f"Program {_cell(r['program_name'])}, instance {_cell(r['instance_name'])} on controller {_cell(r['controller_name'])}.", "",
         "| Quantity | Value | Unit |", "|---|---|---|",
-        f"| Outcome | {('the whole time simulated' if cpu else 'every scan completed') if r['status'] == 'complete' else 'stopped by a fault' if r['stopped'].get('steps') is not None else 'stopped, the schedule could not go on'} | |",
+        f"| Outcome | {('the whole time simulated' if cpu else 'every scan completed') if r['status'] == 'complete' else 'stopped by a fault' if r['stopped'].get('steps') is not None else 'stopped by a watchdog' if r['stopped']['code'] == 'WATCHDOG' else 'stopped, the schedule could not go on'} | |",
         f"| Simulated time asked | {r['duration_ms']} | ms |", f"| Simulated time reached | {r['reached_ms']} | ms |",
         *([f"| Completed task runs | {r['scans']} | |"] if cpu else [f"| Task period | {r['period_ms']} | ms |", f"| Completed scans | {r['scans']} of {r['scans_asked']} | |"]), f"| Language | {profile} | |", "",
         "A task copies the tags it reads when it starts, and gives its outputs when it ends. Then the motor starter that it drives moves, when there is one." if cpu
         else "Inputs are read at the start of a scan. Outputs count from its end, one period later. Then the motor starter moves, when there is one.", ""]
     if cpu:
         lines += _tasks(r)
+        if "limits" in r:
+            lines += _limits(r)
     if task:
         lines += ["## Programs in their order", "", "| Order | Program | Program unit | Most statements in one scan | At scan | Limit |", "|---|---|---|---|---|---|"]
         lines += [f"| {k + 1} | {_cell(p['instance_name'])} | {_cell(p['program_name'])} | {w['most_statements']} | {w['at_scan']} | {w['limit'] or 'none'} |" for k, (p, w) in enumerate(zip(r["programs"], r["work"]))]
@@ -132,7 +149,7 @@ def render_automation(result, trace, envelope, freshness):
     lines += ["", "## Messages", ""]
     lines += [f"- {d['severity']} {d['code']}: {_cell(d['message'])}" for d in envelope["diagnostics"]] or ["None."]
     lines += ["", "## What this study leaves out", "",
-              "- The execution time of a real controller, a watchdog and jitter. The times here follow from the assumptions above." if cpu else "- Program execution time, watchdog and jitter: every scan takes exactly one period.",
+              f"- The execution time of a real controller{'' if 'limits' in r else ', the watchdogs of the tasks'} and jitter. The times here follow from the assumptions above." if cpu else "- Program execution time, watchdog and jitter: every scan takes exactly one period.",
               "- Other CPUs and controllers. Tags they write keep their initial value and the events of the study." if cpu else f"- Other {'' if task else 'programs, '}tasks and controllers. Tags they write keep their initial value and the events of the study.",
               "- A real controller. This is a simulation for learning and checking. It is no proof of functional safety and no claim of conformity with a standard.", "",
               "## Origin", "", f"- Run: {envelope['run_id']}", f"- Engine: {envelope['engine']} {envelope['engine_version']}, program form {r['ir_version']}",

@@ -14,7 +14,7 @@ It is a study tool. It is no real-time controller and no safety controller, and 
 | `costs` | for each task that needs time: `task_id`, `run_us` (each run, 0 to 60,000,000 us) and `statement_ns` (each executed statement, 0 to 1,000,000 ns) |
 | `duration_ms`, `detail_from_ms`, `events` | as in every automation study |
 
-A run with $n$ executed statements needs $C = c_{run} + n\,c_{statement}$. **These times are assumptions of the user.** The time of a real
+Every executed statement counts as one, and so does every turn of a loop: `FOR` with 5 turns of one statement is $1 + 5 \cdot 2 = 11$. A run with $n$ executed statements needs $C = c_{run} + n\,c_{statement}$. **These times are assumptions of the user.** The time of a real
 controller depends on its hardware, firmware and compiler, and nothing here estimates it. A task that is not in `costs` needs no time:
 it ends at the moment when it starts, and the study shows the logic alone. Inside, time is a whole number of nanoseconds, so no rounding
 can change an order.
@@ -95,7 +95,7 @@ that is missing in the list was released. Counts, load and worst times cover all
 - Time slices among equal priorities.
 - Interruption in the middle of reading or writing shared tags, and time that the operating system or the bus needs.
 - Jitter of releases.
-- Budget, watchdog and an event queue: WP-5.12. The watchdog time of a task is stored and not used.
+- Deadlines, budget, watchdog and an event queue belong to a study with [limits](controller-limits.md). Without them the watchdog time of a task is not used.
 - The debugger walks through one task, not through a CPU.
 
 ## Evidence

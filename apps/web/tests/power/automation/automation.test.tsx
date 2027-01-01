@@ -9,7 +9,7 @@ import { newStudy } from "../../../src/power/automation/Dialogs";
 import { walker } from "../../../src/power/automation/debugger";
 import { readAt, scanAt, spanOf, steps, type Signal } from "../../../src/power/automation/Result";
 import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, merge, moveInstance, parseType, parseValue, places, removeTag, removeVariable, runAs, runText, targetsOf, typeText, valueAt, type AutomationDoc, type Model } from "../../../src/power/automation/model";
-import { placeOf, plc } from "../../../src/power/automation/store";
+import { outcome, placeOf, plc } from "../../../src/power/automation/store";
 import { bench } from "../../../src/power/store";
 
 const example = (): AutomationDoc => JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/automation/plc_basics/automation.json"), "utf-8"));
@@ -333,8 +333,8 @@ describe("all tasks of a CPU", () => {
   it("turns into a study of a task or a program and back, and forgets the times of another CPU", () => {
     const doc = cpu(), open = { ...doc.studies[0]!, events: [{ time_ms: 5, target_id: "run-belt", port: "b-start", value: true }] };
     const alone = runAs(open, doc.model, "i|run-belt"); expect(alone).toMatchObject({ kind: "scan", instance_id: "run-belt", events: [{ time_ms: 5, target_id: "b-start", value: true }] }); expect(alone).not.toHaveProperty("costs"); expect(alone).not.toHaveProperty("resource_id");
-    expect(runAs(alone, doc.model, "r|scale-cpu")).toEqual({ ...open, costs: [] });
-    expect(runAs(open, doc.model, "r|scale-cpu")).toEqual(open); expect(runAs(open, doc.model, "r|other")).toMatchObject({ resource_id: "other", costs: [] });
+    expect(runAs(alone, doc.model, "r|scale-cpu")).toEqual({ ...open, costs: [], limits: [] });
+    expect(runAs(open, doc.model, "r|scale-cpu")).toEqual(open); expect(runAs(open, doc.model, "r|other")).toMatchObject({ resource_id: "other", costs: [], limits: [] });
     expect(runAs(open, doc.model, "t|task-main")).toMatchObject({ kind: "controller", task_id: "task-main", events: open.events });
   });
   it("keeps the events with their inputs, also when a tag still starts a task", () => {
@@ -342,6 +342,15 @@ describe("all tasks of a CPU", () => {
     expect(followLinks(doc.studies, doc.model, before, off)[0]!.events[0]).toEqual({ time_ms: 0, target_id: "run-belt", port: "b-start", value: true });
     const cord = { ...before, connections: [{ variable_id: "b-start", tag_id: "t-cord" }] }, study = { ...doc.studies[0]!, events: [{ time_ms: 1, target_id: "t-cord", value: true }] };
     expect(followLinks([study], doc.model, cord, off)[0]).toEqual(study);
+  });
+  it("keeps the limits of a study with its CPU and names them in words", () => {
+    const doc = cpu(), watched = { ...doc.studies[0]!, limits: [{ task_id: "task-cord", queue: 2 }] };
+    expect(runAs(watched, doc.model, "r|scale-cpu")).toEqual(watched); expect(runAs(watched, doc.model, "i|run-belt")).not.toHaveProperty("limits"); expect(runAs(watched, doc.model, "t|task-main")).not.toHaveProperty("limits");
+    // A study that never had limits stays without them, so its results keep their meaning.
+    expect(runAs(doc.studies[0]!, doc.model, "r|scale-cpu")).not.toHaveProperty("limits");
+    expect(inputKey({ ...doc, studies: [watched] }, "with-times")).not.toBe(inputKey(doc, "with-times"));
+    const e = { lifecycle: "completed", valid_result: true, limit_assessment: "violated" } as Parameters<typeof outcome>[0];
+    expect(outcome(e)).toBe("the whole time simulated, limits violated"); expect(outcome({ ...e, valid_result: false })).toBe("stopped before the end, limits violated"); expect(outcome({ ...e, limit_assessment: "not_evaluated" })).toBe("the whole time simulated");
   });
   it("finds the run under a time and the time of a run", () => {
     const r = { kind: "resource", scans: 3, schedule: { rows: [[0, 0, 0, 1, 1, [[0, 1]]], [0, 10, 10, 11, 1, [[10, 11]]], [1, 0, 1, 16, 4, [[1, 10], [11, 16]]], [0, 20, 20, null, 0, [[20, 20.5]]]] } };
@@ -352,6 +361,6 @@ describe("all tasks of a CPU", () => {
   it("offers the study of a CPU for a run but not for a walk", async () => {
     const doc = cpu(); vi.spyOn(plc, "doc", "get").mockReturnValue(doc);
     expect(walker.studies).toEqual([]); expect(walker.studyFor(doc.model.program_units[0])).toBeUndefined();
-    expect(newStudy(doc)).toMatchObject({ kind: "resource", resource_id: "scale-cpu", costs: [] }); expect(newStudy(example())).toMatchObject({ kind: "scan" });
+    expect(newStudy(doc)).toMatchObject({ kind: "resource", resource_id: "scale-cpu", costs: [], limits: [] }); expect(newStudy(example())).toMatchObject({ kind: "scan" });
   });
 });

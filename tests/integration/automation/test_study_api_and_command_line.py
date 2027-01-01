@@ -96,6 +96,14 @@ def test_all_tasks_of_a_cpu_through_the_api_and_the_command_line(tmp_path, capsy
     again = client.post(f"{path}/replay").json()["run_id"]
     assert '"finished"' in client.get(f"{BASE}/runs/{again}/events").text
     assert client.get(f"{BASE}/automation/replay/{again}").json()["result"]["same"]
+    # Limits change nothing in the run. The slow task keeps its period as deadline and the envelope says that all were kept, on both ways.
+    data["studies"].append({**data["studies"][0], "id": "watched", "limits": [{"task_id": "task-slow", "budget_us": 40480}]})
+    watched, text, _ = run("watched")
+    shutil.copy(root / "plant/automation.json", folder)
+    assert qe(["automation", "run", str(folder), "--study", "watched", "--out", str(out)]) == 0 and "limits kept" in capsys.readouterr().out
+    there = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert there["envelope"]["limit_assessment"] == watched["envelope"]["limit_assessment"] == "passed" and there["result"] == watched["result"]
+    assert {k: v for k, v in watched["result"].items() if k not in ("limits", "study_id")} == {k: v for k, v in here["result"].items() if k != "study_id"} and "All limits were kept" in text and "## Limits" not in report
     assert client.get(f"{path}/scans?first=6&count=1").json()["scans"][0]["task"] == "task-slow"
     assert "ms,signal" in (table := client.get(f"{path}/export?format=csv").text) or "733.2,CordLatched,output,BOOL,TRUE" in table
     for part in ("All tasks of CPU CPU on controller Belt scale PLC", "| Slow | every 100 ms | 10 | MassFlow\\_1 |", "| Cord | when PullCord becomes TRUE | 1 |", "= 54.5 %", "The first 100 of 131 runs", "assumptions of this study"):

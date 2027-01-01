@@ -46,3 +46,26 @@ def test_the_example_with_four_tasks_counts_all_pulses_until_the_slow_task_is_mo
     next(t for t in document["model"]["controllers"][0]["resources"][0]["tasks"] if t["name"] == "Slow")["priority"] = 1
     result, signals, found = look()
     assert signals["PulseCount"][-1][1] == 9 and "RELEASE_SKIPPED" in found and found.count("EVENT_TOO_SHORT") == 7
+
+
+def test_the_example_with_limits_loses_pieces_or_stops_or_keeps_them_late():
+    document = json.loads((PROJECT.parents[1] / "plc_limits/automation.json").read_text(encoding="utf-8"))
+    assert check_document(document) == []
+    short, long = document["studies"]
+
+    def look(study):
+        result, trace, found = run_study(document["model"], study)
+        return result, {s["name"]: s["changes"] for s in trace["signals"]}, [d.code for d in found]
+
+    # Pieces at 210, 218, 226 and 234 ms, 15 ms for each run. Without a queue the runs are 210 to 225 and 226 to 241.
+    result, signals, found = look(short)
+    assert signals["MetalCount"] == [[0, 0], [225, 1], [241, 2]] and result["limits"]["tasks"][1]["lost"] == 2 and result["limits"]["tasks"][0]["margin_ms"] == 0
+    # With a queue the counting goes on from 210 to 270 ms. The main task started at 200 ms and its watchdog of 60 ms expires.
+    result, signals, found = look(long)
+    assert result["stopped"]["code"] == "WATCHDOG" and result["reached_ms"] == 260 and signals["MetalCount"][-1] == [255, 3] and found[-1] == "WATCHDOG"
+    # More time for the watchdog: all pieces are counted, and the main task is late once: 210 to 270 ms are not its own, so it ends at 280 ms.
+    document["model"]["controllers"][0]["resources"][0]["tasks"][0]["watchdog_ms"] = 100
+    result, signals, found = look(long)
+    main, metal = result["limits"]["tasks"]
+    assert result["status"] == "complete" and signals["MetalCount"][-1] == [270, 4] and (metal["lost"], metal["most_queued"]) == (0, 2)
+    assert (main["missed"], main["margin_ms"], main["longest_elapsed_ms"]) == (1, -30, 80) and "DEADLINE_MISSED" in found
