@@ -1,0 +1,24 @@
+id: plc-restart-pages-2027-01-01
+title: "Public product help pages on warm and cold restart and on retained variables"
+publisher: CODESYS; ABB; Schneider Electric; Siemens
+urls:
+  - https://content.helpme-codesys.com/en/CODESYS%20Development%20System/_cds_reset_application.html
+  - https://en.help.plc.abb.com/AB270/_cds_preserve_data_with_retain_variables.html
+  - https://help.plc.abb.com/AB270_en/da1f14b0a0af3edbe774aaa1e32f3381_2_en_us.html
+  - https://product-help.schneider-electric.com/Machine%20Expert/V1.1/en/SoMProg/SoMProg/Variables_Declaration/Variables_Declaration-12.htm
+  - https://product-help.schneider-electric.com/Machine%20Expert/V2.1/en/SoMMenu/SoMMenu/D-SE-0084003.html
+  - https://manualslib.com/manual/3000202/Siemens-Simatic-S7-1500-Et-200mp.html?page=379
+  - https://support.industry.siemens.com/forum/CN/en/post/218754
+accessed: 2027-01-01
+type: free-vendor-documentation
+citation: >-
+  S1 (CODESYS, ABB) a warm reset sets all variables back except retained ones; a cold reset sets the retained ones back too.
+  S2 (ABB, Schneider) retained variables keep their values through a power failure and a warm start.
+  S3 (Schneider, reset warm) a power outage, or switching off and on while the program runs, is a warm restart.
+  S4 (Siemens S7-1500 glossary) in a warm restart the memory that is not retentive is deleted; timers and counters outside the retentive area are reset.
+  S5 (Siemens forum answer) a cold restart sets everything back to its start values, retentive or not.
+  S6 (ABB) retained values are protected only while the structure in memory matches the declaration; otherwise there is a mismatch.
+gaps: Read as search extracts, not as whole pages. S1 to S3 belong to one product family. S5 is a forum answer. None says what happens to a run that was cut, or how the clock of a retained timer goes on. Those are choices in docs/specs/controller-restart.md. PERSISTENT variables, a second level of the CODESYS family, are not modelled.
+purpose: WP-5.13 restart and retained values
+terms: Behaviour cited, no vendor text, figures or code copied.
+evidence: docs/specs/controller-restart.md; packages/py/qe_plc/tests/test_restart.py

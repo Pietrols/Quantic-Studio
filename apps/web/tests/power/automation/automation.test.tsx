@@ -5,9 +5,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../../../src/power/api";
 import { Automation } from "../../../src/power/automation/Automation";
 import { makeTags } from "../../../src/power/automation/Controllers";
-import { readAt, steps, type Signal } from "../../../src/power/automation/Result";
-import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, merge, moveInstance, parseType, parseValue, places, removeTag, removeVariable, runAs, runText, targetsOf, typeText, valueAt, type AutomationDoc, type Model } from "../../../src/power/automation/model";
-import { placeOf, plc } from "../../../src/power/automation/store";
+import { newStudy } from "../../../src/power/automation/Dialogs";
+import { walker } from "../../../src/power/automation/debugger";
+import { readAt, scanAt, spanOf, steps, type Signal } from "../../../src/power/automation/Result";
+import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, keptRows, merge, moveInstance, parseType, parseValue, places, removeTag, removeVariable, runAs, runText, targetsOf, typeText, valueAt, type AutomationDoc, type Kept, type Model, type Study } from "../../../src/power/automation/model";
+import { outcome, placeOf, plc } from "../../../src/power/automation/store";
 import { bench } from "../../../src/power/store";
 
 const example = (): AutomationDoc => JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/automation/plc_basics/automation.json"), "utf-8"));
@@ -313,5 +315,60 @@ describe("the screens", () => {
     expect(screen.queryByText(/inputs changed/)).toBeNull();
     act(() => plc.edit({ studies: plc.doc.studies.map((s) => ({ ...s, duration_ms: 5000 })) }));
     expect(screen.getByText(/inputs changed/)).toBeTruthy();
+  });
+});
+
+describe("all tasks of a CPU", () => {
+  const cpu = (): AutomationDoc => JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../examples/automation/plc_tasks/automation.json"), "utf-8"));
+  it("lists what a study of a CPU can change", () => {
+    const doc = cpu(), m = doc.model, study = doc.studies[0]!;
+    // PulseCount and CordLatched come from programs of other tasks, and an event changes them until that task runs again.
+    expect(targetsOf(m, study).map((t) => t.label)).toEqual(["PullCord (starts Cord)", "ScalePulse", "PulseCount", "StartButton", "CordLatched"]);
+    expect(targetsOf(m, { kind: "scan", instance_id: "run-belt" }).map((t) => t.id)).toEqual(["t-start", "t-pulled"]);
+    expect(runText(m, study)).toBe("all tasks of Belt scale PLC: Fast, Main, Slow, Cord"); expect(runText(m, { ...study, resource_id: "gone" })).toBeNull();
+    // In one task the writer runs first, so an event on its output would change nothing.
+    const one: Model = { ...m, controllers: m.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => ({ ...r, program_instances: r.program_instances.map((i) => (i.id === "run-flow" ? { ...i, task_id: "task-fast" } : i)) })) })) };
+    expect(targetsOf(one, study).map((t) => t.id)).not.toContain("t-count");
+  });
+  it("turns into a study of a task or a program and back, and forgets the times of another CPU", () => {
+    const doc = cpu(), open = { ...doc.studies[0]!, events: [{ time_ms: 5, target_id: "run-belt", port: "b-start", value: true }] };
+    const alone = runAs(open, doc.model, "i|run-belt"); expect(alone).toMatchObject({ kind: "scan", instance_id: "run-belt", events: [{ time_ms: 5, target_id: "b-start", value: true }] }); expect(alone).not.toHaveProperty("costs"); expect(alone).not.toHaveProperty("resource_id");
+    expect(runAs(alone, doc.model, "r|scale-cpu")).toEqual({ ...open, costs: [], limits: [], restarts: [] });
+    expect(runAs(open, doc.model, "r|scale-cpu")).toEqual(open); expect(runAs(open, doc.model, "r|other")).toMatchObject({ resource_id: "other", costs: [], limits: [], restarts: [] });
+    expect(runAs(open, doc.model, "t|task-main")).toMatchObject({ kind: "controller", task_id: "task-main", events: open.events });
+  });
+  it("keeps the events with their inputs, also when a tag still starts a task", () => {
+    const doc = cpu(), before = instanceOf(doc.model, "run-belt")!.instance, off = { ...before, connections: before.connections.filter((c) => c.variable_id !== "b-start") };
+    expect(followLinks(doc.studies, doc.model, before, off)[0]!.events[0]).toEqual({ time_ms: 0, target_id: "run-belt", port: "b-start", value: true });
+    const cord = { ...before, connections: [{ variable_id: "b-start", tag_id: "t-cord" }] }, study = { ...doc.studies[0]!, events: [{ time_ms: 1, target_id: "t-cord", value: true }] };
+    expect(followLinks([study], doc.model, cord, off)[0]).toEqual(study);
+  });
+  it("keeps the limits of a study with its CPU and names them in words", () => {
+    const doc = cpu(), watched = { ...doc.studies[0]!, limits: [{ task_id: "task-cord", queue: 2 }] };
+    expect(runAs(watched, doc.model, "r|scale-cpu")).toEqual(watched); expect(runAs(watched, doc.model, "i|run-belt")).not.toHaveProperty("limits"); expect(runAs(watched, doc.model, "t|task-main")).not.toHaveProperty("limits");
+    // A study that never had limits stays without them, so its results keep their meaning.
+    expect(runAs(doc.studies[0]!, doc.model, "r|scale-cpu")).not.toHaveProperty("limits");
+    expect(inputKey({ ...doc, studies: [watched] }, "with-times")).not.toBe(inputKey(doc, "with-times"));
+    const e = { lifecycle: "completed", valid_result: true, limit_assessment: "violated" } as Parameters<typeof outcome>[0];
+    expect(outcome(e)).toBe("the whole time simulated, limits violated"); expect(outcome({ ...e, valid_result: false })).toBe("stopped before the end, limits violated"); expect(outcome({ ...e, limit_assessment: "not_evaluated" })).toBe("the whole time simulated");
+  });
+  it("keeps restarts and kept values with their CPU and shows them by name", () => {
+    const doc = cpu(), memory: Kept = { memory_version: "1.0.0", source: "S, until 5 ms", tags: [{ id: "t", name: "Total", type: "REAL", value: 1.5 }], programs: [{ instance_id: "run-belt", values: [{ path: "Pump", type: "PumpBlock" }, { path: "Hours", type: "INT", value: 3 }, { path: "Delay", type: "TON", state: { block: { ET: 20, Q: false } } }] }] };
+    const study: Study = { ...doc.studies[0]!, restarts: [{ time_ms: 5, mode: "warm", off_ms: 0 }], memory };
+    expect(runAs(study, doc.model, "r|scale-cpu")).toEqual(study); for (const other of ["i|run-belt", "t|task-main"]) for (const key of ["restarts", "memory"]) expect(runAs(study, doc.model, other)).not.toHaveProperty(key);
+    // Another CPU has other programs, so it does not take these values.
+    expect(runAs(study, doc.model, "r|other")).toMatchObject({ restarts: [] }); expect(runAs(study, doc.model, "r|other")).not.toHaveProperty("memory");
+    expect(keptRows(memory, (id) => id.toUpperCase())).toEqual([{ name: "Total", type: "REAL", value: 1.5 }, { name: "RUN-BELT.Hours", type: "INT", value: 3 }, { name: "RUN-BELT.Delay", type: "TON", value: { ET: 20, Q: false } }]);
+  });
+  it("finds the run under a time and the time of a run", () => {
+    const r = { kind: "resource", scans: 3, schedule: { rows: [[0, 0, 0, 1, 1, [[0, 1]]], [0, 10, 10, 11, 1, [[10, 11]]], [1, 0, 1, 16, 4, [[1, 10], [11, 16]]], [0, 20, 20, null, 0, [[20, 20.5]]]] } };
+    expect([0, 0.5, 1, 10.5, 12, 18, 30].map((t) => scanAt(r, t))).toEqual([0, 0, 2, 1, 2, 2, 2]); expect([0, 2, 3].map((k) => spanOf(r, k))).toEqual([[0, 1], [1, 16], null]);
+    expect(scanAt({ ...r, schedule: { rows: [[0, 5, 5, 6, 1, [[5, 6]]]] }, scans: 1 }, 2)).toBeNull();
+    expect(scanAt({ kind: "controller", period_ms: 100 }, 250)).toBe(2); expect(spanOf({ kind: "scan", period_ms: 100 }, 2)).toEqual([200, 300]);
+  });
+  it("offers the study of a CPU for a run but not for a walk", async () => {
+    const doc = cpu(); vi.spyOn(plc, "doc", "get").mockReturnValue(doc);
+    expect(walker.studies).toEqual([]); expect(walker.studyFor(doc.model.program_units[0])).toBeUndefined();
+    expect(newStudy(doc)).toMatchObject({ kind: "resource", resource_id: "scale-cpu", costs: [], limits: [], restarts: [] }); expect(newStudy(example())).toMatchObject({ kind: "scan" });
   });
 });
