@@ -15,8 +15,18 @@ export type Controller = { id: string; name: string; profile: { profile_id: stri
 export type Process = { id: string; kind: "motor_starter"; wiring: { coil: string; contactor_feedback: string; overload_ok: string }; initial: { contactor_closed: boolean; overload_tripped: boolean } };
 export type Model = { schema_version: string; project_id: string; name: string; data_types: DataType[]; program_units: Unit[]; controllers: Controller[]; devices: { id: string; label: string; tag_ids: string[] }[]; processes: Process[] };
 export type StudyEvent = { time_ms: number; target_id: string; port?: string; value: unknown };
-/** `scan` runs one program alone and has an instance_id. `controller` runs all programs of a task together and has a task_id. */
-export type Study = { id: string; name: string; kind: "scan" | "controller"; instance_id?: string; task_id?: string; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
+/** Assumed execution time of a task: a fixed part and a part for each executed statement. */
+export type Cost = { task_id: string; run_us: number; statement_ns: number };
+/** What a study watches of a task. Without a deadline a cyclic task has its period. Only an event task has a queue. */
+export type Limit = { task_id: string; deadline_ms?: number; budget_us?: number; queue?: number };
+/** The controller is switched off at a time and on again after `off_ms`. warm keeps the values marked retain, cold keeps nothing. */
+export type Restart = { time_ms: number; mode: "warm" | "cold"; off_ms: number };
+/** Values that a controller kept at the end of a run. Another study can begin with them. */
+export type Kept = { memory_version: string; source: string; tags: { id: string; name: string; type: string; value: unknown }[]; programs: { instance_id: string; values: { path: string; type: string; value?: unknown; state?: { block: Record<string, unknown> } }[] }[] };
+/** `scan` runs one program alone and has an instance_id. `controller` runs all programs of a task together and has a task_id.
+ * `resource` runs all tasks of a CPU by their priority and has a resource_id and the execution times of its tasks. With `limits`, also an
+ * empty list, it watches deadlines, budgets, queues and the watchdog times of the tasks. */
+export type Study = { id: string; name: string; kind: "scan" | "controller" | "resource"; instance_id?: string; task_id?: string; resource_id?: string; costs?: Cost[]; limits?: Limit[]; restarts?: Restart[]; memory?: Kept; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
 export type AutomationDoc = { schema_version: string; model: Model; studies: Study[] };
 export type Profile = { profile_id: string; version: string; name?: string; types: string[]; library: { blocks: string[]; functions?: string[] }; symbols?: Symbols } & Record<string, any>;
 
@@ -159,32 +169,37 @@ export function taskOf(model: Model, id: string | undefined) {
   }
   return null;
 }
-/** The programs that a study runs, in their order, with the task that calls them. */
-export function runsOf(model: Model, study: Pick<Study, "kind" | "instance_id" | "task_id">) {
+export type Runs = Pick<Study, "kind" | "instance_id" | "task_id" | "resource_id">;
+/** The programs that a study runs, in their order, with the task that calls them. A study of a CPU has no single task. */
+export function runsOf(model: Model, study: Runs) {
   if (study.kind === "controller") return taskOf(model, study.task_id);
+  if (study.kind === "resource") { const place = places(model).find((p) => p.resource.id === study.resource_id); return place ? { ...place, task: undefined, instances: place.resource.program_instances } : null; }
   const found = study.instance_id ? instanceOf(model, study.instance_id) : null;
   return found && { controller: found.controller, resource: found.resource, task: found.task, instances: [found.instance] };
 }
 /** What a study runs, in words, or null when it is gone. */
 export function runText(model: Model, study: Study): string | null {
   const found = runsOf(model, study);
+  if (found && study.kind === "resource") return `all tasks of ${found.controller.name}${found.controller.resources.length > 1 ? `, ${found.resource.name}` : ""}: ${found.resource.tasks.map((t) => t.name).join(", ")}`;
   return !found ? null : study.kind === "controller" ? `${found.task!.name}, ${found.instances.length} program${found.instances.length === 1 ? "" : "s"}` : found.instances[0]!.name;
 }
 
 /** Everything whose value a study can change: tags at inputs, open inputs, and the relay of a motor starter. */
 export type Target = { key: string; id: string; port?: string; label: string; type: TypeRef };
-export function targetsOf(model: Model, study: Pick<Study, "kind" | "instance_id" | "task_id">): Target[] {
-  const found = runsOf(model, study), whole = study.kind === "controller";
+export function targetsOf(model: Model, study: Runs): Target[] {
+  const found = runsOf(model, study), whole = study.kind !== "scan";
   if (!found) return [];
   const programs = found.instances.map((instance) => ({ instance, unit: model.program_units.find((u) => u.id === instance.unit_id), tagOf: new Map(instance.connections.map((c) => [c.variable_id, c.tag_id])) }));
   const at = (section: Section) => programs.flatMap((p, k) => (p.unit?.variables.filter((v) => v.section === section) ?? []).map((v) => ({ ...p, k, v, tag: p.tagOf.get(v.id) })));
-  // The first program that writes a tag, and the first that reads it. An event before a writer would change nothing.
-  const first = (rows: { tag: string | undefined; k: number }[]) => { const m = new Map<string, number>(); for (const r of rows) if (r.tag !== undefined && !m.has(r.tag)) m.set(r.tag, r.k); return m; };
-  const writes = first(at("output")), reads = first(at("input")), mine = model.processes.filter((p) => writes.has(p.wiring.coil)), driven = new Set(mine.flatMap((p) => [p.wiring.contactor_feedback, p.wiring.overload_ok]));
+  // An event changes something when one task reads the tag before a program of the same task writes it.
+  const outputs = at("output"), inputs = at("input"), writes = new Set(outputs.map((r) => r.tag)), early = (r: { instance: Instance; tag: string | undefined; k: number }) => !outputs.some((w) => w.tag === r.tag && w.instance.task_id === r.instance.task_id && w.k < r.k);
+  const mine = model.processes.filter((p) => writes.has(p.wiring.coil)), driven = new Set(mine.flatMap((p) => [p.wiring.contactor_feedback, p.wiring.overload_ok]));
   const rows = new Map<string, Target>();
-  for (const { instance, v, tag: id } of at("input")) {
-    const tag = found.resource.tags.find((t) => t.id === id);
-    if (tag ? driven.has(tag.id) || (writes.get(tag.id) ?? Infinity) < reads.get(tag.id)! : id !== undefined) continue;
+  // The tags that start tasks come first: often nothing else can start such a task.
+  if (study.kind === "resource") for (const task of found.resource.tasks) { const tag = found.resource.tags.find((t) => t.id === task.trigger_tag_id); if (task.kind === "event" && tag && !driven.has(tag.id)) rows.set(tag.id, { key: tag.id, id: tag.id, label: `${tag.name} (starts ${task.name})`, type: tag.type }); }
+  for (const row of inputs) {
+    const { instance, v, tag: id } = row, tag = found.resource.tags.find((t) => t.id === id);
+    if (tag ? rows.has(tag.id) || driven.has(tag.id) || !early(row) : id !== undefined) continue;
     const target: Target = tag ? { key: tag.id, id: tag.id, label: tag.name, type: tag.type } : whole ? { key: `${instance.id}.${v.id}`, id: instance.id, port: v.id, label: `${instance.name}.${v.name} (no tag)`, type: v.type } : { key: v.id, id: v.id, label: `${v.name} (no tag)`, type: v.type };
     rows.set(target.key, target);
   }
@@ -200,22 +215,26 @@ export function followLinks(studies: Study[], model: Model, before: Instance | u
   const inputs = (i: Instance) => model.program_units.find((u) => u.id === i.unit_id)?.variables.filter((v) => v.section === "input") ?? [];
   if (!before || before.unit_id !== after.unit_id) return studies;
   return studies.map((s) => {
-    const whole = s.kind === "controller";
-    if (whole ? s.task_id !== after.task_id : s.instance_id !== after.id) return s;
+    const whole = s.kind !== "scan", cpu = s.kind === "resource" ? runsOf(model, s) : null;
+    if (cpu ? !cpu.instances.some((i) => i.id === after.id) : whole ? s.task_id !== after.task_id : s.instance_id !== after.id) return s;
     const target = (i: Instance, v: Variable) => { const tag = i.connections.find((c) => c.variable_id === v.id)?.tag_id; return tag !== undefined ? { target_id: tag } : whole ? { target_id: i.id, port: v.id } : { target_id: v.id }; };
     const key = (e: { target_id: string; port?: string }) => keyOf(e as StudyEvent);
-    const others = whole ? taskOf(model, s.task_id)?.instances.filter((i) => i.id !== after.id) ?? [] : [];
-    const still = new Set([after, ...others].flatMap((i) => inputs(i).map((v) => key(target(i, v)))));
+    const others = whole ? (cpu ?? taskOf(model, s.task_id))?.instances.filter((i) => i.id !== after.id) ?? [] : [];
+    const still = new Set([...[after, ...others].flatMap((i) => inputs(i).map((v) => key(target(i, v)))), ...(cpu?.resource.tasks.flatMap((t) => t.trigger_tag_id ?? []) ?? [])]);
     const moved = new Map(inputs(after).map((v) => [key(target(before, v)), target(after, v)] as const).filter(([old, now]) => old !== key(now) && !still.has(old)));
     return moved.size ? { ...s, events: s.events.map(({ time_ms, target_id, port, value }) => { const to = moved.get(key({ target_id, ...(port === undefined ? {} : { port }) })); return { time_ms, ...(to ?? { target_id, ...(port === undefined ? {} : { port }) }), value }; }) } : s;
   });
 }
-/** The same study for one program or for a whole task (`i|id` or `t|id`). Events of open inputs are named in the way of the new kind. */
+/** The same study for one program, for a whole task or for a CPU (`i|id`, `t|id` or `r|id`). Events of open inputs are named in the way of the new kind. */
 export function runAs(study: Study, model: Model, choice: string): Study {
-  const id = choice.slice(2), { kind: _k, instance_id: _i, task_id: _t, events, ...rest } = study, whole = choice.startsWith("t|");
+  const id = choice.slice(2), { kind: _k, instance_id: _i, task_id: _t, resource_id: _r, costs, limits, restarts, memory, events, ...rest } = study, whole = !choice.startsWith("i|");
   const owner = study.kind === "scan" ? study.instance_id : undefined, open = new Set(instanceOf(model, owner ?? "")?.unit?.variables.map((v) => v.id) ?? []);
   const turned = events.map((e) => (whole && owner && e.port === undefined && open.has(e.target_id) ? { time_ms: e.time_ms, target_id: owner, port: e.target_id, value: e.value } : !whole && e.port !== undefined && e.target_id === id ? { time_ms: e.time_ms, target_id: e.port, value: e.value } : e));
-  return { ...rest, ...(whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), events: turned } as Study;
+  return { ...rest, ...(choice.startsWith("r|") ? { kind: "resource", resource_id: id, ...(study.resource_id === id ? { costs: costs ?? [], ...(limits ? { limits } : {}), ...(restarts ? { restarts } : {}), ...(memory ? { memory } : {}) } : { costs: [], limits: [], restarts: [] }) } : whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), events: turned } as Study;
+}
+/** Kept values as rows for people: name, type and value. Of a timer or counter its own state counts. The row of a function block only names its type. */
+export function keptRows(kept: Kept, nameOf: (instance: string) => string): { name: string; type: string; value: unknown }[] {
+  return [...kept.tags.map((t) => ({ name: t.name, type: t.type, value: t.value })), ...kept.programs.flatMap((p) => p.values.filter((v) => "value" in v || v.state).map((v) => ({ name: `${nameOf(p.instance_id)}.${v.path}`, type: v.type, value: v.state ? v.state.block : v.value })))];
 }
 /** The running program one place earlier or later among the programs of its task. The order of the list is the order of the calls. */
 export function moveInstance(resource: Resource, id: string, by: -1 | 1): Resource {

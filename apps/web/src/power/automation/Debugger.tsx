@@ -15,8 +15,8 @@ export function whereText(a: Answer): string {
   return a.scan === 0 ? "Before the first scan. Nothing has run yet" : `Between two scans: ${a.scan} of ${a.scans} done, ${time}`;
 }
 export function DebugBar({ unit }: { unit: Unit | undefined }) {
-  const { state: { debug: s }, doc } = usePlc(), [picked, setPicked] = useState(""), study = doc.studies.find((x) => x.id === picked) ?? walker.studyFor(unit), old = walker.old;
-  if (!s) return <div className="bar debug-bar"><b>Debug</b>{doc.studies.length ? <><Pick hidden label="Study to walk through" value={study?.id ?? ""} options={doc.studies.map((x) => [x.id, x.name])} onChange={setPicked} /><button disabled={!study} onClick={() => void walker.start(study!.id)}>Start</button><span className="note">Runs the study step by step. Click a line number to stop there.</span></>
+  const { state: { debug: s }, doc } = usePlc(), [picked, setPicked] = useState(""), study = walker.studies.find((x) => x.id === picked) ?? walker.studyFor(unit), old = walker.old;
+  if (!s) return <div className="bar debug-bar"><b>Debug</b>{walker.studies.length ? <><Pick hidden label="Study to walk through" value={study?.id ?? ""} options={walker.studies.map((x) => [x.id, x.name])} onChange={setPicked} /><button disabled={!study} onClick={() => void walker.start(study!.id)}>Start</button><span className="note">Runs the study step by step. Click a line number to stop there.</span></>
     : <span className="note">A session walks through a study. <button className="link" onClick={() => { plc.set({ tab: "studies" }); plc.open({ kind: "study" }); }}>Make a study first</button></span>}</div>;
   const can = walker.canMove, go = (command: Parameters<typeof walker.go>[0]) => () => void walker.go(command), busy = s.busy === "continue";
   return <><div className="bar debug-bar" role="toolbar" aria-label="Debug"><b>{doc.studies.find((x) => x.id === s.study)?.name ?? "Deleted study"}</b>
