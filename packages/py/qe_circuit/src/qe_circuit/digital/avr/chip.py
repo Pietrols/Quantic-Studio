@@ -9,6 +9,8 @@ writing the flash from the program, changing the clock divider.
 """
 from __future__ import annotations
 
+import math
+
 from .core import DATA_END, SREG, Core
 from .timers import ICF, LARGE, OCA, OCB, SECOND, SHARED, SMALL, TOV, Prescaler, Timer
 
@@ -28,7 +30,7 @@ EEPROM_TIMES = (3.4e-3, 1.8e-3, 1.8e-3, 3.4e-3)
 ADC_DIVIDERS = (2, 2, 4, 8, 16, 32, 64, 128)
 BANDGAP = 1.1
 ACTING = {PINB, PINC, PIND, *TIFR, PCIFR, EIFR}              # registers in reach of sbi where writing a one does something and a zero nothing
-SOURCES = {3: (0, OCA), 4: (0, TOV), 5: (1, OCB), 6: (1, TOV), 7: (1, ICF)}          # chapter 24, register ADCSRB: {ADTS: (timer, its flag)}
+SOURCES = {3: (0, OCA), 4: (0, TOV), 5: (1, OCB), 6: (1, TOV), 7: (1, ICF)}          # chapter 28, register ADCSRB: {ADTS: (timer, its flag)}
 
 
 class Outside:
@@ -85,6 +87,9 @@ class Chip(Core):
         self.twi_lines = (1, 1)
         self.adc_first, self.adc_value, self.adc_locked = True, 0, False
         self.sleeping = None
+        self.busy = None                         # the processor is in the middle of something until this cycle; `cycles` may be earlier
+        self.begun = None                        # first cycle of an instruction that has still to touch a peripheral in its last one
+        self.shown = now                         # end of the cycle in which the last thing was done
         self.passed = -1                         # the cycle at which a debugger has let the program go on
         self.watch(now)
         self.replan()
@@ -184,7 +189,7 @@ class Chip(Core):
         return sum(self.outside.level(port, bit, True) << bit for bit in range(8))
 
     def write_bit(self, a, mask, on):
-        """sbi and cbi work on one bit only (data sheet, chapter 14 and the notes below the register summary). Where a one acts, a toggle or a flag, the other bits must not be written back."""
+        """sbi and cbi work on one bit only (data sheet, chapter 18 and the notes below the register summary). Where a one acts, a toggle or a flag, the other bits must not be written back."""
         if a in ACTING:
             if on:
                 self.write(a, mask)
@@ -315,6 +320,7 @@ class Chip(Core):
 
     def input(self, port, bit, level):
         """A pin has a new level at the present cycle."""
+        self.shown = self.cycles
         m = self.m
         if port == D and bit in (2, 3):
             sense = m[EICRA] >> 2 * (bit - 2) & 3
@@ -368,7 +374,7 @@ class Chip(Core):
 
     def happen(self):
         """Everything that is due at the present cycle."""
-        now = self.cycles
+        now = self.shown = self.cycles
         for name, (cycle, function, _) in sorted(self.jobs.items(), key=lambda x: x[1][0]):
             if cycle <= now and self.jobs.get(name, (None,))[0] == cycle:
                 del self.jobs[name]
@@ -460,6 +466,18 @@ class Chip(Core):
                         return True
                     self.happen()
                     continue
+            if self.busy is not None:
+                if self.busy > self.cycles:
+                    self.cycles = min(self.busy, self.next, limit)
+                    continue
+                self.busy = None
+            if self.begun is not None:
+                if look and self.touches():
+                    return True
+                self.end_one(limit)
+                if self.broken:
+                    return False
+                continue
             if self.hold:
                 if watched and (self.watcher.mode != "run" or self.pc in self.stops) and self.passed != self.cycles:
                     return True
@@ -468,15 +486,16 @@ class Chip(Core):
                 if look and self.touches():
                     self.hold = 1
                     return True
-                self.edge = self.cycles + 1
-                self.one()
+                self.begin_one(limit)
                 continue
             if self.dirty:
                 self.dirty = False
                 if self.s & 128 and (found := self.asking()):
+                    begin = self.cycles
                     if self.asleep:
                         self.wake_up()
                     self.serve(found)
+                    self.back(begin, limit)
                     continue
             if watched and not self.asleep and (self.watcher.mode != "run" or self.pc in self.stops) and self.passed != self.cycles:
                 return True
@@ -493,7 +512,7 @@ class Chip(Core):
                     continue
                 if look and self.touches():
                     return True
-                self.one()
+                self.begin_one(limit)
             if self.broken:
                 return False
         return False
@@ -508,10 +527,46 @@ class Chip(Core):
         if self.cycles >= self.next:
             self.happen()
             return
-        self.hold = 0
-        self.edge = self.cycles + 1
+        self.shown = self.cycles
+        if self.busy is not None and self.busy > self.cycles:
+            return
+        self.busy = None
         self.dirty = True
+        if self.begun is not None:
+            self.end_one()
+        else:
+            self.hold = 0
+            self.begin_one()
+
+    # An instruction may take several cycles, and a timer, a transfer or a pin may have an event in the middle of it. Every event must happen at its own
+    # cycle: two of them taken together could hide a pulse. An instruction that touches a peripheral does so in its last cycle, so the events up to there
+    # come first. All others do not see the peripherals at all: they are carried out at once, and the time goes back to the event.
+
+    def begin_one(self, limit=math.inf):
+        step = self.step_at(self.pc)
+        self.begun = self.cycles
+        last = self.cycles + step.cycles - 1
+        if (step.io is not None or step.data) and last > self.cycles and min(self.next, limit) <= last:
+            self.busy = last
+        else:
+            self.end_one(limit)
+
+    def end_one(self, limit=math.inf):
+        step = self.step_at(self.pc)
+        self.cycles, self.begun = self.begun, None
+        first = self.cycles + step.cycles - 1 if step.io is not None or step.data else self.cycles
+        self.edge = self.cycles + 1
         self.one()
+        self.shown = self.cycles
+        self.back(first, limit)
+
+    def back(self, first, limit):
+        """The processor is through until the present cycle. Goes back to the next event or to the limit if that is earlier, but not before `first`."""
+        if self.next < self.cycles:
+            self.plan()
+        to = max(min(self.next, limit), first)
+        if to < self.cycles:
+            self.busy, self.cycles = self.cycles, to
 
     def special(self, name):
         if name == "wdr":
@@ -551,7 +606,7 @@ class Chip(Core):
     # ---- a picture of everything, to go back to ----------------------------------------------------------------------------------------------------------------------------------
 
     KEPT = ("pc", "s", "sp", "cycles", "hold", "asleep", "broken", "dirty", "next", "high", "changes", "lines", "spi_seen", "tx", "shifting", "rx", "frame", "serial_level", "spi_lines", "twi", "twi_lines",
-            "adc_first", "adc_value", "adc_locked", "sleeping", "reset_flags", "dog", "passed")
+            "adc_first", "adc_value", "adc_locked", "sleeping", "reset_flags", "dog", "passed", "busy", "begun", "shown")
 
     def save(self):
         return (self.m[:], {k: getattr(self, k) for k in self.KEPT}, [{k: list(v) if isinstance(v, list) else v for k, v in vars(t).items()} for t in self.timers], self.first.origin, self.third.origin,

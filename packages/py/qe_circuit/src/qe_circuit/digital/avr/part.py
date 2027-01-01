@@ -218,14 +218,14 @@ class ATmega328P(Logic):
     def at_a_stop(self):
         """Whether the program waits before an instruction that the debugger asked for, and not for an event."""
         c = self.chip
-        return not c.asleep and c.cycles < c.next and c.passed != c.cycles and self.watcher.wants(c)
+        return not c.asleep and c.busy is None and c.begun is None and c.cycles < c.next and c.passed != c.cycles and self.watcher.wants(c)
 
     def show(self):
         """Puts new levels on the pins at the end of the cycle that made them."""
         if not self.desk.dirty:
             return
         self.desk.dirty = False
-        delay = max(self.when(self.chip.cycles) - self.sim.now, 0)
+        delay = max(self.when(self.chip.shown) - self.sim.now, 0)
         for (port, bit), name in NAME.items():
             level = "Z" if self.held else self.chip.drive(port, bit)
             if self.given.get(name) != level:
@@ -244,6 +244,7 @@ class ATmega328P(Logic):
     def finish(self, sim):
         if not self.held and not self.stopped:
             self.back_to(sim.now)
+        self.notes()
 
     def text(self):
         """What was written to the serial port, as text."""

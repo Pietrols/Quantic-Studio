@@ -320,3 +320,58 @@ def test_the_processor_stands_still_after_the_instruction_that_uses_the_eeprom()
     chip, _ = bare([*sbi(0x3F, 0), 0, 0xCFFF])
     chip.one()
     assert chip.cycles == 2 + 4
+
+
+def hex_lines(words):
+    data = [b for w in words for b in (w & 255, w >> 8)]
+    out = []
+    for at in range(0, len(data), 16):
+        row = [len(data[at:at + 16]), at >> 8, at & 255, 0, *data[at:at + 16]]
+        out.append(":" + bytes([*row, -sum(row) & 255]).hex())
+    return "\n".join([*out, ":00000001FF"])
+
+
+def pulses(words, pin="u.pd6", until=MS // 20, others=(), nodes=()):
+    sim, trace = net([("u", "atmega328p", {"program": hex_lines(words)}), *others], pin, *nodes)
+    sim.run(until)
+    return [t // CLOCK for t in edges(trace, "n0")]
+
+
+SLOW = {"rjmp": [0xCFFF], "call": [0x940E, 0, 0xCFFD], "memory": [0x9180, 0x0200, 0x9380, 0x0200, 0xCFFB], "peripheral": [0x9180, 0x0046, 0xB185, 0xB985, 0xCFFB]}
+
+
+@pytest.mark.parametrize("slow", SLOW)
+@pytest.mark.parametrize("top", [0, 1, 2, 4, 6])
+def test_every_pulse_of_a_timer_comes_at_its_own_cycle(slow, top):
+    """CTC without a prescaler toggles the pin every top + 1 cycles, whatever instruction is under way: jumps, calls, memory and registers of the same timer."""
+    words = [w for a, v in ((0x2A, 0x40), (0x47, top), (0x44, 0x42), (0x45, 1)) for w in sts(a, v)]
+    loop = list(SLOW[slow])
+    if slow == "call":                            # call a place that only returns
+        here = len(words)
+        loop = [0xC001, 0x9508, 0x940E, here + 1, 0xCFFD]
+    at = pulses([*words, *loop])
+    gaps = {b - a for a, b in itertools.pairwise(at)}
+    assert gaps == {top + 1} and len(at) == pytest.approx(800 / (top + 1), rel=0.06)
+
+
+def test_a_pin_change_in_the_middle_of_an_instruction_is_captured_at_its_cycle():
+    """Timer 1 counts cycles and captures the edge at PB0. All offsets within a loop of 8 cycles (call and ret) give the count of that cycle."""
+    words = [w for a, v in ((0x81, 0x41),) for w in sts(a, v)]
+    here = len(words)
+    words += [0xC001, 0x9508, 0x940E, here + 1, 0xCFFD]
+    seen = []
+    for k in range(12):
+        sim, _ = net([("u", "atmega328p", {"program": hex_lines(words)}), ("a", "logic_pattern", {"times": [0, (200 + k) * CLOCK * 1e-12], "levels": "01"})], "a.out u.pb0")
+        sim.run(MS // 20)
+        seen.append(next(p for p in sim.parts if p.path == "u").chip.timers[1].icr)
+    assert {b - a for a, b in itertools.pairwise(seen)} == {1}
+
+
+def test_what_is_not_modelled_is_told_however_short_the_run():
+    """The chip runs 2 ms ahead, so a run of 100 us ends before it wakes. The note must not be lost, and one that lies behind the end must not be told."""
+    for wait, told in ((1, ["ANALOG_COMPARATOR"]), (3000, [])):
+        words = [0] * wait + [*sts(0x50, 8), 0xCFFF]
+        sim, _ = net([("u", "atmega328p", {"program": hex_lines(words)})], "u.pb0")
+        sim.run(100 * 10**6)
+        sim.finish(100 * 10**6)
+        assert [r["code"] for r in sim.reports] == told
