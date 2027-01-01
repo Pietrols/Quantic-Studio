@@ -8,9 +8,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
-from circuit_models import circuit, model, simulate  # noqa: E402
-from qe_circuit.circuit import studies  # noqa: E402
-from qe_circuit.circuit.transient import Transient  # noqa: E402
+from circuit_models import circuit, mixed, model, simulate  # noqa: E402
+from qe_circuit.circuit import converters, studies  # noqa: E402
 
 
 def chain(count):
@@ -59,9 +58,24 @@ def circuits():
     yield "20 diodes, 20 capacitors, 10 periods", circuit(*ladder(20, True), stop_s=1e-2)
 
 
-def time_circuit(m):
-    b = studies.Bench(m)
-    t = Transient(b.system, b.ir["solver"], lambda *_: None)
+def converters_and_machines():
+    def buck(averaged):
+        m = mixed([("V", "voltage_source", {"dc": 24}), ("X", "subsystem", {"Ron": 1e-4}), ("d", "constant", {"value": 0.4}), ("R", "resistor", {"resistance": 5}), ("g", "ground", {})], [("d", "X.duty")],
+                  ["V.p X.in", "V.n X.com R.n g.t", "X.out R.p"], "R.v", stop_s=1e-2)
+        m["systems"][0]["elements"][1]["system"] = "buck"
+        m["systems"].append(converters.system("buck", averaged, "buck"))
+        return m
+    yield "buck converter, 500 switching periods", buck(False)
+    yield "the same, averaged", buck(True)
+    yield "induction machine, 40 periods of the mains", mixed(
+        [*[(f"V{k}", "voltage_source", {"shape": "sine", "amplitude": 325, "frequency": 50, "phase": 1.5708 - n * 2.0944}) for n, k in enumerate("abc")],
+         ("M", "induction_machine", {"stator_resistance": 0.4, "rotor_resistance": 0.35, "stator_leakage": 2e-3, "rotor_leakage": 2e-3, "magnetising": 60e-3}), ("J", "inertia", {"inertia": 0.1}), ("g", "ground", {})],
+        [], ["Va.p M.a", "Vb.p M.b", "Vc.p M.c", "Va.n Vb.n Vc.n g.t"], "J.shaft", shafts=["M.shaft J.shaft"], stop_s=0.8)
+
+
+def time_circuit(m, start="rest"):
+    b = studies.Bench(m, mixed=True)
+    t = studies.runner(b, b.ir["solver"], lambda *_: None, None, start)
     t.run()
     return t
 
@@ -76,5 +90,10 @@ if __name__ == "__main__":
     for name, m in circuits():
         start = time.perf_counter()
         run = time_circuit(m)
+        spent = time.perf_counter() - start
+        print(f"| {name} | {run.steps} | {spent:.2f} | {spent / run.steps * 1e6:.0f} |")
+    for name, m in converters_and_machines():
+        start = time.perf_counter()
+        run = time_circuit(m, "given")
         spent = time.perf_counter() - start
         print(f"| {name} | {run.steps} | {spent:.2f} | {spent / run.steps * 1e6:.0f} |")
