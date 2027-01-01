@@ -354,11 +354,12 @@ def test_two_starts_at_the_same_time_leave_each_other_alone(client, monkeypatch)
     """The folder of a run exists a moment before its job is known. A second start must not take it for one that was left behind."""
     etag, service = save(client, document(SERVO)), client.app.state.v1_jobs
     start, opened, begun = service.start, circuits.CircuitJob.open, []
-    second = threading.Event()
+    second, there = threading.Event(), []
 
     def slow(job):
-        if len(begun) == 1:
+        if job.id == begun[0]:
             second.wait(1.0)               # the first one waits here, so that the second can do what it likes
+            there.append(job.pending.is_dir())
         start(job)
 
     def watched(job, *args):
@@ -375,7 +376,7 @@ def test_two_starts_at_the_same_time_leave_each_other_alone(client, monkeypatch)
     for t in threads:
         t.join()
     runs = [r.json()["run_id"] for r in answers]
-    assert len(set(runs)) == 2
+    assert len(set(runs)) == 2 and there == [True]
     for run_id in runs:
         assert follow(client, run_id)[-1]["envelope"]["lifecycle"] == "completed"
         assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code == 200
