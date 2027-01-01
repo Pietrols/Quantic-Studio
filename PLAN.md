@@ -1485,6 +1485,28 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.69 A complete protection scheme, worked step by step
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.68
+Owned paths: `examples/power_protected/**`, `packages/py/qe_power/tests/native/protection/test_worked_example.py`, `docs/learning/protection-worked-example.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. An example project that opens in the program, and the reasons behind every setting in it.
+
+1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and an earth relay at T3, thermal limits, and currents that must pass.
+2. A learning note that derives each setting by hand, shows a first design that fails and why, and names what the scheme still cannot do.
+
+Acceptance:
+
+- 17 places with four fault types are cleared by the right devices, with the needed margin, at the highest and lowest fault level, and with T1 out of service.
+- Every number in the note that the program can calculate is checked by the test.
+- The failures that the note describes happen in the program as well.
+
+Learning note: `docs/learning/protection-worked-example.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
