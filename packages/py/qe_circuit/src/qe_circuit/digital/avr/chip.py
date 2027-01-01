@@ -27,6 +27,8 @@ WATCHDOG = 128_000           # hertz, chapter 15: 2K cycles are 16 ms
 EEPROM_TIMES = (3.4e-3, 1.8e-3, 1.8e-3, 3.4e-3)
 ADC_DIVIDERS = (2, 2, 4, 8, 16, 32, 64, 128)
 BANDGAP = 1.1
+ACTING = {PINB, PINC, PIND, *TIFR, PCIFR, EIFR}              # registers in reach of sbi where writing a one does something and a zero nothing
+SOURCES = {3: (0, OCA), 4: (0, TOV), 5: (1, OCB), 6: (1, TOV), 7: (1, ICF)}          # chapter 24, register ADCSRB: {ADTS: (timer, its flag)}
 
 
 class Outside:
@@ -137,11 +139,11 @@ class Chip(Core):
         w[ACSR] = lambda a, v: self.refuse(a, v, 0x0C, "ANALOG_COMPARATOR", "The analog comparator is not modelled")
         w[SPCR], w[SPSR], w[SPDR], r[SPSR], r[SPDR] = self.spi_control, self.spi_double, self.spi_send, self.spi_status, self.spi_data
         w[UCSRA], w[UCSRB], w[UCSRC], w[UDR], r[UDR], r[UCSRA] = self.serial_a, self.serial_b, self.serial_c, self.serial_send, self.serial_data, self.serial_status
-        w[ADCSRA], w[ADMUX], w[ADCSRB], r[ADCL], r[ADCH] = self.adc_control, self.plain, self.plain, self.adc_low, self.adc_high
+        w[ADCSRA], w[ADMUX], w[ADCSRB], r[ADCL], r[ADCH] = self.adc_control, self.plain, self.adc_source, self.adc_low, self.adc_high
         w[ADCL] = w[ADCH] = lambda a, v: None
         w[TWCR], w[TWSR], w[TWDR], w[TWAR] = self.twi_control, lambda a, v: self.m.__setitem__(a, self.m[a] & 0xF8 | v & 3), self.plain, self.plain
         self.visible = {PINB, PINB + 1, PINB + 2, PINC, PINC + 1, PINC + 2, PIND, PIND + 1, PIND + 2, 0x44, 0x45, 0x80, 0x81, 0x82, 0xB0, 0xB1, 0x46, 0x47, 0x48, 0x84, 0x86, 0x88, 0x8A, 0xB2, 0xB3, 0xB4,
-                        MCUCR, UCSRB, SPCR, SPDR, UDR, TWCR, ADCSRA, EIMSK, PCICR, EICRA, *PCMSK, GTCCR, WDTCSR, SMCR, -1}
+                        MCUCR, UCSRB, SPCR, SPDR, UDR, TWCR, ADCSRA, ADCSRB, EIMSK, PCICR, EICRA, *PCMSK, GTCCR, WDTCSR, SMCR, -1}
 
     def _wide(self, low, get, put, direct=False):
         """16 bit registers go through one common high byte: reading the low byte stores the high one, writing the high byte waits for the low one."""
@@ -181,6 +183,14 @@ class Chip(Core):
     def pins(self, port):
         return sum(self.outside.level(port, bit, True) << bit for bit in range(8))
 
+    def write_bit(self, a, mask, on):
+        """sbi and cbi work on one bit only (data sheet, chapter 14 and the notes below the register summary). Where a one acts, a toggle or a flag, the other bits must not be written back."""
+        if a in ACTING:
+            if on:
+                self.write(a, mask)
+        else:
+            super().write_bit(a, mask, on)
+
     def read_bit(self, a, bit):
         if a in (PINB, PINC, PIND):
             return self.outside.level((a - PINB) // 3, bit)
@@ -216,8 +226,11 @@ class Chip(Core):
     # ---- timers -------------------------------------------------------------------------------------------------------------------------------------------
 
     def synced(self, t):
+        before = t.flags
         if t.sync(self.cycles):
             self.outside.moved()
+        if t.wanted & t.flags & ~before:             # only a flag that rises starts a conversion
+            self.trigger()
         return t
 
     def after(self, t):
@@ -283,7 +296,7 @@ class Chip(Core):
     def listens(self, port, bit):
         """Whether a change at this pin can do something without an instruction that reads it."""
         m = self.m
-        if port == D and bit in (2, 3) and m[EIMSK] >> bit - 2 & 1:
+        if port == D and bit in (2, 3) and (m[EIMSK] >> bit - 2 & 1 or bit == 2 and self.source() == 2):
             return True
         if m[PCICR] >> port & 1 and m[PCMSK[port]] >> bit & 1:
             return True
@@ -301,7 +314,10 @@ class Chip(Core):
         if port == D and bit in (2, 3):
             sense = m[EICRA] >> 2 * (bit - 2) & 3
             if sense == 1 or sense == 2 + level:
+                fresh = not self.changes >> bit - 2 & 1
                 self.changes |= 1 << bit - 2
+                if fresh and bit == 2 and self.source() == 2:
+                    self.trigger()
         if m[PCICR] >> port & 1 and m[PCMSK[port]] >> bit & 1:
             self.lines |= 1 << port
         if port == D and bit in (4, 5):
@@ -310,8 +326,11 @@ class Chip(Core):
                 t.edges += 1
                 self.synced(t)
         if port == B and bit == 0 and self.timers[1].divider and bool(self.timers[1].b & 64) == bool(level):
-            self.synced(self.timers[1]).capture()
-            self.trigger(7)
+            t = self.synced(self.timers[1])
+            before = t.flags
+            t.capture()
+            if t.wanted & t.flags & ~before:
+                self.trigger()
         if port == D and bit == 0 and m[UCSRB] & 16 and not level and self.frame is None:
             self.frame = ()
             self.job("rx", self.cycles + self.bit_time() // 2, self.receive_bit, True)
@@ -334,7 +353,7 @@ class Chip(Core):
         for t in self.timers:
             at = t.next(self.cycles)
             if at is not None:
-                out = bool(t.com[0] or t.com[1]) or (self.m[ADCSRA] & 0xA0 == 0xA0 and t.number < 2)
+                out = bool(t.com[0] or t.com[1] or t.wanted)
                 if best is None or at < best:
                     best, outside = at, out
                 elif at == best:
@@ -351,13 +370,7 @@ class Chip(Core):
                 function(cycle)
         for t in self.timers:
             if t.heard() and t.divider > 0:
-                before = t.flags
                 self.synced(t)
-                fresh = t.flags & ~before
-                if fresh and t.number < 2:
-                    for flag, source in ((OCA, 3), (TOV, 4)) if t.number == 0 else ((OCB, 5), (TOV, 6)):
-                        if fresh & flag:
-                            self.trigger(source)
         self.next, self.dirty = 0, True
 
     # ---- interrupts --------------------------------------------------------------------------------------------------------------------------------------------------
@@ -858,7 +871,39 @@ class Chip(Core):
 
     # ---- analog to digital ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+    def source(self):
+        """Number of the source that starts conversions by itself, or None. 0 is the end of the conversion before."""
+        return self.m[ADCSRB] & 7 if self.m[ADCSRA] & 0xA0 == 0xA0 else None
+
+    def choose(self, write):
+        """Any change of the source. Flags that rose before count as old; a source whose flag is up already is an edge, but not the end of a conversion."""
+        for t in self.timers:
+            self.synced(t)
+        old = self.source()
+        was = old is not None and self.raised(old)
+        write()
+        now = self.source()
+        for t in self.timers:
+            t.wanted = SOURCES.get(now, (None, 0))[1] if SOURCES.get(now, (None, 0))[0] == t.number else 0
+        if now == 1:
+            self.note("ANALOG_COMPARATOR", "The analog comparator is not modelled, so it starts no conversion")
+        if old is not None and now and now != old and self.raised(now) and not was:
+            self.trigger()
+        self.replan()
+
+    def raised(self, source):
+        if source in SOURCES:
+            number, flag = SOURCES[source]
+            return bool(self.timers[number].flags & flag)
+        return bool(self.changes & 1 if source == 2 else self.m[ADCSRA] & 16 if source == 0 else 0)
+
+    def adc_source(self, a, v):
+        self.choose(lambda: self.m.__setitem__(a, v & 0x47))
+
     def adc_control(self, a, v):
+        self.choose(lambda: self.adc_switch(a, v))
+
+    def adc_switch(self, a, v):
         old = self.m[a]
         self.m[a] = v & 0xAF | old & 0x40 & (0xFF if v & 128 else 0) | (old & 16 & ~v)
         if not v & 128:
@@ -866,10 +911,10 @@ class Chip(Core):
             self.jobs.pop("adc", None)
         elif v & 64 and not old & 64:
             self.adc_begin(self.cycles)
-        self.replan()
 
-    def trigger(self, source):
-        if self.m[ADCSRA] & 0xE0 == 0xA0 and self.m[ADCSRB] & 7 == source:
+    def trigger(self):
+        """The chosen source has an edge. One that comes during a conversion is lost."""
+        if self.m[ADCSRA] & 0xE0 == 0xA0:
             self.adc_begin(self.cycles)
 
     def adc_begin(self, now):

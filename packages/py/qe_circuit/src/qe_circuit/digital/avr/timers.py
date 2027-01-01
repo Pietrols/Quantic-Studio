@@ -35,6 +35,7 @@ class Timer:
         self.count, self.up, self.at, self.edges = 0, True, 0, 0
         self.ocr, self.buffer, self.icr = [0, 0], [0, 0], 0
         self.flags = self.mask = 0
+        self.wanted = 0                          # the flag that starts conversions of the ADC
         self.level = [0, 0]                      # what the compare outputs would give
         self.blocked = False                     # a write to the count hides a match for one clock
         self.setting()
@@ -67,7 +68,7 @@ class Timer:
 
     def marks(self, only_heard=False):
         """Counts at which something happens."""
-        heard = self.mask if only_heard else 0xFF
+        heard = self.mask | self.wanted if only_heard else 0xFF
         out = []
         if heard & OCA or self.com[0]:
             out.append(self.ocr[0])
@@ -97,7 +98,7 @@ class Timer:
 
     def heard(self):
         """Whether anything outside notices this timer without asking."""
-        return bool(self.mask or self.com[0] or self.com[1])
+        return bool(self.mask or self.wanted or self.com[0] or self.com[1])
 
     def next(self, now):
         """Cycle of the next event that somebody notices, or None."""

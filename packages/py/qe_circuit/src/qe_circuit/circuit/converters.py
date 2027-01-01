@@ -152,13 +152,13 @@ def motor_driver(kind, averaged):
     legs(s, "ab", False)
     s.add("not1", "not_gate")
     s.add("not2", "not_gate")
-    gates = {"a_up": ("in1.t", "not2.out"), "a_low": ("not1.out",), "b_up": ("in2.t", "not1.out"), "b_low": ("not2.out",)}
+    gates = {"a_up": "in1.t", "a_low": "not1.out", "b_up": "in2.t", "b_low": "not2.out"}          # each output follows its input, so equal ones short the motor
     feeds = {"in1.t": ["not1.in1"], "in2.t": ["not2.in1"], "not1.out": [], "not2.out": [], "enable.t": []}
-    for name, sources in gates.items():
-        s.add(f"{name}_and", "and_gate", inputs=len(sources) + 1)
+    for name, source in gates.items():
+        s.add(f"{name}_and", "and_gate", inputs=2)
         s.add(f"{name}_gate", "logic_to_signal", unknown=0)
-        for k, source in enumerate((*sources, "enable.t"), 1):
-            feeds[source].append(f"{name}_and.in{k}")
+        feeds[source].append(f"{name}_and.in1")
+        feeds["enable.t"].append(f"{name}_and.in2")
         s.wire(f"{name}_and.out {name}_gate.d")
         s.line(f"{name}_gate.out", f"{name}.gate")
     for source, ends in feeds.items():

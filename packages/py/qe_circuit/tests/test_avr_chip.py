@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from circuit_models import run_mixed
+from qe_circuit.digital.avr.chip import Chip, Outside
 from qe_circuit.digital.avr.files import FileFault, read, read_hex
 from qe_circuit.errors import CircuitError
 from test_circuit_mixed import V, part
@@ -198,3 +199,96 @@ def test_a_fan_of_pulses_through_a_filter():
     last = t > 7e-3
     mean = np.trapezoid(v[last], t[last]) / (t[last][-1] - t[last][0])
     assert mean == pytest.approx(3.75 * (1 - math.exp(-7.5)), rel=2e-3)
+
+
+def sts(address, value):
+    """ldi r16, value and sts address, r16"""
+    return [0xE000 | (value & 0xF0) << 4 | value & 15, 0x9300, address]
+
+
+def sbi(address, bit, clear=False):
+    return [(0x9800 if clear else 0x9A00) | address - 32 << 3 | bit]
+
+
+class Bench(Outside):
+    """All pins read high. The cycles at which the ADC takes its samples are noted."""
+
+    def __init__(self):
+        self.samples, self.chip = [], None
+
+    def level(self, port, bit, whole=False):
+        return 1
+
+    def volts(self, channel):
+        self.samples.append(self.chip.cycles)
+        return 2.5
+
+
+def bare(words):
+    bench = Bench()
+    bench.chip = chip = Chip(outside=bench)
+    chip.load([b for w in words for b in (w & 255, w >> 8)], 0)
+    return chip, bench
+
+
+@pytest.mark.parametrize("pin", [0x23, 0x26, 0x29])
+def test_one_bit_of_a_pin_register_toggles_one_output(pin):
+    """sbi PINx toggles its own output although all pins read high; cbi writes a zero and does nothing."""
+    chip, _ = bare([*sts(pin + 2, 0x82), *sbi(pin, 0), *sbi(pin, 1), *sbi(pin, 7, clear=True), *sbi(pin, 3), *sbi(pin, 3), 0xCFFF])
+    chip.advance(40)
+    assert chip.m[pin + 2] == 0x81
+
+
+@pytest.mark.parametrize("register, name, every", [(0x35, 0, 7), (0x36, 1, 0x27), (0x37, 2, 7), (0x3B, "lines", 7), (0x3C, "changes", 3)])
+def test_one_bit_of_a_flag_register_clears_one_flag(register, name, every):
+    """A flag is cleared by writing a one. sbi must not clear those beside it, and cbi clears none."""
+    def flags():
+        return chip.timers[name].flags if isinstance(name, int) else getattr(chip, name)
+    chip, _ = bare([*sbi(register, 1, clear=True), *sbi(register, 1), 0xCFFF])
+    if isinstance(name, int):
+        chip.timers[name].flags = every
+    else:
+        setattr(chip, name, every)
+    chip.advance(2)
+    assert flags() == every
+    chip.advance(4)
+    assert flags() == every & ~2
+
+
+@pytest.mark.parametrize("source, setup, flag, period", [
+    (3, [(0x44, 2), (0x47, 7), (0x45, 2)], (0x35, 1), 64), (4, [(0x45, 1)], (0x35, 0), 256), (5, [(0x89, 0), (0x88, 99), (0x8B, 0), (0x8A, 50), (0x81, 9)], (0x36, 2), 100),
+    (6, [(0x80, 1), (0x81, 9)], (0x36, 0), 256), (7, [(0x81, 0x18), (0x87, 0), (0x86, 99), (0x81, 0x19)], (0x36, 5), 100)])
+def test_a_timer_starts_conversions_without_any_interrupt(source, setup, flag, period):
+    """Neither a mask nor a compare output is used. The program only clears the flag again, and each new flag starts one conversion."""
+    words = [w for a, v in [*setup, (0x7B, source), (0x7A, 0xA0)] for w in sts(a, v)]
+    chip, bench = bare([*words, *sbi(*flag), 0xCFFE])
+    chip.advance(4000)
+    gaps = {b - a for a, b in itertools.pairwise(bench.samples[1:])}
+    assert gaps == {period} and len(bench.samples) == pytest.approx(4000 / period, abs=2)
+    chip, bench = bare([*words, 0xCFFF])
+    chip.advance(4000)
+    assert len(bench.samples) == 1                                     # the flag stays up, so there is no second edge
+
+
+def test_a_flag_from_before_starts_nothing_until_it_is_chosen():
+    """A timer that has overflowed unnoticed is no new edge when the ADC is switched on; choosing a source whose flag is up is one."""
+    chip, bench = bare([*sts(0x45, 1), *[0] * 400, *sts(0x7B, 5), *sts(0x7A, 0xA0), *[0] * 60, *sts(0x7B, 4), 0xCFFF])
+    chip.advance(405 + 60)
+    assert chip.synced(chip.timers[0]).flags & 1 and bench.samples == []
+    chip.advance(700)
+    assert len(bench.samples) == 1
+
+
+def test_an_external_interrupt_starts_a_conversion_without_being_enabled():
+    chip, bench = bare([*sts(0x69, 3), *sts(0x7B, 2), *sts(0x7A, 0xA0), 0xCFFF])
+    chip.advance(50)
+    assert chip.listens(2, 2) and bench.samples == []
+    chip.input(2, 2, 0)
+    chip.advance(100)
+    assert bench.samples == []
+    chip.input(2, 2, 1)
+    chip.advance(200)
+    assert len(bench.samples) == 1
+    chip, _ = bare([*sts(0x7B, 1), *sts(0x7A, 0xA0), 0xCFFF])
+    chip.advance(50)
+    assert "ANALOG_COMPARATOR" in chip.notes

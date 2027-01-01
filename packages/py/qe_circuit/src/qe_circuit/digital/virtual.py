@@ -360,11 +360,16 @@ class Stepper(Display):
 # ---- sensors --------------------------------------------------------------------------------------------------------------------------------------------------------
 
 
+def speed_of_sound(celsius):
+    """c = sqrt(gamma R* T / M0) for dry air: U.S. Standard Atmosphere 1976 (NASA-TM-X-74335), equation (50), page 18; gamma, R* and M0 from table 2, page 2, and section 1.2.4."""
+    return math.sqrt(1.40 * 8314.32 * (celsius + 273.15) / 28.9644)
+
+
 @register
 class DistanceSensor(Logic):
     """Module with ultrasound: after a trigger pulse of 10 us it sends 8 periods of 40 kHz, and the echo line is high for the time that the sound needs there and back.
 
-    Without an echo the line falls after `timeout`. Speed of sound 331.3 + 0.606 T in m/s, the usual straight line around room temperature.
+    Without an echo the line falls after `timeout`. Times and distances from the HC-SR04 user manual, the speed of sound from `speed_of_sound`.
     """
     type, title = "distance_sensor", "Distance sensor with ultrasound"
     terminals, reads, drives = {"trigger": D, "echo": D}, ("trigger",), ("echo",)
@@ -409,7 +414,7 @@ class DistanceSensor(Logic):
             d = self.distance(sim.now * PS)
             seen = self.p["nearest"] <= d <= self.p["farthest"]
             self.put(sim, "echo", "1")
-            sim.wake(self, sim.now + picoseconds(2 * d / (331.3 + 0.606 * self.p["temperature"]) if seen else self.p["timeout"]), "back")
+            sim.wake(self, sim.now + picoseconds(2 * d / speed_of_sound(self.p["temperature"]) if seen else self.p["timeout"]), "back")
         else:
             self.put(sim, "echo", "0")
             self.busy = False

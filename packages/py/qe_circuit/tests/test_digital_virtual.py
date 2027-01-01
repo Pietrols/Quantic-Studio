@@ -138,12 +138,12 @@ def test_stepper_counts_half_and_full_steps_and_notices_what_it_cannot_follow():
 
 
 def test_distance_sensor():
-    """1 m at 20 degrees: 2 / 343.42 s."""
+    """1 m at 20 degrees. The speed grows with the root of the temperature, from 340.294 m/s at 15 degrees."""
     parts = [("s", "distance_sensor", {"times": [0, 0.05, 0.051], "distances": [1.0, 1.0, 9.0]}), pattern("t", (0, "0"), (100, "1"), (112, "0"), (60000, "1"), (60012, "0"), (99000, "1"), (99005, "0"))]
     sim, trace = net(parts, "t.out s.trigger", "s.echo")
     sim.run(200 * MS)
     e = [t for t, v in course(trace, "n1") if t]
-    assert e[0] == 112 * US + 200 * US and (e[1] - e[0]) * 1e-12 == pytest.approx(2 / 343.42, rel=1e-6) and e[3] - e[2] == 38 * MS
+    assert e[0] == 112 * US + 200 * US and (e[1] - e[0]) * 1e-12 == pytest.approx(2 / (340.294 * math.sqrt(293.15 / 288.15)), rel=2e-6) and e[3] - e[2] == 38 * MS
     assert [r["code"] for r in sim.reports] == [] or sim.reports[0]["code"] == "TRIGGER_SHORT"
 
 
@@ -218,3 +218,25 @@ def test_presses_that_make_no_sense():
     with pytest.raises(CircuitError):
         make("keypad", "k", presses=[[9, 0, 0, 1]])
     assert NS == 1e-9
+
+
+@pytest.mark.parametrize("one, two, enable, turns", [(1, 0, 1, 1), (0, 1, 1, -1), (0, 0, 1, 0), (1, 1, 1, 0), (1, 0, 0, None), (0, 1, 0, None), (0, 0, 0, None), (1, 1, 0, None)])
+def test_every_input_of_the_motor_driver(one, two, enable, turns):
+    """A source of 1 V behind 1 ohm between the outputs: +-12 V turn, 0 V brake (1 A flows through two switches), open lets the 1 V stand."""
+    m = model([V(dc=12), part("X", "subsystem"), part("R", "resistor", resistance=1), part("E", "voltage_source", dc=1), part("c", "resistor", resistance=1e6), *[part(k, "logic_constant", level=str(v)) for k, v in (("one", one), ("two", two), ("on", enable))]],
+              ["V.p X.plus", "V.n X.minus g.t", "X.a R.p", "R.n E.p", "X.b E.n c.p", "c.n g.t"], ["one.out X.in1", "two.out X.in2", "on.out X.enable"], record="R.p c.p R.i", stop_s=1e-4)
+    m["systems"][0]["nodes"] = [n for n in m["systems"][0]["nodes"] if n["terminals"] != [{"element": "c", "port": "n"}, {"element": "g", "port": "t"}]]
+    next(n for n in m["systems"][0]["nodes"] if {"element": "g", "port": "t"} in n["terminals"])["terminals"].append({"element": "c", "port": "n"})
+    m["systems"][0]["elements"][1]["system"] = "driver"
+    m["systems"].append(converters.system("motor_driver", name="driver"))
+    _, (a, b, i), _ = run_mixed(m, start="given")
+    if turns is None:
+        assert a[-1] - b[-1] == pytest.approx(1, abs=1e-3) and abs(i[-1]) < 1e-3
+    else:
+        assert a[-1] - b[-1] == pytest.approx(12 * turns, abs=0.05) and i[-1] == pytest.approx(12 * turns - 1, abs=0.05)
+
+
+def test_speed_of_sound_of_the_standard_atmosphere():
+    """340.294 m/s at 15 degrees Celsius, as table 10 of the U.S. Standard Atmosphere 1976 prints for sea level."""
+    from qe_circuit.digital.virtual import speed_of_sound
+    assert speed_of_sound(15.0) == pytest.approx(340.294, abs=5e-4)

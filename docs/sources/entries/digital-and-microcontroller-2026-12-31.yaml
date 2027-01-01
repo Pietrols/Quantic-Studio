@@ -21,6 +21,8 @@ sources:
     access: "Public PDF. Size, pages of 8 bytes, write time 5 ms, address 1010."
   - citation: "HC-SR04 user manual (several sellers)"
     access: "Public. Trigger of 10 us, 8 periods of 40 kHz, 2 cm to 4 m."
+  - citation: "NOAA, NASA and United States Air Force, U.S. Standard Atmosphere, 1976, NOAA-S/T 76-1562, NASA-TM-X-74335, apps.dtic.mil/sti/pdfs/ADA035728.pdf"
+    access: "Public domain. Speed of sound: section 1.3.10, equation (50), page 18. Ratio of specific heats 1.40 and gas constant 8314.32 N m/(kmol K): table 2, page 2. Molar mass 28.9644 kg/kmol: section 1.2.4. Checked against 340.294 m/s at sea level, table 10. Read on 2027-01-01."
 accessed: 2026-12-31
 purpose: WP-6.95 digital circuits and microcontroller
 terms: Facts cited, no text, figures or example data copied. All test and example firmware is written here.
