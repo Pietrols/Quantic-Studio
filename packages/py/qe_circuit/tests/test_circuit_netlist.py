@@ -514,3 +514,17 @@ def test_a_node_may_have_the_name_of_an_inner_one_or_of_an_open_end():
     r = studies.operating_point(m)
     values = {p["label"]: p["value"] for p in r["values"]["points"]}
     assert values["v(R1.n)"] == pytest.approx(0, abs=1e-12) and sorted(values.values())[-2:] == pytest.approx([5, 5])
+
+
+def test_a_netlist_that_is_too_long_is_refused_and_not_cut():
+    with pytest.raises(CircuitError) as e:
+        read("t\nV1 1 0 1\nR1 1 0 1\n" + "*\n" * 200_000 + "R2 1 0 1\n")
+    assert "200004 lines" in e.value.message and e.value.message.startswith("Line 200001")
+
+
+@pytest.mark.parametrize("card, lost", [
+    ("E1 2 0 1 0 2 9", "9"), ("G1 2 0 1 0 2 9", "9"), ("F1 2 0 V1 2 9", "9"), ("H1 2 0 V1 2 9", "9"), ("X1 1 2 half q=3", "Q=3"), ("L1 2 0 1\nL2 2 0 1\nK1 L1 L2 0.5 9", "9"),
+    ("V2 2 0 PULSE(0 1 0 1u 1u 1u 1m 5)", "until the end"), ("V2 2 0 SIN(0 1 1k 0 0 90 7)", "SIN"), ("R9 2 0 1 9", "9"), ("M1 1 2 0 0 MX W=1 L=1 AD=3", "AD=3")])
+def test_what_stands_behind_the_values_of_a_card_is_never_dropped_silently(card, lost):
+    n = read(f"t\nV1 1 0 1\nR1 1 2 1\n{card}\n.model MX NMOS (KP=1m)\n.subckt half a b\nR1 a b 1\n.ends\n")
+    assert any(lost in text for _, text in n.notes), n.notes

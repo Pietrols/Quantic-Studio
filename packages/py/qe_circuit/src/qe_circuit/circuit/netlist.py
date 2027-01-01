@@ -53,8 +53,10 @@ class _Reader:
     @staticmethod
     def _join(text):
         """(number, card) with continuation lines joined and comments removed. The first line is always the title."""
-        out = []
-        for number, line in enumerate(text.splitlines()[:MAX_LINES], 1):
+        out, lines = [], text.splitlines()
+        if len(lines) > MAX_LINES:
+            raise CircuitError("NETLIST", f"Line {MAX_LINES + 1}: the netlist has {len(lines)} lines, and at most {MAX_LINES} are read. Nothing was taken from it", "netlist", f"line {MAX_LINES + 1}", "netlist")
+        for number, line in enumerate(lines, 1):
             if number == 1:
                 out.append((1, line.strip()))
                 continue
@@ -311,6 +313,7 @@ class _Reader:
                     if "ic" in own:
                         fields[f"initial_{k}"] = self.number(own.pop("ic"), at)
                     self._rest(at, w[0], more, own)
+                self._rest(line, label, plain[3:], named)
                 self.note(line, f"{a[0]} and {b[0]} are read as one part {label}")
                 add(line, label, "coupled_inductors", fields, zip(("p1", "n1", "p2", "n2"), (a[1], a[2], b[1], b[2]), strict=True))
             elif letter in "vi":
@@ -323,6 +326,7 @@ class _Reader:
                 add(line, label, "voltage_source" if letter == "v" else "current_source", fields, (("p", plain[0]), ("n", end)))
             elif letter in "eg":
                 need(5, "four nodes and a value" if not named else "a plain factor; expressions and tables are not read")
+                self._rest(line, label, plain[5:], named)
                 add(line, label, "vcvs" if letter == "e" else "vccs", {"gain" if letter == "e" else "transconductance": self.number(plain[4], line)}, zip(("p", "n", "cp", "cn"), plain, strict=False))
             elif letter in "fh":
                 need(4, "two nodes, a voltage source and a value")
@@ -331,6 +335,7 @@ class _Reader:
                     self.fault(line, f"there is no voltage source {plain[2]} here")
                 k = chain.index(label)
                 nodes = [f"{plain[2].lower()} {r.lower()}" for r in chain] + [back]
+                self._rest(line, label, plain[4:], named)
                 add(line, label, "cccs" if letter == "f" else "ccvs", {"gain" if letter == "f" else "transresistance": self.number(plain[3], line)}, (("p", plain[0]), ("n", plain[1]), ("cp", nodes[k]), ("cn", nodes[k + 1])))
             elif letter == "d":
                 need(3, "two nodes and a model")
@@ -369,6 +374,7 @@ class _Reader:
                     self.fault(line, f"there is no .subckt {plain[-1]}")
                 if len(plain) - 1 != len(self.ports[inner]):
                     self.fault(line, f"{label} joins {len(plain) - 1} nodes, {plain[-1]} has {len(self.ports[inner])}")
+                self._rest(line, label, [], named)
                 add(line, label, "subsystem", {}, zip(self.port_ids[inner].values(), plain[:-1], strict=True), system=self.system_ids[inner])
             else:
                 self.fault(line, f"{label}: parts that begin with {letter.upper()} are not read. Read are R C L K V I E G F H D Q M X")
@@ -428,11 +434,15 @@ class _Reader:
 
     def _wave(self, line, label, word, v):
         if word == "sin":
+            if len(v) > 6:
+                self.note(line, f"{label}: the values after the phase of SIN are left out")
             v = [*v, *[0.0] * (6 - len(v))]
             return {"shape": "sine", "dc": v[0], "amplitude": v[1], "frequency": v[2], "delay": v[3], "damping": v[4], "phase": math.radians(v[5])}
         if word == "pulse":
             if len(v) < 2:
                 self.fault(line, f"{label}: a pulse needs two values")
+            if len(v) > 7:
+                self.note(line, f"{label}: the values after the period of the pulse are left out; the pulses go on until the end")
             step = self._step()
             low, high, delay, rise, fall, width, period = [*v[:7], *[None] * (7 - len(v[:7]))]
             slow = step or 0.0

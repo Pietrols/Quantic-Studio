@@ -373,12 +373,7 @@ class Mosfet(Device):
             i, gm, gd, gb = self.channel(*self.forward(vgs, vds, vbs))
             return -i, -gm, gm + gd + gb, -gb
         p = self.p
-        phi, gamma = p["surface_potential"], p["body_factor"]
-        vt, dvt = self.sign * p["threshold"], 0.0
-        if gamma:
-            root = math.sqrt(phi - vbs) if vbs <= 0 else math.sqrt(phi) / (1 + vbs / (2 * phi))
-            slope = -1 / (2 * root) if vbs <= 0 else -math.sqrt(phi) / (2 * phi) / (1 + vbs / (2 * phi)) ** 2
-            vt, dvt = vt + gamma * (root - math.sqrt(phi)), gamma * slope
+        vt, dvt = self.threshold(vbs)
         over = vgs - vt
         if over <= 0:
             return 0.0, 0.0, 0.0, 0.0
@@ -396,9 +391,11 @@ class Mosfet(Device):
         return (vgs - vds, -vds, vbs - vds) if vds < 0 else (vgs, vds, vbs)
 
     def threshold(self, vbs):
-        p = self.p
-        body = p["body_factor"] * (math.sqrt(max(p["surface_potential"] - vbs, 0.0)) - math.sqrt(p["surface_potential"]))
-        return self.sign * p["threshold"] + body
+        """Threshold with the body voltage, and its slope. With the body forward the square root goes on smoothly and never ends."""
+        phi, gamma = self.p["surface_potential"], self.p["body_factor"]
+        root = math.sqrt(phi - vbs) if vbs <= 0 else math.sqrt(phi) / (1 + vbs / (2 * phi))
+        slope = -1 / (2 * root) if vbs <= 0 else -math.sqrt(phi) / (2 * phi) / (1 + vbs / (2 * phi)) ** 2
+        return self.sign * self.p["threshold"] + gamma * (root - math.sqrt(phi)), gamma * slope
 
     def load(self, v, old, gmin):
         s = self.sign
@@ -445,13 +442,14 @@ class Mosfet(Device):
         vgs, vds, vbs, _ = self.settled([now.v(k) for k in self.pins])
         i, gm, gd, _ = self.channel(vgs, vds, vbs)
         control, across, body = self.forward(vgs, vds, vbs)
-        over = control - self.threshold(body)
+        threshold = self.threshold(body)[0]
+        over = control - threshold
         region = "off" if over <= 0 else ("triode" if across < over else "saturation") + (", drain and source reversed" if vds < 0 else "")
-        return {"id_a": self.sign * i, "vgs_v": self.sign * vgs, "vds_v": self.sign * vds, "threshold_v": self.sign * self.threshold(body), "gm_s": gm, "gds_s": gd, "region": region}
+        return {"id_a": self.sign * i, "vgs_v": self.sign * vgs, "vds_v": self.sign * vds, "threshold_v": self.sign * threshold, "gm_s": gm, "gds_s": gd, "region": region}
 
     def noise(self, now):
         vgs, vds, vbs = self.forward(*self.settled([now.v(k) for k in self.pins])[:3])
-        over = max(vgs - self.threshold(vbs), 0.0)
+        over = max(vgs - self.threshold(vbs)[0], 0.0)
         # Long channel: S = 4 k T mu |Q| / L^2 with Q the charge in the channel (Mandal and Sarpeshkar 2017, equation 1). With the charge of the
         # square law, added up along the channel, this is 4 k T g0 (2/3)(1 + eta + eta^2)/(1 + eta), eta = 1 - vds / vov: 4 k T g0 at vds = 0
         # and two thirds of it in saturation (the same limits: Enz 2004, slide 6). Sources: docs/sources/entries/circuit-engine-2026-12-31.yaml

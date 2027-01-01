@@ -364,3 +364,16 @@ def test_thermal_noise_follows_the_temperature_of_the_part(kind, fields, nodes):
     cold, hot = at(0.0), at(300.15)
     thermal = [k for k in cold if k.startswith("thermal")]
     assert thermal and [hot[k] / cold[k] for k in thermal] == pytest.approx([2.0] * len(thermal), rel=1e-6)
+
+
+def test_reading_noise_and_current_use_one_threshold_with_the_body_forward():
+    """phi = 0.6, gamma = 0.5, vbs = 0.4: the channel opens at 0.9032 V. Just below it there is no current, no noise and the region says off."""
+    def at(gate):
+        m = circuit([("VD", "voltage_source", {"dc": 1}), ("VG", "voltage_source", {"dc": gate}), ("VB", "voltage_source", {"dc": 0.4}), ("M", "mosfet", {"body_factor": 0.5, "surface_potential": 0.6, "threshold": 1, "transconductance": 1e-3}), G],
+                    ["VD.p M.d", "VG.p M.g", "VB.p M.b", "VD.n VG.n VB.n M.s g.t"])
+        return studies.operating_point(m)["values"]["devices"]["M"], densities(m, "M")["thermal, channel"]
+    edge = 1 + 0.5 * (math.sqrt(0.6) / (1 + 0.4 / 1.2) - math.sqrt(0.6))
+    off, quiet = at(0.87)
+    on, loud = at(1.0)
+    assert off["threshold_v"] == on["threshold_v"] == pytest.approx(edge, rel=1e-12) and off["gm_s"] == 0 and quiet == 0 and "off" in off["region"]
+    assert on["id_a"] == pytest.approx(0.5e-3 * (1 - edge) ** 2, rel=1e-3) and loud == pytest.approx(4 * 1.380649e-23 * 300.15 * 2 / 3 * 1e-3 * (1 - edge), rel=1e-6, abs=0)
