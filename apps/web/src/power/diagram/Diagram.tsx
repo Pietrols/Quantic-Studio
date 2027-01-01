@@ -77,8 +77,10 @@ export function Diagram() {
   const byBranch = useMemo(() => new Map<string, any>(results?.branches.map((b: any) => [b.element_id, b])), [results]);
   const bySource = useMemo(() => new Map<string, any>(results?.sources.map((s: any) => [s.node_id, s])), [results]);
   // The relays and faults of the protection study. The order of tripping is shown as long as it belongs to what is drawn.
-  const guard = bench.command("protection") as { devices: Relay[]; faults?: Fault[] } | undefined;
-  const operations: Operation[] = (!stale && shown?.result?.relay_operations) || [], operation = operations.find((o) => o.fault_id === state.faultId) ?? operations[0];
+  const guard = bench.command("protection") as { id: string; devices: Relay[]; faults?: Fault[] } | undefined;
+  // A study case may hold several protection commands, and their relays may have the same ids. A result counts only for its own command.
+  const foreign = !stale && !!shown?.result?.relay_operations && shown.envelope.command_id !== guard?.id;
+  const operations: Operation[] = (!stale && !foreign && shown?.result?.relay_operations) || [], operation = operations.find((o) => o.fault_id === state.faultId) ?? operations[0];
   const relays = useMemo(() => relayMarks(guard?.devices ?? [], symbols, routes), [guard, symbols, routes]), marks = useMemo(() => faultMarks(guard?.faults ?? [], symbols, routes), [guard, symbols, routes]);
   const trips = useMemo(() => new Map<string, Trip>(operation?.trips.map((t) => [t.device_id, t])), [operation]);
   const exceeded = useMemo(() => new Set<string>(results?.violations.map((v: any) => v.element_id)), [results]);
@@ -247,7 +249,7 @@ export function Diagram() {
       transform={`translate(${at.x} ${at.y})`} onPointerDown={(e) => { e.stopPropagation(); bench.set({ faultId: row.id }); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); editMark(`fault:${row.id}`); } else if (e.key === " ") { e.preventDefault(); bench.set({ faultId: row.id }); } }}>
       <title>{row.name}. Click to see its order of tripping, double-click to change it</title><rect className="hit" x="-10" y="-16" width="20" height="32" /><path d="M5-15L-7 2H3L-4 15" /></g>)}
   </>;
-  const over = !stale && rows.some((r) => r.over), unsupplied = rows.some((r) => r.dead), any = !!results || faults.size > 0 || !!operation || (stale && !!shown?.result?.relay_operations);
+  const over = !stale && rows.some((r) => r.over), unsupplied = rows.some((r) => r.dead), any = !!results || faults.size > 0 || !!operation || foreign || (stale && !!shown?.result?.relay_operations);
   return (
     <div className={`canvas${tool ? " drawing" : ""}`}>
       <svg ref={svg} role="group" aria-label={`Diagram ${diagram.name}`} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onDoubleClick={open}>
@@ -261,7 +263,8 @@ export function Diagram() {
       {(tool === "relay" || tool === "fault") && <p className="hint" role="status">{tool === "relay" ? "Relay: click a line, transformer, switch or source, near the end where it measures" : "Fault: click a busbar or a line"}. Esc stops.</p>}
       {tool && tool !== "relay" && tool !== "fault" && <p className="hint" role="status">{classOf(tool).sides.length ? `${classOf(tool).short}: click the terminal for side ${classOf(tool).sides[picked.length]}` : "Click where the busbar goes"}. Esc stops.</p>}
       {!diagram.symbols.length && !tool && <p className="empty">This diagram is empty. Pick <b>Terminal</b> on the right to draw the first busbar{bench.missing.length ? ", or use Edit, Draw missing elements" : ""}.</p>}
-      {any && (!!operation || stale || over || unsupplied || !readable || labels.hidden.length > 0) && <p className="legend">
+      {any && (!!operation || foreign || stale || over || unsupplied || !readable || labels.hidden.length > 0) && <p className="legend">
+        {foreign && <span className="mark-exceeded">The result belongs to the protection study {shown!.envelope.command_id}, the relays drawn here to {guard?.id ?? "no study of this case"}</span>}
         {operation && <span className={good(operation) ? "" : "mark-exceeded"}><b>{operation.name}:</b> {VERDICTS[operation.verdict]}{operation.cleared_s !== null && `. Cleared after ${format(operation.cleared_s, 3)} s`}</span>}{operations.length > 1 && <span>Click another fault to see its order</span>}
         {stale && <span>Results are stale: the inputs changed after this run</span>}{over && <span><span className="mark-exceeded">! thick</span> limit exceeded</span>}{unsupplied && <span><span className="mark-dead">- - -</span> no supply</span>}
         {(!readable || labels.hidden.length > 0) && <span>Zoom in to see {readable ? "all values" : "the values"}</span>}</p>}

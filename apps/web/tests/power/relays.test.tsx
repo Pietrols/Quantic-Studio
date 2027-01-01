@@ -77,6 +77,16 @@ describe("the order of tripping", () => {
     expect(document.querySelector(".legend")!.textContent).toContain("mcc: only the nearest relays open");
     expect(screen.getByRole("button", { name: "Relay Pump feeder F3, trips 1st after 0.490 s, breaker open" })).toBeTruthy();
   });
+  it("is not mixed with the relays of another protection study of the same case", () => {
+    start([command, { ...command, id: "second" }]);
+    render(<Diagram />);
+    show(inputKey(bench.state.doc!, "normal", "grading"));
+    act(() => bench.set({ shown: { ...bench.state.shown!, envelope: { ...bench.state.shown!.envelope, command_id: "second" } } as any }));
+    act(() => bench.set({ shown: { ...bench.state.shown!, key: inputKey(bench.state.doc!, "normal", "second") } as any }));
+    expect(screen.getByRole("button", { name: "Relay Pump feeder F3" })).toBeTruthy();
+    expect(document.querySelectorAll(".relay.trips")).toHaveLength(0);
+    expect(document.querySelector(".legend")!.textContent).toContain("The result belongs to the protection study second, the relays drawn here to grading");
+  });
   it("is gone as soon as it belongs to other inputs", () => {
     render(<Diagram />);
     show("something else");
