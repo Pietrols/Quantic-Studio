@@ -18,6 +18,7 @@ class Sensor(Part):
 
 @register
 class VoltageSensor(Sensor):
+    output_units = {"out": "V"}
     type, title, equation = "voltage_sensor", "Voltage sensor", "out = v(p) - v(n), i = 0"
     terminals = {"p": "electrical", "n": "electrical"}
     P = {}
@@ -33,6 +34,7 @@ class VoltageSensor(Sensor):
 
 @register
 class CurrentSensor(Sensor):
+    output_units = {"out": "A"}
     type, title, equation = "current_sensor", "Current sensor", "out = i from p to n, v = 0"
     wires = (("p", "n"),)
     terminals = {"p": "electrical", "n": "electrical"}
@@ -53,6 +55,7 @@ class CurrentSensor(Sensor):
 
 @register
 class SpeedSensor(Sensor):
+    output_units = {"out": "rad/s"}
     type, title, equation = "speed_sensor", "Speed sensor", "out = speed of the shaft in rad/s"
     terminals = SHAFT
     P = {}
@@ -67,6 +70,7 @@ class SpeedSensor(Sensor):
 
 @register
 class AngleSensor(Sensor):
+    output_units = {"out": "rad"}
     type, title, equation = "angle_sensor", "Angle sensor", "d out/dt = speed of the shaft"
     terminals = SHAFT
     P = {"initial": P(0.0, "rad")}

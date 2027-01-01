@@ -12,6 +12,7 @@ import numpy as np
 from qe_circuit.engine import EVENT_LIMIT, enough_steps
 from qe_circuit.errors import CircuitError
 
+from .parts import Controlled
 from .solve import NotFound, newton, operating_point
 from .system import short
 from .transient import Transient
@@ -45,6 +46,7 @@ class Mixed(Transient):
         self.gates = [s.index[p.path]["gate"] if "gate" in p.inputs else None for p in s.switching]
         self.on = [False] * len(self.gates)
         self.hits, self.wide = {}, None
+        self.wired = np.array([k for k in range(s.voltages) if s.unknowns[k][1] not in s.turning], dtype=int)         # voltages, without the speeds of shafts
         if e:
             if not self.fixed:
                 self.h_max = min(self.h_max, e.longest_step)
@@ -210,6 +212,7 @@ class Mixed(Transient):
         s.time = t
         due = self._due(t) if self.engine else frozenset()
         before, v0, i0 = s.mode, z[self.p] - z[self.n], z[self.i]
+        level = np.abs(z[self.wired]).max(initial=0.0) if t > self.start else 0.0
         forced, self.crossed = getattr(self, "crossed", ()), ()
         if self.signals:
             self.engine.reading = z[self.signals.y_rows].tolist()
@@ -234,7 +237,7 @@ class Mixed(Transient):
             self._no_agreement(t)
         if s.switching:
             self._check_short(z)
-        self._interrupted(t, z, i0)
+        self._interrupted(t, z, i0, level)
         if self.signals:
             y = self.signals.look(z)
             self.signals.state = self.engine.store(self.signals.state, due, y)
@@ -256,14 +259,24 @@ class Mixed(Transient):
         z, used, *_ = newton(s, z, s.G + s.C / h, constant, charge=1 / h, used=used, turns=80)
         return z, used
 
-    def _interrupted(self, t, z, i0):
-        """A coil whose current finds only the leakage of open switches would make an endless voltage."""
+    def _interrupted(self, t, z, i0, level):
+        """A coil whose current finds only the leakage of open switches would make an endless voltage.
+
+        The leakage alone says nothing: a part that blocks 2 kV leaks too, with and without a coil. So the voltage counts: it must be far
+        above all that the circuit had before (`level`) and that its sources and capacitors can give together.
+        """
         s = self.system
         flowed = max(np.abs(i0).max(initial=0.0), self.peak[self.i].max(initial=0.0) if len(self.i) else 0.0)
-        for k, (part, mode) in enumerate(zip(s.switching, s.mode, strict=True)):
-            if mode == 0 and abs(z[self.i[k]]) > 1e-3 * flowed and abs(z[self.i[k]]) > 1e-6:
+        leaks = [k for k, mode in enumerate(s.mode) if mode == 0 and abs(z[self.i[k]]) > 1e-3 * flowed and abs(z[self.i[k]]) > 1e-6]
+        if not leaks:
+            return
+        holds = [(part, a, b) for part in s.parts for a, b in (*(part.source_of if not isinstance(part, Controlled) else ()), *((a, b) for a, b, *_ in part.begin_voltages()))]
+        given = sum(abs(z[s.index[part.path][a]] - z[s.index[part.path][b]]) for part, a, b in holds if part.terminals[a] == "electrical")
+        for k in leaks:
+            part = s.switching[k]
+            if abs(z[self.p[k]] - z[self.n[k]]) > 1e3 * max(level, given):
                 raise CircuitError("INTERRUPTED_CURRENT", f"At t = {t:.9g} s {short(part.path)} opens while a coil drives {abs(z[self.i[k]]):.3g} A through it, and the current has no other way. "
-                                   "Add a diode or a capacitor that takes it over.", part.path, "gate")
+                                   "Add a diode or a capacitor that takes it over.", part.path, "gate" if "gate" in part.inputs else "type")
 
     # ---- events inside a step ----------------------------------------------------------------------------------------------------------
 

@@ -29,7 +29,7 @@ the user may change, not data of a product.
 | Fault | Meaning |
 | --- | --- |
 | `SHORTED_SOURCE` | closed switches join both ends of one voltage source of any kind, directly or through an ammeter, a current sensor or the input of a current-controlled source |
-| `INTERRUPTED_CURRENT` | a switch opens while a coil drives a current that has no other way |
+| `INTERRUPTED_CURRENT` | a coil drives a current that finds only the leakage of an open switch. Judged by the voltage: more than 1000 times all that the circuit had before and its sources and capacitors give, so plain leakage of a part that blocks is no fault |
 | `NO_SWITCH_STATE` | no choice of modes fits the circuit |
 | `ENDLESS_SWITCHING` | events come closer and closer |
 | `NO_REST` | rest was asked for, and the switches never stop |

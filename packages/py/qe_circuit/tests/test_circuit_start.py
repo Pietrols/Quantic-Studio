@@ -69,3 +69,15 @@ def test_a_start_value_holds_beside_a_closed_switch():
     parts = [C("C1", 1e-6, initial=5), part("D", "ideal_diode", forward_voltage=0, on_resistance=1e-3), G]
     t, y, _ = run_mixed(mixed(parts, [], ["C1.p D.p", "C1.n D.n g.t"], "C1.v", stop_s=5e-9), start="given")
     assert y[0, 0] == pytest.approx(5, rel=1e-12) and y[0, -1] == pytest.approx(5 * math.exp(-5), rel=2e-2)
+
+
+def test_messages_of_the_first_instant_name_speeds_and_voltages():
+    """The equations of the start name their unknowns as the circuit does; a shaft is a speed there too."""
+    from circuit_models import mixed
+    from qe_circuit.circuit.start import Held
+    from qe_circuit.circuit.studies import Bench
+    m = mixed([("V", "voltage_source", {"dc": 1}), ("R", "resistor", {"resistance": 1}), ("g", "ground", {}), ("J", "inertia", {"inertia": 1.0, "initial_speed": 2.0}), ("f", "friction", {"coefficient": 1.0})], [], ["V.p R.p", "V.n R.n g.t"], shafts=["J.shaft f.shaft"])
+    s = Bench(m, mixed=True).system
+    wide = Held(s, [(next(p for p in s.parts if p.type == "inertia"), "shaft", "ground", 2.0, "initial_speed")])
+    assert [wide.name(k) for k in range(s.size)] == [s.name(k) for k in range(s.size)] and {"v(n_0)", "w(n_2)"} <= {s.name(k) for k in range(s.size)}
+    assert wide.name(s.size) == "i(J)" and "w(n_2)" in str(wide.explain_singular(np.zeros((wide.size, wide.size)) + np.diag([0.0 if s.name(k) == "w(n_2)" else 1.0 for k in range(s.size)] + [1.0])))
