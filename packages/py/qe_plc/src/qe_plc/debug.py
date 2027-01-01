@@ -94,6 +94,8 @@ class _Walk:
 def _prepared(model, study) -> Outcome:
     """The run of the study in the form of a task. A program that runs alone becomes the only program of its task."""
     ready = R.prepare(model, study)
+    if ready.value is not None and study["kind"] == "resource":
+        return Outcome(diagnostics=[R._issue("NEEDS_RUNTIME", "kind", "The debugger walks through one task. Choose or make a study of the task that you want to see", study["id"])])
     if ready.value is None or study["kind"] == "controller":
         return ready
     alone, instance = study["instance_id"], next(i for c in model["controllers"] for r in c["resources"] for i in r["program_instances"] if i["id"] == study["instance_id"])

@@ -215,6 +215,28 @@ def test_a_cancelled_run_never_looks_successful(client):
     assert codes(client.post(at + "/replay")) == ["NO_RESULT"]
 
 
+def test_a_cancelled_run_of_all_tasks_leaves_nothing_and_the_next_one_is_not_disturbed(client):
+    data = json.loads((ROOT / "examples/automation/plc_limits/automation.json").read_text(encoding="utf-8"))
+    long = {**data["studies"][0], "id": "long", "duration_ms": 4_500_000, "events": []}
+    data["studies"].append(long)
+    etag = save(client, data)
+    run_id = client.post(f"{BASE}/automation/runs", json={"study_id": "long", "etag": etag}).json()["run_id"]
+    job, deadline = client.app.state.v1_jobs.get("plant", run_id), time.monotonic() + 30
+    while not any(e.get("state") == "running" for e in job.events) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert client.post(f"{BASE}/runs/{run_id}/cancel").status_code == 202
+    envelope = follow(client, run_id)[-1]["envelope"]
+    assert (envelope["lifecycle"], envelope["valid_result"], envelope["limit_assessment"], envelope["trace_ref"]) == ("cancelled", False, "not_evaluated", None)
+    seen = {}
+    for study in ("no-queue", "queue"):
+        run_id = client.post(f"{BASE}/automation/runs", json={"study_id": study, "etag": etag}).json()["run_id"]
+        envelope = seen[study] = follow(client, run_id)[-1]["envelope"]
+        text = client.get(f"{BASE}/automation/studies/{study}/runs/{run_id}/export?format=markdown").text
+        assert "## Limits" in text and "**A limit was violated.**" in text
+    assert "stopped by a watchdog" in text and [d["code"] for d in envelope["diagnostics"]][-1] == "WATCHDOG"
+    assert [(e["valid_result"], e["convergence"], e["limit_assessment"]) for e in seen.values()] == [(True, "converged", "violated"), (False, "not_converged", "violated")]
+
+
 def test_a_program_fault_is_no_valid_result_but_keeps_its_evidence(client):
     data = slow()
     data["model"]["program_units"][0]["body"]["text"] = "I := I + 1;\nTotal := 100 / (5 - I);"

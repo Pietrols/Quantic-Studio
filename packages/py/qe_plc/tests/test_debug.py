@@ -375,6 +375,11 @@ def test_a_study_that_cannot_run_cannot_be_debugged():
     assert debug(m, {"id": 3}).value is None
 
 
+def test_a_study_of_all_tasks_is_not_walked_through():
+    row = {k: v for k, v in study(100).items() if k != "task_id"} | {"kind": "resource", "resource_id": "r1", "costs": []}
+    assert [(d.code, d.element_ref["field"]) for d in debug(model([COUNT, TWICE], PAIR, TAGS), row).diagnostics] == [("NEEDS_RUNTIME", "kind")]
+
+
 def test_what_the_editor_offers_belongs_to_the_language():
     new, old = symbols("quantic-st-1.0", "1.0.0"), symbols("quantic-st-0.1", "0.1.0")
     assert "FOR" in new["words"] and "FOR" not in old["words"] and "VAR" not in new["words"]

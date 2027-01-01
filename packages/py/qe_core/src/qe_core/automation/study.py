@@ -13,11 +13,15 @@ from qe_core.validation import diagnostic
 from .project import validate_project
 
 VERSION = "1.0.0"
-KINDS = ("scan", "controller")  # one program alone, or all programs of a task
+KINDS = ("scan", "controller", "resource")  # one program alone, all programs of a task, or all tasks of a controller CPU
 STUDY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\Z")
 MOST_STUDIES, MOST_EVENTS, LONGEST_MS = 200, 10_000, 10**9
 FIELDS = {"id", "name", "kind", "instance_id", "duration_ms", "detail_from_ms", "events"}
 TASK_FIELDS = FIELDS - {"instance_id"} | {"task_id"}
+RESOURCE_FIELDS = FIELDS - {"instance_id"} | {"resource_id", "costs"}
+COST = {"task_id", "run_us", "statement_ns"}
+LIMITS = {"deadline_ms": (1, 10**6), "budget_us": (1, 60_000_000), "queue": (0, 100)}  # of a task; each one can be left out
+LONGEST_RUN_US, LONGEST_STATEMENT_NS = 60_000_000, 1_000_000  # one minute for a run, one millisecond for a statement
 EVENT = {"time_ms", "target_id", "value"}
 
 
@@ -42,6 +46,42 @@ def _plain(value):
     return True
 
 
+def _costs(rows, issue):
+    """Assumed execution times: at most one row for a task, whole microseconds for each run and whole nanoseconds for each statement."""
+    if not isinstance(rows, list) or len(rows) > 32:
+        return [issue("SCHEMA_INVALID", "costs", "A list with at most one row for each of 32 tasks")]
+    errors, seen = [], set()
+    for i, cost in enumerate(rows):
+        if not isinstance(cost, dict) or set(cost) != COST or not isinstance(cost["task_id"], str):
+            errors.append(issue("SCHEMA_INVALID", f"costs.{i}", "An execution time has task_id, run_us and statement_ns"))
+            continue
+        for part, most in (("run_us", LONGEST_RUN_US), ("statement_ns", LONGEST_STATEMENT_NS)):
+            if not _whole(cost[part], 0, most):
+                errors.append(issue("SCHEMA_INVALID", f"costs.{i}.{part}", f"A whole number from 0 to {most}"))
+        if cost["task_id"] in seen:
+            errors.append(issue("DUPLICATE_LINK", f"costs.{i}.task_id", "This task has an execution time already"))
+        seen.add(cost["task_id"])
+    return errors
+
+
+def _limits(rows, issue):
+    """What a study watches: at most one row for a task with a deadline, a budget and the length of its event queue."""
+    if not isinstance(rows, list) or len(rows) > 32:
+        return [issue("SCHEMA_INVALID", "limits", "A list with at most one row for each of 32 tasks")]
+    errors, seen = [], set()
+    for i, limit in enumerate(rows):
+        if not isinstance(limit, dict) or not {"task_id"} <= set(limit) <= {"task_id", *LIMITS} or not isinstance(limit["task_id"], str):
+            errors.append(issue("SCHEMA_INVALID", f"limits.{i}", "A limit has task_id and can have deadline_ms, budget_us and queue"))
+            continue
+        for part, (low, high) in LIMITS.items():
+            if part in limit and not _whole(limit[part], low, high):
+                errors.append(issue("SCHEMA_INVALID", f"limits.{i}.{part}", f"A whole number from {low} to {high}"))
+        if limit["task_id"] in seen:
+            errors.append(issue("DUPLICATE_LINK", f"limits.{i}.task_id", "This task has limits already"))
+        seen.add(limit["task_id"])
+    return errors
+
+
 def validate_study_row(row):
     """Shape of one study. The kind of study is checked by name, so an unknown one is refused before any engine starts."""
     if not isinstance(row, dict):
@@ -51,9 +91,11 @@ def validate_study_row(row):
     def issue(code, field, message):
         return diagnostic(code, message, "automation_study", name, field)
 
-    fields, runs = (TASK_FIELDS, "task_id") if row.get("kind") == "controller" else (FIELDS, "instance_id")
-    if set(row) != fields:
-        wrong = sorted(set(row) ^ fields, key=str)[0]
+    fields, runs, what = {"controller": (TASK_FIELDS, "task_id", "a task"), "resource": (RESOURCE_FIELDS, "resource_id", "a controller CPU")}.get(
+        row["kind"] if isinstance(row.get("kind"), str) else "", (FIELDS, "instance_id", "a program instance"))
+    given = set(row) - ({"limits"} if fields is RESOURCE_FIELDS else set())  # a study of a CPU can have limits
+    if given != fields:
+        wrong = sorted(given ^ fields, key=str)[0]
         return [issue("SCHEMA_INVALID", str(wrong)[:60], "This field is missing or not known")]
     errors = []
     if not isinstance(row["id"], str) or not STUDY_ID.fullmatch(row["id"]):
@@ -63,7 +105,10 @@ def validate_study_row(row):
     if not isinstance(row["name"], str) or not 1 <= len(row["name"]) <= 200:
         errors.append(issue("SCHEMA_INVALID", "name", "A name has 1 to 200 characters"))
     if not isinstance(row[runs], str):
-        errors.append(issue("SCHEMA_INVALID", runs, "Must be the ID of a task" if runs == "task_id" else "Must be the ID of a program instance"))
+        errors.append(issue("SCHEMA_INVALID", runs, f"Must be the ID of {what}"))
+    if "costs" in fields:
+        errors += _costs(row["costs"], issue)
+        errors += _limits(row.get("limits", []), issue)
     if not _whole(row["duration_ms"], 1, LONGEST_MS):
         errors.append(issue("SCHEMA_INVALID", "duration_ms", f"A whole number from 1 to {LONGEST_MS}"))
     if not _whole(row["detail_from_ms"], 0, LONGEST_MS):

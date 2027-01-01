@@ -226,8 +226,10 @@ class Machine:
             value = T.round32(value) if port.type == "REAL" else value
         return T.copy(value) if T.fits(value, port.type, self.types) else None
 
-    def scan(self, input_values: dict) -> dict:
-        """One scan at the current simulated time with the given input image."""
+    def scan(self, input_values: dict, now: int | None = None) -> dict:
+        """One scan with the given input image, at the time that follows from the period, or at `now` in whole milliseconds."""
+        if now is not None:
+            self.time_ms = now
         values, image = self.frame.values, {}
         for key, port in self.inputs.items():
             if port.name in input_values:
