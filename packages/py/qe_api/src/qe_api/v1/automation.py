@@ -29,6 +29,7 @@ from qe_plc.run import (
 from qe_plc.st.symbols import symbols
 from qe_report import PDFRenderError, render_pdf
 from qe_report.plc.automation import render_automation
+from qe_report.plc.commissioning import trace_table
 
 from qe_api.runner import WorkerError
 
@@ -282,14 +283,16 @@ def register(api, store, jobs, lock):
         return {"kept_from": start if kept else None, "kept": len(kept), "scans": page, "next": page[-1]["scan"] + 1 if page and at + len(page) < len(kept) else None}
 
     @api.get("/projects/{project}/automation/studies/{identifier}/runs/{run_id}/export")
-    def export(project: str, identifier: str, run_id: str, format: Literal["markdown", "pdf", "csv", "json"] = "pdf", allow_stale: bool = False):
-        """Report, changes of the signals as a table, or the whole stored run with its inputs."""
+    def export(project: str, identifier: str, run_id: str, format: Literal["markdown", "pdf", "csv", "trace", "json"] = "pdf", allow_stale: bool = False):
+        """Report, every change of a signal as a row (csv), one column for each signal (trace), or the whole stored run with its inputs."""
         run = solved(project, identifier, run_id)
         if run["freshness"] == "stale" and not allow_stale:
             raise fail(409, "STALE_RESULT", "The inputs changed after this run; confirm to export the historical result", run_id, "allow_stale", "run")
-        head = {"Content-Disposition": f'attachment; filename="{project}-{identifier}-{run_id}.{"md" if format == "markdown" else format}"'}
+        head = {"Content-Disposition": f'attachment; filename="{project}-{identifier}-{run_id}.{ {"markdown": "md", "trace": "trace.csv"}.get(format, format)}"'}
         if format == "csv":
             return Response(table(run["trace"]["signals"]), media_type="text/csv", headers=head)
+        if format == "trace":
+            return Response(trace_table(run["trace"]), media_type="text/csv", headers=head)
         if format == "json":
             return Response(json.dumps({k: run[k] for k in ("envelope", "result", "trace")}, allow_nan=False), media_type="application/json", headers=head)
         text = render_automation(run["result"], run["trace"], run["envelope"], run["freshness"])

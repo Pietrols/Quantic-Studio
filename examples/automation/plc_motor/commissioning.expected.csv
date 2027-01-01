@@ -1,0 +1,16 @@
+# Commissioning sequence of the motor starter, worked out by hand before the run.
+# Scans every 100 ms. An input counts in the next scan, an output from the end of that scan. An empty cell stays as above.
+time_ms,Coil_Ladder,Running_Ladder,Fault_Ladder,Coil_Text,Running_Text,Fault_Text,note
+0,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,nothing runs
+400,TRUE,,,TRUE,,,start pressed at 250 is read at 300 and counts at 400
+500,,TRUE,,,TRUE,,the lamp sees the contactor one scan later
+1100,FALSE,,,FALSE,,,stop pressed at 950
+1200,,FALSE,,,FALSE,,
+2100,TRUE,,,TRUE,,,stop wins over start at 1450; the held button does not start; a new press at 1950 does
+2200,,TRUE,,,TRUE,,
+2700,FALSE,FALSE,TRUE,FALSE,FALSE,TRUE,overload trips at 2450; relay reset at 2950 alone changes nothing; start at 3150 is refused
+3600,,,FALSE,,,FALSE,reset at 3450 with a held start button: no start
+3900,TRUE,,,TRUE,,,new press at 3750
+4000,,TRUE,,,TRUE,,
+4400,FALSE,FALSE,TRUE,FALSE,FALSE,TRUE,second trip at 4150; reset at 4350 is refused while the relay is tripped
+4700,,,FALSE,,,FALSE,the relay was reset at 4450 and the reset button is still pressed

@@ -59,12 +59,12 @@ export function Result({ study, name, run }: { study: Study | undefined; name: s
   const save = async (format: PlcExport) => {
     try {
       const url = URL.createObjectURL(await api.automation.export(plc.project, name, e.run_id, format, old)), a = document.createElement("a");
-      a.href = url; a.download = `${plc.project}-${name}.${format === "markdown" ? "md" : format}`; a.click(); URL.revokeObjectURL(url); setError("");
+      a.href = url; a.download = `${plc.project}-${name}.${{ markdown: "md", trace: "trace.csv" }[format as string] ?? format}`; a.click(); URL.revokeObjectURL(url); setError("");
     } catch (x) { setError((x as Error).message); }
   };
   const again = async () => { setSame(null); setError(""); try { setSame(await plc.replay(name, e.run_id)); } catch (x) { setError((x as Error).message); } };
   return <section className="plc-result" aria-label={`Result of ${title}`}>
-    {head(<span className="running"><button className="primary" onClick={() => void save("pdf")}>Report (PDF)</button><button onClick={() => void save("csv")}>Changes (CSV)</button><button onClick={() => void save("json")}>Everything (JSON)</button><button disabled={!!state.running} title="Calculates the stored inputs of this run once more and compares every value" onClick={() => void again()}>Calculate again and compare</button></span>)}
+    {head(<span className="running"><button className="primary" onClick={() => void save("pdf")}>Report (PDF)</button><button title="One row for each moment, one column for each signal" onClick={() => void save("trace")}>Commissioning trace (CSV)</button><button title="One row for each change" onClick={() => void save("csv")}>Changes (CSV)</button><button onClick={() => void save("json")}>Everything (JSON)</button><button disabled={!!state.running} title="Calculates the stored inputs of this run once more and compares every value" onClick={() => void again()}>Calculate again and compare</button></span>)}
     {error && <p className="error" role="alert">{error}</p>}
     {same && (same.same ? <p className="message" role="status">Calculated again: every value is the same.</p> : <div className="message" role="alert">Calculated again: {same.differences.length} or more values differ.<ul>{same.differences.map((d) => <li key={d.where}>{d.where}: stored {JSON.stringify(d.stored)}, now {JSON.stringify(d.now)}</li>)}</ul></div>)}
     <div className="tiles"><div className="tile"><b>{cpuOf(r) ? r.scans : `${r.scans} of ${r.scans_asked}`}</b><span>{cpuOf(r) ? "task runs completed" : "scans completed"}</span></div><div className="tile"><b>{cpuOf(r) && r.reached_ms < r.duration_ms ? `${r.reached_ms} of ${r.duration_ms}` : r.reached_ms} ms</b><span>simulated</span></div>{cpuOf(r) ? <div className="tile"><b>{r.load_percent} %</b><span>load of the CPU</span></div> : <div className="tile"><b>{r.period_ms} ms</b><span>from scan to scan</span></div>}</div>

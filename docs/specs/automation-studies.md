@@ -81,6 +81,27 @@ A replay takes the inputs stored with a run, calculates again and compares every
 ```
 qe automation check <project-folder>
 qe automation run <project-folder> --study start --out out --report-format pdf
+qe automation run <project-folder> --study start --expect start.expected.csv
 ```
 
-Exit codes: 0 every scan completed, 1 the program stopped with a fault, 2 invalid input or a report that could not be written.
+Exit codes: 0 every scan completed, 1 the program stopped with a fault, 2 invalid input or a report that could not be written, 3 every scan
+completed and the run differs from the expected sequence.
+
+## Commissioning trace and expected sequence (WP-5.10)
+
+The **commissioning trace** is a run as a table: CSV with `time_ms` and one column for each signal, one row for each moment at which a signal changed. A cell is
+empty where the run kept no more changes. Two signals of one name carry their role behind it. The command line writes `commissioning.csv`, the API gives it with
+`format=trace`, the page with "Commissioning trace (CSV)".
+
+An **expected sequence** has the same form and is written before the run. Only the columns that matter are needed, in any order.
+
+| Cell or line | Meaning |
+| --- | --- |
+| a value | holds from this time until the next value of the column |
+| empty | as above |
+| `-` | not checked from here on |
+| column `note`, line that starts with `#` | for the reader |
+
+Differences: a value at any time, also a change that the table does not have; a signal that the run does not have; a table that goes beyond the run. The first
+difference of each signal is named. Texts and enumeration values must be equal, BOOL is TRUE or FALSE, reals agree within a relative 1e-6, about the seven digits that REAL
+has (choice). Commas or semicolons separate cells. At most 100,000 rows (choice).
