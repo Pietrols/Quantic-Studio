@@ -10,7 +10,7 @@
 
 A relay belongs to order 1 when it trips in this run, to order 2 when it trips after all of order 1 failed, and so on.
 """
-from .anywhere import TINY, FaultPlace, amperes
+from .anywhere import TINY, WINDING, FaultPlace, amperes
 from .curves import operating_time
 from .differential import inside
 from .differential import trips as zone_trips
@@ -171,6 +171,8 @@ def heat(place, limit, cleared, steps):
     if cleared is None:
         return None
     sides = ("from", "to") if limit["side"] in ("from", "to") else (limit["side"],)
+    if (limit["element_id"], limit["side"] + WINDING) in place.at()[1]:
+        sides = (limit["side"] + WINDING,)  # what flows to a fault at the terminals does not heat the winding
     return sum(seconds * max((amperes(place.at(opened)[1][end])[0] / 1000 for end in ((limit["element_id"], side) for side in sides) if end in place.at(opened)[1]), default=0.0) ** 2
                for seconds, opened in steps)
 

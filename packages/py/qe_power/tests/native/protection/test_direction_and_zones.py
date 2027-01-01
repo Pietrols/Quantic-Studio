@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from qe_core.studies.plant import validate_plant_command
+from qe_power.native.fault import PHASES
 from qe_power.native.protection.anywhere import FaultPlace
 from qe_power.native.protection.differential import ends_of, quantities, threshold
 from qe_power.native.protection.direction import earth_current, phase_current
@@ -206,6 +207,16 @@ def test_heat_of_a_fault_cleared_in_two_steps_by_hand():
     assert any("heat in ab" in v["kind"] and v["limit"] == 1 for v in weak["violations"])
     limit = next(s for s in weak["charts"][0]["series"] if s["name"] == "Limit of ab")
     assert all(x ** 2 * y == pytest.approx(1e6) for x, y in zip(limit["x"], limit["y"], strict=True))
+
+
+def test_a_fault_at_the_terminals_does_not_heat_the_winding_with_its_own_current():
+    """Fault at the 66 kV terminals of T. The winding carries only what comes from the grid at c, through T and the line bc."""
+    network, asked = transformer_network("YNd11"), at_winding("T", "hv")
+    limit = {"withstands": [{"element_id": "T", "side": "hv", "ka": 10, "seconds": 1}], "differentials": [zone("T")]}
+    row, = next(t for t in run_plant_study(network, command([], [asked]) | limit)[0]["tables"] if t["title"] == "Heat until the fault is cleared")["rows"]
+    place = FaultPlace(network, command([], []), asked, None)
+    lv = np.abs(PHASES @ place.at()[1]["T", "lv"]).max() * 11 / 66
+    assert row["cells"][2] == pytest.approx(lv ** 2 * 0.09, rel=1e-6) and lv < place.at()[0] / 3
 
 
 @pytest.mark.parametrize("more,code", [
