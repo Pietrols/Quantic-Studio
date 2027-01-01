@@ -336,3 +336,30 @@ def test_signals_of_sensors_carry_their_units():
     from qe_circuit.base import REGISTRY
     from qe_circuit.circuit.coupling import Sensor
     assert all(set(k.output_units) == set(k.outputs) for k in REGISTRY.values() if isinstance(k, type) and issubclass(k, Sensor))
+
+
+@pytest.mark.parametrize("first, second", [("V1", "V2"), ("V2", "V1")])
+def test_a_harmless_ring_hides_no_short(first, second):
+    """Two sources, each with a closed switch across it, one of them at 0 V. The order in the file plays no part."""
+    volts = {"V1": 0, "V2": 10}
+    m = mixed([part("one", "constant", value=1), *(V(k, dc=volts[k]) for k in (first, second)), part("S1", "ideal_switch"), part("S2", "ideal_switch"), G], [("one", "S1.gate S2.gate")], ["V1.p S1.p", "V2.p S2.p", "V1.n S1.n V2.n S2.n g.t"])
+    d = fault(m, code="SHORTED_SOURCE")
+    assert d["element_ref"]["element_id"] == "main/V2" and " S2 are" in d["message"]
+
+
+@pytest.mark.parametrize("order", [("D", "S"), ("S", "D")])
+@pytest.mark.parametrize("ron", [0, 1e-3])
+def test_a_diode_beside_a_switch_hides_no_short(order, ron):
+    """A diode that the source drives backwards is no short. The closed switch beside it is, whichever comes first."""
+    kinds = {"D": ("ideal_diode", ["V.n", "V.p"]), "S": ("ideal_switch", ["V.p", "V.n"])}
+    m = mixed([part("p", "step", time=0.5, before=0, after=1), V(dc=10), *(part(k, kinds[k][0], on_resistance=ron) for k in order), G], [("p", "S.gate")], ["V.p S.p D.n", "V.n S.n D.p g.t"], "S.i", stop_s=1)
+    d = fault(m, code="SHORTED_SOURCE")
+    assert "0.5 s S are" in d["message"]
+
+
+def test_diodes_of_a_second_source_still_take_over_at_once():
+    """Without any resistance a diode must block in the instant in which a switch closes, also where another source has a harmless ring."""
+    m = mixed([part("p", "pulse", period=1e-5, duty=0.5), part("one", "constant", value=1), V("V0", dc=0), part("S0", "ideal_switch", on_resistance=1e-3), V(dc=24), part("S", "ideal_switch", on_resistance=0), part("D", "ideal_diode", on_resistance=0), L("L", 1e-4, initial=6), R("R", 2), G],
+              [("p", "S.gate"), ("one", "S0.gate")], ["V0.p S0.p", "V.p S.p", "S.n D.n L.p", "L.n R.p", "V0.n S0.n V.n D.p R.n g.t"], "L.i", stop_s=2e-4)
+    t, (i,), _ = run_mixed(m, start="given")
+    assert mean(t, i, 1e-4, 2e-4) == pytest.approx(6, rel=1e-2)

@@ -6,8 +6,9 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(ROOT / "tests" / "benchmarks"), str(ROOT / "packages" / "py" / "qe_circuit" / "tests")]
+sys.path[:0] = [str(Path(__file__).parent), str(ROOT / "tests" / "benchmarks"), str(ROOT / "packages" / "py" / "qe_circuit" / "tests")]
 from circuit_models import circuit, mixed, model, run_mixed, simulate  # noqa: E402
+from private_examples import Differs, agree, near, private  # noqa: E402
 from private_fixtures import load_private_fixture  # noqa: E402
 from qe_circuit.circuit import converters, studies  # noqa: E402
 from qe_circuit.design import methods, tf  # noqa: E402
@@ -19,12 +20,7 @@ def example(name):
     return load_private_fixture("circuits-control.json")[name]
 
 
-def agree(found, book):
-    """Names of the readings that differ from the print by more than half of its last digit. No value is shown."""
-    wrong = [name for name, half in book["half"].items() if abs(found[name] - book[name]) > half]
-    assert not wrong, f"differ from the print: {wrong}"
-
-
+@private
 def test_servo_with_speed_feedback():
     book = example("ogata-5-2")
     rows, _ = simulate(model(
@@ -38,10 +34,12 @@ def test_servo_with_speed_feedback():
 
 def at_rest(parts, nodes, record):
     found = studies.operating_point(circuit(parts, nodes, record))
-    assert found["status"] == "complete"
+    if found["status"] != "complete":
+        raise Differs("no point of rest")
     return {p["label"]: p["value"] for p in found["values"]["points"]}
 
 
+@private
 def test_mosfet_with_its_gate_at_its_drain():
     book = example("sedra-4-3")
     v = at_rest([("V", "voltage_source", {"dc": book["supply"]}), ("R", "resistor", {"resistance": book["R"]}), ("g", "ground", {}),
@@ -49,6 +47,7 @@ def test_mosfet_with_its_gate_at_its_drain():
     agree({"id_a": v["R.i"], "vd": v["M.d"]}, book)
 
 
+@private
 def test_transistor_with_a_resistor_at_its_emitter():
     book = example("sedra-5-4")
     isat = book["ic_a"] / math.exp(book["vbe_assumed"] / 0.0258649)
@@ -64,6 +63,7 @@ def window(text, **values):
     return session.variables
 
 
+@private
 def test_tuning_from_the_steepest_slope():
     book = example("astrom-4-1")
     v = window("p = pidtune(tf(1, den), 'znstep', 'PID');", den=book["den"])["p"]
@@ -71,12 +71,14 @@ def test_tuning_from_the_steepest_slope():
     agree({"a": curve["a"], "L": curve["L"], **v}, book)
 
 
+@private
 def test_state_feedback_for_three_poles():
     book = example("ogata-12-2")
     k = methods.place([[0, 1, 0], [0, 0, 1], book["last_row"]], [[0], [0], [1]], [complex(*p) for p in book["poles"]])["K"]
     agree(dict(zip(("k1", "k2", "k3"), k.ravel(), strict=True)), book)
 
 
+@private
 def test_settings_for_a_process_with_dead_time():
     book = example("seborg-12-5")
     g = (book["gain"], book["tau"], book["theta"])
@@ -84,6 +86,7 @@ def test_settings_for_a_process_with_dead_time():
     agree({"imc_K": a["K"], "imc_Ti": a["Ti"], "imc2_K": b["K"], "amigo_Ti": c["Ti"]}, book)
 
 
+@private
 def test_ultimate_gain_of_a_process_with_dead_time():
     book = example("seborg-12-7")
     v = window("g = delayed(tf(gain, [tau 1]), theta); [ku, pu] = ultimate(g); a = pidtune(g, 'amigo', 'PI');", **{k: book[k] for k in ("gain", "tau", "theta")})
@@ -93,18 +96,20 @@ def test_ultimate_gain_of_a_process_with_dead_time():
 # ---- converters and machines -----------------------------------------------------------------------------------------------------------
 
 
+@private
 def test_largest_coil_of_a_step_up_converter():
     book = example("mohan-7-1")
     duties = [1 - book[k] / book["vout"] for k in ("vin_high", "vin_low")]
     agree({"inductance": converters.largest_discontinuous_boost_inductance(book["vout"], book["frequency"], book["power"] / book["vout"], *duties)}, book)
 
 
+@private
 def test_step_down_converter_in_both_modes_of_conduction():
     """The switched circuit into a stiff load current, for the pairs of duty and current of the figure."""
     book = example("mohan-7-3")
     vin, coil, f = 100.0, 1e-4, 2e4
-    for duty, ratios in zip(book["duties"], book["ratios"], strict=True):
-        for share, ratio in zip(book["shares"], ratios, strict=True):
+    for row, (duty, ratios) in enumerate(zip(book["duties"], book["ratios"], strict=True)):
+        for column, (share, ratio) in enumerate(zip(book["shares"], ratios, strict=True)):
             load = share * vin / (8 * coil * f)
             m = mixed([("V", "voltage_source", {"dc": vin}), ("X", "subsystem", {"L": coil, "f": f, "C": 1e-4, "Ron": 1e-6}), ("d", "constant", {"value": duty}), ("R", "resistor", {"resistance": ratio * vin / load}), ("g", "ground", {})],
                       [("d", "X.duty")], ["V.p X.in", "V.n X.com R.n g.t", "X.out R.p"], "R.v", stop_s=60 / f)
@@ -114,9 +119,10 @@ def test_step_down_converter_in_both_modes_of_conduction():
             m["systems"].append(system)
             t, (v,), _ = run_mixed(m, start="given")
             # Started at the voltage of the book: it stays there if the book and the circuit agree.
-            assert abs(v[t > 50 / f].mean() / vin - ratio) < 0.02, f"duty {duty}, share {share}"
+            near(f"case {row}, {column}", v[t > 50 / f].mean() / vin, ratio, 0.02)
 
 
+@private
 def test_free_acceleration_of_an_induction_machine():
     """The book has two phases. Three phases with the same windings give 3/2 of the torque, so 3/2 of the inertia gives the same course."""
     book = example("krause-3-7")

@@ -160,41 +160,43 @@ class Mixed(Transient):
             changed = True
         return changed
 
-    def _against(self, modes, z):
-        """(source, members, indices of diodes that the source drives backwards, resistance) of a ring around a source, or None."""
+    def _driven(self, source, z):
+        """(voltage of a source, test whether a closed part carries the current that this voltage would drive through it)."""
         s = self.system
-        ring = s.ring(modes)
-        if ring is None:
-            return None
-        source, members = ring
-        emf = z[s.index[source.path]["p"]] - z[s.index[source.path]["n"]]
-        back, resistance = [], 0.0
-        for part, along in members:
-            if not part.modes:
-                continue
-            k = s.switching.index(part)
-            way = part.carries(modes[k])
-            resistance += part.drop(modes[k])[1]
-            if way and (along == (way > 0)) != (emf > 0):
-                back.append(k)
-        return source, members, back, resistance
+        p, n = source.source_of[0]
+        emf = z[s.index[source.path][p]] - z[s.index[source.path][n]]
+
+        def carries(part, mode, along):
+            way = part.carries(mode)
+            return not way or (along == (way > 0)) == (emf > 0)
+        return emf, carries
 
     def _without_short(self, want, turn, z):
         """For a moment a diode may still conduct while a switch closes. With resistances the equations have an answer, and the diode ends in the next
         turn; without any they have none, so the diode that the source drives backwards blocks at once."""
-        while (ring := self._against(want, z)) is not None:
-            source, members, back, resistance = ring
-            if resistance > 0:
-                break
-            if not back:
-                self._shorted(source, members)
-            want = [0 if k in back else m for k, m in enumerate(want)]
+        s = self.system
+        want = list(want)
+
+        def bare(part, mode, along):
+            return part.drop(mode)[1] == 0
+        for source in s.holders:
+            _, carries = self._driven(source, z)
+            while way := s.ring(want, source, bare):
+                if real := s.ring(want, source, lambda *a, f=carries: bare(*a) and f(*a)):
+                    self._shorted(source, real)
+                for part, along in way:
+                    if part.modes:
+                        k = s.switching.index(part)
+                        if not carries(part, want[k], along):
+                            want[k] = 0
         return tuple(want)
 
     def _check_short(self, z):
-        ring = self._against(self.system.mode, z)
-        if ring and not ring[2] and abs(z[self.system.index[ring[0].path]["p"]] - z[self.system.index[ring[0].path]["n"]]) > 1e3 * self._tolerances(z)[0]:
-            self._shorted(*ring[:2])
+        """Every source is looked at, and only ways that carry its current count: a harmless ring must not hide a short beside it."""
+        for source in self.system.holders:
+            emf, carries = self._driven(source, z)
+            if abs(emf) > 1e3 * self._tolerances(z)[0] and (way := self.system.ring(self.system.mode, source, carries)):
+                self._shorted(source, way)
 
     def _shorted(self, source, members):
         names = ", ".join(sorted({short(p.path) for p, _ in members if p.modes}))
