@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from qe_api.app import create_app
 from qe_api.runner import WorkerError
+from qe_api.v1 import circuits
 from qe_circuit.base import REGISTRY
 from qe_circuit.project import run_circuit
 from qe_circuit.study import transient
@@ -246,7 +248,7 @@ def test_a_cancelled_run_leaves_nothing_that_looks_like_a_result(client):
 def every_address_answers(client, circuit, run_id):
     """A run without a result: each address that reads it says what is missing and names the run."""
     address = f"{BASE}/circuits/{circuit}/runs/{run_id}"
-    for end, code in (("model", "NO_MODEL"), ("rows", "NO_WAVEFORMS"), ("view?signal=x", "NO_WAVEFORMS"), ("csv", "NO_WAVEFORMS")):
+    for end, code in (("model", "NO_MODEL"), ("rows", "NO_WAVEFORMS"), ("view?signal=x", "NO_WAVEFORMS"), ("readings?signal=x", "NO_WAVEFORMS"), ("csv", "NO_WAVEFORMS")):
         r = client.get(f"{address}/{end}")
         assert r.status_code == 409 and codes(r) == [code] and run_id in r.text, end
     assert codes(client.post(f"{address}/replay")) == ["NO_WAVEFORMS"]
@@ -356,3 +358,111 @@ def test_a_linked_result_folder_is_refused_before_anything_outside_is_touched(cl
     assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code in (404, 409, 422)
     assert client.post(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/replay").status_code in (404, 409, 422)
     assert precious.read_text() == "mine" and sorted(str(x) for x in outside.rglob("*")) == before
+
+
+def test_two_starts_at_the_same_time_leave_each_other_alone(client, monkeypatch):
+    """The folder of a run exists a moment before its job is known. A second start must not take it for one that was left behind."""
+    etag, service = save(client, document(SERVO)), client.app.state.v1_jobs
+    start, opened, begun = service.start, circuits.CircuitJob.open, []
+    second, there = threading.Event(), []
+
+    def slow(job):
+        if job.id == begun[0]:
+            second.wait(1.0)               # the first one waits here, so that the second can do what it likes
+            there.append(job.pending.is_dir())
+        start(job)
+
+    def watched(job, *args):
+        begun.append(job.id)
+        opened(job, *args)
+        if len(begun) == 2:
+            second.set()
+    monkeypatch.setattr(service, "start", slow)
+    monkeypatch.setattr(circuits.CircuitJob, "open", watched)
+    body, answers = {"circuit_id": SERVO["model_id"], "etag": etag}, []
+    threads = [threading.Thread(target=lambda: answers.append(client.post(f"{BASE}/circuits/runs", json=body))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    runs = [r.json()["run_id"] for r in answers]
+    assert len(set(runs)) == 2 and there == [True]
+    for run_id in runs:
+        assert follow(client, run_id)[-1]["envelope"]["lifecycle"] == "completed"
+        assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code == 200
+
+
+DAMAGE = {"no json": "{\"envelope\": ", "a list": "[]", "empty": "{}", "no envelope": "{\"envelope\": null, \"result\": null}", "no hash": "{\"envelope\": {}, \"result\": null}",
+          "no run id": "{\"envelope\": {\"input_hash\": \"x\"}, \"result\": null}", "strange result": "{\"envelope\": {\"input_hash\": \"x\", \"run_id\": \"y\"}, \"result\": {\"status\": 1}}", "no text": b"\xff\xfe\x00"}
+
+
+@pytest.mark.parametrize("damage", [*DAMAGE, "trace"])
+def test_a_damaged_result_file_is_told_at_every_address(client, damage):
+    """The list of runs and every address of the run answer with a diagnostic that names it, and without a path of the server."""
+    etag = save(client, document(SERVO))
+    run_id, _ = run(client, etag)
+    address = f"{BASE}/circuits/{SERVO['model_id']}/runs"
+    file = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}{'.trace' if damage == 'trace' else ''}.json"
+    file.chmod(0o644)
+    text = "{" if damage == "trace" else DAMAGE[damage]
+    file.write_bytes(text if isinstance(text, bytes) else text.encode())
+    circuits._read.cache_clear()
+    answers = [client.get(f"{address}/{run_id}{end}") for end in ("", "/model", "/rows", "/view?signal=x", "/readings?signal=x", "/csv")] + [client.post(f"{address}/{run_id}/replay")]
+    if damage in ("trace", "strange result"):                      # the list shows the envelope only
+        assert client.get(address).status_code == 200
+    else:
+        answers.append(client.get(address))
+    for r in answers:
+        assert r.status_code == 409 and codes(r) == ["RESULT_FILE"] and str(client.root) not in r.text and SERVO["model_id"] in r.text, r.text[:200]
+
+
+@pytest.mark.parametrize("link", ["results", "case"])
+def test_the_list_of_runs_refuses_a_linked_folder(client, tmp_path_factory, link):
+    run(client, save(client, document(SERVO)))
+    place, outside = client.root / "plant/results" / ("" if link == "results" else f"circuit.{SERVO['model_id']}"), tmp_path_factory.mktemp("outside")
+    place.rename(outside / "moved")
+    place.symlink_to(outside / "moved", target_is_directory=True)
+    circuits._read.cache_clear()
+    r = client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs")
+    assert r.status_code == 422 and codes(r) == ["PROJECT_PATH"]
+
+
+@pytest.mark.parametrize("fault", ["results is a file", "case is a file", "not allowed", "disk full"])
+def test_a_folder_that_cannot_be_made_is_told(client, monkeypatch, fault):
+    """Neither a run nor a check of a run begins. The answer names the circuit, and no job and no folder stay behind."""
+    etag = save(client, document(SERVO))
+    run_id, _ = run(client, etag)
+    base, results = f"{BASE}/circuits", client.root / "plant/results"
+    jobs_before = set(client.app.state.v1_jobs.jobs)
+    if fault == "results is a file":
+        results.rename(client.root / "elsewhere")
+        results.write_text("")
+    elif fault == "case is a file":
+        (results / f"circuit.{SERVO['model_id']}").rename(client.root / "elsewhere")
+        (results / f"circuit.{SERVO['model_id']}").write_text("")
+    else:
+        make = Path.mkdir
+
+        def refuse(path, *args, **kwargs):
+            if circuits.PENDING in path.name:
+                raise PermissionError(13, "Permission denied", str(path)) if fault == "not allowed" else OSError(28, "No space left on device", str(path))
+            return make(path, *args, **kwargs)
+        monkeypatch.setattr(Path, "mkdir", refuse)
+        r = client.post(f"{base}/{SERVO['model_id']}/runs/{run_id}/replay")
+        assert r.status_code == 409 and codes(r) == ["RESULT_FOLDER"]
+    r = client.post(f"{base}/runs", json={"circuit_id": SERVO["model_id"], "etag": etag})
+    assert r.status_code == 409 and codes(r) == ["RESULT_FOLDER"] and SERVO["model_id"] in r.text and str(client.root) not in r.text
+    assert set(client.app.state.v1_jobs.jobs) == jobs_before and not list(client.root.rglob(f"{circuits.PENDING}*"))
+
+
+def test_a_result_that_cannot_be_stored_names_the_reason_and_no_path(client, monkeypatch):
+    from qe_core.results import ResultStore
+
+    def full(self, *_):
+        raise OSError(28, "No space left on device", str(self.project))
+    etag = save(client, document(SERVO))
+    monkeypatch.setattr(ResultStore, "save", full)
+    started = client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": etag}).json()
+    envelope = follow(client, started["run_id"])[-1]["envelope"]
+    (note,) = envelope["diagnostics"]
+    assert envelope["lifecycle"] == "failed" and note["code"] == "RESULT_WRITE" and "No space left" in note["message"] and str(client.root) not in note["message"]

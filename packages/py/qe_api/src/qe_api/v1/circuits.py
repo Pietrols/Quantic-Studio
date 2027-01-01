@@ -8,8 +8,10 @@ import csv
 import io
 import json
 import math
+import re
 import shutil
 import sys
+import threading
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -45,6 +47,7 @@ from .store import StoreError, fail
 
 MOST_ROWS, MOST_POINTS, MOST_SIGNALS = 20_000, 5_000, 50
 PENDING = ".pending-"
+RUN = re.compile(r"run-[0-9TZ]+-[0-9a-f]+")
 
 
 class Strict(BaseModel):
@@ -153,7 +156,25 @@ class ReplayJob(CircuitJob):
 @lru_cache(maxsize=8)
 def _read(folder, circuit, run_id):
     """One stored run. Runs are written once, so a copy in memory cannot become old."""
-    return ResultStore(folder).get(f"circuit.{circuit}", run_id, None)
+    return sound(ResultStore(folder).get(f"circuit.{circuit}", run_id, None))
+
+
+BROKEN = (OSError, ValueError, TypeError, KeyError, AttributeError)          # what reading a damaged file can end in
+
+
+def sound(run):
+    """The stored run, if it has the form that all readers below rely on. ValueError otherwise."""
+    envelope, result = run["envelope"], run["result"]
+    if not all(isinstance(envelope.get(k), str) for k in ("run_id", "input_hash", "model_revision")) or not (result is None or isinstance(result, dict) and {"status", "waveforms"} <= result.keys()):
+        raise ValueError("incomplete")
+    return run
+
+
+def unread(run_id, circuit, exc):
+    """The answer for a run that cannot be read: there is none, or its file is damaged. Without the path, which is the business of the server."""
+    if isinstance(exc, FileNotFoundError):
+        return fail(404, "UNKNOWN_RUN", "No stored run with this id", run_id, "run_id", "run")
+    return fail(409, "RESULT_FILE", f"The stored result of a run of {circuit} is damaged or cannot be read. Run the circuit again", run_id, "results", "run")
 
 
 def table(folder, labels):
@@ -174,6 +195,8 @@ def table(folder, labels):
 
 
 def register(api, store, jobs, lock):
+    starting = threading.Lock()
+
     def document(project):
         with lock:
             return store.read(project)["circuits"]
@@ -190,12 +213,22 @@ def register(api, store, jobs, lock):
         return row and input_hash(row["model"])
 
     def stored(project, identifier, run_id):
-        found = document(project)          # a run stays readable when its circuit was deleted; it is stale then
+        found, folder = document(project), store.folder(project)          # a run stays readable when its circuit was deleted; it is stale then
+        if not (IDENTITY.fullmatch(identifier) and RUN.fullmatch(run_id)):
+            raise unread(run_id, identifier, FileNotFoundError())
+        inside(project, folder / "results" / f"circuit.{identifier}")
         try:
-            run = _read(str(store.folder(project)), identifier, run_id)
-        except (OSError, ValueError) as exc:
-            raise fail(404, "UNKNOWN_RUN", "No stored run with this id", run_id, "run_id", "run") from exc
+            run = _read(str(folder), identifier, run_id)
+        except BROKEN as exc:
+            raise unread(run_id, identifier, exc) from exc
         return run | {"freshness": "current" if current_hash(found, identifier) == run["envelope"]["input_hash"] else "stale"}
+
+    def calculated(run, run_id):
+        """The model stored with a run."""
+        try:
+            return run["trace"]["input"]["model"]
+        except (TypeError, KeyError) as exc:
+            raise fail(409, "NO_MODEL", "No model is stored with this run: it was cancelled or its worker stopped", run_id, "run_id", "run") from exc
 
     def waves(project, identifier, run_id):
         run = stored(project, identifier, run_id)
@@ -212,12 +245,17 @@ def register(api, store, jobs, lock):
             raise fail(409, "WAVEFORM_FILE", str(exc), run_id, "signal", "run") from exc
 
     def begin(job, identifier):
-        job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
-        try:
-            jobs.start(job)
-        except WorkerError as exc:
-            job.close(False)
-            raise fail(exc.status, exc.code, exc.message, identifier, "execution", "circuit") from exc
+        # One start after the other: between its folder and its entry among the jobs a run looks like one that was left behind.
+        with starting:
+            try:
+                job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
+            except OSError as exc:
+                raise fail(409, "RESULT_FOLDER", f"No folder can be made for the results of {identifier}: {exc.strerror or type(exc).__name__}", identifier, "results", "circuit") from exc
+            try:
+                jobs.start(job)
+            except WorkerError as exc:
+                job.close(False)
+                raise fail(exc.status, exc.code, exc.message, identifier, "execution", "circuit") from exc
         return {"run_id": job.id, "input_hash": job.envelope["input_hash"]}
 
     @api.get("/circuits/elements")
@@ -261,10 +299,18 @@ def register(api, store, jobs, lock):
     @api.get("/projects/{project}/circuits/{identifier}/runs")
     def runs(project: str, identifier: str):
         found = document(project)
-        rows_ = ResultStore(store.folder(project)).list(f"circuit.{identifier}", current_hash(found, identifier)) if IDENTITY.fullmatch(identifier) else []
+        rows_ = []
+        if IDENTITY.fullmatch(identifier):
+            folder = store.folder(project)
+            inside(project, folder / "results" / f"circuit.{identifier}")
+            try:
+                rows_ = ResultStore(folder).list(f"circuit.{identifier}", current_hash(found, identifier))
+                rows_.sort(key=lambda r: r["envelope"]["run_id"], reverse=True)
+            except BROKEN as exc:
+                raise fail(409, "RESULT_FILE", f"A stored result of {identifier} is damaged or cannot be read, so its runs cannot be listed", identifier, "results", "circuit") from exc
         if not rows_:
             circuit(found, identifier)
-        return {"runs": sorted(rows_, key=lambda r: r["envelope"]["run_id"], reverse=True)}
+        return {"runs": rows_}
 
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}")
     def result(project: str, identifier: str, run_id: str):
@@ -280,10 +326,7 @@ def register(api, store, jobs, lock):
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/model")
     def model_of(project: str, identifier: str, run_id: str):
         """The model that this run calculated, as it was then."""
-        trace = stored(project, identifier, run_id)["trace"]
-        if not (isinstance(trace, dict) and "input" in trace):
-            raise fail(409, "NO_MODEL", "This run was cancelled or its worker stopped, so no model was stored with it", run_id, "run_id", "run")
-        return {"model": trace["input"]["model"]}
+        return {"model": calculated(stored(project, identifier, run_id), run_id)}
 
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/view")
     def look(project: str, identifier: str, run_id: str, signal: list[str] = Query(), points: int = 1000, start_s: float | None = None, stop_s: float | None = None):
@@ -330,7 +373,7 @@ def register(api, store, jobs, lock):
     def replay(project: str, identifier: str, run_id: str):
         """Calculates a stored run again from the model stored with it and compares every number. The project is not touched."""
         run, folder = stored(project, identifier, run_id), waves(project, identifier, run_id)
-        model = run["trace"]["input"]["model"]
+        model = calculated(run, run_id)
         problems = check_circuit(model)[1]
         if problems:
             raise StoreError(422, problems)
@@ -339,10 +382,15 @@ def register(api, store, jobs, lock):
 
     @api.get("/projects/{project}/circuits/replay/{run_id}")
     def replayed(project: str, run_id: str):
+        folder = store.folder(project)
+        if not RUN.fullmatch(run_id):
+            raise unread(run_id, "a check", FileNotFoundError())
+        inside(project, folder / "results" / "replay.circuit")
         try:
-            found = ResultStore(store.folder(project)).get("replay.circuit", run_id, None)
-        except (OSError, ValueError) as exc:
-            raise fail(404, "UNKNOWN_RUN", "No stored check with this id", run_id, "run_id", "run") from exc
+            found = ResultStore(folder).get("replay.circuit", run_id, None)
+            found["envelope"]["run_id"], found["result"]
+        except BROKEN as exc:
+            raise unread(run_id, "a check", exc) from exc
         return {"envelope": found["envelope"], "result": found["result"]}
 
 
