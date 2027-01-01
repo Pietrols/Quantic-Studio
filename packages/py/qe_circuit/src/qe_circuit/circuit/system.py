@@ -14,6 +14,7 @@ from qe_circuit.errors import CircuitError
 
 from . import devices, machines, parts, switches  # noqa: F401  (fill the catalogue)
 from .parts import Part
+from .solve import truly_singular
 
 K, Q, ZERO_C = 1.380649e-23, 1.602176634e-19, 273.15      # exact values of the SI; J/K, C, K
 
@@ -185,36 +186,46 @@ class System:
                 at[(path, terminal)] = node["id"]
                 if path in by_path and by_path[path].type == "ground":
                     grounded.add(node["id"])
+        known = {n["id"] for n in ir["nodes"]}
         for part in self.parts:
             for terminal in part.terminals:
-                at.setdefault((part.path, terminal), f"{part.path}.{terminal}")      # an open end is a node of its own
+                if (part.path, terminal) not in at:                    # an open end is a node of its own, also when a node has its name already
+                    name = f"{part.path}.{terminal}"
+                    while name in known:
+                        name += "'"
+                    known.add(name)
+                    at[(part.path, terminal)] = name
             if part.type == "ground":
                 grounded.add(at[(part.path, "t")])                                   # also one that is joined to nothing
         self.at = at
         if not grounded and any(kind == "electrical" for p in self.parts for kind in p.terminals.values()):
             raise CircuitError("NO_GROUND", "The circuit has no ground. Voltages are differences, so one node must be named 0 V: add a ground.", ir["model_id"], "elements", "model")
         nodes = [n for n in dict.fromkeys(at[(p.path, t)] for p in self.parts for t in p.terminals) if n not in grounded]
-        self.unknowns = [("v", n) for n in nodes]
+        # The name of an unknown is for people. Its place is what counts, because a node may have the name of something inside a part.
+        self.unknowns, inner = [("v", n) for n in nodes], {p.path: {} for p in self.parts}
         for part in self.parts:
-            self.unknowns += [("v", f"{part.path}.{k}") for k in part.internal]
+            for k in part.internal:
+                inner[part.path][k] = len(self.unknowns)
+                self.unknowns.append(("v", f"{part.path}.{k}"))
         self.voltages = len(self.unknowns)
         # States of signals and the lines between signals and parts are unknowns like any other; they have no currents.
         self.blocks = build(ir)
         states = [f"{b.path}.x{k + 1}" for b in self.blocks for k in range(len(b.x0))]
         self.unknowns += [("x", s) for s in states]
         for part in self.parts:
-            self.unknowns += [("s", f"{part.path}.{k}") for k in (*part.inputs, *part.outputs)]
+            for k in (*part.inputs, *part.outputs):
+                inner[part.path][k] = len(self.unknowns)
+                self.unknowns.append(("s", f"{part.path}.{k}"))
         for part in self.parts:
-            self.unknowns += [("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path) for b in part.branches]
+            for b in part.branches:
+                inner[part.path][b] = len(self.unknowns)
+                self.unknowns.append(("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path))
         self.size = len(self.unknowns)
-        place = {u: k for k, u in enumerate(self.unknowns)}
-        self.node = {n: place[("v", n)] for n in nodes} | dict.fromkeys(grounded, self.size)
+        self.node = {n: k for k, n in enumerate(nodes)} | dict.fromkeys(grounded, self.size)
         self.index = {}
         for part in self.parts:
             own = {t: self.node[at[(part.path, t)]] for t in part.terminals}
-            own |= {k: place[("v", f"{part.path}.{k}")] for k in part.internal}
-            own |= {b: place[("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path)] for b in part.branches}
-            own |= {k: place[("s", f"{part.path}.{k}")] for k in (*part.inputs, *part.outputs)}
+            own |= inner[part.path]
             own["ground"] = self.size
             self.index[part.path] = own
 
@@ -395,7 +406,7 @@ class System:
         at = {k: ground if self.node[n] == self.size else n for k, n in self.at.items()}
 
         def where(part, terminal):
-            return ground if terminal == "ground" else at.get((part.path, terminal), f"{part.path}.{terminal}")
+            return ground if terminal == "ground" else at.get((part.path, terminal), (part.path, terminal))
         # A ring of parts that each give a voltage.
         chain = {}
         for part in self.parts:
@@ -426,12 +437,36 @@ class System:
         for (path, terminal), node in at.items():
             if find(node) != find(ground):
                 loose.setdefault(find(node), []).append((node, path, terminal))
-        if loose and not given_start:
+        if loose and not given_start and not self._determined_by_control(loose):
             _, members = min(loose.items())
             nodes, touching = sorted({short(m[0]) for m in members}), sorted({short(m[1]) for m in members})
             raise CircuitError("FLOATING", f"No direct current can reach {'node' if len(nodes) == 1 else 'nodes'} {', '.join(nodes[:6])} from ground (parts there: {', '.join(touching[:8])}). "
                                "A capacitor, a current source and a control input carry none. Its voltage has no single answer: add a large resistance to ground.",
                                members[0][0], "terminals", "nodes")
+
+    def _determined_by_control(self, loose):
+        """True when controlled currents into the loose nodes give them one answer all the same, such as i = g v at the node itself.
+
+        The matrix decides. Transistors stand in it with slopes by chance: a pin without a direct current has a row of zeros, and every
+        row and column adds up to zero, as for any part that only sees differences of voltages.
+        """
+        touched = {path for members in loose.values() for _, path, terminal in members if terminal in ("p", "n")}
+        if not any(p.path in touched and p.type in ("vccs", "cccs", "controlled_current") for p in self.parts):
+            return False
+        n, chance = self.size, np.random.default_rng(1)
+        a = self.G.copy()
+        for part, index in zip(self.devices, self.places, strict=True):
+            if part is self.signals:                       # a controller may close the loop: its slopes are real ones, at values by chance
+                g = np.array(part.load(chance.uniform(0.5, 1.5, len(index)), None, 0.0)[1]).reshape(len(index), len(index))
+                np.add.at(a, np.ix_(index, index), g)
+                continue
+            carrying = {k for pair in part.conducts for k in pair}
+            rows = [k for k, pin in enumerate(part.pins) if pin in carrying or pin not in part.terminals]
+            g = chance.uniform(0.5, 1.5, (len(index), len(index)))
+            g -= g.mean(axis=1, keepdims=True)
+            g[rows] -= g[rows].mean(axis=0) if len(rows) > 1 else 0.0
+            np.add.at(a, np.ix_([index[k] for k in rows], index), g[rows])
+        return not truly_singular(a[:n, :n])
 
     def explain_singular(self, a):
         """Names the unknowns of a matrix that has no single solution."""

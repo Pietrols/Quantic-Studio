@@ -15,7 +15,7 @@ Parts of the drawing that read. Code: `qe_circuit/circuit/instruments.py` and `p
 
 Sources of the usual values: `docs/sources/entries/circuit-instruments-2027-01-01.yaml`. Voltmeter and ammeter without fields are ideal, so models from before this version give the numbers they gave. The editor places them with the usual values (`typical` in the catalogue).
 
-Current is positive from `p` to `n`. The power meter shows positive power when the load is behind `n`.
+The resistances inside make thermal noise in the noise study, like any resistor. Current is positive from `p` to `n`. The power meter shows positive power when the load is behind `n`.
 
 ## 2. Three studies
 

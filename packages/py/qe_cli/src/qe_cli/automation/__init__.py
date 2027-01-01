@@ -5,7 +5,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from qe_core.automation import validate_automation
-from qe_plc.run import ENGINE, check_document, input_hash, prepare, run_study
+from qe_plc.run import ENGINE, check_document, input_hash, limit_assessment, prepare, run_study
 from qe_report import PDFRenderError, render_pdf
 from qe_report.plc.automation import render_automation
 
@@ -46,7 +46,7 @@ def run(args, print_diagnostics):
         return 2
     whole = result["status"] == "complete"
     envelope = {"run_id": "command line", "engine": ENGINE, "engine_version": version("qe-plc"), "input_hash": input_hash(prepare(document["model"], study).value["run"]),
-                "convergence": "converged" if whole else "not_converged", "valid_result": whole, "diagnostics": [d.to_dict() for d in found]}
+                "convergence": "converged" if whole else "not_converged", "limit_assessment": limit_assessment(result), "valid_result": whole, "diagnostics": [d.to_dict() for d in found]}
     out = Path(args.out)
     try:
         report = render_automation(result, trace, envelope, "current")
@@ -62,5 +62,7 @@ def run(args, print_diagnostics):
     except (OSError, PDFRenderError) as exc:
         print(f"ERROR REPORT_EXPORT: {exc}", file=sys.stderr)
         return 2
-    print(f"{study['id']}: {result['scans']} of {result['scans_asked']} scans. Wrote {out / 'results.json'} and {out / 'report.md'}")
+    amount = f"{result['scans']} task runs" if study["kind"] == "resource" else f"{result['scans']} of {result['scans_asked']} scans"
+    amount += {"passed": ", limits kept", "violated": ", limits violated"}.get(envelope["limit_assessment"], "")
+    print(f"{study['id']}: {amount}. Wrote {out / 'results.json'} and {out / 'report.md'}")
     return 0 if whole else 1

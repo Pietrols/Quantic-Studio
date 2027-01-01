@@ -216,3 +216,15 @@ def test_the_catalogue_offers_usual_values_with_the_instruments():
     assert {r for r in INSTRUMENTS if found[r]["group"] == "Instruments"} == set(INSTRUMENTS)
     assert found["voltmeter"]["typical"] == {"resistance": 10e6, "capacitance": 100e-12} and found["resistor"].get("typical") is None
     assert found["signal_generator"]["group"] == "Instruments"
+
+
+def test_the_resistances_inside_instruments_make_noise_like_any_resistor():
+    """50 ohm of the generator, 100 ohm of the ammeter and 1 kilohm of the scope: the noise of the same circuit from plain resistors."""
+    from qe_circuit.circuit import studies
+    f = [10.0, 1e3]
+    real = circuit([("S", "signal_generator", {"ac": 1.0}), ("A", "ammeter", {"resistance": 100.0}), ("O", "oscilloscope", {"channels": 1, "resistance": 1e3, "capacitance": 0.0}), ("G", "ground", {})], ["S.p A.p", "A.n O.ch1", "S.n O.com G.t"])
+    plain = circuit([("S", "voltage_source", {"ac": 1.0}), ("R1", "resistor", {"resistance": 150.0}), ("R2", "resistor", {"resistance": 1e3}), ("G", "ground", {})], ["S.p R1.p", "R1.n R2.p", "S.n R2.n G.t"])
+    a, b = studies.noise(real, "n_1", "S", f), studies.noise(plain, "n_1", "S", f)
+    assert a["status"] == "complete" and a["values"]["curves"][0]["values"] == pytest.approx(b["values"]["curves"][0]["values"], rel=1e-9, abs=0)
+    assert a["values"]["curves"][0]["values"][0] == pytest.approx(math.sqrt(4 * 1.380649e-23 * 300.15 * 150 * 1000 / 1150), rel=1e-9, abs=0)
+    assert {s["part"].split()[0].rstrip(",:") for s in a["values"]["shares"]} >= {"S", "A", "O"}

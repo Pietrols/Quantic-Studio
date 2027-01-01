@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from qe_circuit.base import P, register, show
 
-from .parts import LOADING, Part, Source, load, load_current, source_fields, stamp_load
+from .parts import LOADING, Part, Source, load, load_current, load_noise, source_fields, stamp_load
 
 E = "electrical"
 INPUT = {"resistance": P(1e6, "ohm", above=0, help="Of each input, to com"), "capacitance": P(14e-12, "farad", low=0, help="Of each input, to com. A probe with a divider has less"), "loading": LOADING}
@@ -31,6 +31,8 @@ class Oscilloscope(Part):
         self.shows = dict.fromkeys(names, "V")
         load(self, *((name, "com") for name in names))
 
+    noise = load_noise
+
     def stamp(self, m):
         stamp_load(self, m)
 
@@ -49,6 +51,8 @@ class SignalGenerator(Source):
         super().check()
         self.drop = self.p["resistance"] if self.p["loading"] else 0.0
         self.fixes = () if self.drop else (("p", "n"),)
+
+    noise = load_noise
 
     def stamp(self, m):
         m.branch("i", "p", "n")
@@ -79,6 +83,8 @@ class PowerMeter(Part):
         self.p = {**self.p, "capacitance": 0.0}
         load(self, ("vp", "vn"))
 
+    noise = load_noise
+
     def stamp(self, m):
         m.branch("i", "p", "n")
         if self.drop:
@@ -103,6 +109,8 @@ class BodePlotter(Part):
         if self.p["stop"] <= self.p["start"]:
             self.fail("stop", "The last frequency must be above the first one")
         load(self, ("in", "com"), ("out", "com"))
+
+    noise = load_noise
 
     def stamp(self, m):
         stamp_load(self, m)

@@ -47,13 +47,16 @@ class _Reader:
             raise CircuitError("NETLIST", "The netlist is longer than 20 MB", name, "$", "netlist")
         self.name, self.notes, self.studies, self.temperature = name, [], [], 27.0
         self.lines = self._join(text)
-        self.parameters, self.models, self.ports = {}, {}, {}
+        self.parameters, self.scope = {"main": {}}, "main"           # values by the system in which they were given
+        self.models, self.ports, self.labels, self.sweeps = {}, {}, {}, []
 
     @staticmethod
     def _join(text):
         """(number, card) with continuation lines joined and comments removed. The first line is always the title."""
-        out = []
-        for number, line in enumerate(text.splitlines()[:MAX_LINES], 1):
+        out, lines = [], text.splitlines()
+        if len(lines) > MAX_LINES:
+            raise CircuitError("NETLIST", f"Line {MAX_LINES + 1}: the netlist has {len(lines)} lines, and at most {MAX_LINES} are read. Nothing was taken from it", "netlist", f"line {MAX_LINES + 1}", "netlist")
+        for number, line in enumerate(lines, 1):
             if number == 1:
                 out.append((1, line.strip()))
                 continue
@@ -73,10 +76,11 @@ class _Reader:
         self.notes.append((line, message))
 
     def number(self, text, line):
-        t = text.strip()
+        """A value as the present system sees it: its own parameters come before those of the whole file."""
+        t, known = text.strip(), self.parameters["main"] | self.parameters.get(self.scope, {})
         if t[:1] in "{'" and t[-1:] in "}'":
             try:
-                workspace = Workspace([{"name": k, "value": v} for k, v in self.parameters.items()], None, "netlist")
+                workspace = Workspace([{"name": k, "value": v} for k, v in known.items()], None, "netlist")
                 value = workspace.compute(re.sub(r"(?<![\w.])((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(meg|mil|[tgkmunpfTGKMUNPF])\b", lambda m: repr(float(m[1]) * SUFFIX[m[2].lower()]), t[1:-1].lower()), "netlist", f"line {line}")
                 return float(value)
             except (CircuitError, LanguageError, TypeError) as exc:
@@ -84,8 +88,8 @@ class _Reader:
         m = NUMBER.match(t)
         if m:
             return float(m[1]) * SUFFIX.get((m[2] or "").lower(), 1.0)
-        if t.lower() in self.parameters:
-            return self.parameters[t.lower()]
+        if t.lower() in known:
+            return known[t.lower()]
         self.fault(line, f"{text!r} is not a number")
 
     def words(self, card):
@@ -120,26 +124,41 @@ class _Reader:
                 if named or any(w.lower() == "params:" for w in plain):
                     self.fault(line, "subcircuits with parameters are not read; write their values into the parts")
                 name = plain[0].lower()
+                if name in scopes:
+                    self.fault(line, "main is the name of the whole circuit here; give the subcircuit another one" if name == "main" else f"the subcircuit {plain[0]} exists twice")
+                seen = [_node(p) for p in plain[1:]]
+                if "0" in seen:
+                    self.fault(line, f"{plain[0]}: ground is known inside every subcircuit and cannot be one of its nodes")
+                if len(set(seen)) < len(seen):
+                    self.fault(line, f"{plain[0]}: a node is in the list twice")
                 scopes[name], self.ports[name] = [], plain[1:]
                 open_.append(name)
+                self.scope = name
             elif head == ".ends":
                 if len(open_) == 1:
                     self.fault(line, ".ends without .subckt")
                 open_.pop()
+                self.scope = open_[-1]
             elif head == ".end":
                 break
             elif head == ".model":
                 self._model(line, card, open_[-1])
             elif head in (".param", ".parameter"):
                 for k, v in self.split(self.words(card)[1:])[1].items():
-                    self.parameters[k] = self.number(v, line)
+                    self.parameters.setdefault(self.scope, {})[k] = self.number(v, line)
             elif head.startswith("."):
                 self._control(line, head, self.words(card))
             else:
                 scopes[open_[-1]].append((line, card))
         if len(open_) > 1:
             self.fault(self.lines[-1][0], f".subckt {open_[-1]} has no .ends")
+        self.system_ids = _names(scopes)
+        self.port_ids = {name: {p: f"port-{i}" for p, i in _names(map(_node, ports)).items()} for name, ports in self.ports.items()}
         systems = [self._system(name, cards) for name, cards in scopes.items()]
+        for study, source, line in self.sweeps:
+            if source.lower() not in self.labels["main"] or source[0].lower() not in "vi":
+                self.fault(line, f"there is no source {source}")
+            study["target"] = f"{self.labels['main'][source.lower()]}.dc"
         solver = {"method": "trapezoidal", "stop_s": 1.0}
         for s in self.studies:
             if s["study"] == "transient":
@@ -177,7 +196,8 @@ class _Reader:
             a, b, c = (self.number(w, line) for w in n[1:])
             if c == 0 or (b - a) / c < 0 or (b - a) / c > 1e5:
                 self.fault(line, "the step does not lead from start to stop in at most 100000 steps")
-            self.studies.append({"study": "dc_sweep", "target": f"{_clean(n[0])}.dc", "values": [a + k * c for k in range(int((b - a) / c + 1e-9) + 1)]})
+            self.sweeps.append((study := {"study": "dc_sweep", "target": n[0], "values": [a + k * c for k in range(int((b - a) / c + 1e-9) + 1)]}, n[0], line))
+            self.studies.append(study)
         else:
             self.note(line, f"{head} is not read" + ("; paste the file into the netlist" if head in (".include", ".inc", ".lib") else ""))
 
@@ -234,16 +254,20 @@ class _Reader:
     # ---- one system ---------------------------------------------------------------------------------------------------------------
 
     def _system(self, name, cards):
-        elements, joins, taken = [], {}, set()
+        elements, joins, taken, lines, self.scope = [], {}, set(), {}, name
+        labels = self.labels[name] = _names([self.words(card)[0] for _, card in cards], {"ground"})
 
         def add(line, label, kind, fields, ends, **extra):
-            identity = _clean(label)
-            if identity.lower() in taken:
+            if label.lower() in taken:
                 self.fault(line, f"{label} exists twice")
-            taken.add(identity.lower())
+            taken.add(label.lower())
+            identity = labels[label.lower()]
+            if identity != _clean(label):
+                self.note(line, f"{label} is called {identity} here, because another part has the name {_clean(label)}")
             elements.append({"id": identity, "type": kind, "parameters": fields, **extra})
             for terminal, node in ends:
-                joins.setdefault("0" if node.lower() in ("0", "gnd") else node.lower(), []).append({"element": identity, "port": terminal})
+                lines.setdefault(_node(node), (line, node))
+                joins.setdefault(_node(node), []).append({"element": identity, "port": terminal})
         sensed, coupled, coils = {}, {}, {}
         for line, card in cards:
             words = self.words(card)
@@ -289,6 +313,7 @@ class _Reader:
                     if "ic" in own:
                         fields[f"initial_{k}"] = self.number(own.pop("ic"), at)
                     self._rest(at, w[0], more, own)
+                self._rest(line, label, plain[3:], named)
                 self.note(line, f"{a[0]} and {b[0]} are read as one part {label}")
                 add(line, label, "coupled_inductors", fields, zip(("p1", "n1", "p2", "n2"), (a[1], a[2], b[1], b[2]), strict=True))
             elif letter in "vi":
@@ -296,11 +321,12 @@ class _Reader:
                 fields = self._source(line, label, plain[2:], named, words)
                 end = plain[1]
                 for reader in sensed.get(label.lower(), []) if letter == "v" else []:       # the current of this source is read: the readers sit in series
-                    joins.setdefault(f"{label.lower()}-{reader.lower()}", [])
-                    end = f"{label.lower()}-{sensed[label.lower()][0].lower()}"
+                    joins.setdefault(f"{label.lower()} {reader.lower()}", [])          # no node of a file has a blank in its name
+                    end = f"{label.lower()} {sensed[label.lower()][0].lower()}"
                 add(line, label, "voltage_source" if letter == "v" else "current_source", fields, (("p", plain[0]), ("n", end)))
             elif letter in "eg":
                 need(5, "four nodes and a value" if not named else "a plain factor; expressions and tables are not read")
+                self._rest(line, label, plain[5:], named)
                 add(line, label, "vcvs" if letter == "e" else "vccs", {"gain" if letter == "e" else "transconductance": self.number(plain[4], line)}, zip(("p", "n", "cp", "cn"), plain, strict=False))
             elif letter in "fh":
                 need(4, "two nodes, a voltage source and a value")
@@ -308,7 +334,8 @@ class _Reader:
                 if back is None or plain[2][0].lower() != "v":
                     self.fault(line, f"there is no voltage source {plain[2]} here")
                 k = chain.index(label)
-                nodes = [f"{plain[2].lower()}-{r.lower()}" for r in chain] + [back]
+                nodes = [f"{plain[2].lower()} {r.lower()}" for r in chain] + [back]
+                self._rest(line, label, plain[4:], named)
                 add(line, label, "cccs" if letter == "f" else "ccvs", {"gain" if letter == "f" else "transresistance": self.number(plain[3], line)}, (("p", plain[0]), ("n", plain[1]), ("cp", nodes[k]), ("cn", nodes[k + 1])))
             elif letter == "d":
                 need(3, "two nodes and a model")
@@ -347,16 +374,22 @@ class _Reader:
                     self.fault(line, f"there is no .subckt {plain[-1]}")
                 if len(plain) - 1 != len(self.ports[inner]):
                     self.fault(line, f"{label} joins {len(plain) - 1} nodes, {plain[-1]} has {len(self.ports[inner])}")
-                add(line, label, "subsystem", {}, zip((f"port-{_clean(p.lower())}" for p in self.ports[inner]), plain[:-1], strict=True), system=_clean(inner))
+                self._rest(line, label, [], named)
+                add(line, label, "subsystem", {}, zip(self.port_ids[inner].values(), plain[:-1], strict=True), system=self.system_ids[inner])
             else:
                 self.fault(line, f"{label}: parts that begin with {letter.upper()} are not read. Read are R C L K V I E G F H D Q M X")
         for port in self.ports.get(name, []):
-            elements.append({"id": f"port-{_clean(port.lower())}", "type": "connector", "parameters": {}})
-            joins.setdefault(port.lower(), []).append({"element": f"port-{_clean(port.lower())}", "port": "t"})
+            identity = self.port_ids[name][_node(port)]
+            elements.append({"id": identity, "type": "connector", "parameters": {}})
+            joins.setdefault(_node(port), []).append({"element": identity, "port": "t"})
         if "0" in joins:
             elements.append({"id": "ground", "type": "ground", "parameters": {}})
             joins["0"].append({"element": "ground", "port": "t"})
-        return {"id": _clean(name), "elements": elements, "nodes": [{"id": _clean(n), "kind": "electrical", "terminals": ends} for n, ends in joins.items() if ends]}
+        nodes = _names(joins)
+        for n, (line, text) in lines.items():
+            if nodes[n] != _clean(n.replace(" ", "-")):
+                self.note(line, f"the node {text} is called {nodes[n]} here, because another node has the name {_clean(n)}")
+        return {"id": self.system_ids[name], "elements": elements, "nodes": [{"id": nodes[n], "kind": "electrical", "terminals": ends} for n, ends in joins.items() if ends]}
 
     def _rest(self, line, label, plain, named):
         named = {k: v for k, v in named.items() if not (k == "m" and v == "1")}
@@ -401,11 +434,15 @@ class _Reader:
 
     def _wave(self, line, label, word, v):
         if word == "sin":
+            if len(v) > 6:
+                self.note(line, f"{label}: the values after the phase of SIN are left out")
             v = [*v, *[0.0] * (6 - len(v))]
             return {"shape": "sine", "dc": v[0], "amplitude": v[1], "frequency": v[2], "delay": v[3], "damping": v[4], "phase": math.radians(v[5])}
         if word == "pulse":
             if len(v) < 2:
                 self.fault(line, f"{label}: a pulse needs two values")
+            if len(v) > 7:
+                self.note(line, f"{label}: the values after the period of the pulse are left out; the pulses go on until the end")
             step = self._step()
             low, high, delay, rise, fall, width, period = [*v[:7], *[None] * (7 - len(v[:7]))]
             slow = step or 0.0
@@ -436,6 +473,19 @@ def _clean(name):
     return out if re.match(r"[A-Za-z0-9_]", out) else "_" + out
 
 
+def _node(text):
+    """The name of a node as the file means it: capital letters make no difference, and ground has two names."""
+    return "0" if text.lower() in ("0", "gnd") else text.lower()
+
+
+def _names(texts, taken=()):
+    """{text in small letters: a name of its own that a model allows}. Names that need no change keep theirs, whatever comes before them."""
+    texts, taken = list(dict.fromkeys(texts)), {t.lower() for t in taken}
+    clean = {t: _clean(t.replace(" ", "-")) for t in texts}
+    found = {t: _free(clean[t], taken) for t in sorted(texts, key=lambda t: clean[t] != t)}
+    return {t.lower(): found[t] for t in texts}             # in the order that was given: the nodes of a subcircuit are joined by their place
+
+
 def read(text, name="netlist"):
     return _Reader(text, _clean(name) or "netlist").read()
 
@@ -455,6 +505,10 @@ def write(model):
 
     def f(v):
         return repr(float(v)) if math.isfinite(v) else "0"
+
+    def lost(part, p, *fields):
+        """A note for each of these fields that holds something else than its usual value."""
+        notes.extend((part.path, f"{k} has no counterpart and is left out") for k in fields if p[k] != REGISTRY[part.type].P[k].default)
     for item in ir["parts"]:
         part = make_part(item)
         p, at = {k: decode(v) for k, v in item["parameters"].items()}, s.index[part.path]
@@ -481,19 +535,24 @@ def write(model):
             continue
         if inner:
             notes.append((part.path, f"is written without its inner resistance of {inner:g} ohm"))
+        if kind in ("resistor", "capacitor", "inductor"):
+            lost(part, p, "tolerance")
         if kind == "resistor":
             card("R", f(p["resistance"]), *([f"TC={f(p['tc1'])},{f(p['tc2'])}"] if p["tc1"] or p["tc2"] else []))
         elif kind in ("capacitor", "inductor"):
             card("C" if kind == "capacitor" else "L", f(p["capacitance" if kind == "capacitor" else "inductance"]), *([f"IC={f(p['initial'])}"] if not math.isnan(p["initial"]) else []))
         elif kind == "coupled_inductors":
-            card("L", f(p["inductance_1"]), terminals=("p1", "n1"), label=label + "_1")
-            card("L", f(p["inductance_2"]), terminals=("p2", "n2"), label=label + "_2")
+            for k in ("1", "2"):
+                first = p[f"initial_{k}"]
+                card("L", f(p[f"inductance_{k}"]), *([f"IC={f(first)}"] if not math.isnan(first) else []), terminals=(f"p{k}", f"n{k}"), label=f"{label}_{k}")
             a, b = (x.split()[0] for x in cards[-2:])
             cards.append(f"{_free('K' + label, taken)} {a} {b} {f(p['coupling'])}")
         elif kind in ("ammeter", "power_meter"):
             card("V", "0", terminals=("p", "n"))
         elif kind in ("voltage_source", "signal_generator", "current_source"):
             card("I" if kind[0] == "c" else "V", _wave_text(p, f))
+            if p["shape"] == "pulse":
+                notes.extend((part.path, f"{k} = 0 is written, and SPICE takes {instead} for it") for k, instead in (("rise", "the step of .tran"), ("fall", "the step of .tran"), ("width", "the length of the run")) if p[k] == 0)
         elif kind == "vcvs":
             card("E", f(p["gain"]))
         elif kind == "vccs":
@@ -520,14 +579,15 @@ def write(model):
             kinds = _free(f"m_{label}", taken)
             card(letter, kinds, *extra)
             models.append(f".model {kinds} {word} ({' '.join(values)})")
-            if p["temperature_offset"]:
-                notes.append((part.path, "temperature_offset has no counterpart and is left out"))
+            lost(part, p, "temperature_offset", *(("mobility_exponent", "eg", "xti") if kind == "mosfet" else ()))
         else:
             notes.append((part.path, f"{part.title} has no counterpart in the subset; the netlist is not complete without it"))
             cards.append(f"* MISSING: {short(part.path)}, {part.title}")
     solver = ir["solver"]
     head = [model["name"].replace("\n", " ") or model["model_id"], "* Written by Quantic Studio"]
     stop = float(solver["stop_s"])
+    if solver.get("start_s"):
+        notes.append((ir["model_id"], f"start_s = {f(solver['start_s'])} has no counterpart: the run of the netlist begins at 0"))
     return "\n".join([*head, *cards, *models, f".tran {f(solver.get('max_step_s', stop / 50))} {f(stop)} 0 {f(solver.get('max_step_s', stop / 50))}", ".end"]) + "\n", notes
 
 
