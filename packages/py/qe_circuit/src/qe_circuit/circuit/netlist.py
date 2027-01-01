@@ -47,7 +47,8 @@ class _Reader:
             raise CircuitError("NETLIST", "The netlist is longer than 20 MB", name, "$", "netlist")
         self.name, self.notes, self.studies, self.temperature = name, [], [], 27.0
         self.lines = self._join(text)
-        self.parameters, self.models, self.ports, self.labels, self.sweeps = {}, {}, {}, {}, []
+        self.parameters, self.scope = {"main": {}}, "main"           # values by the system in which they were given
+        self.models, self.ports, self.labels, self.sweeps = {}, {}, {}, []
 
     @staticmethod
     def _join(text):
@@ -73,10 +74,11 @@ class _Reader:
         self.notes.append((line, message))
 
     def number(self, text, line):
-        t = text.strip()
+        """A value as the present system sees it: its own parameters come before those of the whole file."""
+        t, known = text.strip(), self.parameters["main"] | self.parameters.get(self.scope, {})
         if t[:1] in "{'" and t[-1:] in "}'":
             try:
-                workspace = Workspace([{"name": k, "value": v} for k, v in self.parameters.items()], None, "netlist")
+                workspace = Workspace([{"name": k, "value": v} for k, v in known.items()], None, "netlist")
                 value = workspace.compute(re.sub(r"(?<![\w.])((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(meg|mil|[tgkmunpfTGKMUNPF])\b", lambda m: repr(float(m[1]) * SUFFIX[m[2].lower()]), t[1:-1].lower()), "netlist", f"line {line}")
                 return float(value)
             except (CircuitError, LanguageError, TypeError) as exc:
@@ -84,8 +86,8 @@ class _Reader:
         m = NUMBER.match(t)
         if m:
             return float(m[1]) * SUFFIX.get((m[2] or "").lower(), 1.0)
-        if t.lower() in self.parameters:
-            return self.parameters[t.lower()]
+        if t.lower() in known:
+            return known[t.lower()]
         self.fault(line, f"{text!r} is not a number")
 
     def words(self, card):
@@ -129,17 +131,19 @@ class _Reader:
                     self.fault(line, f"{plain[0]}: a node is in the list twice")
                 scopes[name], self.ports[name] = [], plain[1:]
                 open_.append(name)
+                self.scope = name
             elif head == ".ends":
                 if len(open_) == 1:
                     self.fault(line, ".ends without .subckt")
                 open_.pop()
+                self.scope = open_[-1]
             elif head == ".end":
                 break
             elif head == ".model":
                 self._model(line, card, open_[-1])
             elif head in (".param", ".parameter"):
                 for k, v in self.split(self.words(card)[1:])[1].items():
-                    self.parameters[k] = self.number(v, line)
+                    self.parameters.setdefault(self.scope, {})[k] = self.number(v, line)
             elif head.startswith("."):
                 self._control(line, head, self.words(card))
             else:
@@ -248,7 +252,7 @@ class _Reader:
     # ---- one system ---------------------------------------------------------------------------------------------------------------
 
     def _system(self, name, cards):
-        elements, joins, taken, lines = [], {}, set(), {}
+        elements, joins, taken, lines, self.scope = [], {}, set(), {}, name
         labels = self.labels[name] = _names([self.words(card)[0] for _, card in cards], {"ground"})
 
         def add(line, label, kind, fields, ends, **extra):

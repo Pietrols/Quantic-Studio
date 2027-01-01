@@ -493,3 +493,24 @@ def test_the_nodes_of_a_subcircuit_are_joined_in_the_order_of_its_line(first, se
     """A diode inside: 1 V the right way round drives about 0.7 V across it, the wrong way round leaves the resistor without current."""
     found = rest_of(read(f"t\nV1 1 0 1\nX1 1 2 pair\nR1 2 0 1k\n.subckt pair {first} {second}\nD1 {first} {second} DX\n.ends\n.model DX D (IS=1e-14)\n"))
     assert 0.3 < found["v(2)"] < 0.5
+
+
+def test_parameters_of_a_subcircuit_stay_inside():
+    """A name that the subcircuit gives a value of its own means that value there and the outer one outside; other names come from outside."""
+    found = rest_of(read("t\n.param r=1k s=3k\nV1 1 0 1\nR1 1 2 r\nR2 2 0 {r}\nX1 1 3 half\nR3 3 0 {s}\n.subckt half a b\n.param r=2k\nR1 a b {s-r}\n.model D1 D (IS={r*1e-17})\n.ends\nR4 1 0 r\n"))
+    assert found["v(2)"] == pytest.approx(0.5) and found["v(3)"] == pytest.approx(0.75)
+    n = read("t\n.param r=1k\nV1 1 0 1\nX1 1 0 half\n.subckt half a b\n.param r=2k\nR1 a b r\n.ends\nR4 1 0 r\n.param q={r}\nR5 1 0 q\n")
+    value = {(s["id"], e["id"]): e["parameters"].get("resistance") for s in n.model["systems"] for e in s["elements"]}
+    assert value["half", "R1"] == 2000 and value["main", "R4"] == value["main", "R5"] == 1000
+
+
+def test_a_node_may_have_the_name_of_an_inner_one_or_of_an_open_end():
+    found = rest_of(read("t\nV1 d1.a 0 1\nd1 d1.a 2 DX\nR1 2 0 1k\n.model DX D (RS=100)\n"))
+    other = rest_of(read("t\nV1 x 0 1\nd1 x 2 DX\nR1 2 0 1k\n.model DX D (RS=100)\n"))
+    assert found["v(d1.a)"] == pytest.approx(1) and found["v(2)"] == pytest.approx(other["v(2)"], rel=1e-9)
+    # An open end is a node of its own, also when somebody uses the name that it gets.
+    m = circuit([("V", "voltage_source", {"dc": 5}), ("R1", "resistor", {"resistance": 1e3}), ("R2", "resistor", {"resistance": 1e3}), ("g", "ground", {})], ["V.p R1.p", "V.n g.t R2.n"])
+    m["systems"][0]["nodes"].append({"id": "R1.n", "kind": "electrical", "terminals": [{"element": "R2", "port": "p"}]})
+    r = studies.operating_point(m)
+    values = {p["label"]: p["value"] for p in r["values"]["points"]}
+    assert values["v(R1.n)"] == pytest.approx(0, abs=1e-12) and sorted(values.values())[-2:] == pytest.approx([5, 5])

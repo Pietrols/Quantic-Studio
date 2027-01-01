@@ -142,27 +142,36 @@ class System:
                 at[(path, terminal)] = node["id"]
                 if path in by_path and by_path[path].type == "ground":
                     grounded.add(node["id"])
+        known = {n["id"] for n in ir["nodes"]}
         for part in self.parts:
             for terminal in part.terminals:
-                at.setdefault((part.path, terminal), f"{part.path}.{terminal}")      # an open end is a node of its own
+                if (part.path, terminal) not in at:                    # an open end is a node of its own, also when a node has its name already
+                    name = f"{part.path}.{terminal}"
+                    while name in known:
+                        name += "'"
+                    known.add(name)
+                    at[(part.path, terminal)] = name
         self.at = at
         if not grounded:
             raise CircuitError("NO_GROUND", "The circuit has no ground. Voltages are differences, so one node must be named 0 V: add a ground.", ir["model_id"], "elements", "model")
         nodes = [n for n in dict.fromkeys(at[(p.path, t)] for p in self.parts for t in p.terminals) if n not in grounded]
-        self.unknowns = [("v", n) for n in nodes]
+        # The name of an unknown is for people. Its place is what counts, because a node may have the name of something inside a part.
+        self.unknowns, inner = [("v", n) for n in nodes], {p.path: {} for p in self.parts}
         for part in self.parts:
-            self.unknowns += [("v", f"{part.path}.{k}") for k in part.internal]
+            for k in part.internal:
+                inner[part.path][k] = len(self.unknowns)
+                self.unknowns.append(("v", f"{part.path}.{k}"))
         self.voltages = len(self.unknowns)
         for part in self.parts:
-            self.unknowns += [("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path) for b in part.branches]
+            for b in part.branches:
+                inner[part.path][b] = len(self.unknowns)
+                self.unknowns.append(("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path))
         self.size = len(self.unknowns)
-        place = {u: k for k, u in enumerate(self.unknowns)}
-        self.node = {n: place[("v", n)] for n in nodes} | dict.fromkeys(grounded, self.size)
+        self.node = {n: k for k, n in enumerate(nodes)} | dict.fromkeys(grounded, self.size)
         self.index = {}
         for part in self.parts:
             own = {t: self.node[at[(part.path, t)]] for t in part.terminals}
-            own |= {k: place[("v", f"{part.path}.{k}")] for k in part.internal}
-            own |= {b: place[("i", f"{part.path}.{b}" if len(part.branches) > 1 else part.path)] for b in part.branches}
+            own |= inner[part.path]
             own["ground"] = self.size
             self.index[part.path] = own
 
@@ -273,7 +282,7 @@ class System:
         at = {k: ground if self.node[n] == self.size else n for k, n in self.at.items()}
 
         def where(part, terminal):
-            return ground if terminal == "ground" else at.get((part.path, terminal), f"{part.path}.{terminal}")
+            return ground if terminal == "ground" else at.get((part.path, terminal), (part.path, terminal))
         # A ring of parts that each give a voltage.
         chain = {}
         for part in self.parts:
