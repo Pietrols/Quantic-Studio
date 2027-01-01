@@ -5,7 +5,7 @@ import { boxLines, format, usePreferences } from "../preferences";
 import { barsOf, boundsOf, reach, routesOf, snap, type Diagram as Drawing, type Point, type Sym } from "./layout";
 import { around, besideBar, besideMark, besideSymbol, besideWire, factorOf, folded, legible, LINE, PAD, place, type Ask, type Part, type Rect } from "./labels";
 import { newFault, newRelay, protection, takesRelay } from "../plant/PartDialog";
-import { faultMarks, good, ordinal, RADIUS, relayMarks, sideAt, VERDICTS, type Fault, type Operation, type Relay, type Trip } from "../plant/relays";
+import { faultMarks, good, ordinal, RADIUS, relayMarks, sideAt, VERDICTS, zoneOf, type Fault, type Operation, type Relay, type Trip } from "../plant/relays";
 import { SYMBOLS } from "./symbols";
 
 type Drag = { kind: "move"; start: Point; dx: number; dy: number } | { kind: "box"; start: Point; end: Point } | { kind: "pan"; start: Point; view: Box } | { kind: "resize"; sym: Sym; half: number } | null;
@@ -200,7 +200,7 @@ export function Diagram() {
         }
       }
       for (const [number, { row, at }] of relays.entries()) {
-        const owner = `relay:${row.id}`, trip = trips.get(row.id), when = trip && `${ordinal(trip.order)} ${format(trip.relay_s, 3)} s`;
+        const owner = `relay:${row.id}`, trip = trips.get(row.id), when = trip && `${ordinal(trip.order)} ${format(trip.relay_s, 3)} s${zoneOf(trip) && `, ${zoneOf(trip)}`}`;
         solid.push({ owner, x: at.x - RADIUS, y: at.y - RADIUS, w: 2 * RADIUS, h: 2 * RADIUS });
         if (readable) asks.push({ id: `v:${owner}:${number}`, owner, rank: trip ? 0.5 + trip.order / 10 : 3, variants: when ? [[row.name, when], [when]] : [[row.name]], places: besideMark(at), glyph: 6.1, named: when && `${row.name}: ${when}` });
       }
@@ -242,7 +242,7 @@ export function Diagram() {
   </g>), [labels, stale]);
   const protect = <>
     {relays.map(({ row, at }) => { const trip = trips.get(row.id), first = trip?.order === 1; return <g key={row.id} className={`relay${trip ? " trips" : ""}${first ? " first" : ""}${first && !trip.nearest ? " wrong" : ""}`} data-mark={`relay:${row.id}`} tabIndex={0} role="button"
-      aria-label={`Relay ${row.name}${trip ? `, trips ${ordinal(trip.order)} after ${format(trip.relay_s, 3)} s${first ? ", breaker open" : ""}${first && !trip.nearest ? ", not the nearest" : ""}` : operation ? ", does not trip" : ""}`}
+      aria-label={`Relay ${row.name}${trip ? `, trips ${ordinal(trip.order)} after ${format(trip.relay_s, 3)} s${zoneOf(trip) && ` in ${zoneOf(trip)}`}${first ? ", breaker open" : ""}${first && !trip.nearest ? ", not the nearest" : ""}` : operation ? ", does not trip" : ""}`}
       transform={`translate(${at.x} ${at.y})`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); editMark(`relay:${row.id}`); } }}>
       <title>{row.name}. Double-click to change it</title><circle r={RADIUS} />{first ? <path d="M-5-5L5 5M5-5L-5 5" /> : trip ? <text y="3.5" textAnchor="middle">{trip.order}</text> : <path d="M-3-4V4M1-3.5L4.5 0L1 3.5" />}</g>; })}
     {marks.map(({ row, at }) => <g key={row.id} className={`fault${row.id === operation?.fault_id ? " shown" : ""}`} data-mark={`fault:${row.id}`} tabIndex={0} role="button" aria-pressed={row.id === operation?.fault_id} aria-label={`Fault ${row.name}`}

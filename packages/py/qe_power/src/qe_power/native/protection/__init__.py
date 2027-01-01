@@ -9,12 +9,14 @@ Two curves can grade at the largest fault current and still cross at a smaller o
 import numpy as np
 from scipy.optimize import minimize_scalar
 
+from qe_power.native.core.equipment import resolve
 from qe_power.native.guard import below
 from qe_power.native.study import axis, chart, column, table
 
 from .anywhere import amperes, with_relay_switches
 from .curves import operating_time
-from .operation import operate
+from .distance import circle, shown
+from .operation import measure, operate
 from .through import ThroughFault
 
 POINTS = 200  # currents tried inside each region between two settings
@@ -83,6 +85,9 @@ KINDS = {"three_phase": "three-phase", "phase_to_phase": "phase to phase", "phas
 OPERATION = ["Order of tripping: load current is neglected, current transformers are ideal, and a relay falls back at once when its current drops below the setting",
              "Order of tripping: motors no longer feed the fault, because their current dies away before a relay with time delay acts. An instantaneous element can see more than given here",
              "Order of tripping: a breaker interrupts at the end of its opening time"]
+DISTANCE = ["Distance elements: mho circles through the relay; all six loops measure at the same time, without phase selection",
+            "Distance elements: the voltage before the fault gives the direction, as the memory of a relay does, and for unequal phases the negative sequence as well. Reach is in ohm on the primary side. The line in the R-X diagram is drawn at 20 degC",
+            "Distance elements: load, errors of transformers and line data, power swings and the coupling of parallel lines are left out. The 15 to 20 % margin of zone 1 has to cover them"]
 
 
 def protection_study(model, command, grid_ids, progress):
@@ -94,7 +99,7 @@ def protection_study(model, command, grid_ids, progress):
     places = list(dict.fromkeys(pair["fault_terminal_id"] for pair in command["pairs"]))
     for k, place in enumerate(places, 1):
         solved[place] = faults.at(place)
-        for d in command["devices"]:
+        for d in [d for d in command["devices"] if d["curve"] is not None]:
             amperes = solved[place][1].get((d["element_id"], d["side"]), 0.0) * 1000
             relay = operating_time(d, amperes)
             times.append((d["element_id"], [d["name"], place, solved[place][0], amperes, amperes / d["pickup_a"], relay, None if relay is None else relay + d["breaker_s"]]))
@@ -132,8 +137,9 @@ def protection_study(model, command, grid_ids, progress):
             table("Operating times", [column("Device"), column("Fault at"), column("Fault current", "kA"), column("Through the device", "A", 0), column("Multiple of setting", "", 2),
                                       column("Relay time", "s"), column("With breaker", "s")], times, "A dash means that the device does not operate."),
         ] if command["pairs"] or not operations else [])],
-        "charts": [_curves(faults, model, command, solved), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else [])],
-        "working": ["IEC curves: t = TMS k / ((I / Is)^p - 1)", "North American curves: t = TD / 7 (A / ((I / Is)^p - 1) + B)"], "assumptions": [*ASSUMPTIONS, *(OPERATION if operations else [])],
+        "charts": [*([_curves(faults, model, command, solved)] if any(d["curve"] is not None for d in command["devices"]) else []), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else []), *_planes(model, command, operations)],
+        "working": ["IEC curves: t = TMS k / ((I / Is)^p - 1)", "North American curves: t = TD / 7 (A / ((I / Is)^p - 1) + B)",
+                    *(["Phase loop: Z = (Va - Vb) / (Ia - Ib)", "Earth loop: Z = Va / (Ia + k0 3 I0), k0 = (Z0 - Z1) / (3 Z1)", "Mho zone: |Z - R/2| <= |R|/2"] if any(d.get("distance") for d in command["devices"]) else [])], "assumptions": [*ASSUMPTIONS, *(OPERATION if operations else []), *(DISTANCE if any(d.get("distance") for d in command["devices"]) else [])],
     }, notes
 
 
@@ -151,7 +157,7 @@ def _operation_tables(command, devices, operations, violations):
             for name, (stage, relay, opened) in sorted(trips.items(), key=lambda item: item[1][1]):
                 d = devices[name]
                 phase, earth = amperes(o["through"][d["element_id"], d["side"]])
-                rows.append((d["element_id"], [fault["name"], str(number), d["name"], stage, phase if stage == "phase" else earth, relay, opened, "yes" if name in o["nearest"] else "no"]))
+                rows.append((d["element_id"], [fault["name"], str(number), d["name"], stage.replace("_", " "), earth if stage == "earth" else phase, relay, opened, "yes" if name in o["nearest"] else "no"]))
         if o["verdict"] == "not_cleared":
             violations.append({"element_id": fault["element_id"], "kind": f"{fault['name']}: not cleared", "value": None, "limit": needed, "unit": "s"})
         for name in o["orders"][0] if o["orders"] else ():
@@ -160,12 +166,50 @@ def _operation_tables(command, devices, operations, violations):
         for first, behind, margin in o["margins"]:
             if below(margin, needed):
                 violations.append({"element_id": devices[behind]["element_id"], "kind": f"{fault['name']}: margin of {devices[behind]['name']} behind {devices[first]['name']}", "value": margin, "limit": needed, "unit": "s"})
+    seen = [(d["element_id"], [o["fault"]["name"], d["name"], *_seen(d, o)]) for o in operations if o["verdict"] != "no_current" for d in command["devices"] if d.get("distance")]
     return [
         table("Verdict for each fault", [column("Fault"), column("Place"), column("Type"), column("Fault current", "kA"), column("Cleared after", "s"), column("Smallest margin", "s"), column("Needed", "s"), column("Verdict")], verdicts,
               "The margin is the time between a relay and the next one behind it, if the first one fails."),
         table("Order of tripping", [column("Fault"), column("Order"), column("Relay"), column("Element"), column("Current at the start", "A", 0), column("Relay time", "s"), column("Breaker open", "s"), column("Nearest")], rows,
               "Order 1 opens for this fault. Order 2 opens when the relays of order 1 fail, order 3 when those of order 2 fail as well."),
+        *([table("What the distance relays measure", [column("Fault"), column("Relay"), column("Loop"), column("R", "ohm"), column("X", "ohm"), column("Z", "ohm"), column("Direction"), column("Zone"), column("Zone time", "s")], seen,
+                 "At the start of the fault, with every breaker closed. The loop is the one with the smallest impedance inside the first zone that sees the fault, or the smallest of all.")] if seen else []),
     ]
+
+
+def _seen(device, operation):
+    found = shown(device["distance"], measure(operation["place"], device))
+    if found is None:
+        return ["no current", None, None, None, "", "none", None]
+    loop, z, forward, zone = found
+    return [loop, z.real, z.imag, abs(z), {True: "forward", False: "reverse", None: "not clear"}[forward], "none" if zone is None else str(zone + 1), None if zone is None else device["distance"]["zones"][zone]["time_s"]]
+
+
+def _planes(model, command, operations):
+    """One R-X diagram per distance relay: its zones, the line it protects, and what it measures for each fault."""
+    charts = []
+    for d in command["devices"]:
+        element = d.get("distance")
+        if not element:
+            continue
+        series = [(f"Zone {n}", *circle(zone, element)) for n, zone in enumerate(element["zones"], 1)]
+        line = next((row for row in model["lines"] if row["id"] == d["element_id"]), None)
+        if line is not None:
+            data = resolve(model, "lines", line)
+            if data.get("r_pu") is not None:  # imported lines have no length that means anything
+                level = next(t["nominal_kv"] for t in model["terminals"] if t["id"] == line["from"]["terminal"])
+                z = complex(data["r_pu"], data["x_pu"]) * level ** 2 / model["base_mva"]
+            else:
+                z = complex(data["r_ohm_per_km"], data["x_ohm_per_km"]) * data["length_km"]
+            z /= data.get("parallel", 1)
+            series.append((f"Line {line['name']}", [0, z.real], [0, z.imag]))
+        plane = chart(f"R-X diagram of {d['name']}", axis("Resistance", "ohm"), axis("Reactance", "ohm"), series) | {"equal": True}
+        for o in operations:
+            found = shown(element, measure(o["place"], d)) if o["verdict"] != "no_current" else None
+            if found:
+                plane["series"].append({"name": o["fault"]["name"], "x": [found[1].real], "y": [found[1].imag], "points": True})
+        charts.append(plane)
+    return charts
 
 
 def _operation(o, devices):
@@ -200,10 +244,11 @@ def _messages(operations, devices):
 
 def _curves(faults, model, command, solved, earth=False):
     """Every curve on one voltage, up to the largest current any device sees."""
-    levels = {d["id"]: faults.level(d, model) for d in command["devices"]}
+    chosen = [d | d["earth"] for d in command["devices"] if d.get("earth")] if earth else [d for d in command["devices"] if d["curve"] is not None]
+    levels = {d["id"]: faults.level(d, model) for d in chosen}
     reference = min(levels.values())
     series = []
-    for d in command["devices"] if not earth else [d | d["earth"] for d in command["devices"] if d.get("earth")]:
+    for d in chosen:
         largest = max([ka[1].get((d["element_id"], d["side"]), 0) * 1000 for ka in solved.values()] + [20 * d["pickup_a"]])
         currents, fast = list(np.geomspace(1.05 * d["pickup_a"], largest, 120)), d["instantaneous_a"]
         if fast is not None and fast < largest:  # the step to the instantaneous element is upright

@@ -61,6 +61,8 @@ def validate_plant_command(command, network=None):
             for field in ("primary_id", "backup_id"):
                 if pair[field] not in known:
                     issue("UNKNOWN_DEVICE", f"Unknown device {pair[field]}", f"pairs.{k}.{field}")
+                elif command["devices"][[d["id"] for d in command["devices"]].index(pair[field])]["curve"] is None:
+                    issue("NO_CURVE", f"{pair[field]} has no overcurrent element, so it has no curve to grade. Use a fault instead", f"pairs.{k}.{field}")
             if pair["primary_id"] == pair["backup_id"]:
                 issue("SAME_DEVICE", f"{pair['primary_id']} cannot back itself up", f"pairs.{k}.backup_id")
         for k, place in enumerate(command.get("locations", [])):
@@ -184,7 +186,14 @@ def _devices(command, network, issue, at_switches=False):
             issue("UNKNOWN_ELEMENT", f"{device['id']}: {device['element_id']} is no line, reactor, transformer or source", f"devices.{k}.element_id")
         elif device["side"] not in sides[kind]:
             issue("UNKNOWN_SIDE", f"{device['id']}: {device['element_id']} has no side {device['side']}; use {' or '.join(sides[kind])}", f"devices.{k}.side")
-        for stage, field in ((device, ""), (device.get("earth"), "earth.")):
+        given = [device[key] is not None for key in ("curve", "pickup_a", "time_setting")]
+        if any(given) and not all(given):
+            issue("OVERCURRENT", f"{device['id']}: the overcurrent element needs a curve, a setting and a time setting", f"devices.{k}.curve")
+            continue
+        if not all(given) and (device["instantaneous_a"] is not None or not (device.get("earth") or device.get("distance"))):
+            issue("OVERCURRENT", f"{device['id']}: without an overcurrent curve a relay needs an earth or a distance element and has no instantaneous setting", f"devices.{k}.curve")
+            continue
+        for stage, field in ((device if all(given) else None, ""), (device.get("earth"), "earth.")):
             if stage and stage["instantaneous_a"] is not None and stage["instantaneous_a"] < stage["pickup_a"]:
                 issue("INSTANTANEOUS", f"{device['id']}: the instantaneous element is below the setting current", f"devices.{k}.{field}instantaneous_a")
 

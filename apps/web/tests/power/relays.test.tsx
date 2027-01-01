@@ -6,8 +6,11 @@ import { EMPTY_AUTOMATION } from "../../src/power/automation/model";
 import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
 import { Diagram } from "../../src/power/diagram/Diagram";
 import type { Network } from "../../src/power/model";
-import { SCHEMAS } from "../../src/power/plant/commands";
+import { Chart, type ChartData } from "../../src/power/plant/Chart";
+import { relayConflicts, SCHEMAS } from "../../src/power/plant/commands";
+import { fromLine, lineData } from "../../src/power/plant/Distance";
 import { newFault, newRelay, PartDialog } from "../../src/power/plant/PartDialog";
+import { steps, view } from "../../src/power/plant/Plane";
 import { along, faultMarks, ordinal, relayMarks, sideAt, type Fault, type Operation, type Relay } from "../../src/power/plant/relays";
 import { EMPTY_SOLAR } from "../../src/power/solar/model";
 import { bench, inputKey } from "../../src/power/store";
@@ -153,5 +156,75 @@ describe("the dialog of one relay or fault", () => {
     expect(screen.queryByLabelText(/^Position/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect((bench.command("protection") as any).faults[0]).toMatchObject({ element_id: "mill", position_percent: null });
+  });
+});
+
+describe("the distance element", () => {
+  const set = (name: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  // Cable F3: 1.2 km of 0.08 + j0.1 ohm/km, zero sequence 0.5 + j0.3. By hand: k0 = (0.42 + j0.2) / (0.24 + j0.3) = (0.1608 - j0.078) / 0.1476.
+  it("takes reach, angle and k0 from the line, and never a time", () => {
+    const line = lineData(network, "F3")!, k0 = Math.hypot(0.1608, 0.078) / 0.1476;
+    expect(line.ohm).toBeCloseTo(1.2 * Math.hypot(0.08, 0.1), 12);
+    expect(line.degree).toBeCloseTo(51.3402, 4);
+    expect(line.k0!.magnitude).toBeCloseTo(k0, 12);
+    expect(line.k0!.degree).toBeCloseTo((-Math.atan(0.078 / 0.1608) * 180) / Math.PI, 9);
+    const first = fromLine(line, null);
+    expect(first.zones.map((z) => [z.direction, z.time_s])).toEqual([["forward", undefined], ["forward", undefined]]);
+    expect(first.zones.map((z) => z.reach_ohm! / line.ohm).map((v) => Number(v.toFixed(4)))).toEqual([0.8, 1.2]);
+    expect(fromLine(line, { zones: [{ time_s: 0 }, { time_s: 0.4 }, { direction: "reverse", reach_ohm: 1, time_s: 2 }] }).zones.map((z) => z.time_s)).toEqual([0, 0.4, 2]);
+    expect(lineData(network, "T1")).toBeNull();
+    const other = (change: object) => ({ ...network, lines: network.lines.map((l: any) => (l.id === "F3" ? { ...l, ...change } : l)) }) as Network;
+    expect(lineData(other({ parallel: 2 }), "F3")!.ohm).toBeCloseTo(line.ohm / 2, 12);
+    const base = 11 ** 2 / network.base_mva, imported = lineData(other({ type_id: undefined, length_km: 0, r_pu: 0.096 / base, x_pu: 0.12 / base, r0_pu: 0.6 / base, x0_pu: 0.36 / base }), "F3")!;
+    expect([imported.ohm, imported.degree, imported.k0!.magnitude, imported.k0!.degree].map((v) => Number(v.toFixed(9)))).toEqual([line.ohm, line.degree, line.k0!.magnitude, line.k0!.degree].map((v) => Number(v.toFixed(9))));
+    const own = { ...network, lines: network.lines.map((l: any) => (l.id === "F3" ? { ...l, overrides: { r0_ohm_per_km: null, x_ohm_per_km: 0.2 } } : l)) } as Network;
+    expect(lineData(own, "F3")!.ohm).toBeCloseTo(1.2 * Math.hypot(0.08, 0.2), 12); // an empty override means the value of the type
+  });
+  it("is filled in the dialog, without an overcurrent element", () => {
+    start([]);
+    render(<PartDialog part={newRelay("F3", "from")} />);
+    const ok = () => screen.getByRole("button", { name: "OK" }) as HTMLButtonElement;
+    set(/^Breaker/, "0.06"); set(/^Needed margin/, "0.3");
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Phase element/ }));
+    expect(screen.getByRole("status").textContent).toContain("The relay has no element");
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Distance element/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Fill from the line" }));
+    expect((screen.getByLabelText("Reach (ohm, primary), zone 1") as HTMLInputElement).value).toBe("0.12294");
+    expect(ok().disabled).toBe(true); // the times are still missing
+    set("Time (s), zone 1", "0"); set("Time (s), zone 2", "0.4");
+    fireEvent.click(ok());
+    expect((bench.command("protection") as any).devices[0]).toMatchObject({ curve: null, pickup_a: null, time_setting: null, instantaneous_a: null, distance: { zones: [{ direction: "forward", time_s: 0 }, { direction: "forward", time_s: 0.4 }] } });
+  });
+  it("names what does not fit together", () => {
+    const base = { id: "r", name: "r", curve: null, pickup_a: null, time_setting: null, instantaneous_a: null };
+    expect(relayConflicts({ ...base, distance: {} })).toEqual([]);
+    expect(relayConflicts(base)[0]).toContain("no element");
+    expect(relayConflicts({ ...base, pickup_a: 100 })[0]).toContain("needs a curve");
+  });
+  it("says its zone on the drawing", () => {
+    render(<Diagram />);
+    const trips = [{ device_id: "f3", element_id: "F3", side: "from", order: 1, stage: "zone_2", relay_s: 0.4, open_s: 0.46, nearest: true }];
+    act(() => bench.set({ shown: { envelope: { study_case_id: "normal", command_id: "grading", valid_result: true } as any, result: { study: "protection", relay_operations: [{ fault_id: "pumps", name: "p", element_id: "pumps", position_percent: null, fault_type: "three_phase", verdict: "selective", fault_ka: 9, cleared_s: 0.46, trips }] }, key: inputKey(bench.state.doc!, "normal", "grading") } as any }));
+    expect(screen.getByRole("button", { name: "Relay Pump feeder F3, trips 1st after 0.400 s in zone 2, breaker open" })).toBeTruthy();
+  });
+});
+
+describe("the R-X diagram", () => {
+  const round = Array.from({ length: 73 }, (_, n) => (n * 2 * Math.PI) / 72), axis = (label: string) => ({ label, unit: "ohm", log: false });
+  const data: ChartData = { title: "R-X", equal: true, x: axis("Resistance"), y: axis("Reactance"), series: [{ name: "Zone 1", x: round.map((a) => 1 + Math.cos(a)), y: round.map((a) => 2 + 2 * Math.sin(a)) },
+    { name: "near", x: [1], y: [2], points: true }, { name: "beside", x: [1.01], y: [2.01], points: true }, { name: "far away", x: [90], y: [120], points: true }] };
+  it("has the same scale on both axes, and lines decide what is in view", () => {
+    const v = view(data);
+    expect(v.x(1) - v.x(0)).toBeCloseTo(v.y(0) - v.y(1), 9);
+    expect(v.y(0) - v.y(4)).toBeGreaterThan(350); // the point far away did not squeeze the circle
+    expect(v.back(v.x(0.7), v.y(1.3)).map((n) => Number(n.toFixed(9)))).toEqual([0.7, 1.3]);
+    expect(steps(-0.13, 0.52, 6)).toEqual([0, 0.2, 0.4]);
+  });
+  it("names every point, also the one outside", () => {
+    const { container } = render(<Chart data={data} />), names = [...container.querySelectorAll(".spot text")];
+    expect(names.map((t) => t.firstChild!.textContent)).toEqual(["beside", "near"]);
+    expect(Math.abs(Number(names[0]!.getAttribute("y")) - Number(names[1]!.getAttribute("y")))).toBeGreaterThanOrEqual(14);
+    expect(screen.getByText(/^Outside this view: far away/).textContent).toContain("together 150.000 ohm at 53.1 degree");
+    expect(container.querySelectorAll("polyline")).toHaveLength(1);
   });
 });

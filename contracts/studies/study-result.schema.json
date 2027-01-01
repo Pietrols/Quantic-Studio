@@ -252,6 +252,10 @@
                   "items": {
                     "type": "number"
                   }
+                },
+                "points": {
+                  "type": "boolean",
+                  "description": "Single points instead of a line"
                 }
               },
               "required": [
@@ -260,6 +264,10 @@
                 "y"
               ]
             }
+          },
+          "equal": {
+            "type": "boolean",
+            "description": "Both axes have the same scale, as in an R-X diagram"
           }
         },
         "required": [
@@ -449,7 +457,12 @@
                 "stage": {
                   "enum": [
                     "phase",
-                    "earth"
+                    "earth",
+                    "zone_1",
+                    "zone_2",
+                    "zone_3",
+                    "zone_4",
+                    "zone_5"
                   ],
                   "description": "Element of the relay that trips"
                 },

@@ -87,6 +87,70 @@ periods, but an instantaneous element can still see it), and slow reset.
 | first, second and third time of a radial feeder | the curve formula by hand |
 | times in a ring, where every opening changes the currents | an integration in steps of 1 ms |
 
+## Distance protection: measuring how far away the fault is
+
+An overcurrent relay asks "how much?". The answer changes with every source that is switched on or off. A distance relay asks "how far?".
+It divides voltage by current. A line has a fixed impedance per kilometre, so the answer is a distance, whatever the source does.
+
+    Z = V / I at the relay        a bolted fault at 60 % of the line gives 60 % of the line impedance
+
+**Six loops.** The relay does not know which phases are in the fault, so it measures all six ways the current can take:
+
+    ab, bc, ca          Z = (Va - Vb) / (Ia - Ib)
+    a, b, c to earth    Z = Va / (Ia + k0 3 I0)        k0 = (Z0 - Z1) / (3 Z1)
+
+Why k0? The voltage along phase a is Z1 I1 + Z2 I2 + Z0 I0. With Z2 = Z1 and Ia = I0 + I1 + I2 this is Z1 (Ia + (Z0 - Z1) / Z1 I0), and
+I0 is one third of the residual current 3 I0. Leave k0 out and the relay thinks an earth fault is farther away than it is.
+
+**Zones.** Each zone is a circle through the origin of the R-X plane, the mho characteristic:
+
+    |Z - R/2| <= |R|/2        R is the reach, along the angle of the line
+
+| Zone | Usual reach | Usual job |
+| --- | --- | --- |
+| 1 | 80 to 85 % of the line | trips at once. It stops before the end, as errors must never make it trip for the next line |
+| 2 | at least 120 % | covers the rest of the line and waits one grading step |
+| 3 | beyond the end of the next line | far backup, waits two steps |
+| reverse | a part of zone 1, looking back | backup for the busbar behind the relay |
+
+These rules are in the Alstom guide named below, section 11.6. "Fill from the line" uses 80 and 120 %. The times are yours to choose: the program never
+fills them in.
+
+**Which side is the fault on?** Right at the relay the voltage is zero and so is Z, for a fault in front and for one behind. The relay remembers
+the voltage from before the fault. If the current lags it by about the line angle, the fault is in front.
+
+For earth faults that is not enough. We tried it on 4000 random networks: in about one of six earth faults behind the relay, a loop of the
+*healthy* phases looked like a fault in front, because the residual current also flows through its formula. The negative sequence settles it. Only
+the fault makes negative sequence, so it flows from the fault through the relay and out into the network on the other side:
+
+    fault in front    V2 = -Z2 (network behind the relay) I2
+    fault behind      V2 = +Z2 (everything in front) I2
+
+Both signs must agree. With this rule none of the 4000 was wrong.
+
+**Infeed.** A second source between the relay and the fault adds current that the relay does not see. The voltage rises, the measured current
+does not, and the fault looks farther away:
+
+    Z = Z_line1 + Z_to_fault (1 + I_other / I_relay)
+
+So zone 2 and zone 3 see less far when the other source is strong. Look at the R-X diagram with that source on and off.
+
+What a distance relay fixes: the two parallel feeders above. The relay at the far end of the healthy line sees the fault behind it and stays.
+
+Left out, and said in every result: phase selection, load, errors of transformers and line data, power swings, and the coupling between
+parallel lines on the same towers, which can change an earth loop by a lot.
+
+| Check | Reference |
+| --- | --- |
+| impedance at 0.5, 30, 80 and 99 % of a line, four fault types | x % of the line impedance, in all digits |
+| two sources and a fault on the second line | the infeed formula by hand |
+| 79, 81, 119, 121 % with zones of 80 and 120 % | the right zone |
+| faults in front and behind, 300 random networks in the tests | never the wrong direction |
+| three lines in a row | zone 1 of the near relay, then zone 2 or 3 of the one behind it |
+
+Source: Alstom Grid, *Network Protection and Automation Guide* (May 2011), section 11.6 (printed pages 11-4 and 11-5), section 11.9
+(page 11-17), and section 9.17.3 (page 9-18) for the direction by negative sequence.
+
 # Part 2: arc flash
 
 ## The idea

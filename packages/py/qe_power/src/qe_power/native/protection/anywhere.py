@@ -86,7 +86,7 @@ class FaultPlace:
         if fault["position_percent"] is not None:
             self._check_in_use()
             self.moved, self.terminal = _split(self.model, fault), PLACE
-        self.solved, self.notes, self.feeding = {}, [], None
+        self.solved, self.voltages, self.notes, self.feeding = {}, {}, [], None
 
     def _check_in_use(self):
         """Half of a divided line would touch active terminals only, and take part although the whole line does not."""
@@ -122,10 +122,15 @@ class FaultPlace:
     def at(self, opened=frozenset()):
         """(fault current in kA, {(element, side): (I0, I1, I2) in kA}, is the place still under voltage)."""
         if opened not in self.solved:
-            self.solved[opened] = self._solve(self._opened(opened))
+            self.solved[opened] = self._solve(self._opened(opened), opened)
         return self.solved[opened]
 
-    def _solve(self, model):
+    def voltage_at(self, element, side, opened=frozenset()):
+        """((V0, V1, V2) during the fault, V1 before it) in kV to earth at the busbar of a relay. None when the place is dead."""
+        self.at(opened)
+        return self.voltages.get(opened, {}).get(self.row(element, side)[1][side]["terminal"])
+
+    def _solve(self, model, opened):
         shot, notes = prepared(model, self.grid_ids)
         self.notes = self.notes or notes
         if self.terminal not in shot.terminal_to_node:
@@ -160,6 +165,13 @@ class FaultPlace:
             raise StudyError(f"{self.fault['name']}: the impedances add up to zero, so the current has no limit")
         nothing = np.zeros(len(before), dtype=complex)
         changes = [nothing if columns[0] is None else -columns[0] * i0, lifted - columns[1] * i1, -columns[2] * i2]
+        if earth and zero is None:
+            # Nothing flows to earth, so the fault moves the voltage of the whole network instead: Va = 0, or Vb = Vc = 0.
+            v1, v2 = before[node] + changes[1][node], changes[2][node]
+            changes[0] = net.floating(node, -(v1 + v2) if kind == "phase_to_earth" else v1)
+        phase_kv = shot.nominal_kv / math.sqrt(3)
+        self.voltages[opened] = {t: (np.array([changes[0][k], before[k] + changes[1][k], changes[2][k]]) * phase_kv[k], before[k] * phase_kv[k])
+                                 for t, k in shot.terminal_to_node.items() if net.island_of.get(k) == net.island_of[node]}
         ka = shot.base_mva / math.sqrt(3) / shot.nominal_kv
         total = float(max(abs(PHASES @ np.array([i0, i1, i2]))) * ka[node])
         return total, self._through(net, changes, node, before, ka), True

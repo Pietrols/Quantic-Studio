@@ -3,7 +3,8 @@
     time = 0, every breaker closed
     repeat
         solve the network for the fault with the breakers that are open now
-        each relay adds  dt / t(I)  to its share, phase and earth element apart; below its setting the share falls to 0
+        each element of a relay adds  dt / t  to its share: t(I) of its curve, or the time of a distance zone that sees the fault.
+            below its setting, or outside of the zone, the share falls to 0
         next event = the first relay whose share reaches 1, or the first breaker that has finished opening
     until nothing flows into the fault, or no relay acts
 
@@ -12,6 +13,7 @@ A relay belongs to order 1 when it trips in this run, to order 2 when it trips a
 
 from .anywhere import TINY, FaultPlace, active_rows, amperes
 from .curves import operating_time
+from .distance import loops, started
 
 LONGEST = 1000.0  # seconds; a relay that needs longer does not protect anything
 ORDERS = 3
@@ -20,15 +22,37 @@ JOINING = {"lines": ("from", "to"), "series_reactors": ("from", "to"), "switches
 
 
 def _stages(device):
-    return [("phase", device)] + ([("earth", device["earth"])] if device.get("earth") else [])
+    zones = device["distance"]["zones"] if device.get("distance") else []
+    return ["phase"] * (device["curve"] is not None) + ["earth"] * bool(device.get("earth")) + [f"zone_{n}" for n in range(1, len(zones) + 1)]
+
+
+def measure(place, device, opened=frozenset()):
+    """The loops of a distance relay with these breakers open; nothing without current or voltage."""
+    end = device["element_id"], device["side"]
+    current, voltage = place.at(opened)[1].get(end), place.voltage_at(*end, opened)
+    return {} if current is None or voltage is None else loops(current, *voltage, device["distance"])
+
+
+def times(place, device, opened):
+    """{element: seconds it needs from here, or None when it does not see the fault}."""
+    end, found = (device["element_id"], device["side"]), {}
+    phase, earth = amperes(place.at(opened)[1][end]) if end in place.at(opened)[1] else (0.0, 0.0)
+    if device["curve"] is not None:
+        found["phase"] = operating_time(device, phase)
+    if device.get("earth"):
+        found["earth"] = operating_time(device["earth"], earth)
+    if device.get("distance"):
+        seen = started(device["distance"], measure(place, device, opened))
+        found |= {f"zone_{n + 1}": zone["time_s"] if n in seen else None for n, zone in enumerate(device["distance"]["zones"])}
+    return found
 
 
 def run(place, devices, failed=frozenset()):
     """({device id: (stage, relay time, opening time)}, clearing time or None). failed: relays that do nothing."""
-    share = {(d["id"], stage): 0.0 for d in devices for stage, _ in _stages(d)}
+    share = {(d["id"], stage): 0.0 for d in devices for stage in _stages(d)}
     trips, opening, opened, now, cleared = {}, {}, frozenset(), 0.0, None
     while True:
-        total, through, _ = place.at(opened)
+        total = place.at(opened)[0]
         flows = total > TINY
         if not flows and cleared is None:
             cleared = now
@@ -36,9 +60,7 @@ def run(place, devices, failed=frozenset()):
         for d in devices if flows else ():
             if d["id"] in trips or d["id"] in failed:
                 continue
-            phase, earth = amperes(through[d["element_id"], d["side"]]) if (d["element_id"], d["side"]) in through else (0.0, 0.0)
-            for stage, setting in _stages(d):
-                seconds = operating_time(setting, phase if stage == "phase" else earth)
+            for stage, seconds in times(place, d, opened).items():
                 if seconds is None:
                     share[d["id"], stage] = 0.0
                 else:
@@ -129,7 +151,7 @@ def operate(model, command, fault, grid_ids):
     """Everything the study says about one fault."""
     place, devices = FaultPlace(model, command, fault, grid_ids), command["devices"]
     total, through, _ = place.at()
-    found = {"fault": fault, "ka": total, "notes": place.notes, "through": through, "orders": [], "cleared": None, "margins": [], "alone": [], "bare": [], "live": False}
+    found = {"fault": fault, "ka": total, "notes": place.notes, "through": through, "place": place, "orders": [], "cleared": None, "margins": [], "alone": [], "bare": [], "live": False}
     if total <= TINY:
         return found | {"verdict": "no_current", "nearest": set()}
     must, bare = nearest(place, devices)
