@@ -77,6 +77,9 @@ class Inertia(Part):
     def begin_voltages(self):
         return [("shaft", "ground", self.p["initial_speed"], "initial_speed")]
 
+    def current(self, now):
+        return self.p["inertia"] * now.rate("shaft", "ground")
+
 
 @register
 class Friction(Part):
@@ -87,6 +90,9 @@ class Friction(Part):
 
     def stamp(self, m):
         m.conductance("shaft", "ground", self.p["coefficient"])
+
+    def current(self, now):
+        return self.p["coefficient"] * now.v("shaft")
 
 
 @register
@@ -116,6 +122,9 @@ class LoadTorque(Part):
 
     def phasor(self):
         return 0.0
+
+    def current(self, now):
+        return now.source(self)
 
 
 @register
@@ -161,6 +170,9 @@ class Gearbox(Part):
         m.row("t", "fast", 1.0)
         m.row("t", "slow", -n)
 
+    def current(self, now):
+        return now.x("t")
+
 
 @register
 class ElasticShaft(Part):
@@ -178,6 +190,9 @@ class ElasticShaft(Part):
 
     def begin(self):
         return {"t": self.p["stiffness"] * self.p["initial_twist"]}
+
+    def current(self, now):
+        return now.x("t") + self.p["damping"] * now.v("one", "two")
 
 
 # ---- machines ---------------------------------------------------------------------------------------------------------------------------

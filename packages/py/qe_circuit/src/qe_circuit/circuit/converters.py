@@ -220,8 +220,8 @@ def rectifier(phases, controlled):
         order = {("a", 1): 1, ("b", 0): 1, ("b", 1): 2, ("a", 0): 2} if phases == 1 else {("a", 1): 1, ("c", 0): 2, ("b", 1): 3, ("a", 0): 4, ("c", 1): 5, ("b", 0): 6}
         plus, minus = ["plus"], ["minus"]
         if controlled:
-            # The voltage between a and b is zero 60 degrees before the natural start of thyristor 1.
-            s.add("fire", "firing_pulses", frequency="f", angle="angle" if phases == 1 else "angle + pi / 3", pulses=2 if phases == 1 else 6, phase="phase")
+            # The voltage between a and b is zero 60 degrees before the natural start of thyristor 1. The firing angle counts from that start.
+            s.add("fire", "firing_pulses", frequency="f", angle="angle", pulses=2 if phases == 1 else 6, phase="phase" if phases == 1 else "phase - pi / 3")
             gates = {}
         for n in names:
             ends = [f"{n}.t"]

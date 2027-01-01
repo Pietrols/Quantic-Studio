@@ -13,7 +13,8 @@ from qe_cli.main import main
 from qe_core.simulation import fingerprint
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(ROOT / "tests" / "benchmarks")]
+sys.path[:0] = [str(Path(__file__).parent), str(ROOT / "tests" / "benchmarks")]
+from private_examples import near, private  # noqa: E402
 from private_fixtures import load_private_fixture  # noqa: E402
 
 EXAMPLE, NAME = ROOT / "examples/control_servo", "servo-position-loop"
@@ -93,6 +94,7 @@ def test_a_run_that_breaks_off_has_a_record_that_says_so(tmp_path):
     assert "ENDED BEFORE ITS STOP TIME" in (tmp_path / "out/report.md").read_text(encoding="utf-8")
 
 
+@private
 def test_the_printed_example_through_the_whole_slice(tmp_path):
     """Ogata, Modern Control Engineering, Example 5-2: pass or fail only (AGENTS.md rule 6)."""
     book = load_private_fixture("circuits-control.json")["ogata-5-2"]
@@ -105,5 +107,5 @@ def test_the_printed_example_through_the_whole_slice(tmp_path):
     assert main(["circuit", "run", str(tmp_path), "--goal", "position=1", "--out", str(tmp_path / "out")]) == 0
     text = (tmp_path / "out/report.md").read_text(encoding="utf-8")
     overshoot, peak = (float(re.search(rf"\| {name} \|.*\| ([\d.e-]+) [%s]+ \|", text)[1]) for name in ("Overshoot", "Peak after"))
-    wrong = [name for name, found in (("overshoot", overshoot / 100), ("peak_time", peak)) if abs(found - book[name]) > book["half"][name]]
-    assert not wrong, f"differ from the print: {wrong}"
+    for name, found in (("overshoot", overshoot / 100), ("peak_time", peak)):
+        near(name, found, book[name], book["half"][name])

@@ -29,6 +29,7 @@ from .system import Now, System, short
 from .transient import Transient
 
 UNITS = {"v": "V", "i": "A", "power": "W"}
+SHAFT = {"v": "rad/s", "i": "N*m", "power": "W"}         # of parts whose first terminal is a shaft
 LIMIT = 200_000          # most points of a sweep, a frequency list or a tolerance study
 
 
@@ -71,6 +72,7 @@ class Probe:
         self.node, self.part = None, None
         if port == "node":
             self.node, self.source = system.node[path], f"{path}.v"
+            self.unit = SHAFT["v"] if path in system.turning else "V"
             return
         self.part = next((p for p in system.parts if p.path == path), None)
         if self.part is None:
@@ -80,9 +82,11 @@ class Probe:
         if port in getattr(self.part, "shows", ()) and hasattr(self.part, "reads"):
             self.shown, self.unit = self.part.reads, self.part.shows[port]
         elif port in self.part.terminals:
-            self.node, self.unit = system.index[path][port], "V"
+            self.node, self.unit = system.index[path][port], (SHAFT if self.part.terminals[port] == "rotational" else UNITS)["v"]
         elif port not in UNITS:
             raise CircuitError("MISSING_LINK", f"{short(path)} has no reading {port!r}; it has v, i, power and its terminals {', '.join(self.part.terminals)}", path, port, "record")
+        elif next(iter(self.part.terminals.values()), "") == "rotational":
+            self.unit = SHAFT[port]
 
     def __call__(self, now):
         if self.level is not None:
@@ -160,7 +164,7 @@ class Bench:
         plain = not rows
         for name, k in s.node.items() if plain else ():
             if k < s.size:
-                rows.append(Probe(s, name, "node", f"v({short(name)})"))
+                rows.append(Probe(s, name, "node", s.name(k)))
         known = {p.source for p in rows}
         for part in s.parts:
             if plain and part.type in ("voltage_source", "signal_generator", "current_sensor"):
@@ -520,6 +524,9 @@ def transient(model, folder, *, temperature=27.0, start="auto", progress=None, n
             notes.append({"code": "RUN_STOPPED", "message": f"The run stopped at t = {run.t:.9g} s of {run.stop:.9g} s", "severity": "warning", "element_ref": None})
         if "because" in (getattr(run, "how", None) or ""):
             notes.append({"code": "GIVEN_START", "message": "The switches never come to rest, so the run began from the initial values of the parts, 0 where none is given", "severity": "info", "element_ref": None})
+        elif getattr(run, "unsettled", None):
+            names = ", ".join(sorted({short(k).rpartition(".")[0] for k in run.unsettled})[:8])
+            notes.append({"code": "STATE_WITHOUT_REST", "message": f"The run began at rest, but these signals have no rest of their own and began from their initial value: {names}", "severity": "info", "element_ref": None})
         working = b.explain(last["z"], last["rate"], last["t"], f"t = {show(last['t'], 9)} s", False)
         if b.system.logic:
             from qe_circuit.digital import study as digital

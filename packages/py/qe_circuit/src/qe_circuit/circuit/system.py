@@ -198,6 +198,10 @@ class System:
             if part.type == "ground":
                 grounded.add(at[(part.path, "t")])                                   # also one that is joined to nothing
         self.at = at
+        self.holders = [p for p in self.parts if p.source_of]
+        self.metal = [(p, None, a, b) for p in self.parts for a, b in p.wires]
+        # A node of a shaft carries a speed and passes torques, where a node of wires carries a voltage and passes currents.
+        self.turning = {at[(p.path, t)] for p in self.parts for t, kind in p.terminals.items() if kind == "rotational"}
         if not grounded and any(kind == "electrical" for p in self.parts for kind in p.terminals.values()):
             raise CircuitError("NO_GROUND", "The circuit has no ground. Voltages are differences, so one node must be named 0 V: add a ground.", ir["model_id"], "elements", "model")
         nodes = [n for n in dict.fromkeys(at[(p.path, t)] for p in self.parts for t in p.terminals) if n not in grounded]
@@ -264,7 +268,7 @@ class System:
 
     def name(self, k):
         kind, name = self.unknowns[k]
-        return f"{kind}({name.partition('/')[2] or name})"
+        return f"{'w' if k < self.voltages and name in self.turning else kind}({name.partition('/')[2] or name})"
 
     # ---- modes of switches -----------------------------------------------------------------------------------------------------------
 
@@ -295,32 +299,26 @@ class System:
         self.G, self.offset = self._by_mode[mode]
         self.mode = mode
 
-    def ring(self, mode):
-        """(source, [(closed part, along)]) when these modes join both ends of a voltage source; there is no limit to the current then.
+    def ring(self, mode, source, passes):
+        """[(part, along)] of a way from the plus to the minus end of a source, or () without one. There is no limit to the current then.
 
-        `along` tells whether a current from the plus end of the source through the ring passes the part from p to n.
+        The way uses wires and the closed parts for which passes(part, mode, along) holds. `along` tells whether the current of the source
+        would pass the part from p to n.
         """
-        closed = [(p, a, b) for p, m in zip(self.switching, mode, strict=True) for a, b in p.joins(m)]
+        closed = [(p, m, a, b) for p, m in zip(self.switching, mode, strict=True) for a, b in p.joins(m)]
         if not closed:
-            return None
-        root = {}
-
-        def find(a):
-            while root.setdefault(a, a) != a:
-                a = root[a]
-            return a
+            return ()
         chain = {}
-        for part, a, b in [*closed, *((p, "p", "n") for p in self.parts if p.type in ("ammeter", "power_meter") and p.fixes)]:
+        for part, m, a, b in [*closed, *self.metal]:
             a, b = self.index[part.path][a], self.index[part.path][b]
-            root[find(a)] = find(b)
-            chain.setdefault(a, []).append((b, (part, True)))
-            chain.setdefault(b, []).append((a, (part, False)))
-        for part in self.parts:
-            if part.type in ("voltage_source", "controlled_voltage") or (part.type == "signal_generator" and part.fixes):
-                a, b = self.index[part.path]["p"], self.index[part.path]["n"]
-                if a != b and find(a) == find(b):
-                    return part, _path(chain, a, b)
-        return None
+            for start, end, along in ((a, b, True), (b, a, False)):
+                if m is None or passes(part, m, along):
+                    chain.setdefault(start, []).append((end, (part, along)))
+        for p, n in source.source_of:
+            way = _path(chain, self.index[source.path][p], self.index[source.path][n])
+            if way:
+                return way
+        return ()
 
     # ---- values ------------------------------------------------------------------------------------------------------------------
 

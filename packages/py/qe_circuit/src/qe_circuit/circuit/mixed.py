@@ -12,7 +12,8 @@ import numpy as np
 from qe_circuit.engine import EVENT_LIMIT, enough_steps
 from qe_circuit.errors import CircuitError
 
-from .solve import NotFound, newton, operating_point
+from .parts import Controlled
+from .solve import Factor, NotFound, newton, operating_point, truly_singular
 from .system import short
 from .transient import Transient
 
@@ -50,6 +51,7 @@ class Mixed(Transient):
         self.took = [(p, s.index[p.path]["p"], s.index[p.path]["n"]) if p.modes else (p, s.index[p.path]["in"], s.size) for p in s.takers]
         self.volts = np.array([bool(getattr(p, "by_voltage", False)) for p in s.switching], dtype=bool)
         self.digital = 0
+        self.wired = np.array([k for k in range(s.voltages) if s.unknowns[k][1] not in s.turning], dtype=int)         # voltages, without the speeds of shafts
         if e:
             if not self.fixed:
                 self.h_max = min(self.h_max, e.longest_step)
@@ -98,39 +100,105 @@ class Mixed(Transient):
     # ---- agreement at one instant ------------------------------------------------------------------------------------------------
 
     def begin(self):
+        self.unsettled = []             # names of the states of signals that have no rest and keep their initial value
         if self.given_start:
             z, used = self._given()
             self.how = "from given values"
             return z, used
-        s, first = self.system, (self.signals.state if self.signals else None, self.system.mode)
-        try:
-            return self._rest()
-        except CircuitError as exc:
-            if not self.may_begin_given or exc.code != "NO_REST":
-                raise
-        # A converter with its modulator never rests. All starts again as if nothing had been tried.
-        if self.signals:
-            self.signals.state, self.signals.slopes = first[0], None
-        if self.logic:
-            self.logic.restart()
-        self.on = [False] * len(self.gates)
-        for part in s.switching:
-            part.gate_on = False
-        s.set_mode(first[1])
-        z, used = self._given()
+        first = self.signals.state if self.signals else None, self.system.mode
+        ways = (self._balance, self._at_initial) if self.signals and self.signals.n else (self._at_initial,)
+        for way in ways:
+            try:
+                return self._rest(way)
+            except CircuitError as exc:
+                if way == self._at_initial and not (self.may_begin_given and exc.code == "NO_REST"):
+                    raise
+            # All starts again as if nothing had been tried.
+            if self.signals:
+                self.signals.state, self.signals.slopes = first[0], None
+            if self.logic:
+                self.logic.restart()
+            self.on = [False] * len(self.gates)
+            for part in self.system.switching:
+                part.gate_on = False
+            self.system.set_mode(first[1])
+            self.unsettled = []
+        z, used = self._given()         # a converter with its modulator never rests
+        self.still = False
         self.how = "from given values, because the circuit has no point of rest"
         return z, used
 
-    def _rest(self):
+    def _rest(self, way):
         s = self.system
         s.check_structure()
         z = used = None
-        for turn in range(TURNS):
-            z, used, self.how = operating_point(s, t=self.start, after=False, z=z, used=used, given=self._held(lambda p: p.resting()))
+        waiting = set()
+        for turn in range(TURNS if way == self._at_initial else 40):
+            z, used, self.how = way(z, used, waiting)
             if not self._agree(z, frozenset(), turn, ()):
                 self._check_short(z)
+                self.unsettled = [s.unknowns[k][1] for k in sorted(waiting)]
+                self.still = not waiting
                 return z, used
         raise CircuitError("NO_REST", "The circuit has no point of rest: its switches or controllers change for ever. Begin from given values instead (start 'given').", "solver", "start", "solver")
+
+    def _at_initial(self, z, used, waiting):
+        """Rest of the circuit while all states of signals keep their initial values."""
+        waiting |= set(self.signals.x_rows.tolist()) if self.signals else set()
+        return operating_point(self.system, t=self.start, after=False, z=z, used=used, given=self._held(lambda p: p.resting()))
+
+    def _balance(self, z, used, waiting):
+        """Rest of circuit and signals together: no state changes, so the input of an integrator is zero.
+
+        Some states have no such place: a meter that adds up for ever, or an integrator in no loop. Nothing in the equations determines them,
+        which shows as a direction in which all equations stay as they are. The state that moves most along it keeps its initial value
+        (`waiting`), until the rest has one answer.
+        """
+        s = self.system
+        if z is None:
+            z, used, _ = operating_point(s, t=self.start, after=False, given=self._held(lambda p: p.resting()))
+        s.time = self.start
+        constant, parts = s.driven(self.start, False), self._resting_parts()
+        initial = dict(zip(self.signals.x_rows.tolist(), self.signals.engine.initial(self.start).x.tolist(), strict=True))
+        while True:
+            given = parts | {k: initial[k] for k in waiting}
+            self._find_waiting(z, used, given, waiting, initial)
+            given |= {k: initial[k] for k in waiting}
+            try:
+                z, used, *_ = newton(s, z, s.G, constant, used=used, turns=60, given=given)
+            except NotFound:
+                raise CircuitError("NO_REST", "Circuit and controllers have no common point of rest", "solver", "start", "solver") from None
+            before = len(waiting)
+            self._find_waiting(z, used, given, waiting, initial)
+            if len(waiting) == before:
+                return z, used, "at the common rest of circuit and signals"
+
+    def _resting_parts(self):
+        s = self.system
+        return {s.index[p.path][k]: v for p in s.parts for k, v in p.resting().items()}
+
+    def _find_waiting(self, z, used, given, waiting, initial):
+        s, n = self.system, self.system.size
+        a = (s.G + s.load(z, used)[2])[:n, :n]
+        rows = sorted(given)
+        a[rows] = 0.0
+        a[rows, rows] = 1.0
+
+        def undetermined():
+            try:
+                return Factor(a).weak and truly_singular(a)
+            except np.linalg.LinAlgError:
+                return True
+        while undetermined():
+            scale = np.abs(a).max(axis=1, keepdims=True)
+            along = np.abs(np.linalg.svd(a / np.where(scale > 0, scale, 1.0))[2][-1])
+            free = [k for k in initial if k not in waiting]
+            k = max(free, key=lambda k: along[k], default=None)
+            if k is None or along[k] < 1e-6:
+                raise s.explain_singular(a)           # the circuit itself is at fault
+            waiting.add(k)
+            a[k] = 0.0
+            a[k, k] = 1.0
 
     def _tolerances(self, z):
         v = np.abs(z[: self.system.voltages]).max(initial=0.0)
@@ -195,44 +263,46 @@ class Mixed(Transient):
             changed = True
         return changed
 
-    def _against(self, modes, z):
-        """(source, members, indices of diodes that the source drives backwards, resistance) of a ring around a source, or None."""
+    def _driven(self, source, z):
+        """(voltage of a source, test whether a closed part carries the current that this voltage would drive through it)."""
         s = self.system
-        ring = s.ring(modes)
-        if ring is None:
-            return None
-        source, members = ring
-        emf = z[s.index[source.path]["p"]] - z[s.index[source.path]["n"]]
-        back, resistance = [], 0.0
-        for part, along in members:
-            if not part.modes:
-                continue
-            k = s.switching.index(part)
-            way = part.carries(modes[k])
-            resistance += part.drop(modes[k])[1]
-            if way and (along == (way > 0)) != (emf > 0):
-                back.append(k)
-        return source, members, back, resistance
+        p, n = source.source_of[0]
+        emf = z[s.index[source.path][p]] - z[s.index[source.path][n]]
+
+        def carries(part, mode, along):
+            way = part.carries(mode)
+            return not way or (along == (way > 0)) == (emf > 0)
+        return emf, carries
 
     def _without_short(self, want, turn, z):
         """For a moment a diode may still conduct while a switch closes. With resistances the equations have an answer, and the diode ends in the next
         turn; without any they have none, so the diode that the source drives backwards blocks at once."""
-        while (ring := self._against(want, z)) is not None:
-            source, members, back, resistance = ring
-            if resistance > 0:
-                break
-            if not back:
-                self._shorted(source, members)
-            want = [0 if k in back else m for k, m in enumerate(want)]
+        s = self.system
+        want = list(want)
+
+        def bare(part, mode, along):
+            return part.drop(mode)[1] == 0
+        for source in s.holders:
+            _, carries = self._driven(source, z)
+            while way := s.ring(want, source, bare):
+                if real := s.ring(want, source, lambda *a, f=carries: bare(*a) and f(*a)):
+                    self._shorted(source, real)
+                for part, along in way:
+                    if part.modes:
+                        k = s.switching.index(part)
+                        if not carries(part, want[k], along):
+                            want[k] = 0
         return tuple(want)
 
     def _check_short(self, z):
-        ring = self._against(self.system.mode, z)
-        if ring and not ring[2] and abs(z[self.system.index[ring[0].path]["p"]] - z[self.system.index[ring[0].path]["n"]]) > 1e3 * self._tolerances(z)[0]:
-            self._shorted(*ring[:2])
+        """Every source is looked at, and only ways that carry its current count: a harmless ring must not hide a short beside it."""
+        for source in self.system.holders:
+            emf, carries = self._driven(source, z)
+            if abs(emf) > 1e3 * self._tolerances(z)[0] and (way := self.system.ring(self.system.mode, source, carries)):
+                self._shorted(source, way)
 
     def _shorted(self, source, members):
-        names = ", ".join(sorted({short(p.path) for p, _ in members}))
+        names = ", ".join(sorted({short(p.path) for p, _ in members if p.modes}))
         raise CircuitError("SHORTED_SOURCE", f"At t = {self.system.time:.9g} s {names} are closed together and short the source {short(source.path)}. Leave a pause between switching one off "
                            "and the other on, or put an inductance or resistance into the path.", source.path, "terminals")
 
@@ -254,6 +324,7 @@ class Mixed(Transient):
             self.logic.run(int(np.ceil(t / PS - 1e-3)))
             self.digital = self.logic.moves - seen
         before, v0, i0 = s.mode, z[self.p] - z[self.n], z[self.i]
+        level = np.abs(z[self.wired]).max(initial=0.0) if t > self.start else 0.0
         forced, self.crossed = getattr(self, "crossed", ()), ()
         if self.signals:
             self.engine.reading = z[self.signals.y_rows].tolist()
@@ -278,7 +349,7 @@ class Mixed(Transient):
             self._no_agreement(t)
         if s.switching:
             self._check_short(z)
-        self._interrupted(t, z, i0)
+        self._interrupted(t, z, i0, level)
         if self.signals:
             y = self.signals.look(z)
             self.signals.state = self.engine.store(self.signals.state, due, y)
@@ -300,14 +371,25 @@ class Mixed(Transient):
         z, used, *_ = newton(s, z, s.G + s.C / h, constant, charge=1 / h, used=used, turns=80)
         return z, used
 
-    def _interrupted(self, t, z, i0):
-        """A coil whose current finds only the leakage of open switches would make an endless voltage."""
+    def _interrupted(self, t, z, i0, level):
+        """A coil whose current finds only the leakage of open switches would make an endless voltage.
+
+        The leakage alone says nothing: a part that blocks 2 kV leaks too, with and without a coil. So the voltage counts: it must be far
+        above all that the circuit had before (`level`) and that its sources and capacitors can give together.
+        """
         s = self.system
         flowed = max(np.abs(i0).max(initial=0.0), self.peak[self.i].max(initial=0.0) if len(self.i) else 0.0)
-        for k, (part, mode) in enumerate(zip(s.switching, s.mode, strict=True)):
-            if mode == 0 and abs(z[self.i[k]]) > 1e-3 * flowed and abs(z[self.i[k]]) > 1e-6:
+        leaks = [k for k, mode in enumerate(s.mode) if mode == 0 and abs(z[self.i[k]]) > 1e-3 * flowed and abs(z[self.i[k]]) > 1e-6]
+        if not leaks:
+            return
+        holds = [(part, a, b) for part in s.parts for a, b in (*(part.source_of if not isinstance(part, Controlled) else ()), *((a, b) for a, b, *_ in part.begin_voltages()))]
+        given = sum(abs(z[s.index[part.path][a]] - z[s.index[part.path][b]]) for part, a, b in holds if part.terminals[a] == "electrical")
+        given += sum(abs(part.shape_.value(t, True)) for row, _, part in s.sources if row >= s.voltages)          # sources behind a resistance of their own
+        for k in leaks:
+            part = s.switching[k]
+            if abs(z[self.p[k]] - z[self.n[k]]) > 1e3 * max(level, given):
                 raise CircuitError("INTERRUPTED_CURRENT", f"At t = {t:.9g} s {short(part.path)} opens while a coil drives {abs(z[self.i[k]]):.3g} A through it, and the current has no other way. "
-                                   "Add a diode or a capacitor that takes it over.", part.path, "gate")
+                                   "Add a diode or a capacitor that takes it over.", part.path, "gate" if "gate" in part.inputs else "type")
 
     # ---- events inside a step ----------------------------------------------------------------------------------------------------------
 

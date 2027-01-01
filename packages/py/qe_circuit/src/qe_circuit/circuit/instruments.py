@@ -50,7 +50,7 @@ class SignalGenerator(Source):
     def check(self):
         super().check()
         self.drop = self.p["resistance"] if self.p["loading"] else 0.0
-        self.fixes = () if self.drop else (("p", "n"),)
+        self.fixes = self.source_of = () if self.drop else (("p", "n"),)
 
     noise = load_noise
 
@@ -79,7 +79,7 @@ class PowerMeter(Part):
 
     def check(self):
         self.drop = self.p["current_resistance"] if self.p["loading"] else 0.0
-        self.fixes = () if self.drop else (("p", "n"),)
+        self.fixes = self.wires = () if self.drop else (("p", "n"),)
         self.p = {**self.p, "capacitance": 0.0}
         load(self, ("vp", "vn"))
 

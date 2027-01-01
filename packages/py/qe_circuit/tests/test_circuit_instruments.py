@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pytest
 from circuit_models import circuit
+from qe_circuit.circuit import studies
 from qe_circuit.circuit.instruments import INSTRUMENTS
 from qe_circuit.circuit.netlist import read, write
 from qe_circuit.meters import corners, rises, window
@@ -228,3 +229,26 @@ def test_the_resistances_inside_instruments_make_noise_like_any_resistor():
     assert a["status"] == "complete" and a["values"]["curves"][0]["values"] == pytest.approx(b["values"]["curves"][0]["values"], rel=1e-9, abs=0)
     assert a["values"]["curves"][0]["values"][0] == pytest.approx(math.sqrt(4 * 1.380649e-23 * 300.15 * 150 * 1000 / 1150), rel=1e-9, abs=0)
     assert {s["part"].split()[0].rstrip(",:") for s in a["values"]["shares"]} >= {"S", "A", "O"}
+
+
+@pytest.mark.parametrize("loading", [True, False])
+def test_an_ideal_instrument_hides_no_shoot_through(loading, tmp_path):
+    """Ammeter and power meter without an inner resistance are wires for the short of a bridge, and an ideal generator is its source; with a resistance the current has a limit."""
+    from circuit_models import mixed
+    for source, meter in (("voltage_source", "ammeter"), ("voltage_source", "power_meter"), ("signal_generator", "ammeter")):
+        own = {"dc": 100} if source == "voltage_source" else {"dc": 100, "loading": loading, "resistance": 50.0}
+        ohm = {"current_resistance" if meter == "power_meter" else "resistance": 0.5}
+        m = mixed([("one", "constant", {"value": 1}), ("E", source, own), ("A", meter, {**ohm, "loading": loading}), ("S1", "ideal_switch", {}), ("S2", "ideal_switch", {}), ("g", "ground", {})],
+                  [("one", "S1.gate S2.gate")], ["E.p A.p" + (" A.vp" if meter == "power_meter" else ""), "A.n S1.p", "S1.n S2.p", "E.n S2.n g.t" + (" A.vn" if meter == "power_meter" else "")], stop_s=1e-3)
+        r = studies.transient(m, tmp_path / f"{source}-{meter}")
+        assert (r["status"] == "complete") == loading, (source, meter, r["diagnostics"])
+        assert loading or r["diagnostics"][-1]["code"] == "SHORTED_SOURCE"
+
+
+def test_a_diode_that_blocks_a_generator_only_leaks(tmp_path):
+    """2 kV behind 50 ohm at a diode that blocks: 2 microampere, at the start of a run too, and no coil anywhere."""
+    from circuit_models import mixed
+    m = mixed([("E", "signal_generator", {"dc": 2000}), ("D", "ideal_diode", {}), ("R", "resistor", {"resistance": 10}), ("g", "ground", {})], [], ["E.p D.n", "D.p R.p", "E.n R.n g.t"], "D.i", stop_s=1e-3)
+    for start in ("auto", "given"):
+        r = studies.transient(m, tmp_path / start, start=start)
+        assert r["status"] == "complete", r["diagnostics"]

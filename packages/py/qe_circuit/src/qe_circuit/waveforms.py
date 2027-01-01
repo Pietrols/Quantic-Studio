@@ -85,7 +85,7 @@ class WaveformReader:
         try:
             self.header = json.loads(Path(f"{base}.json").read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            raise WaveformError(f"The header cannot be read: {exc}") from exc
+            raise WaveformError(f"The header cannot be read: {getattr(exc, 'strerror', None) or 'it is no valid JSON'}") from exc
         faults = validate_waveform_header(self.header)
         if faults:
             raise WaveformError("; ".join(d.message for d in faults))
@@ -104,12 +104,20 @@ class WaveformReader:
     def chunk(self, index):
         info = self.header["chunks"][index]
         size = info["rows"] * self._width
-        with open(self.data_path, "rb") as source:
-            source.seek(int(self._starts[index]) * self._width)
-            data = source.read(size)
+        try:
+            with open(self.data_path, "rb") as source:
+                source.seek(int(self._starts[index]) * self._width)
+                data = source.read(size)
+        except OSError as exc:
+            raise WaveformError(f"The values cannot be read: {exc.strerror or type(exc).__name__}") from exc
         if len(data) != size or zlib.crc32(data) != info["crc32"]:
             raise WaveformError(f"Chunk {index} is damaged")
         return np.frombuffer(data, dtype="<f8").reshape(info["rows"], -1)
+
+    def check(self):
+        """Reads every chunk once. Raises WaveformError when one is missing or damaged."""
+        for index in range(len(self.header["chunks"])):
+            self.chunk(index)
 
     def read(self, start_s=-np.inf, stop_s=np.inf, columns=None, beyond=False):
         """Rows with start_s <= t <= stop_s as an array: time first, then the signals, or only the `columns` with these numbers.

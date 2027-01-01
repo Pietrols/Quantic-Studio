@@ -24,6 +24,7 @@ class Held:
 
     def __init__(self, system, held):
         self.base, self.linear, self.steep, self.voltages = system, system.linear, system.steep, system.voltages
+        self.turning = system.turning
         self.unknowns = [*system.unknowns, *(("i", part.path) for part, *_ in held)]
         self.size = len(self.unknowns)
         self.at = [*range(system.size), self.size]              # ground stays at the end
