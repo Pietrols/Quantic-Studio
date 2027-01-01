@@ -475,8 +475,9 @@ def write(model):
         elif kind in ("capacitor", "inductor"):
             card("C" if kind == "capacitor" else "L", f(p["capacitance" if kind == "capacitor" else "inductance"]), *([f"IC={f(p['initial'])}"] if not math.isnan(p["initial"]) else []))
         elif kind == "coupled_inductors":
-            card("L", f(p["inductance_1"]), terminals=("p1", "n1"), label=label + "_1")
-            card("L", f(p["inductance_2"]), terminals=("p2", "n2"), label=label + "_2")
+            for k in ("1", "2"):
+                first = p[f"initial_{k}"]
+                card("L", f(p[f"inductance_{k}"]), *([f"IC={f(first)}"] if not math.isnan(first) else []), terminals=(f"p{k}", f"n{k}"), label=f"{label}_{k}")
             a, b = (x.split()[0] for x in cards[-2:])
             cards.append(f"{_free('K' + label, taken)} {a} {b} {f(p['coupling'])}")
         elif kind == "ammeter":

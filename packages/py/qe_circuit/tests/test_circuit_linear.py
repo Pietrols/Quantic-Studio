@@ -288,3 +288,14 @@ def test_a_power_reading_in_the_frequency_study_is_not_dropped_silently():
     r = studies.ac(circuit(parts, nodes, "R.power R.v"), [1])
     assert r["status"] == "complete" and "R.power" in r["diagnostics"][0]["message"] and [c["label"] for c in r["values"]["curves"]] == ["R.v"]
     assert studies.ac(circuit(parts, nodes, "R.power"), [1])["diagnostics"][0]["code"] == "NO_READING"
+
+
+def test_a_power_reading_at_one_frequency_is_refused_in_sweep_and_tolerance():
+    """1 V of amplitude across 1 ohm gives 0.5 W on average, and the instant power has no part at that frequency. No number is right here."""
+    parts, nodes = [V(ac=1), ("R", "resistor", {"resistance": 1.0, "tolerance": 0.05}), G], ["V.p R.p", "V.n R.n g.t"]
+    m = circuit(parts, nodes, "R.power R.v")
+    want = [{"signal": "R.v", "study": "ac", "frequency": 50}, {"signal": "R.power", "study": "ac", "frequency": 50}]
+    for r in (studies.sweep(m, "R.resistance", [1, 2], want), studies.tolerance(m, want, runs=3)):
+        assert r["status"] == "failed" and [d["code"] for d in r["diagnostics"]] == ["NO_READING"]
+        assert "R.power" in r["diagnostics"][0]["message"] and r["diagnostics"][0]["element_ref"] == {"element_type": "elements", "element_id": "main/R", "field": "power"}
+    assert studies.sweep(m, "R.resistance", [1, 2], want[:1])["status"] == "complete"

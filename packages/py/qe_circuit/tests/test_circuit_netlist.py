@@ -388,3 +388,14 @@ def test_a_netlist_gives_every_part_and_node_a_name_of_its_own():
     back["record"] = [{"element": "V", "port": "i"}]
     now, then = (studies.operating_point(x)["values"]["points"][0]["value"] for x in (back, m))
     assert now == pytest.approx(then, rel=1e-6) and abs(then) > 1e-3
+
+
+@pytest.mark.parametrize("initial", [{"initial_1": 0.02, "initial_2": -0.01}, {"initial_2": -0.01}, {}])
+def test_the_first_currents_of_coupled_coils_go_there_and_back(initial):
+    """The energy in the coils at the start: L1 i1^2 / 2 + L2 i2^2 / 2 + M i1 i2. Without the currents nothing would discharge."""
+    fields = {"inductance_1": 1e-3, "inductance_2": 4e-3, "coupling": 0.5, **initial}
+    m = circuit([("K1", "coupled_inductors", fields), ("R1", "resistor", {"resistance": 1}), ("R2", "resistor", {"resistance": 1}), ("g", "ground", {})],
+                ["K1.p1 R1.p", "K1.p2 R2.p", "K1.n1 K1.n2 R1.n R2.n g.t"], "R1.i R2.i", stop_s=1e-3, max_step_s=1e-5)
+    text, notes = write(m)
+    back = next(e for e in read(text).model["systems"][0]["elements"] if e["type"] == "coupled_inductors")
+    assert notes == [] and back["parameters"] == fields

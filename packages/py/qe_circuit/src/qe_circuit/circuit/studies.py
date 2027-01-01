@@ -545,6 +545,9 @@ def reading(b, want, trace=None, title=""):
             trace += [*b.explain(z, title=label, after=False), {**b.balance(z, used, 0.0), "title": label}, {"title": label, "equation": f"reading = {want['signal']}", "substituted": "at rest", "result": show(value)}]
         return value
     if study == "ac":
+        if b.probes[k].unit == "W":                # as in ac(): a product of two amplitudes is neither the mean power nor its amplitude
+            path, _, port = b.probes[k].source.rpartition(".")
+            raise CircuitError("NO_READING", f"{want['signal']}: power is a product and has no single amplitude at one frequency. Read v and i instead", path, port)
         z, used, _ = b.rest()
         now, _ = _solve_small(b, *b.small(z, used), 2 * math.pi * want["frequency"], _drive(b.system))
         value = complex(b.probes[k](now))
