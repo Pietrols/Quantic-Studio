@@ -6,6 +6,7 @@ const stubs = <path d="M0-22V-14M0 14V22" />;
 export const SYMBOLS: Record<string, ReactNode> = {
   terminals: <path d="M-20 0H20" strokeWidth="4" />,
   relay: <><circle r="13" /><path d="M-5-6V6M0-5L6 0L0 5" /></>,
+  zone: <><rect x="-12" y="-12" width="24" height="24" /><path d="M0-6L6 6H-6Z" /></>,
   fault: <path d="M4-18L-7 2H4L-4 18" />,
   lines: <path d="M0-22V22M-5-3L5 3M-5 1L5 7" />,
   transformers_2w: <><circle cy="-6" r="10" /><circle cy="7" r="10" /><path d="M0-22V-16M0 17V22" /></>,

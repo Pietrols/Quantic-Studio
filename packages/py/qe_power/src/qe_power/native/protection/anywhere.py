@@ -22,6 +22,7 @@ from qe_power.native.study import StudyError, prepared
 
 TINY = 1e-9  # kA; below it nothing flows
 CLOSED_SWITCH = 1e-7  # per unit of the network base: a switch with a relay needs an impedance, or its current has no value
+WINDING = "~winding"  # the side of a transformer behind a fault at its terminals
 PLACE, NEAR, FAR = "~fault", "~from", "~to"
 PER_LENGTH = ("r_pu", "x_pu", "b_pu", "r0_pu", "x0_pu", "b0_pu")
 
@@ -40,6 +41,20 @@ def with_relay_switches(model, devices):
         ohm = CLOSED_SWITCH * level[a] ** 2 / model["base_mva"]
         model["series_reactors"].append({"id": row["id"], "name": row["name"], "from": row["from"], "to": row["to"], "r_ohm": 0.0, "x_ohm": ohm})
     return model
+
+
+def _tap(model, fault):
+    """A fault between the busbar and a winding: a piece without impedance carries the relay and ends at the fault."""
+    kind, row = next((kind, row) for kind in ("transformers_2w", "transformers_3w") for row in model[kind] if row["id"] == fault["element_id"])
+    if row.get("out_of_service"):
+        raise StudyError(f"{fault['name']}: {row['id']} is out of service")
+    side = fault["side"]
+    busbar = next(t for t in model["terminals"] if t["id"] == row[side]["terminal"])
+    model["terminals"].append(busbar | {"id": PLACE, "name": fault["name"]})
+    model["series_reactors"].append({"id": row["id"] + NEAR, "name": row["name"], "from": row[side], "to": {"terminal": PLACE}, "r_ohm": 0.0,
+                                     "x_ohm": CLOSED_SWITCH * busbar["nominal_kv"] ** 2 / model["base_mva"]})
+    row[side] = row[side] | {"terminal": PLACE}
+    return {(row["id"], side): (row["id"] + NEAR, "from")}
 
 
 def active_rows(model, grid_ids):
@@ -82,14 +97,18 @@ class FaultPlace:
         self.model = copy.deepcopy(model)
         for motor in self.model["asynchronous_machines"]:
             motor["out_of_service"] = True
-        self.moved, self.terminal = {}, fault["element_id"]
+        self.original, self.moved, self.terminal = model, {}, fault["element_id"]
         if fault["position_percent"] is not None:
             self._check_in_use()
             self.moved, self.terminal = _split(self.model, fault), PLACE
+        elif fault.get("side"):
+            self._check_in_use()
+            self.moved, self.terminal = _tap(self.model, fault), PLACE
+        self.back = {new: old for old, new in self.moved.items()}
         self.solved, self.voltages, self.notes, self.feeding = {}, {}, [], None
 
     def _check_in_use(self):
-        """Half of a divided line would touch active terminals only, and take part although the whole line does not."""
+        """Half of a divided line would touch active terminals only, and take part although the whole line does not. A transformer as well."""
         name = self.fault["element_id"]
         rows = [(kind, row) for kind in CONNECTIONS for row in self.model[kind] if row["id"] == name and not row.get("out_of_service")]
         if rows and not any(row["id"] == name for row in active_rows(self.model, self.grid_ids)[rows[0][0]]):
@@ -104,11 +123,15 @@ class FaultPlace:
                     return kind, row, side
         raise StudyError(f"{element} is not part of this study")
 
+    def outer(self, element, side):
+        """The name in the undivided network of an end in the divided one."""
+        return self.back.get((element, side), (element, side))
+
     def _opened(self, opened):
         model = copy.deepcopy(self.model)
         ends, new = {t["id"]: t for t in model["terminals"]}, []
         for element, side in opened:
-            name, _ = self.moved.get((element, side), (element, side))
+            name, side = self.moved.get((element, side), (element, side))
             row = next(row for kind in CONNECTIONS for row in model[kind] if row["id"] == name)
             if side == "bus":
                 row["out_of_service"] = True
@@ -128,7 +151,8 @@ class FaultPlace:
     def voltage_at(self, element, side, opened=frozenset()):
         """((V0, V1, V2) during the fault, V1 before it) in kV to earth at the busbar of a relay. None when the place is dead."""
         self.at(opened)
-        return self.voltages.get(opened, {}).get(self.row(element, side)[1][side]["terminal"])
+        _, row, end = self.row(element, side)
+        return self.voltages.get(opened, {}).get(row[end]["terminal"])
 
     def _solve(self, model, opened):
         shot, notes = prepared(model, self.grid_ids)
@@ -177,10 +201,13 @@ class FaultPlace:
         return total, self._through(net, changes, node, before, ka), True
 
     def _through(self, net, changes, node, before, ka):
-        found, back = {}, {(name, side): old for old, (name, side) in self.moved.items()}
+        found = {}
 
         def put(element, side, sequence, value, at):
-            place = back.get((element, side), (element, side))
+            if (element, side) in self.moved:
+                place = element, side + WINDING  # behind the fault; the relay sits in front of it
+            else:
+                place = self.outer(element, side)
             found.setdefault(place, np.zeros(3, dtype=complex))[sequence] += value * ka[at]
 
         for branch, one, two in zip(net.snapshot.branches, net.stamps1, net.stamps2, strict=True):

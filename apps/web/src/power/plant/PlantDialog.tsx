@@ -40,7 +40,7 @@ function Rows({ name, spec, rows, onChange, network, command }: { name: string; 
     <fieldset className="rows"><legend>{label(name, command.study)}</legend>
       {rows.length > 0 && <div className="scroll"><table><thead><tr>{fields.map(([k, s]) => <th key={k} title={inner(s).description}>{label(k, topic(command, spec.items.properties))}{optional(s) ? "" : " *"}</th>)}<th><span className="hidden">Remove</span></th></tr></thead>
         <tbody>{rows.map((row, n) => <tr key={keys[n]}>{fields.map(([k, s]) => <td key={k}><Input name={k} spec={s} value={row[k]} network={network} command={command} row={row} compact shown={`${label(name, command.study)} ${n + 1}`}
-          onChange={(v) => onChange(rows.map((r, j) => (j === n ? { ...r, [k]: v, ...(k === "element_id" ? { side: undefined } : {}) } : r)))} /></td>)}
+          onChange={(v) => onChange(rows.map((r, j) => (j === n ? { ...r, [k]: v, ...(k === "element_id" && spec.items.properties.side ? { side: optional(spec.items.properties.side) ? null : undefined } : {}) } : r)))} /></td>)}
           <td><button className="plain" aria-label={`Remove ${label(name, command.study)} ${n + 1}`} onClick={() => { setKeys(keys.filter((_, j) => j !== n)); onChange(rows.filter((_, j) => j !== n)); }}>x</button></td></tr>)}</tbody></table></div>}
       <button onClick={add}>Add</button></fieldset>
   );
@@ -66,7 +66,7 @@ function CommandDialog({ study }: { study: PlantStudy }) {
   const [draft, setDraft] = useState<Row>(() => (bench.command(study) as Row | undefined) ?? newCommand(study, freshId(new Set(studies.commands.map((c) => c.id)), study.replaceAll("_", "-")), network));
   const fields = Object.entries(schema.properties as Record<string, Spec>).filter(([k, s]) => !["schema_version", "study", "id"].includes(k) && s.const === undefined && applies(k, draft));
   const many = (s: Spec) => inner(s).type === "array";
-  const bad = fields.some(([k, s]) => (many(s) ? s.items?.properties && ((draft[k] ?? []) as Record<string, unknown>[]).some((row) => Object.entries(s.items.properties as Record<string, Spec>).some(([f, t]) => inner(t).type !== "object" && problem(f, t, row[f]))) : problem(k, s, draft[k])));
+  const bad = fields.some(([k, s]) => (many(s) ? s.items?.properties && ((draft[k] ?? []) as Record<string, unknown>[]).some((row) => Object.entries(s.items.properties as Record<string, Spec>).some(([f, t]) => inner(t).type !== "object" && !(row[f] === undefined && optional(t) && !s.items.required.includes(f)) && problem(f, t, row[f]))) : problem(k, s, draft[k])));
   const clashes = conflicts(draft), title = PLANT.find(([s]) => s === study)![1], put = (key: string, value: unknown) => setDraft((d) => ({ ...d, [key]: value }));
   const accept = (run: boolean) => {
     storeCommand(Object.fromEntries(Object.entries(draft).filter(([k]) => applies(k, draft))));

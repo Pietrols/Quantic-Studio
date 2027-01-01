@@ -1406,7 +1406,7 @@ Change record:
 
 ### WP-3.66 Directional and differential protection, damage curves
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 97d5c8d | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: WP-3.65
 Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-32-directional-differential.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
@@ -1433,11 +1433,11 @@ Acceptance:
 
 Learning note: `docs/learning/protection-and-arc-flash.md`
 
-Change record:
+Change record: [!] Changed design | due to healthy phases that looked like a fault in front in more than half of 1505 random earth faults behind the relay, while original was phase elements that only compare with the voltage between the two other phases, as it was better for direction to ask the negative sequence as well | Claude | 2027-01-01
 
 ### WP-3.67 A timeout test that does not depend on the speed of the machine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 3a72647 | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: none
 Owned paths: `tests/integration/test_phase2_routing.py`, `docs/learning/worker-timeouts.md`
@@ -2246,7 +2246,7 @@ Change record: none
 
 ### WP-6.94 Delivery of batch 4: converters and machines
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.92, WP-6.93
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2260,7 +2260,7 @@ Change record: none
 
 ### WP-6.29 Signals and circuit solved together
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.14, WP-6.24
 Owned paths: those of WP-6.94
@@ -2272,7 +2272,7 @@ Change record: none
 
 ### WP-6.30 Ideal switch solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.13, WP-6.29
 Owned paths: those of WP-6.94
@@ -2284,7 +2284,7 @@ Change record: none
 
 ### WP-6.31 Converter library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.30
 Owned paths: those of WP-6.94
@@ -2296,7 +2296,7 @@ Change record: none
 
 ### WP-6.32 Losses and temperature
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.31
 Owned paths: those of WP-6.94
@@ -2308,7 +2308,7 @@ Change record: none
 
 ### WP-6.33 Rotational ports and machines
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit a613424 | 2026-12-31
 Lane: E (Claude), in WP-6.94
 Depends on: WP-6.13, WP-6.29
 Owned paths: those of WP-6.94

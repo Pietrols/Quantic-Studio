@@ -4,6 +4,7 @@ import { reach, type Point, type Sym, type Wire } from "../diagram/layout";
 
 export type Relay = ProtectionCommandV1["devices"][number];
 export type Fault = NonNullable<ProtectionCommandV1["faults"]>[number];
+export type Differential = NonNullable<ProtectionCommandV1["differentials"]>[number];
 export type Operation = NonNullable<StudyResultV1["relay_operations"]>[number];
 export type Trip = Operation["trips"][number];
 export type Mark<T> = { row: T; at: Point };
@@ -14,6 +15,9 @@ export const VERDICTS: Record<Operation["verdict"], string> = {
   selective: "only the nearest relays open", margin_short: "right order, but the next relay follows too soon", not_selective: "a relay farther away opens as well",
   not_cleared: "the fault is not cleared", no_current: "no current reaches this place",
 };
+/** One breaker of a differential zone. It stands on the drawing like a relay. */
+export type ZoneEnd = { id: string; name: string; element_id: string; side: string; zone: Differential };
+export const tripKey = (t: { device_id: string; element_id: string; side: string }) => `${t.device_id}|${t.element_id}|${t.side}`;
 /** Which part of a relay acted, as far as its time does not say it. */
 export const zoneOf = (trip: Trip) => (trip.stage.startsWith("zone_") ? `zone ${trip.stage.slice(5)}` : "");
 export const good = (o: Operation) => o.verdict === "selective";
@@ -31,7 +35,7 @@ export function along(points: Point[], way: number): Point {
 const whole = (points: Point[]) => points.slice(1).reduce((sum, p, n) => sum + length(points[n]!, p), 0);
 
 /** A relay stands on its wire, close to the busbar that its side is connected to. Several at one place stand in a row. */
-export function relayMarks(relays: Relay[], symbols: Sym[], routes: Map<string, Wire[]>): Mark<Relay>[] {
+export function relayMarks<T extends { element_id: string; side: string }>(relays: T[], symbols: Sym[], routes: Map<string, Wire[]>): Mark<T>[] {
   const used = new Map<string, number>();
   return relays.flatMap((row) => symbols.filter((s) => s.element_id === row.element_id).flatMap((sym) => {
     const wire = routes.get(sym.id)?.find((w) => w.side === row.side);
@@ -42,6 +46,13 @@ export function relayMarks(relays: Relay[], symbols: Sym[], routes: Map<string, 
   }));
 }
 
+/** Every breaker of a zone: at the ends of a line or transformer, or of everything that leaves a busbar. */
+export function zoneEnds(zones: Differential[], symbols: Sym[], routes: Map<string, Wire[]>): ZoneEnd[] {
+  const has = (sym: Sym) => !["loads", "shunts", "earthing_transformers", "asynchronous_machines", "terminals"].includes(sym.symbol);
+  return zones.flatMap((zone) => symbols.filter(has).flatMap((sym) => (routes.get(sym.id) ?? []).filter((w) => sym.element_id === zone.element_id || w.to.element_id === zone.element_id)
+    .map((w) => ({ id: zone.id, name: zone.name, element_id: sym.element_id, side: w.side as string, zone }))));
+}
+
 /** A fault on a line stands on the drawn way from its from end to its to end; one at a busbar where no wire leaves it. */
 export function faultMarks(faults: Fault[], symbols: Sym[], routes: Map<string, Wire[]>): Mark<Fault>[] {
   return faults.flatMap((row) => symbols.filter((s) => s.element_id === row.element_id).map((sym) => {
@@ -49,6 +60,10 @@ export function faultMarks(faults: Fault[], symbols: Sym[], routes: Map<string, 
       const wires = routes.get(sym.id) ?? [], from = wires.find((w) => w.side === "from"), to = wires.find((w) => w.side === "to");
       const way = [...[...(from?.points ?? [])].reverse(), ...(to?.points ?? [])];
       return { row, at: way.length ? along(way, (whole(way) * row.position_percent) / 100) : { x: sym.x, y: sym.y } };
+    }
+    if (row.side) { // at the terminals of a winding, close to the symbol of the transformer
+      const wire = (routes.get(sym.id) ?? []).find((w) => w.side === row.side);
+      return { row, at: wire ? along(wire.points, Math.min(whole(wire.points) / 2, 12)) : { x: sym.x, y: sym.y } };
     }
     const half = reach(sym), ends = [...routes.values()].flat().filter((w) => w.to.id === sym.id).map((w) => w.points[w.points.length - 1]!.x);
     const spots = Array.from({ length: 9 }, (_, n) => sym.x - half + 8 + (n * (2 * half - 16)) / 8), free = (x: number) => Math.min(...ends.map((e) => Math.abs(e - x)), 1e6);
