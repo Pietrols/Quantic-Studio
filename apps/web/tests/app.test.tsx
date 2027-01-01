@@ -1,167 +1,56 @@
-import { afterEach, beforeEach, it, expect, vi } from "vitest";
-import { render, screen, waitFor, cleanup } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+/** The page of the first PV and PLC workspaces after the first power workbench was removed (WP-3.59). */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { cleanup, configure, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-const net = JSON.parse(
-  readFileSync(
-    resolve(import.meta.dirname, "../../../examples/motorstart/network.json"),
-    "utf8",
-  ),
-);
-vi.mock("../src/GraphCanvas", () => ({
-  GraphCanvas: ({ onSelect }: { onSelect: (id: string) => void }) => (
-    <button onClick={() => onSelect("buses:motor_bus")}>
-      Select motor bus
-    </button>
-  ),
-}));
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
-beforeEach(() => {
-  localStorage.clear();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, options?: RequestInit) => {
-      if (url === "/health")
-        return new Response(JSON.stringify({ report_formats: ["markdown"] }));
-      if (url === "/api/projects")
-        return new Response(JSON.stringify({ projects: ["demo"] }));
-      if (url.startsWith("/api/project?"))
-        return new Response(
-          JSON.stringify({
-            name: "Demo",
-            models: [
-              {
-                model_id: "m",
-                model_type: "power.network",
-                file: "network.json",
-              },
-            ],
-            studies: [
-              { study_id: "start", study_type: "motorstart", model_id: "m" },
-            ],
-            assets: [],
-            diagnostics: [],
-          }),
-        );
-      if (url.startsWith("/api/model?"))
-        return new Response(
-          JSON.stringify({
-            model_id: "m",
-            model_type: "power.network",
-            data: net,
-            etag: "old",
-            diagnostics: [],
-          }),
-        );
-      if (url === "/api/model/save")
-        return new Response(JSON.stringify({ etag: "new" }));
-      if (url === "/api/studies/run")
-        return new Response(
-          JSON.stringify({
-            study_type: "motorstart",
-            model_id: "m",
-            result: {
-              status: "success",
-              passes_limit: false,
-              dip_limit_percent: 1,
-              diagnostics: [],
-              bus_results: [
-                {
-                  bus_id: "motor_bus",
-                  prestart_vm_pu: 1,
-                  locked_rotor_vm_pu: 0.9,
-                  dip_percent: 10,
-                  passes_limit: false,
-                },
-              ],
-            },
-            project_diagnostics: [],
-            report_markdown: "Result report",
-          }),
-        );
-      throw new Error("Unexpected " + url);
-    }),
-  );
-});
-it("edits and saves a selected element through API without losing fields", async () => {
-  const user = userEvent.setup();
-  render(<App />);
-  await screen.findByText("Select motor bus");
-  await user.click(screen.getByText("Select motor bus"));
-  const field = screen.getByLabelText("Element properties");
-  await user.clear(field);
-  await user.type(
-    field,
-    JSON.stringify({ ...net.buses[1], name: "Edited bus" }).replaceAll(
-      "{",
-      "{{",
-    ),
-  );
-  await user.click(screen.getByText("Apply properties"));
-  await waitFor(() => expect(screen.getByText("Unsaved changes")).toBeTruthy());
-  expect((screen.getByText("Run study") as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  await user.click(screen.getByText("Save model"));
-  await screen.findByText("Model saved. Other project files preserved.");
-  const calls = vi.mocked(fetch).mock.calls;
-  const save = calls.find((c) => c[0] === "/api/model/save");
-  const body = JSON.parse(String(save?.[1]?.body));
-  expect(body.data.lines).toEqual(net.lines);
-  expect(body.etag).toBe("old");
-  expect(body.data.buses[1].name).toBe("Edited bus");
-});
-it("shows engineering limit failure independently of calculation success", async () => {
-  const user = userEvent.setup();
-  render(<App />);
-  await screen.findByText("Select motor bus");
-  await user.click(screen.getByText("Run study"));
-  await screen.findByText("SUCCESS | Dip limit FAIL");
-  expect(screen.getByText("10.000000")).toBeTruthy();
-});
-it("displays structured API errors and retains the model after failed run", async () => {
-  const base = fetch;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((url: string, options?: RequestInit) =>
-      url === "/api/studies/run"
-        ? Promise.resolve(
-            new Response(
-              JSON.stringify({
-                diagnostics: [
-                  { code: "STUDY_TIMEOUT", message: "Execution limit" },
-                ],
-              }),
-              { status: 504 },
-            ),
-          )
-        : base(url, options),
-    ),
-  );
-  const user = userEvent.setup();
-  render(<App />);
-  await screen.findByText("Select motor bus");
-  await user.click(screen.getByText("Run study"));
-  await screen.findByText("STUDY_TIMEOUT");
-  expect(screen.getByText("Select motor bus")).toBeTruthy();
-});
 
-it("blocks saved-model execution while property text has not been applied", async () => {
-  const user = userEvent.setup();
+// The first page of a file is drawn cold. On a busy machine that takes longer than the library's one second; what is expected stays the same.
+configure({ asyncUtilTimeout: 15_000 });
+vi.setConfig({ testTimeout: 30_000 });
+
+const read = (path: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../examples", path), "utf8"));
+const network = read("motorstart/network.json");
+const models = [
+  { model_id: "supply", model_type: "power.network", file: "network.json", data: network },
+  { model_id: "tank", model_type: "other.model", file: "tank.json", data: { level: 3 } },
+];
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const query = new URLSearchParams(url.split("?")[1] ?? "");
+    if (url === "/health") return new Response(JSON.stringify({ report_formats: ["markdown"] }));
+    if (url === "/api/projects") return new Response(JSON.stringify({ projects: ["demo"] }));
+    if (url.startsWith("/api/project?")) return new Response(JSON.stringify({ name: "Demo", models, studies: [], assets: [], diagnostics: [] }));
+    if (url.startsWith("/api/model?")) return new Response(JSON.stringify({ ...models.find((m) => m.model_id === query.get("model_id")), etag: "e", diagnostics: [] }));
+    throw new Error("Unexpected " + url);
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("says where an old power model opens now, and which file to take", async () => {
   render(<App />);
-  await screen.findByText("Select motor bus");
-  await user.click(screen.getByText("Select motor bus"));
-  await user.clear(screen.getByLabelText("Element properties"));
-  await screen.findByText("Unapplied properties");
-  expect((screen.getByText("Run study") as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  expect((screen.getByText("Save model") as HTMLButtonElement).disabled).toBe(
-    true,
-  );
+  await screen.findByRole("heading", { name: "This power model opens in the power workbench" });
+  const text = document.querySelector(".foreign-model p")!.textContent!;
+  expect(text).toContain("network.json");
+  expect(text).toContain("project folder demo");
+  expect(document.querySelector(".foreign-model a")!.getAttribute("href")).toBe("/");
+  expect(JSON.parse(document.querySelector(".foreign-model pre")!.textContent!)).toEqual(network); // nothing of it is hidden
+});
+it("offers no way to edit, save or run a power model here", async () => {
+  render(<App />);
+  await screen.findByRole("heading", { name: /opens in the power workbench/ });
+  for (const name of ["Run study", "Save model", "+ Add element"]) expect(screen.queryByRole("button", { name })).toBeNull();
+});
+it("shows a model without an editor as it is stored", async () => {
+  render(<App />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: /tank/ }));
+  await screen.findByRole("heading", { name: "Stored model" });
+  expect(document.querySelector(".foreign-model pre")!.textContent).toContain('"level": 3');
+});
+it("names the errors of the service", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ diagnostics: [{ code: "ROOT_MISSING", message: "No project root" }] }), { status: 500 })));
+  render(<App />);
+  await screen.findByText("ROOT_MISSING");
+  screen.getByText("Start the local API to open a project");
 });
