@@ -482,6 +482,8 @@ class OpAmp(Device):
     fidelity = "operational amplifier: one pole, slew rate, output limits, offset, input and output resistance. No supply pins, no current limit, no noise"
     terminals = {"p": "electrical", "n": "electrical", "out": "electrical"}
     internal = ("x",)
+    # Usual values of a general-purpose amplifier: uA741, Texas Instruments SLOS094, electrical characteristics (200 V/mV, 2 Mohm, 75 ohm,
+    # 0.5 V/us) and product page (1 MHz). The limits of the output are those of an ideal one at +-15 V.
     P = {"gain": P(2e5, above=0), "bandwidth": P(1e6, "hertz", above=0, help="Gain times bandwidth"), "slew_rate": P(0.5e6, "volt/s", above=0),
          "low": P(-15.0, "volt", help="Lowest output"), "high": P(15.0, "volt", help="Highest output"), "offset": P(0.0, "volt"),
          "input_resistance": P(2e6, "ohm", above=0), "output_resistance": P(75.0, "ohm", above=0)}
