@@ -162,6 +162,7 @@ def test_worker_timeout_kills_and_releases_slot():
         with pytest.raises(WorkerError) as caught:
             runner.run({"study_type": "plc.scan"})
         assert caught.value.code == "STUDY_TIMEOUT"
+    runner.timeout_s = 60  # from here on it has to answer, also on a busy machine
     runner.command = [
         sys.executable,
         "-c",
