@@ -219,6 +219,66 @@ def test_either_end_of_the_last_line_is_right():
     assert blind["relay_operations"][0]["verdict"] == "not_cleared" and "f: far or near should open and does not" in blind["messages"]
 
 
+def test_faults_need_no_data_of_motors_and_pairs_do():
+    plant = copy.deepcopy(PLANT)
+    for motor in plant["asynchronous_machines"]:
+        for key in ("locked_rotor_current_ratio", "locked_rotor_rx"):
+            motor.pop(key, None)
+    devices, asked = [relay("near", "F3", "from"), relay("far", "T1", "lv", 900, 0.3)], [fault("pumps")]
+    result, notes = run_plant_study(plant, command(devices, asked))
+    assert result, [n.message for n in notes]
+    assert result["relay_operations"] == run_plant_study(PLANT, command(devices, asked))[0]["relay_operations"]
+    refused, notes = run_plant_study(plant, command(devices, asked, [("near", "far", "pumps")]))
+    assert refused is None and "MISSING_FAULT_DATA" in [n.code for n in notes]
+
+
+@pytest.mark.parametrize("case,limit,feeds", [("max", 1.2, True), ("min", 1.2, False), ("max", 0, False)])
+def test_a_converter_is_a_source_only_when_it_feeds_the_fault(case, limit, feeds):
+    """A solar plant at the faulted busbar b. It is named as a source without a relay only when it gives fault current."""
+    network = radial(1)
+    network["static_generators"].append({"id": "pv", "name": "pv", "bus": {"terminal": "b"}, "sn_mva": 5, "p_mw": 3, "q_mvar": 0, "max_fault_current_pu": limit, "control": "pq"})
+    result, notes = run_plant_study(network, command([relay("R", "ab", "from")], [fault("b")], case=case))
+    assert result, [n.message for n in notes]
+    assert any("pv" in m for m in result["messages"]) == feeds
+    assert result["relay_operations"][0]["verdict"] == "selective"  # a converter that follows the grid stops when the relay has opened
+
+
+@pytest.mark.parametrize("how", ["terminal", "grid"])
+@pytest.mark.parametrize("line", ["bc", "cd"])
+def test_a_fault_on_a_line_that_the_calculation_leaves_out_is_refused(how, line):
+    """c is out of service, or in another grid. Both lines at c are left out, so neither half of them may carry a fault."""
+    network, chosen = radial(3), None
+    c = next(t for t in network["terminals"] if t["id"] == "c")
+    if how == "terminal":
+        c["out_of_service"] = True
+    else:
+        network["grids"].append(copy.deepcopy(network["grids"][0]) | {"id": "other", "name": "other"})
+        chosen, c["grid_id"] = [network["grids"][0]["id"]], "other"
+    result, notes = run_plant_study(network, command([relay("R", "ab", "from")], [fault(line, 50)]), grid_ids=chosen)
+    assert result is None and any("left out of this study" in n.message for n in notes)
+
+
+@pytest.mark.parametrize("how", ["terminal", "grid", "both"])
+def test_a_way_that_the_calculation_leaves_out_is_no_way(how):
+    """A bypass a-x-c over a dead terminal or another grid, and a source behind it. The relay at bc clears the fault at c alone."""
+    network = radial(2)
+    network["terminals"].append(copy.deepcopy(network["terminals"][0]) | {"id": "x", "name": "x"})
+    for name, start, end in (("ax", "a", "x"), ("xc", "x", "c")):
+        network["lines"].append(copy.deepcopy(network["lines"][0]) | {"id": name, "name": name, "from": {"terminal": start}, "to": {"terminal": end}})
+    network["external_grids"].append(copy.deepcopy(network["external_grids"][0]) | {"id": "far", "name": "far", "bus": {"terminal": "x"}})
+    main, chosen = network["terminals"][0]["grid_id"], None
+    if how != "grid":
+        network["terminals"][-1]["out_of_service"] = True
+    if how != "terminal":
+        network["grids"].append(copy.deepcopy(network["grids"][0]) | {"id": "other", "name": "other"})
+        network["terminals"][-1]["grid_id"], chosen = "other", [main]
+    result, notes = run_plant_study(network, command([relay("R", "bc", "from")], [fault("c")]), grid_ids=chosen)
+    assert result, [n.message for n in notes]
+    row, = result["relay_operations"]
+    assert row["verdict"] == "selective" and [(t["device_id"], t["nearest"]) for t in row["trips"]] == [("R", True)]
+    assert not any("no relay" in m for m in result["messages"])
+
+
 def test_verdicts_in_random_meshed_networks():
     """400 networks. Cleared means that no grid reaches the fault, and in a right order every element that is switched off is needed for that."""
     seen = set()

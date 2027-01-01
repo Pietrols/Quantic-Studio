@@ -1796,7 +1796,7 @@ Change record: none
 
 ### WP-5.11 Several tasks on one controller
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit e2540c5 | 2026-12-31
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.08, WP-5.09
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
@@ -1824,7 +1824,7 @@ Change record: none
 
 ### WP-5.12 Execution limits: deadlines, budget, watchdog and event queue
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 0eba589 | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.11
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/research/automation/capability-register.md`
@@ -1852,7 +1852,7 @@ Change record: none
 
 ### WP-5.13 Restart and retained values
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 4041c1f | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.11, WP-5.12
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-restart.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
@@ -1877,6 +1877,31 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/plc-restart-and-retain.md`, explaining memory of a controller, warm and cold restart, what to retain and what never to retain, and why a machine must not start by itself.
+Change record: none
+
+### WP-5.49 Contract Change CC-25: ladder programs and analog channels
+
+Status: [ ] Not started
+Lane: D (Claude, lane B), runs alone on `contracts/automation/`
+Depends on: WP-5.13
+Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
+
+Peter approved this change on 2027-01-01. Two optional additions to `automation/project`: a program body can be ladder rungs, and an analog channel can say how its raw number becomes a value. Nothing is removed or renamed. This package defines and checks the form. Running rungs is WP-5.16, calculating channels is WP-5.14; until then a project with these parts can be stored and is refused with a clear message when it should run what nobody can run yet.
+
+1. Body with `language: ld`: rungs with a condition of series, parallel, contacts, comparisons and blocks, and outputs of coils and calculations. Operands and values are short Structured Text expressions. The order of the lists is the order of execution, and no positions are stored.
+2. Analog channel: `scaling`, `limits`, `filter_ms`, `deadband`, `stale_after_ms`, `quality_tag_id`. No default thresholds.
+3. Version 1.1.0 is needed exactly when one of the new parts is used. A document of version 1.0.0 is valid as before; one with a new part and the old version is refused.
+4. Python checks for what a schema cannot say: identities, sizes, order of limits, units, types of tags. TypeScript bindings are generated.
+
+Acceptance:
+
+- Every stored example and every test project of version 1.0.0 stays valid and gives the same input hash and results.
+- The two examples of the proposal are valid. Each rule has a case that breaks it and is refused with the element and field.
+- A reader that knows only 1.0.0 refuses 1.1.0 by its version. Damaged documents never raise an exception.
+- The web pages show a ladder program that they cannot edit yet without an error and without changing it.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/automation-project-model.md` stays valid; the additions are explained in `docs/contracts/automation-v1.md`.
 Change record: none
 
 ---
@@ -2147,7 +2172,7 @@ Change record: none
 
 ### WP-6.93 Delivery of batch 3: circuit engine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2161,7 +2186,7 @@ Change record: none
 
 ### WP-6.22 Linear circuit solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.02
 Owned paths: those of WP-6.93
@@ -2173,7 +2198,7 @@ Change record: none
 
 ### WP-6.23 Circuit transients
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.10, WP-6.22
 Owned paths: those of WP-6.93
@@ -2185,7 +2210,7 @@ Change record: none
 
 ### WP-6.24 Nonlinear devices
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.23
 Owned paths: those of WP-6.93
@@ -2197,7 +2222,7 @@ Change record: none
 
 ### WP-6.27 SPICE netlists and part library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
@@ -2209,7 +2234,7 @@ Change record: none
 
 ### WP-6.28 Sweeps, tolerance, noise and distortion
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93

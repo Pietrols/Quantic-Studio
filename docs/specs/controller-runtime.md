@@ -63,7 +63,7 @@ A checkpoint carries the version of its form and an identity: the SHA-256 of per
 checkpoint of another controller, of another version, or with a value outside its type is refused with the place. Events and the length
 of a run are not part of the identity, so one state can be the start of several studies.
 
-A checkpoint is not a restart. Warm and cold restart and retained values are WP-5.13. The [debugger](plc-debugger.md) uses checkpoints for every step.
+A checkpoint is not a restart. [Warm and cold restart and kept values](controller-restart.md) belong to a study of the whole CPU. The [debugger](plc-debugger.md) uses checkpoints for every step.
 
 `Controller.cycle` also takes tags that are held at a value (`forced`). Only the debugger uses it; a study never does.
 
@@ -88,7 +88,7 @@ the scan time of a real controller cannot be read from it.
 | a task without a program | `EMPTY_TASK` |
 
 A tag that a program of another task writes gives the warning `OTHER_WRITER`: the run does not contain that program. Several tasks
-with their own periods and priorities are WP-5.11, watchdog and missed deadlines WP-5.12.
+with their own periods and priorities run in a [study of the whole CPU](controller-tasks.md). Watchdog and missed deadlines are WP-5.12.
 
 ## Evidence
 
