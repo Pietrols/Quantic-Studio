@@ -52,7 +52,7 @@ def prepare_resource(model, study, builds) -> Outcome:
     owner, called = [i["task_id"] for i in instances], [i["name"] for i in instances]
     names = {t["id"]: t["name"] for t in resource["tasks"]}
     signals, watched = parts.signals, {t["trigger_tag_id"] for t in resource["tasks"] if t["kind"] == "event"}
-    for tag in watched - set(ports):  # a trigger that no program is connected to
+    for tag in [t["id"] for t in reversed(resource["tags"]) if t["id"] in watched and t["id"] not in ports]:  # a trigger that no program is connected to; in the order of the project, never of a set
         first = instances[0]["unit_id"]
         ports[tag] = {"id": tag, "document": first, "type": "BOOL", "value": bool(rows[tag].get("initial", False))}
         signals = [(tag, rows[tag]["name"], "input", "BOOL", rows[tag].get("unit")), *signals]
