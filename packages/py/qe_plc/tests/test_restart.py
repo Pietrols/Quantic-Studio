@@ -275,7 +275,43 @@ def test_a_changed_program_takes_what_still_fits():
     result, signals, found, _ = go(m, off(ask(10), memory=memory))
     # A in other capitals is the same name. The structure keeps X and gets the start value of its new field.
     assert signals["Out"] == [[0, 5]] and values(result)["P.S"] == {"X": 2.0, "Z": 9.0} and values(result)["P.D"] == 1.5 and values(result)["P.C"] == 0.0
-    assert [(d.code, d.message.split(" has ")[0].split("value of ")[-1].split(" does")[0]) for d in found if d.code.startswith("KEPT")] == [("KEPT_NEW", "P_1.Bee"), ("KEPT_TYPE", "P_1.C"), ("KEPT_TYPE", "P_1.T1"), ("KEPT_NEW", "P_1.Fresh"), ("KEPT_GONE", "P_1.B")]
+    assert [(d.code, d.message.split(" has ")[0].split("value of ")[-1].split(" does")[0]) for d in found if d.code.startswith("KEPT")] == [("KEPT_NEW", "P_1.Bee"), ("KEPT_TYPE", "P_1.C"), ("KEPT_TYPE", "P_1.T1"), ("KEPT_NEW", "P_1.S.Z"), ("KEPT_NEW", "P_1.Fresh"), ("KEPT_GONE", "P_1.B")]
+
+
+def test_fields_of_a_kept_structure_are_compared_one_by_one():
+    def plant(fields, **start):
+        unit = keep(program("P", "Out := S.X; List[2].P.X := List[2].P.X;", Out_Out="LINT", S="Spot", List={"array": [{"low": 1, "high": 2}], "of": "Box"}), "S", "List")
+        next(v for v in unit["variables"] if v["name"] == "S").update(start)
+        m = cpu({"Main": (10, 1, ["P"])}, [unit], {"T": {"array": [{"low": 1, "high": 2}], "of": "INT"}})
+        m["data_types"] = [{"id": "spot", "name": "Spot", "kind": "structure", "fields": [{"name": n, "type": t} for n, t in fields.items()]}, {"id": "box", "name": "Box", "kind": "structure", "fields": [{"name": "P", "type": "Spot"}]}]
+        return m
+
+    def begin(m, kept):
+        result, _, found, _ = go(m, off(ask(10), memory=kept))
+        return values(result)["P.S"], values(result)["P.List"], [(d.code, d.message.split("P_1.")[1].split(" ")[0]) for d in found if d.code.startswith("KEPT")]
+    memory = go(plant({"X": "INT", "Y": "INT"}, initial={"X": 7, "Y": 8}), off(ask(10)))[0]["memory"]
+    same = {"X": 7, "Y": 8}, [{"P": {"X": 0, "Y": 0}}] * 2, []
+    assert begin(plant({"X": "INT", "Y": "INT"}), memory) == same and begin(plant({"y": "INT", "x": "INT"}), memory)[0] == {"Y": 8, "X": 7}
+    # A TIME is stored as a number as well, but 7 pieces are not 7 ms. The other field is taken. In an array the field is named once.
+    m = plant({"X": "TIME", "Y": "INT"}, initial={"X": 500})
+    m["program_units"][0]["body"]["text"] = ";"
+    assert begin(m, memory) == ({"X": 500, "Y": 8}, [{"P": {"X": 0, "Y": 0}}] * 2, [("KEPT_TYPE", "S.X"), ("KEPT_TYPE", "List[].P.X")])
+    # A new field has the start value of its variable, not the one of its type; a removed one is named.
+    assert begin(plant({"X": "INT", "Z": "INT"}, initial={"Z": 9}), memory) == ({"X": 7, "Z": 9}, [{"P": {"X": 0, "Z": 0}}] * 2, [("KEPT_NEW", "S.Z"), ("KEPT_GONE", "S.Y"), ("KEPT_NEW", "List[].P.Z"), ("KEPT_GONE", "List[].P.Y")])
+
+
+def test_fields_of_a_kept_tag_are_compared_too():
+    def plant(kind):
+        unit = keep(program("P", "Out.Y := Out.Y + 1;", Out_Out="Spot"), "Out")
+        m = cpu({"Main": (10, 1, ["P"])}, [unit], {"Place": "Spot"}, {"P/Out": "Place"})
+        m["data_types"] = [{"id": "spot", "name": "Spot", "kind": "structure", "fields": [{"name": "X", "type": kind, "initial": 5}, {"name": "Y", "type": "INT"}]}]
+        m["controllers"][0]["resources"][0]["tags"][0]["retain"] = True
+        return m
+    memory = go(plant("INT"), off(ask(30)))[0]["memory"]
+    assert memory["tags"] == [{"id": "t-Place", "name": "Place", "type": "SPOT", "value": {"X": 5, "Y": 3}, "shape": {"type": "SPOT", "fields": {"X": "INT", "Y": "INT"}}}]
+    assert go(plant("INT"), off(ask(10), memory=memory))[1]["Place"][-1][1] == {"X": 5, "Y": 4}
+    _, signals, found, _ = go(plant("TIME"), off(ask(10), memory=memory))
+    assert signals["Place"][-1][1] == {"X": 5, "Y": 4} and [d.message.split(" has")[0] for d in found] == ["Place.X", "P_1.Out.X"]
 
 
 def test_another_function_block_takes_nothing_from_the_one_before_it():

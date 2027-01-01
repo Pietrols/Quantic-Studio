@@ -22,7 +22,7 @@ import math
 from . import values as T
 from .errors import PlcError
 from .ir import Machine
-from .memory import count, keep, recall
+from .memory import count, keep, read, recall
 from .process import MotorStarter
 
 PORTS = ("overload_event", "overload_reset")
@@ -99,11 +99,11 @@ class Cpu:
             self.remarks += [(None, "gone", name) for name in rows]
             for tag in [t for t in self.rows if t in self.written and self.rows[t].get("retain")]:  # in the order of the run, never of a set
                 row, kind = tags.pop(tag, None), self.rows[tag]["type"]
-                value = None if row is None or row["type"].upper() != T.text(kind).upper() else T.given(row["value"], kind, run["documents"][self.rows[tag]["document"]]["types"])
-                if value is None:
-                    self.remarks.append((None, "new" if row is None else "type" if row["type"].upper() != T.text(kind).upper() else "value", tag))
+                if row is None:
+                    self.remarks.append((None, "new", tag))
                 else:
-                    self.tags[tag] = value
+                    self.tags[tag], found = read(row, kind, self.tags[tag], run["documents"][self.rows[tag]["document"]]["types"])
+                    self.remarks += [(tag, word, where) for word, where in found]
             self.remarks += [(None, "gone", row["name"]) for row in tags.values()]
         self.at_once, self.program_runs = 0, 0
 

@@ -7,9 +7,11 @@ can take what still fits:
     {"path": "Pumps[2]", "type": "Pump"}
     {"path": "Pumps[2].Hours", "type": "DINT", "value": 5}
     {"path": "Delay", "type": "TON", "state": {...}}
+    {"path": "Point", "type": "Spot", "value": {"X": 2.0}, "shape": {"type": "Spot", "fields": {"X": "REAL"}}}
 
 The first row is a function block with kept values inside. It has no value of its own, but its type decides whether the rows under it belong here:
-the same names in another block mean something else.
+the same names in another block mean something else. A value with a structure inside carries the types of its fields in `shape`, because a field can get
+another type while the structure keeps its name.
 """
 from __future__ import annotations
 
@@ -17,6 +19,64 @@ from . import values as T
 from .ir.machine import DamagedState, Frame, Machine, _block_state, _load_block
 
 VERSION = "1.0.0"
+
+
+def shape(kind, types):
+    """The type as text, or with the types of its fields when a structure is inside."""
+    if isinstance(kind, dict) and "structure" in kind:
+        return {"type": T.text(kind), "fields": {f["key"]: shape(f["type"], types) for f in types[kind["structure"]]["fields"]}}
+    if isinstance(kind, dict) and "array" in kind and isinstance(of := shape(kind["of"], types), dict):
+        return {"type": T.text(kind), "of": of}
+    return T.text(kind)
+
+
+def write(value, kind, types) -> dict:
+    """The fields `type`, `value` and, with a structure inside, `shape` of a row."""
+    form = shape(kind, types)
+    return {"type": T.text(kind), "value": T.copy(value)} | ({"shape": form} if isinstance(form, dict) else {})
+
+
+def read(row, kind, now, types):
+    """(value, remarks) of a kept row for a place that holds its start value `now`. What does not fit keeps its part of `now`.
+    A remark is (word, path inside the value); one that holds for every element of an array is given once."""
+    told = {}
+
+    def fit(value, saved, kind, now, path):
+        here = shape(kind, types)
+        if isinstance(here, str):
+            if not isinstance(saved, str) or saved.upper() != here.upper():
+                told["type", path] = True
+                return now
+            found = T.given(value, kind, types)
+            if found is None:
+                told["value", path] = True
+            return now if found is None else found
+        if not isinstance(saved, dict) or str(saved.get("type")).upper() != here["type"].upper():
+            told["type", path] = True
+            return now
+        if "of" in here:
+            if not isinstance(value, list) or len(value) != len(now):
+                told["value", path] = True
+                return now
+            return [fit(v, saved.get("of"), kind["of"], n, path + "[]") for v, n in zip(value, now)]
+        if not isinstance(value, dict) or not isinstance(saved.get("fields"), dict):
+            told["value", path] = True
+            return now
+        values, before, result = {k.upper(): v for k, v in value.items()}, {k.upper(): v for k, v in saved["fields"].items()}, {}
+        for field in types[kind["structure"]]["fields"]:
+            key = field["key"]
+            if key in values and key in before:
+                result[key] = fit(values[key], before[key], field["type"], now[key], f"{path}.{key}")
+            else:
+                result[key] = now[key]
+                told["new", f"{path}.{key}"] = True
+        for key in before:
+            if key not in result:
+                told["gone", f"{path}.{key}"] = True
+        return result
+
+    value = fit(row.get("value"), row.get("shape", row["type"]), kind, now, "")
+    return value, list(told)
 
 
 def slots(machine: Machine, frame: Frame | None = None, whole=False):
@@ -46,7 +106,7 @@ def slots(machine: Machine, frame: Frame | None = None, whole=False):
 
 def keep(machine: Machine) -> list:
     """The kept values of a program as rows of JSON values."""
-    return [{"path": path, "type": T.text(kind)} | ({} if box is None else {"state": _block_state(box[key])} if T.is_block(kind) else {"value": T.copy(box[key])}) for path, kind, box, key in slots(machine)]
+    return [{"path": path, "type": T.text(kind)} | ({} if box is None else {"state": _block_state(box[key])} if T.is_block(kind) else {k: v for k, v in write(box[key], kind, machine.types).items() if k != "type"}) for path, kind, box, key in slots(machine)]
 
 
 def count(rows: list) -> int:
@@ -78,10 +138,9 @@ def recall(machine: Machine, rows: list) -> list:
                 _load_block(box[key], row["state"], path)
             except DamagedState:
                 remarks.append(("value", path))
-        elif (value := T.given(row["value"], kind, machine.types)) is None:
-            remarks.append(("value", path))
         else:
-            box[key] = value
+            box[key], found = read(row, kind, box[key], machine.types)
+            remarks += [(word, path + where) for word, where in found]
     for name, row in known.items():
         if not inside(name):
             remarks.append(("gone", row["path"]))

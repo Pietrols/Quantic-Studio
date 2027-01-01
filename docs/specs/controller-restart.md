@@ -70,6 +70,8 @@ When a contactor was closed before the controller was switched off and closes ag
 - `path` names the place in the running program: `Hours`, `Pump1.Hours`, `Pumps[2].Hours`. Names count without capitals.
 - A function block of the project with kept values inside has a row with only its `path` and `type`, before the rows inside it. When the block has another type
   now, or its row is missing, nothing inside it is taken, also not under equal names.
+- A value with a structure inside has a `shape`: the types of its fields, also of structures in structures and in arrays. A structure can keep its name while a field
+  becomes a `TIME` instead of an `INT`, and both are stored as a number. So every field is compared by name and type.
 - `clock_ms` is the clock of the timers: the time the controller has run.
 - Exactly this form and version `1.0.0` is read. Another version is refused with `MEMORY_VERSION`, any other form with `SCHEMA_INVALID`.
   At most 4,000,000 characters.
@@ -82,7 +84,8 @@ A changed program takes what still fits. This is the only migration, and every p
 | `KEPT_GONE` | a kept value has no place any more | not used |
 | `KEPT_TYPE` | another type, another block, or a value that does not fit | start value |
 
-A structure with a new field takes its kept fields and the start value of the new one. Tags are found by their ID, running programs by the ID of the instance,
+A structure takes each field that still has the same name and type. A new field, or one of another type, keeps the start value that its variable gives it, and
+the result names it, such as `Point.Z`. Tags are found by their ID, running programs by the ID of the instance,
 variables by their path.
 
 ## Codes

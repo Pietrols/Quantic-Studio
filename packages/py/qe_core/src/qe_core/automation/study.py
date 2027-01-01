@@ -117,7 +117,7 @@ def _memory(kept, issue):
         return [issue("SCHEMA_INVALID", "memory", f"At most {MOST_MEMORY} characters")]
     seen = set()
     for i, row in enumerate(kept["tags"]):
-        if not isinstance(row, dict) or set(row) != {"id", "name", "type", "value"} or not all(text(row[k]) for k in ("id", "name", "type")) or row["id"] in seen:
+        if not isinstance(row, dict) or set(row) - {"shape"} != {"id", "name", "type", "value"} or not all(text(row[k]) for k in ("id", "name", "type")) or row["id"] in seen:
             return [issue("SCHEMA_INVALID", f"memory.tags.{i}", "A kept tag has id, name, type and value, once for each tag")]
         seen.add(row["id"])
     seen = set()
@@ -127,7 +127,7 @@ def _memory(kept, issue):
         seen.add(row["instance_id"])
         paths = set()
         for k, value in enumerate(row["values"]):
-            if not isinstance(value, dict) or set(value) not in ({"path", "type"}, {"path", "type", "value"}, {"path", "type", "state"}) or not text(value["path"]) or not text(value["type"]) or value["path"].upper() in paths:
+            if not isinstance(value, dict) or set(value) not in ({"path", "type"}, {"path", "type", "value"}, {"path", "type", "state"}, {"path", "type", "value", "shape"}) or not text(value["path"]) or not text(value["type"]) or value["path"].upper() in paths:
                 return [issue("SCHEMA_INVALID", f"memory.programs.{i}.values.{k}", "A kept value has path, type and value or state, once for each path. A function block has path and type")]
             paths.add(value["path"].upper())
     return []

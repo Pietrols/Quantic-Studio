@@ -329,7 +329,7 @@ class _Watch:
             found.append((at, {"code": code, "severity": "warning", "field": field, "message": message}))
 
         for program, word, path in self.cpu.remarks[:MOST_WARNINGS]:
-            who = self.labels.get(path, path) if program is None else f"{self.called.get(program, program)}.{path}"
+            who = self.labels.get(path, path) if program is None else f"{self.called[program]}.{path}" if program in self.called else self.labels[program] + path
             note(0, {"new": "KEPT_NEW", "gone": "KEPT_GONE"}.get(word, "KEPT_TYPE"), "memory", {
                 "new": f"{who} has no kept value and starts with its start value", "gone": f"The kept value of {who} has no place in this program any more and is not used",
                 "type": f"{who} has another type than its kept value and starts with its start value", "value": f"The kept value of {who} does not fit its place, so it starts with its start value"}[word])
@@ -377,7 +377,7 @@ def _memory(cpu, run, about, labels):
     rows, tags = cpu.memory()
     clock = (cpu.now if cpu.asleep_since is None else cpu.asleep_since) + cpu.clock
     return R.portable({"memory_version": M.VERSION, "source": f"{about['study_name'][:150]}, until {ms(cpu.now)} ms", "clock_ms": clock // NS,
-                       "tags": [{"id": t["id"], "name": labels[t["id"]], "type": T.text(t["type"]), "value": tags[t["id"]]} for t in run["tags"] if t["id"] in tags],
+                       "tags": [{"id": t["id"], "name": labels[t["id"]], **M.write(tags[t["id"]], t["type"], run["documents"][t["document"]]["types"])} for t in run["tags"] if t["id"] in tags],
                        "programs": [{"instance_id": p["id"], "values": rows[p["id"]]} for p in run["programs"] if rows[p["id"]]]})
 
 
