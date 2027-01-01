@@ -116,12 +116,15 @@ class Timer:
             return False
         self.at += k
         before = tuple(self.level)
-        if not (self.com[0] or self.com[1]):
-            # Whole periods repeat themselves. Two of them are walked, so that every flag is up and every buffer is taken over.
-            period = 2 * self.top if self.kind in (PHASE, BOTH) else (self.limit if self.kind == NORMAL else self.top) + 1
-            if period > 0 and k > 4 * period and self.count <= max(self.top, 0):
-                k -= (k // period - 3) * period
+        skip = not (self.com[0] or self.com[1])
         while k > 0:
+            if skip and (not self.pwm or self.ocr == self.buffer):
+                # Whole periods repeat themselves, but only once nothing waits in the buffers, where a new top may be. Two of them are walked, so that every flag is up.
+                period = 2 * self.top if self.kind in (PHASE, BOTH) else (self.limit if self.kind == NORMAL else self.top) + 1
+                if self.count <= max(self.top, 0):
+                    skip = False
+                    if period > 0 and k > 4 * period:
+                        k -= (k // period - 3) * period
             step = self.distance()
             if step > k:
                 self.count += k if self.up else -k

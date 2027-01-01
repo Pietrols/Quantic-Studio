@@ -375,3 +375,43 @@ def test_what_is_not_modelled_is_told_however_short_the_run():
         sim.run(100 * 10**6)
         sim.finish(100 * 10**6)
         assert [r["code"] for r in sim.reports] == told
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_a_jump_over_many_cycles_ends_where_single_cycles_end(seed):
+    """Any mode, any registers, buffered or not: the count, its direction, the flags, the registers in use and the outputs are the same, however the time is cut into pieces."""
+    from qe_circuit.digital.avr.timers import LARGE, SECOND, SHARED, SMALL, Prescaler, Timer
+    rng = np.random.default_rng(seed)
+    for _ in range(25):
+        wide, outputs = bool(rng.integers(2)), bool(rng.integers(2))
+        modes = LARGE if wide else SMALL
+        number = int(rng.choice(list(modes)))
+        control = number & 3 | (int(rng.integers(16)) << 4 if outputs else 0), (number & 12) << 1 if wide else (number & 4) << 1
+        high = int(rng.choice([3, 20, 255, 1023 if wide else 255]))
+        start, first, later = int(rng.integers(0, high + 1)), rng.integers(0, high + 1, 3).tolist(), rng.integers(0, high + 1, 3).tolist()
+        moments = np.cumsum(rng.integers(1, 9000, 4)).tolist()
+        ends = []
+        for single in (False, True):
+            t = Timer(1 if wide else 0, Prescaler(), modes, SHARED if wide else SECOND, wide)
+            t.control_a(control[0], 0)
+            t.icr = first[2]
+            t.control_b(control[1] | 1, 0)
+            t.set_count(start)
+            for n in (0, 1):
+                t.compare(n, first[n])
+                if seed % 3:
+                    t.ocr[n] = first[n]
+            seen, now = [], 0
+            for k, moment in enumerate(moments):
+                while single and now < moment - 1:
+                    now += 1
+                    t.sync(now)
+                now = moment
+                t.sync(now)
+                seen.append((t.count, t.up if t.kind > 2 and t.kind != 2 else None, t.flags, list(t.ocr), list(t.level)))
+                if k == 1:                                  # new values in the middle of a period
+                    t.compare(0, later[0])
+                    t.compare(1, later[1])
+                    t.flags = 0
+            ends.append(seen)
+        assert ends[0] == ends[1], (number, control, start, first, later, moments)
