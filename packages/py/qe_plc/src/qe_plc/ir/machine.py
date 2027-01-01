@@ -51,7 +51,8 @@ def _block_state(item):
     return state | {"given": dict(item.given)} if isinstance(item, LibraryBlock) else state
 
 
-def _load_block(item, state, place):
+def _load_block(item, state, place, latest=None):
+    """Puts a stored state into a block. `latest` is the last time at which a timer can have been started, when that is known."""
     fresh = _block_state(item)
     if not isinstance(state, dict) or set(state) != set(fresh):
         raise DamagedState(f"{place} is not the state of a function block")
@@ -61,6 +62,7 @@ def _load_block(item, state, place):
         for name, value in rows.items():
             found = state[part][name]
             low, high = RANGES["INT" if name in ("CV", "PV") else "TIME"]
+            high = latest if name == "start" and latest is not None else high
             if type(found) is not type(value) or type(found) is int and not low <= found <= high:
                 raise DamagedState(f"{place}.{name} has a wrong value")
     for name, value in state["block"].items():
@@ -141,6 +143,11 @@ class Machine:
         self.inputs = {k: InputPort(r["name"], r["type"]) for k, r in code.rows.items() if r["section"] == "input"}
         self.output_names = {k: r["name"] for k, r in code.rows.items() if r["section"] == "output"}
         self.instances = {}
+        self.find_instances(self.frame)
+
+    def restart(self):
+        """Every variable starts again with its start value, as when the controller is switched on. The count of scans goes on."""
+        self.frame, self.instances = Frame(self.code(self.document["entry"]), ""), {}
         self.find_instances(self.frame)
 
     def code(self, key):
@@ -226,8 +233,10 @@ class Machine:
             value = T.round32(value) if port.type == "REAL" else value
         return T.copy(value) if T.fits(value, port.type, self.types) else None
 
-    def scan(self, input_values: dict) -> dict:
-        """One scan at the current simulated time with the given input image."""
+    def scan(self, input_values: dict, now: int | None = None) -> dict:
+        """One scan with the given input image, at the time that follows from the period, or at `now` in whole milliseconds."""
+        if now is not None:
+            self.time_ms = now
         values, image = self.frame.values, {}
         for key, port in self.inputs.items():
             if port.name in input_values:

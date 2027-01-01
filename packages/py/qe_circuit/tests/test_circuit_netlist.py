@@ -6,6 +6,7 @@ import time
 import numpy as np
 import pytest
 from circuit_models import brief, circuit, damaged
+from qe_circuit.base import REGISTRY
 from qe_circuit.circuit import studies
 from qe_circuit.circuit.netlist import read, write
 from qe_circuit.circuit.stock import BUILT_IN, Library
@@ -388,3 +389,142 @@ def test_a_netlist_gives_every_part_and_node_a_name_of_its_own():
     back["record"] = [{"element": "V", "port": "i"}]
     now, then = (studies.operating_point(x)["values"]["points"][0]["value"] for x in (back, m))
     assert now == pytest.approx(then, rel=1e-6) and abs(then) > 1e-3
+
+
+@pytest.mark.parametrize("initial", [{"initial_1": 0.02, "initial_2": -0.01}, {"initial_2": -0.01}, {}])
+def test_the_first_currents_of_coupled_coils_go_there_and_back(initial):
+    """The energy in the coils at the start: L1 i1^2 / 2 + L2 i2^2 / 2 + M i1 i2. Without the currents nothing would discharge."""
+    fields = {"inductance_1": 1e-3, "inductance_2": 4e-3, "coupling": 0.5, **initial}
+    m = circuit([("K1", "coupled_inductors", fields), ("R1", "resistor", {"resistance": 1}), ("R2", "resistor", {"resistance": 1}), ("g", "ground", {})],
+                ["K1.p1 R1.p", "K1.p2 R2.p", "K1.n1 K1.n2 R1.n R2.n g.t"], "R1.i R2.i", stop_s=1e-3, max_step_s=1e-5)
+    text, notes = write(m)
+    back = next(e for e in read(text).model["systems"][0]["elements"] if e["type"] == "coupled_inductors")
+    assert notes == [] and back["parameters"] == fields
+
+
+NEEDED = {"resistor": {"resistance": 10.0}, "capacitor": {"capacitance": 1e-6}, "inductor": {"inductance": 1e-3}, "coupled_inductors": {"inductance_1": 1e-3, "inductance_2": 4e-3}, "diode": {}, "bjt": {}, "mosfet": {}}
+SHAPED = {"sine": {"amplitude": 2.0, "frequency": 1e3}, "pulse": {"high": 5.0, "rise": 1e-5, "fall": 1e-5, "width": 1e-4, "period": 1e-3}, "table": {"points": [[0.0, 0.0], [1e-3, 1.0]]}, "constant": {"dc": 1.0}}
+FIELDS = [(kind, field) for kind in NEEDED for field in REGISTRY[kind].P if field not in NEEDED[kind]]
+
+
+def exported(kind, fields):
+    """(fields that come back, notes) of one part with a wire from every terminal to a resistor."""
+    ports = list(REGISTRY[kind].terminals)
+    parts = [("X1", kind, fields), ("g", "ground", {}), *((f"R{k}", "resistor", {"resistance": 1.0}) for k in range(len(ports)))]
+    text, notes = write(circuit(parts, [*(f"X1.{p} R{k}.p" for k, p in enumerate(ports)), " ".join(["g.t", *(f"R{k}.n" for k in range(len(ports)))])], stop_s=1e-3, max_step_s=1e-6))
+    back = next(e for e in read(text).model["systems"][0]["elements"] if e["type"] == kind and not e["id"].lower().startswith(("r0", "r1", "r2", "r3")))
+    return {k: s.default for k, s in REGISTRY[kind].P.items()} | back["parameters"], notes
+
+
+@pytest.mark.parametrize("kind, field", FIELDS)
+def test_no_field_of_a_part_is_lost_without_a_note(kind, field):
+    spec = REGISTRY[kind].P[field]
+    if spec.kind == "choice":
+        value = next(c for c in spec.choices if c != spec.default)
+    else:
+        value = 0.25 if not isinstance(spec.default, float) or not math.isfinite(spec.default) or spec.default == 0 else spec.default * 0.75
+    back, notes = exported(kind, NEEDED[kind] | {field: value})
+    same = back[field] == value if isinstance(value, str) else back[field] == pytest.approx(value, rel=1e-12)
+    assert same or any(field in text for _, text in notes), f"{kind}.{field} = {value} came back as {back[field]}, notes: {notes}"
+
+
+@pytest.mark.parametrize("kind", ["voltage_source", "current_source"])
+@pytest.mark.parametrize("shape, field, value", [*((s, f, v) for s, more in SHAPED.items() for f, v in more.items()), ("sine", "dc", 1.0), ("sine", "phase", 0.5), ("sine", "delay", 1e-4), ("sine", "damping", 10.0),
+                                                 ("pulse", "low", -1.0), ("pulse", "delay", 1e-4), ("pulse", "rise", 0.0), ("pulse", "fall", 0.0), ("pulse", "width", 0.0), ("pulse", "period", math.inf), ("constant", "ac", 2.0), ("constant", "ac_phase", 0.5)])
+def test_no_field_of_a_source_is_lost_without_a_note(kind, shape, field, value):
+    extra = {"ac": 1.0} if field == "ac_phase" else {}
+    given = {"shape": shape, **SHAPED[shape], **extra, field: value}
+    if value == math.inf:
+        del given[field]
+    back, notes = exported(kind, given)
+    same = back[field] == value if isinstance(value, list) or value == math.inf else back[field] == pytest.approx(value, rel=1e-12)
+    assert back["shape"] == shape and (same or any(field in text for _, text in notes)), f"{field} = {value} came back as {back[field]}, notes: {notes}"
+
+
+def rest_of(netlist):
+    """{label: value} at rest of an imported netlist; the model must pass the check of its form."""
+    r = studies.operating_point(netlist.model)
+    assert r["status"] == "complete", r["diagnostics"]
+    return {p["label"]: p["value"] for p in r["values"]["points"]}
+
+
+def test_names_that_differ_only_in_signs_stay_different():
+    n = read("t\nV1 a+ 0 1\nR1 a+ a/ 1000\nR2 a/ 0 1000\nR+1 a_ a+ 1k\nR/1 a_ 0 3k\n")
+    found = rest_of(n)
+    assert found["v(a_)"] == pytest.approx(0.75) and sorted(found.values())[-3:] == pytest.approx([0.5, 0.75, 1.0])          # a name that needs no change keeps it
+    assert len({e["id"].lower() for e in n.model["systems"][0]["elements"]}) == 6 and sum("is called" in t for _, t in n.notes) == 3
+
+
+def test_the_source_of_a_sweep_is_found_in_any_writing():
+    n = read("t\nVin+ 1 0 1\nVin- 2 0 1\nR1 1 2 1\nR2 2 0 1\n.dc VIN- 0 1 1\n")
+    target = n.studies[0]["target"]
+    assert target.rpartition(".")[0] == next(e["id"] for e in n.model["systems"][0]["elements"] if e["id"].startswith("Vin") and any(t["element"] == e["id"] for k in n.model["systems"][0]["nodes"] if k["id"] == "2" for t in k["terminals"]))
+    assert studies.dc_sweep(n.model, target, n.studies[0]["values"])["status"] == "complete"
+    with pytest.raises(CircuitError, match="no source VX"):
+        read("t\nV1 1 0 1\nR1 1 0 1\n.dc VX 0 1 1\n")
+
+
+def test_a_node_of_the_user_is_not_joined_with_an_inner_one():
+    """The reading of a current needs a node of its own inside. A node with the name it used to have is another one."""
+    found = rest_of(read("t\nV1 1 0 1\nR1 1 0 1\nF1 0 2 V1 1\nR2 2 0 1\nV9 v1-f1 0 7\nR9 v1-f1 0 1\n"))
+    assert found["v(1)"] == pytest.approx(1) and found["v(v1-f1)"] == pytest.approx(7) and abs(found["v(2)"]) == pytest.approx(1)
+
+
+def test_subcircuits_and_their_ports_keep_their_names_apart():
+    n = read("t\nV1 1 0 1\nX1 1 2 half+\nX2 1 3 half/\nR1 2 0 1meg\nR2 3 0 1meg\n.subckt half+ a+ a/\nR1 a+ a/ 1meg\n.ends\n.subckt half/ a+ a/\nR1 a+ a/ 3meg\n.ends\n")
+    found = rest_of(n)
+    assert found["v(2)"] == pytest.approx(0.5) and found["v(3)"] == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize("cards, part", [
+    (".subckt main 1\nR1 1 0 1\n.ends", "main"), (".subckt a 1\nR1 1 0 1\n.ends\n.subckt A 1\nR1 1 0 2\n.ends", "exists twice"), (".subckt a 1 1\nR1 1 0 1\n.ends", "twice"), (".subckt a 0 1\nR1 1 0 1\n.ends", "ground")])
+def test_names_that_cannot_be_kept_apart_are_refused(cards, part):
+    with pytest.raises(CircuitError) as e:
+        read("t\nV1 1 0 1\n" + cards + "\n")
+    assert part in e.value.message
+
+
+def test_a_part_called_ground_is_not_the_ground():
+    assert rest_of(read("t\nV1 1 0 1\nground 2 0 1 0 1\nR1 2 0 1\n"))["v(2)"] == pytest.approx(-1)
+
+
+@pytest.mark.parametrize("first, second", [("a+", "b"), ("b", "a+"), ("a+", "a/"), ("z", "a")])
+def test_the_nodes_of_a_subcircuit_are_joined_in_the_order_of_its_line(first, second):
+    """A diode inside: 1 V the right way round drives about 0.7 V across it, the wrong way round leaves the resistor without current."""
+    found = rest_of(read(f"t\nV1 1 0 1\nX1 1 2 pair\nR1 2 0 1k\n.subckt pair {first} {second}\nD1 {first} {second} DX\n.ends\n.model DX D (IS=1e-14)\n"))
+    assert 0.3 < found["v(2)"] < 0.5
+
+
+def test_parameters_of_a_subcircuit_stay_inside():
+    """A name that the subcircuit gives a value of its own means that value there and the outer one outside; other names come from outside."""
+    found = rest_of(read("t\n.param r=1k s=3k\nV1 1 0 1\nR1 1 2 r\nR2 2 0 {r}\nX1 1 3 half\nR3 3 0 {s}\n.subckt half a b\n.param r=2k\nR1 a b {s-r}\n.model D1 D (IS={r*1e-17})\n.ends\nR4 1 0 r\n"))
+    assert found["v(2)"] == pytest.approx(0.5) and found["v(3)"] == pytest.approx(0.75)
+    n = read("t\n.param r=1k\nV1 1 0 1\nX1 1 0 half\n.subckt half a b\n.param r=2k\nR1 a b r\n.ends\nR4 1 0 r\n.param q={r}\nR5 1 0 q\n")
+    value = {(s["id"], e["id"]): e["parameters"].get("resistance") for s in n.model["systems"] for e in s["elements"]}
+    assert value["half", "R1"] == 2000 and value["main", "R4"] == value["main", "R5"] == 1000
+
+
+def test_a_node_may_have_the_name_of_an_inner_one_or_of_an_open_end():
+    found = rest_of(read("t\nV1 d1.a 0 1\nd1 d1.a 2 DX\nR1 2 0 1k\n.model DX D (RS=100)\n"))
+    other = rest_of(read("t\nV1 x 0 1\nd1 x 2 DX\nR1 2 0 1k\n.model DX D (RS=100)\n"))
+    assert found["v(d1.a)"] == pytest.approx(1) and found["v(2)"] == pytest.approx(other["v(2)"], rel=1e-9)
+    # An open end is a node of its own, also when somebody uses the name that it gets.
+    m = circuit([("V", "voltage_source", {"dc": 5}), ("R1", "resistor", {"resistance": 1e3}), ("R2", "resistor", {"resistance": 1e3}), ("g", "ground", {})], ["V.p R1.p", "V.n g.t R2.n"])
+    m["systems"][0]["nodes"].append({"id": "R1.n", "kind": "electrical", "terminals": [{"element": "R2", "port": "p"}]})
+    r = studies.operating_point(m)
+    values = {p["label"]: p["value"] for p in r["values"]["points"]}
+    assert values["v(R1.n)"] == pytest.approx(0, abs=1e-12) and sorted(values.values())[-2:] == pytest.approx([5, 5])
+
+
+def test_a_netlist_that_is_too_long_is_refused_and_not_cut():
+    with pytest.raises(CircuitError) as e:
+        read("t\nV1 1 0 1\nR1 1 0 1\n" + "*\n" * 200_000 + "R2 1 0 1\n")
+    assert "200004 lines" in e.value.message and e.value.message.startswith("Line 200001")
+
+
+@pytest.mark.parametrize("card, lost", [
+    ("E1 2 0 1 0 2 9", "9"), ("G1 2 0 1 0 2 9", "9"), ("F1 2 0 V1 2 9", "9"), ("H1 2 0 V1 2 9", "9"), ("X1 1 2 half q=3", "Q=3"), ("L1 2 0 1\nL2 2 0 1\nK1 L1 L2 0.5 9", "9"),
+    ("V2 2 0 PULSE(0 1 0 1u 1u 1u 1m 5)", "until the end"), ("V2 2 0 SIN(0 1 1k 0 0 90 7)", "SIN"), ("R9 2 0 1 9", "9"), ("M1 1 2 0 0 MX W=1 L=1 AD=3", "AD=3")])
+def test_what_stands_behind_the_values_of_a_card_is_never_dropped_silently(card, lost):
+    n = read(f"t\nV1 1 0 1\nR1 1 2 1\n{card}\n.model MX NMOS (KP=1m)\n.subckt half a b\nR1 a b 1\n.ends\n")
+    assert any(lost in text for _, text in n.notes), n.notes

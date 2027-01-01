@@ -288,3 +288,93 @@ def test_a_power_reading_in_the_frequency_study_is_not_dropped_silently():
     r = studies.ac(circuit(parts, nodes, "R.power R.v"), [1])
     assert r["status"] == "complete" and "R.power" in r["diagnostics"][0]["message"] and [c["label"] for c in r["values"]["curves"]] == ["R.v"]
     assert studies.ac(circuit(parts, nodes, "R.power"), [1])["diagnostics"][0]["code"] == "NO_READING"
+
+
+def test_a_power_reading_at_one_frequency_is_refused_in_sweep_and_tolerance():
+    """1 V of amplitude across 1 ohm gives 0.5 W on average, and the instant power has no part at that frequency. No number is right here."""
+    parts, nodes = [V(ac=1), ("R", "resistor", {"resistance": 1.0, "tolerance": 0.05}), G], ["V.p R.p", "V.n R.n g.t"]
+    m = circuit(parts, nodes, "R.power R.v")
+    want = [{"signal": "R.v", "study": "ac", "frequency": 50}, {"signal": "R.power", "study": "ac", "frequency": 50}]
+    for r in (studies.sweep(m, "R.resistance", [1, 2], want), studies.tolerance(m, want, runs=3)):
+        assert r["status"] == "failed" and [d["code"] for d in r["diagnostics"]] == ["NO_READING"]
+        assert "R.power" in r["diagnostics"][0]["message"] and r["diagnostics"][0]["element_ref"] == {"element_type": "elements", "element_id": "main/R", "field": "power"}
+    assert studies.sweep(m, "R.resistance", [1, 2], want[:1])["status"] == "complete"
+
+
+def test_readings_at_rest_belong_to_the_start_time(tmp_path):
+    """A sine of 1 A and 1 Hz through 2 ohm, and the study begins at its top: 1 A, 2 V, 2 W, in every study that looks at the point of rest."""
+    parts = [("J", "current_source", {"shape": "sine", "amplitude": 1.0, "frequency": 1.0, "ac": 1.0}), ("R", "resistor", {"resistance": 2.0, "tolerance": 0.01}), G]
+    m = circuit(parts, ["J.n R.p", "J.p R.n g.t"], "J.i R.v R.power J.power", stop_s=1.0, max_step_s=1e-2)
+    m["solver"]["start_s"] = 0.25
+    want = [1.0, 2.0, 2.0, -2.0]
+    assert [p["value"] for p in studies.operating_point(m)["values"]["points"]] == pytest.approx(want)
+    assert [c["values"][0] for c in studies.dc_sweep(m, "R.resistance", [2.0])["values"]["curves"]] == pytest.approx(want)
+    measures = [{"signal": s} for s in ("J.i", "R.v", "R.power", "J.power")]
+    swept = studies.sweep(m, "R.resistance", [2.0], measures)
+    assert [c["values"][0] for c in swept["values"]["curves"]] == pytest.approx(want)
+    assert [r["nominal"] for r in studies.tolerance(m, measures, runs=2)["values"]["readings"]] == pytest.approx(want)
+    for result in (swept, studies.dc_sweep(m, "R.resistance", [2.0]), studies.ac(circuit_without_power(m), [1.0])):
+        text = " ".join(str(w) for w in result["working"])
+        assert "v = 2 V" in text and "v = 0 V" not in text
+        assert all("remainder 0 A" in w["result"] or float(w["result"].split()[-2]) < 1e-9 for w in result["working"] if w["title"] == "check" or "remainder" in w["result"])
+
+
+def circuit_without_power(m):
+    return m | {"record": [r for r in m["record"] if "power" not in str(r)]}
+
+
+@pytest.mark.parametrize("ohm", [1e-9, 1e-6, 1e-3, 1.0])
+def test_a_capacitor_starts_at_its_voltage_whatever_stands_beside_it(ohm):
+    """v = 5 exp(-t / RC) from the first instant, also when the load is smaller than any resistance that a program could use as a helper."""
+    tau = ohm * 1e-6
+    (t, v), _ = run([C("C", 1e-6, initial=5), R("R", ohm), G], ["C.p R.p", "C.n R.n g.t"], "C.v", start="given", method="trapezoidal", stop_s=5 * tau, relative_tolerance=1e-6)
+    assert v[0] == pytest.approx(5, rel=1e-12) and np.abs(v - 5 * np.exp(-t / tau)).max() < 1e-3
+
+
+def test_capacitors_that_share_a_voltage_follow_the_one_that_has_a_value():
+    """Two in parallel, a ring of three, and one across a source: what has no value of its own takes what the others give."""
+    nodes = ["C1.p C2.p R.p", "C1.n C2.n R.n g.t"]
+    (t, a, b), _ = run([C("C1", 1e-6), C("C2", 3e-6, initial=5), R("R", 1e3), G], nodes, "C1.v C2.v", start="given", method="trapezoidal", stop_s=4e-3, relative_tolerance=1e-6)
+    assert a[0] == b[0] == pytest.approx(5, rel=1e-12) and a[-1] == pytest.approx(5 * math.exp(-1), rel=1e-4)
+    (t, c), _ = run([V(dc=3), C("C1", 1e-6), C("C2", 1e-6, initial=1), R("R", 1e3), G], ["V.p C1.p", "C1.n C2.p R.p", "V.n C2.n R.n g.t"], "C1.v", start="given", method="trapezoidal", stop_s=1e-3)
+    assert c[0] == pytest.approx(2, rel=1e-12)
+    (t, e), _ = run([V(dc=2), ("E", "vcvs", {"gain": 2.0}), C("C1", 1e-6), R("R", 1e3), G], ["V.p E.cp", "E.p C1.p R.p", "V.n E.cn E.n C1.n R.n g.t"], "C1.v", start="given", method="trapezoidal", stop_s=1e-3)
+    assert e[0] == pytest.approx(4, rel=1e-12)
+
+
+@pytest.mark.parametrize("parts, nodes, name", [
+    ([C("C1", 1e-6, initial=5), C("C2", 1e-6, initial=2), R("R", 1e3), G], ["C1.p C2.p R.p", "C1.n C2.n R.n g.t"], "C2"),
+    ([V(dc=3), C("C1", 1e-6, initial=1), R("R", 1e3), G], ["V.p C1.p R.p", "V.n C1.n R.n g.t"], "C1")])
+def test_start_values_that_contradict_each_other_are_refused(tmp_path, parts, nodes, name):
+    r = studies.transient(circuit(parts, nodes, "C1.v", stop_s=1e-3), tmp_path, start="given")
+    assert r["status"] == "failed" and r["diagnostics"][0]["code"] == "START_CONTRADICTION" and r["diagnostics"][0]["element_ref"] == {"element_type": "elements", "element_id": f"main/{name}", "field": "initial"}
+
+
+def test_a_controlled_source_in_a_ring_with_its_own_current_has_one_answer():
+    """Ring V, H, sense of H: the source gives 1 V, H must give 1 V = 100 ohm times the ring current, so 10 mA flow."""
+    parts, nodes = [V(dc=1), ("H", "ccvs", {"transresistance": 100.0}), G], ["V.p H.p", "H.n H.cp", "V.n H.cn g.t"]
+    va, i = rest(parts, nodes, "H.p V.i")
+    assert va == pytest.approx(1, rel=1e-12) and abs(i) == pytest.approx(0.01, rel=1e-12)
+    d = fault([V(dc=1), ("E", "vcvs", {"gain": 2.0}), R("R", 1), G], ["V.p E.p E.cp R.p", "V.n E.n E.cn R.n g.t"])          # v = 2 v and v = 1: no answer
+    assert d["code"] == "SINGULAR" and "E" in d["message"]
+
+
+def test_a_node_that_only_controlled_currents_determine_has_one_answer():
+    """g v = 1 mA with g = 1 mS gives 1 V, without any resistance. The same through a current mirror, and through the gate of a transistor."""
+    va, = rest([J(dc=-1e-3), ("F", "vccs", {"transconductance": 1e-3}), G], ["J.p F.p F.cp", "J.n F.n F.cn g.t"], "J.p")
+    assert va == pytest.approx(1, rel=1e-12)
+    # Two nodes: each is the control of the other one, a gyrator. 1 mA into one gives 1 V at the other.
+    a, b = rest([J(dc=-1e-3), ("X", "vccs", {"transconductance": 1e-3}), ("Y", "vccs", {"transconductance": -1e-3}), G], ["J.p X.p Y.cp", "X.cp Y.p", "J.n X.n X.cn Y.n Y.cn g.t"], "J.p Y.p")
+    assert a == pytest.approx(0, abs=1e-12) and b == pytest.approx(1, rel=1e-12)
+    # A loop that sets the gate so that the drain stands at 2 V: id = (5 - 2) / 1 k = K / 2 (vgs - 1)^2 with K = 6 mS / V: vgs = 2 V.
+    parts = [V("VD", dc=5), V("VR", dc=2), R("R", 1e3), ("M", "mosfet", {"threshold": 1.0, "transconductance": 6e-3}), ("E", "vccs", {"transconductance": -1e-3}), G]
+    d, g = rest(parts, ["VD.p R.p", "R.n M.d E.cp", "VR.p E.cn", "E.p M.g", "VD.n VR.n M.s M.b E.n g.t"], "M.d M.g")
+    assert d == pytest.approx(2, rel=1e-6) and g == pytest.approx(2, rel=1e-6)
+
+
+@pytest.mark.parametrize("more, nodes", [
+    ([C("C1", 1e-6)], ["V.p F.cp", "F.p C1.p", "V.n F.cn F.n C1.n g.t"]),                                       # the control is elsewhere
+    ([("M", "mosfet", {})], ["V.p F.cp M.d", "F.p M.g", "V.n F.cn F.n M.s M.b g.t"])])                          # a gate takes no current
+def test_a_controlled_current_into_a_node_without_a_way_is_still_named(more, nodes):
+    d = fault([V(dc=1), ("F", "vccs", {"transconductance": 1e-3}), *more, G], nodes)
+    assert d["code"] == "FLOATING" and "F" in d["message"]

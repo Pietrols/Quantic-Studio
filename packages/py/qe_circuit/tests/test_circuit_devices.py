@@ -190,7 +190,7 @@ def test_gain_of_a_transistor_stage():
 def test_shot_noise_of_a_diode():
     """At rest with current I: S = 2 q I across rd = N Vt / I, here with a current source that adds nothing."""
     r = studies.noise(circuit([J(dc=-1e-3), ("D", "diode", {}), G], ["J.p D.p", "J.n D.n g.t"]), "n_0", "J", [1.0])
-    assert r["values"]["curves"][0]["values"][0] == pytest.approx(math.sqrt(2 * 1.602176634e-19 * 1e-3) * VT / 1e-3, rel=1e-6)
+    assert r["values"]["curves"][0]["values"][0] == pytest.approx(math.sqrt(2 * 1.602176634e-19 * 1e-3) * VT / 1e-3, rel=1e-6, abs=0)
 
 
 def test_harmonics():
@@ -312,3 +312,68 @@ def test_a_transistor_makes_the_same_noise_from_either_side():
         (one, all_one, a), (two, all_two, b) = study("d", "s", "M.b", fields), study("s", "d", "M.b", fields)
         assert one > 0.01 and one == pytest.approx(two, rel=1e-6) and all_one == pytest.approx(all_two, rel=1e-6)
         assert a["id_a"] == pytest.approx(-b["id_a"], rel=1e-6) and b["region"] == a["region"] + ", drain and source reversed" and a["threshold_v"] == pytest.approx(b["threshold_v"])
+
+
+@pytest.mark.parametrize("polarity", ["n", "p"])
+@pytest.mark.parametrize("end", ["d", "s"])
+def test_shot_noise_of_the_body_diode_of_a_mosfet(polarity, end):
+    """Channel off, 1 mA through one body diode: the same noise as a diode, 2 q I across rd = Vt / I."""
+    way = 1 if polarity == "n" else -1
+    other = "s" if end == "d" else "d"
+    m = circuit([J(dc=1e-3 * way), ("M", "mosfet", {"polarity": polarity, "threshold": way * 1.0}), ("R", "resistor", {"resistance": 1e9}), G], [f"J.p M.{end}", "J.n M.b M.g g.t R.n", f"M.{other} R.p"])
+    r = studies.noise(m, "n_0", "J", [1.0, 10.0])
+    assert r["values"]["curves"][0]["values"][0] == pytest.approx(math.sqrt(2 * 1.602176634e-19 * 1e-3) * VT / 1e-3, rel=1e-5, abs=0)
+    assert any(s["part"].startswith("M") and s["share"] > 0.99 for s in r["values"]["shares"]), r["values"]["shares"]
+
+
+def densities(m, name):
+    """{kind: A^2/Hz} of one part at rest, straight from its model."""
+    b = studies.Bench(m)
+    now = studies.Now(b.system, b.rest()[0])
+    part = next(p for p in b.system.parts if p.path == f"main/{name}")
+    return {row[4]: row[2] for row in part.noise(now.of(part))}
+
+
+def test_the_helping_conductance_of_the_solver_makes_no_noise():
+    """A diode at -1 V carries Is = 1e-14 A. The conductance beside it, 1e-12 S, is a tool of the search and no part of a diode."""
+    two_q = 2 * 1.602176634e-19
+    m = circuit([V(dc=-1), ("D", "diode", {}), G], ["V.p D.p", "V.n D.n g.t"])
+    assert densities(m, "D")["shot"] == pytest.approx(two_q * 1e-14, rel=1e-3, abs=0)
+    off = circuit([V(dc=5), ("Q", "bjt", {"saturation_current": 1e-14, "reverse_beta": 2.0}), G], ["V.p Q.c", "V.n Q.b Q.e g.t"])
+    assert densities(off, "Q") == {"shot, collector": pytest.approx(two_q * 1.5e-14, rel=1e-3, abs=0), "shot, base": pytest.approx(two_q * 0.5e-14, rel=1e-3, abs=0)}
+
+
+@pytest.mark.parametrize("vds", [1e-6, 0.3, 0.9, 1.5, 4.0])
+def test_channel_noise_is_that_of_the_charge_in_the_channel(vds):
+    """S = 4 k T mu |Q| / L^2 (Mandal and Sarpeshkar 2017, equation 1). The charge is added up here along the channel of the square law:
+    dQ / (W Cox) = (vov - v) dx and I dx = mu W Cox (vov - v) dv, so S = 4 k T integral g^2 dv / integral g dv with g = K (vov - v)."""
+    m = circuit([("VG", "voltage_source", {"dc": 2.0}), V(dc=vds), ("M", "mosfet", {"threshold": 0.5, "transconductance": 1e-3}), G], ["VG.p M.g", "V.p M.d", "VG.n V.n M.s M.b g.t"])
+    v = np.linspace(0, min(vds, 1.5), 20001)
+    g = 1e-3 * (1.5 - v)
+    assert densities(m, "M")["thermal, channel"] == pytest.approx(4 * 1.380649e-23 * 300.15 * np.trapezoid(g * g, v) / np.trapezoid(g, v), rel=1e-6, abs=0)
+
+
+@pytest.mark.parametrize("kind, fields, nodes", [
+    ("diode", {"series_resistance": 2.0}, ["V.p D.p", "V.n D.n g.t"]),
+    ("bjt", {"base_resistance": 5.0, "collector_resistance": 1.0, "emitter_resistance": 1.0}, ["V.p D.c", "V.n D.b D.e g.t"]),
+    ("mosfet", {"threshold": -1.0, "drain_resistance": 1.0, "source_resistance": 2.0}, ["V.p D.d", "V.n D.g D.s D.b g.t"])])
+def test_thermal_noise_follows_the_temperature_of_the_part(kind, fields, nodes):
+    """A part at twice the absolute temperature makes twice the noise in every resistance. The channel too, because K' does not move here."""
+    def at(offset):
+        return densities(circuit([V(dc=-1e-9 if kind != "mosfet" else 1e-9), ("D", kind, {**fields, "temperature_offset": offset}), G], nodes), "D")
+    cold, hot = at(0.0), at(300.15)
+    thermal = [k for k in cold if k.startswith("thermal")]
+    assert thermal and [hot[k] / cold[k] for k in thermal] == pytest.approx([2.0] * len(thermal), rel=1e-6)
+
+
+def test_reading_noise_and_current_use_one_threshold_with_the_body_forward():
+    """phi = 0.6, gamma = 0.5, vbs = 0.4: the channel opens at 0.9032 V. Just below it there is no current, no noise and the region says off."""
+    def at(gate):
+        m = circuit([("VD", "voltage_source", {"dc": 1}), ("VG", "voltage_source", {"dc": gate}), ("VB", "voltage_source", {"dc": 0.4}), ("M", "mosfet", {"body_factor": 0.5, "surface_potential": 0.6, "threshold": 1, "transconductance": 1e-3}), G],
+                    ["VD.p M.d", "VG.p M.g", "VB.p M.b", "VD.n VG.n VB.n M.s g.t"])
+        return studies.operating_point(m)["values"]["devices"]["M"], densities(m, "M")["thermal, channel"]
+    edge = 1 + 0.5 * (math.sqrt(0.6) / (1 + 0.4 / 1.2) - math.sqrt(0.6))
+    off, quiet = at(0.87)
+    on, loud = at(1.0)
+    assert off["threshold_v"] == on["threshold_v"] == pytest.approx(edge, rel=1e-12) and off["gm_s"] == 0 and quiet == 0 and "off" in off["region"]
+    assert on["id_a"] == pytest.approx(0.5e-3 * (1 - edge) ** 2, rel=1e-3) and loud == pytest.approx(4 * 1.380649e-23 * 300.15 * 2 / 3 * 1e-3 * (1 - edge), rel=1e-6, abs=0)

@@ -80,6 +80,11 @@ class Device(Part):
     def prepare(self, temperature, vt, gmin):
         """Values at the temperature, computed once."""
 
+    @property
+    def kt(self):
+        """k T of the part itself, in joule: it may be warmer than the study."""
+        return Q * self.vt
+
     def load(self, v, old, gmin):
         raise NotImplementedError
 
@@ -145,9 +150,10 @@ class Diode(Device, TwoTerminal):
         self.crit = critical(self.isat, self.scale)
         self.crit_back = critical(w["ibv"], self.back) if math.isfinite(w["bv"]) else math.inf
 
-    def law(self, v):
+    def law(self, v, gmin=None):
+        """Current and slope. The helping conductance of the solver is part of it, unless gmin = 0 asks for the junction alone."""
         w = self.w
-        i, g = junction(v, self.isat, self.scale, self.gmin)
+        i, g = junction(v, self.isat, self.scale, self.gmin if gmin is None else gmin)
         if w["bv"] < math.inf:
             e, d = expo(-(v + w["bv"]) / self.back)
             i -= w["ibv"] * e
@@ -178,10 +184,10 @@ class Diode(Device, TwoTerminal):
         return v[0] - v[1]
 
     def noise(self, now):
-        i = self.law(now.v(*self.pins))[0]
+        i = self.law(now.v(*self.pins), 0.0)[0]          # the helping conductance makes no noise
         out = [(*self.pins, 2 * Q * abs(i), 0.0, "shot")]
         if self.inner:
-            out.append(("p", "a", 4 * now.kt * self.p["area"] / self.p["series_resistance"], 0.0, "thermal"))
+            out.append(("p", "a", 4 * self.kt * self.p["area"] / self.p["series_resistance"], 0.0, "thermal"))
         return out
 
     def explain(self, now):
@@ -252,13 +258,13 @@ class Bipolar(Device):
         self.ne, self.nc = p["leakage_be_emission"] * self.vt, p["leakage_bc_emission"] * self.vt
         self.crit = critical(self.isat, self.nf), critical(self.isat, self.nr)
 
-    def law(self, vbe, vbc):
+    def law(self, vbe, vbc, gmin=None):
         """(ic, ib, slopes ic to vbe and vbc, slopes ib, forward charging current If/qb with its slopes to vbe and vbc, reverse one with its slope)"""
-        p, a = self.p, self.p["area"]
+        p, a, gmin = self.p, self.p["area"], self.gmin if gmin is None else gmin
         f, df = junction(vbe, self.isat, self.nf, 0.0)
         r, dr = junction(vbc, self.isat, self.nr, 0.0)
-        le, dle = junction(vbe, self.ise, self.ne, self.gmin)
-        lc, dlc = junction(vbc, self.isc, self.nc, self.gmin)
+        le, dle = junction(vbe, self.ise, self.ne, gmin)
+        lc, dlc = junction(vbc, self.isc, self.nc, gmin)
         # Base charge: q1 from the width of the base, q2 from strong injection.
         inv = 1 - vbc / p["forward_early"] - vbe / p["reverse_early"]
         if inv > 1e-3:
@@ -314,10 +320,10 @@ class Bipolar(Device):
         return {"ic_a": self.sign * ic, "ib_a": self.sign * ib, "vbe_v": self.sign * vbe, "vce_v": c - e, "gm_s": gm, "region": region}
 
     def noise(self, now):
-        ic, ib, *_ = self.law(*self.settled([now.v(k) for k in self.pins]))
+        ic, ib, *_ = self.law(*self.settled([now.v(k) for k in self.pins]), 0.0)
         c, b, e = self.pins
         out = [(c, e, 2 * Q * abs(ic), 0.0, "shot, collector"), (b, e, 2 * Q * abs(ib), 0.0, "shot, base")]
-        return out + [(t, i, 4 * now.kt * self.p["area"] / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
+        return out + [(t, i, 4 * self.kt * self.p["area"] / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
 
     def explain(self, now):
         r = self.readings(now)
@@ -368,12 +374,7 @@ class Mosfet(Device):
             i, gm, gd, gb = self.channel(*self.forward(vgs, vds, vbs))
             return -i, -gm, gm + gd + gb, -gb
         p = self.p
-        phi, gamma = p["surface_potential"], p["body_factor"]
-        vt, dvt = self.sign * p["threshold"], 0.0
-        if gamma:
-            root = math.sqrt(phi - vbs) if vbs <= 0 else math.sqrt(phi) / (1 + vbs / (2 * phi))
-            slope = -1 / (2 * root) if vbs <= 0 else -math.sqrt(phi) / (2 * phi) / (1 + vbs / (2 * phi)) ** 2
-            vt, dvt = vt + gamma * (root - math.sqrt(phi)), gamma * slope
+        vt, dvt = self.threshold(vbs)
         over = vgs - vt
         if over <= 0:
             return 0.0, 0.0, 0.0, 0.0
@@ -391,9 +392,11 @@ class Mosfet(Device):
         return (vgs - vds, -vds, vbs - vds) if vds < 0 else (vgs, vds, vbs)
 
     def threshold(self, vbs):
-        p = self.p
-        body = p["body_factor"] * (math.sqrt(max(p["surface_potential"] - vbs, 0.0)) - math.sqrt(p["surface_potential"]))
-        return self.sign * p["threshold"] + body
+        """Threshold with the body voltage, and its slope. With the body forward the square root goes on smoothly and never ends."""
+        phi, gamma = self.p["surface_potential"], self.p["body_factor"]
+        root = math.sqrt(phi - vbs) if vbs <= 0 else math.sqrt(phi) / (1 + vbs / (2 * phi))
+        slope = -1 / (2 * root) if vbs <= 0 else -math.sqrt(phi) / (2 * phi) / (1 + vbs / (2 * phi)) ** 2
+        return self.sign * self.p["threshold"] + gamma * (root - math.sqrt(phi)), gamma * slope
 
     def load(self, v, old, gmin):
         s = self.sign
@@ -440,19 +443,24 @@ class Mosfet(Device):
         vgs, vds, vbs, _ = self.settled([now.v(k) for k in self.pins])
         i, gm, gd, _ = self.channel(vgs, vds, vbs)
         control, across, body = self.forward(vgs, vds, vbs)
-        over = control - self.threshold(body)
+        threshold = self.threshold(body)[0]
+        over = control - threshold
         region = "off" if over <= 0 else ("triode" if across < over else "saturation") + (", drain and source reversed" if vds < 0 else "")
-        return {"id_a": self.sign * i, "vgs_v": self.sign * vgs, "vds_v": self.sign * vds, "threshold_v": self.sign * self.threshold(body), "gm_s": gm, "gds_s": gd, "region": region}
+        return {"id_a": self.sign * i, "vgs_v": self.sign * vgs, "vds_v": self.sign * vds, "threshold_v": self.sign * threshold, "gm_s": gm, "gds_s": gd, "region": region}
 
     def noise(self, now):
         vgs, vds, vbs = self.forward(*self.settled([now.v(k) for k in self.pins])[:3])
-        over = max(vgs - self.threshold(vbs), 0.0)
-        # Long channel: 4 k T 2/3 gm in saturation; the general form of the square law, which is 4 k T gd at vds = 0.
+        over = max(vgs - self.threshold(vbs)[0], 0.0)
+        # Long channel: S = 4 k T mu |Q| / L^2 with Q the charge in the channel (Mandal and Sarpeshkar 2017, equation 1). With the charge of the
+        # square law, added up along the channel, this is 4 k T g0 (2/3)(1 + eta + eta^2)/(1 + eta), eta = 1 - vds / vov: 4 k T g0 at vds = 0
+        # and two thirds of it in saturation (the same limits: Enz 2004, slide 6). Sources: docs/sources/entries/circuit-engine-2026-12-31.yaml
         eta = max(1 - vds / over, 0.0) if over else 0.0
         g0 = self.k * over
-        d, _, s, _ = self.pins
-        out = [(d, s, 4 * now.kt * g0 * 2 / 3 * (1 + eta + eta * eta) / (1 + eta), 0.0, "thermal, channel")]
-        return out + [(t, i, 4 * now.kt / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
+        d, _, s, b = self.pins
+        out = [(d, s, 4 * self.kt * g0 * 2 / 3 * (1 + eta + eta * eta) / (1 + eta), 0.0, "thermal, channel")]
+        # A body diode makes shot noise as every junction does; without current it adds nothing.
+        out += [(b, end, 2 * Q * abs(junction(self.sign * now.v(b, end), self.isat, self.vt, 0.0)[0]), 0.0, f"shot, body to {name}") for end, name in ((s, "source"), (d, "drain"))]
+        return out + [(t, i, 4 * self.kt / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
 
     def explain(self, now):
         r = self.readings(now)
@@ -478,6 +486,8 @@ class OpAmp(Device):
     fidelity = "operational amplifier: one pole, slew rate, output limits, offset, input and output resistance. No supply pins, no current limit, no noise"
     terminals = {"p": "electrical", "n": "electrical", "out": "electrical"}
     internal = ("x",)
+    # Usual values of a general-purpose amplifier: uA741, Texas Instruments SLOS094, electrical characteristics (200 V/mV, 2 Mohm, 75 ohm,
+    # 0.5 V/us) and product page (1 MHz). The limits of the output are those of an ideal one at +-15 V.
     P = {"gain": P(2e5, above=0), "bandwidth": P(1e6, "hertz", above=0, help="Gain times bandwidth"), "slew_rate": P(0.5e6, "volt/s", above=0),
          "low": P(-15.0, "volt", help="Lowest output"), "high": P(15.0, "volt", help="Highest output"), "offset": P(0.0, "volt"),
          "input_resistance": P(2e6, "ohm", above=0), "output_resistance": P(75.0, "ohm", above=0)}
