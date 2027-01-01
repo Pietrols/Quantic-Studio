@@ -144,9 +144,10 @@ class Diode(Device, TwoTerminal):
         self.crit = critical(self.isat, self.scale)
         self.crit_back = critical(w["ibv"], self.back) if math.isfinite(w["bv"]) else math.inf
 
-    def law(self, v):
+    def law(self, v, gmin=None):
+        """Current and slope. The helping conductance of the solver is part of it, unless gmin = 0 asks for the junction alone."""
         w = self.w
-        i, g = junction(v, self.isat, self.scale, self.gmin)
+        i, g = junction(v, self.isat, self.scale, self.gmin if gmin is None else gmin)
         if w["bv"] < math.inf:
             e, d = expo(-(v + w["bv"]) / self.back)
             i -= w["ibv"] * e
@@ -177,7 +178,7 @@ class Diode(Device, TwoTerminal):
         return v[0] - v[1]
 
     def noise(self, now):
-        i = self.law(now.v(*self.pins))[0]
+        i = self.law(now.v(*self.pins), 0.0)[0]          # the helping conductance makes no noise
         out = [(*self.pins, 2 * Q * abs(i), 0.0, "shot")]
         if self.inner:
             out.append(("p", "a", 4 * now.kt * self.p["area"] / self.p["series_resistance"], 0.0, "thermal"))
@@ -251,13 +252,13 @@ class Bipolar(Device):
         self.ne, self.nc = p["leakage_be_emission"] * self.vt, p["leakage_bc_emission"] * self.vt
         self.crit = critical(self.isat, self.nf), critical(self.isat, self.nr)
 
-    def law(self, vbe, vbc):
+    def law(self, vbe, vbc, gmin=None):
         """(ic, ib, slopes ic to vbe and vbc, slopes ib, forward charging current If/qb with its slopes to vbe and vbc, reverse one with its slope)"""
-        p, a = self.p, self.p["area"]
+        p, a, gmin = self.p, self.p["area"], self.gmin if gmin is None else gmin
         f, df = junction(vbe, self.isat, self.nf, 0.0)
         r, dr = junction(vbc, self.isat, self.nr, 0.0)
-        le, dle = junction(vbe, self.ise, self.ne, self.gmin)
-        lc, dlc = junction(vbc, self.isc, self.nc, self.gmin)
+        le, dle = junction(vbe, self.ise, self.ne, gmin)
+        lc, dlc = junction(vbc, self.isc, self.nc, gmin)
         # Base charge: q1 from the width of the base, q2 from strong injection.
         inv = 1 - vbc / p["forward_early"] - vbe / p["reverse_early"]
         if inv > 1e-3:
@@ -313,7 +314,7 @@ class Bipolar(Device):
         return {"ic_a": self.sign * ic, "ib_a": self.sign * ib, "vbe_v": self.sign * vbe, "vce_v": c - e, "gm_s": gm, "region": region}
 
     def noise(self, now):
-        ic, ib, *_ = self.law(*self.settled([now.v(k) for k in self.pins]))
+        ic, ib, *_ = self.law(*self.settled([now.v(k) for k in self.pins]), 0.0)
         c, b, e = self.pins
         out = [(c, e, 2 * Q * abs(ic), 0.0, "shot, collector"), (b, e, 2 * Q * abs(ib), 0.0, "shot, base")]
         return out + [(t, i, 4 * now.kt * self.p["area"] / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
@@ -446,7 +447,9 @@ class Mosfet(Device):
     def noise(self, now):
         vgs, vds, vbs = self.forward(*self.settled([now.v(k) for k in self.pins])[:3])
         over = max(vgs - self.threshold(vbs), 0.0)
-        # Long channel: 4 k T 2/3 gm in saturation; the general form of the square law, which is 4 k T gd at vds = 0.
+        # Long channel: S = 4 k T mu |Q| / L^2 with Q the charge in the channel (Mandal and Sarpeshkar 2017, equation 1). With the charge of the
+        # square law, added up along the channel, this is 4 k T g0 (2/3)(1 + eta + eta^2)/(1 + eta), eta = 1 - vds / vov: 4 k T g0 at vds = 0
+        # and two thirds of it in saturation (the same limits: Enz 2004, slide 6). Sources: docs/sources/entries/circuit-engine-2026-12-31.yaml
         eta = max(1 - vds / over, 0.0) if over else 0.0
         g0 = self.k * over
         d, _, s, b = self.pins

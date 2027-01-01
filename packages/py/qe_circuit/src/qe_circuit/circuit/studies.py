@@ -104,6 +104,7 @@ class Bench:
             raise CircuitError("MIXED_MODEL", "This study takes circuits without signal blocks", self.ir["blocks"][0]["path"], "type")
         apply_fields(self.ir, changes)
         self.system = System(self.ir, temperature)
+        self.begin = float(self.ir["solver"].get("start_s", 0.0))          # the instant of every point of rest
         self.probes = self._probes()
         self.fidelity = sorted({p.fidelity for p in self.system.parts if p.fidelity})
 
@@ -124,16 +125,15 @@ class Bench:
             raise CircuitError("TOO_MANY_SIGNALS", "The circuit has more than 2000 readings; choose some with 'record'", self.ir["model_id"], "record", "model")
         return rows
 
-    def read(self, z, rate=None, t=0.0, after=True):
-        now = Now(self.system, z, rate, t, after)
+    def read(self, z, rate=None, t=None, after=True):
+        now = Now(self.system, z, rate, self.begin if t is None else t, after)
         return [float(p(now)) for p in self.probes]
 
     def rest(self, z=None, used=None, t=None, check=True):
         s = self.system
         if check:
             s.check_structure()
-        start = float(self.ir["solver"].get("start_s", 0.0)) if t is None else t
-        z, used, how = rest(s, t=start, after=False, z=z, used=used)
+        z, used, how = rest(s, t=self.begin if t is None else t, after=False, z=z, used=used)
         return z, used, how
 
     def small(self, z, used):
@@ -149,8 +149,8 @@ class Bench:
             slopes[part.path] = g[: len(idx)], (c or [0.0] * len(idx))[: len(idx)]
         return (s.G + gx)[:n, :n], (s.C + cx)[:n, :n], slopes
 
-    def explain(self, z, rate=None, t=0.0, title="at rest", after=True):
-        now, out = Now(self.system, z, rate, t, after), []
+    def explain(self, z, rate=None, t=None, title="at rest", after=True):
+        now, out = Now(self.system, z, rate, self.begin if t is None else t, after), []
         for part in self.system.parts:
             text = part.explain(now.of(part))
             if text:
@@ -236,7 +236,7 @@ def _points(values, what="values"):
 def operating_point(model, *, temperature=27.0):
     b = Bench(model, temperature)
     z, used, how = b.rest()
-    t = float(b.ir["solver"].get("start_s", 0.0))
+    t = b.begin
     now = Now(b.system, z, None, t, False)
     readings = {}
     for part in b.system.parts:
@@ -368,7 +368,7 @@ def noise(model, output, source, frequencies_hz, *, temperature=27.0):
         raise CircuitError("MISSING_LINK", f"There is no source {source!r}", source, "source", "study")
     z, used, how = b.rest()
     g, c, slopes = b.small(z, used)
-    now, silent, sources = Now(s, z), set(), []
+    now, silent, sources = Now(s, z, None, b.begin, False), set(), []
     for part in s.parts:
         if hasattr(part, "noise"):
             for p, m, density, _, kind in part.noise(now.of(part)):
@@ -542,7 +542,7 @@ def reading(b, want, trace=None, title=""):
         z, used, _ = b.rest()
         value = b.read(z, after=False)[k]
         if trace is not None:
-            trace += [*b.explain(z, title=label, after=False), {**b.balance(z, used, 0.0), "title": label}, {"title": label, "equation": f"reading = {want['signal']}", "substituted": "at rest", "result": show(value)}]
+            trace += [*b.explain(z, title=label, after=False), {**b.balance(z, used, b.begin), "title": label}, {"title": label, "equation": f"reading = {want['signal']}", "substituted": "at rest", "result": show(value)}]
         return value
     if study == "ac":
         if b.probes[k].unit == "W":                # as in ac(): a product of two amplitudes is neither the mean power nor its amplitude

@@ -299,3 +299,25 @@ def test_a_power_reading_at_one_frequency_is_refused_in_sweep_and_tolerance():
         assert r["status"] == "failed" and [d["code"] for d in r["diagnostics"]] == ["NO_READING"]
         assert "R.power" in r["diagnostics"][0]["message"] and r["diagnostics"][0]["element_ref"] == {"element_type": "elements", "element_id": "main/R", "field": "power"}
     assert studies.sweep(m, "R.resistance", [1, 2], want[:1])["status"] == "complete"
+
+
+def test_readings_at_rest_belong_to_the_start_time(tmp_path):
+    """A sine of 1 A and 1 Hz through 2 ohm, and the study begins at its top: 1 A, 2 V, 2 W, in every study that looks at the point of rest."""
+    parts = [("J", "current_source", {"shape": "sine", "amplitude": 1.0, "frequency": 1.0, "ac": 1.0}), ("R", "resistor", {"resistance": 2.0, "tolerance": 0.01}), G]
+    m = circuit(parts, ["J.n R.p", "J.p R.n g.t"], "J.i R.v R.power J.power", stop_s=1.0, max_step_s=1e-2)
+    m["solver"]["start_s"] = 0.25
+    want = [1.0, 2.0, 2.0, -2.0]
+    assert [p["value"] for p in studies.operating_point(m)["values"]["points"]] == pytest.approx(want)
+    assert [c["values"][0] for c in studies.dc_sweep(m, "R.resistance", [2.0])["values"]["curves"]] == pytest.approx(want)
+    measures = [{"signal": s} for s in ("J.i", "R.v", "R.power", "J.power")]
+    swept = studies.sweep(m, "R.resistance", [2.0], measures)
+    assert [c["values"][0] for c in swept["values"]["curves"]] == pytest.approx(want)
+    assert [r["nominal"] for r in studies.tolerance(m, measures, runs=2)["values"]["readings"]] == pytest.approx(want)
+    for result in (swept, studies.dc_sweep(m, "R.resistance", [2.0]), studies.ac(circuit_without_power(m), [1.0])):
+        text = " ".join(str(w) for w in result["working"])
+        assert "v = 2 V" in text and "v = 0 V" not in text
+        assert all("remainder 0 A" in w["result"] or float(w["result"].split()[-2]) < 1e-9 for w in result["working"] if w["title"] == "check" or "remainder" in w["result"])
+
+
+def circuit_without_power(m):
+    return m | {"record": [r for r in m["record"] if "power" not in str(r)]}
