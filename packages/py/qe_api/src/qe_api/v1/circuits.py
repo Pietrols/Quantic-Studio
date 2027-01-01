@@ -144,6 +144,7 @@ def table(folder, labels):
     """The raw values as CSV, chunk by chunk."""
     reader = WaveformReader(Path(folder) / "waveforms")
     columns = [reader.column(name) for name in labels]
+    reader.check()                # once a download has begun, a fault can no longer be told
     units = {s["label"]: s.get("unit", "1") for s in reader.header["signals"]}
 
     def text(lines):
@@ -290,7 +291,7 @@ def register(api, store, jobs, lock):
         if stored(project, identifier, run_id)["freshness"] == "stale" and not allow_stale:
             raise fail(409, "STALE_RESULT", "The circuit changed after this run; confirm to export the historical result", run_id, "allow_stale", "run")
         lines = table(folder, signal or reading(WaveformReader, run_id, folder / "waveforms").labels)
-        head = reading(next, run_id, lines)          # a wrong name or a damaged header is told before the download begins
+        head = reading(next, run_id, lines)          # a wrong name or a damaged file is told before the download begins
 
         def body():
             yield head

@@ -187,8 +187,33 @@ def test_pages_views_and_csv_hold_the_values_of_the_file(client):
         assert client.get(f"{address}/rows", params=more).status_code == code
     assert codes(client.get(f"{address}/view", params={"signal": "nobody"})) == ["WAVEFORM_FILE"] == codes(client.get(f"{address}/csv", params={"signal": "nobody"}))
     file = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves/waveforms.bin"
-    file.write_bytes(b"\x00" * 100 + file.read_bytes()[100:])
+    whole = file.read_bytes()
+    file.write_bytes(b"\x00" * 100 + whole[100:])
     assert codes(client.get(f"{address}/rows")) == ["WAVEFORM_FILE"]
+
+
+@pytest.mark.parametrize("damage", ["gone", "folder", "short", "last byte", "header gone", "header cut"])
+def test_lost_or_damaged_values_are_told_and_never_an_exception(client, damage):
+    """Every address that reads the values answers with the run, before a download begins, and without a path of the server."""
+    run_id, _ = run(client, save(client, document(SERVO)))
+    address = f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}"
+    seen = client.get(address).json()["waveforms"]
+    label, last = seen["signals"][0]["label"], max(seen["rows"] - 10, 0)
+    file = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves/waveforms.bin"
+    head, whole = file.with_suffix(".json"), file.read_bytes()
+    if damage.startswith("header"):
+        text = head.read_text()
+        head.unlink() if damage == "header gone" else head.write_text(text[: len(text) // 2])
+    elif damage in ("gone", "folder"):
+        file.unlink()
+        if damage == "folder":
+            file.mkdir()
+    else:
+        file.write_bytes(whole[:-8] if damage == "short" else whole[:-1] + bytes([whole[-1] ^ 1]))
+    for end, params in (("rows", {"first": last, "count": 10}), ("view", {"signal": label}), ("csv", {})):
+        r = client.get(f"{address}/{end}", params=params)
+        assert r.status_code == 409 and codes(r) == ["WAVEFORM_FILE"], (end, r.text[:200])
+        assert str(client.root) not in r.text and run_id in r.text
 
 
 def test_a_cancelled_run_leaves_nothing_that_looks_like_a_result(client):
