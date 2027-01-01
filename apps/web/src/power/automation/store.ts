@@ -163,7 +163,7 @@ class Automation {
 }
 export function outcome(e: Envelope) {
   if (e.lifecycle !== "completed") return e.lifecycle;
-  return e.valid_result ? "every scan completed" : "stopped by a fault";
+  return e.valid_result ? "the whole time simulated" : "stopped before the end";
 }
 export const plc = new Automation();
 export function usePlc() {

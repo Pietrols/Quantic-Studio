@@ -93,6 +93,10 @@
 .timing .trace.process { stroke: var(--series-2); }
 .timing .unknown rect { fill: var(--panel); }
 .timing .scan { fill: var(--accent-soft); stroke: var(--accent); stroke-width: .6; }
+.timing .lane .frame { fill: var(--panel); stroke: var(--strong-line); stroke-width: .6; }
+.timing .lane .busy { fill: var(--series-1); }
+.timing .lane text { font-weight: 600; }
+.timing .lane text .scale { font-weight: 400; }
 .scanbar .field { grid-template-columns: auto 80px; margin: 0; max-width: none; }
 .scanbar .field input { width: 80px; }
 .scanbar .field .unit { display: none; }

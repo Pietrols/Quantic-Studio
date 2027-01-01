@@ -88,7 +88,7 @@ the scan time of a real controller cannot be read from it.
 | a task without a program | `EMPTY_TASK` |
 
 A tag that a program of another task writes gives the warning `OTHER_WRITER`: the run does not contain that program. Several tasks
-with their own periods and priorities are WP-5.11, watchdog and missed deadlines WP-5.12.
+with their own periods and priorities run in a [study of the whole CPU](controller-tasks.md). Watchdog and missed deadlines are WP-5.12.
 
 ## Evidence
 

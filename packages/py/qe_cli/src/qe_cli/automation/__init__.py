@@ -62,5 +62,6 @@ def run(args, print_diagnostics):
     except (OSError, PDFRenderError) as exc:
         print(f"ERROR REPORT_EXPORT: {exc}", file=sys.stderr)
         return 2
-    print(f"{study['id']}: {result['scans']} of {result['scans_asked']} scans. Wrote {out / 'results.json'} and {out / 'report.md'}")
+    amount = f"{result['scans']} task runs" if study["kind"] == "resource" else f"{result['scans']} of {result['scans_asked']} scans"
+    print(f"{study['id']}: {amount}. Wrote {out / 'results.json'} and {out / 'report.md'}")
     return 0 if whole else 1
