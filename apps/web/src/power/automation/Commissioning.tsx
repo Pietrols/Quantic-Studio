@@ -65,7 +65,7 @@ export function TaskMonitor({ r, time, setTime, study }: { r: Record<string, any
   const rows = useMemo(() => taskStates(r, time), [r, time]), ms = (v: number | null) => (v === null ? "-" : `${v} ms`);
   return <><h3>Tasks at a moment</h3><div className="bar"><Parsed<number> live label="Moment" unit="ms" value={time} show={(v) => String(v)} parse={(t) => { const v = Number(t.trim().replace(",", ".")); return t.trim() && Number.isFinite(v) && v >= 0 && v <= r.reached_ms ? v : new Error(`0 to ${r.reached_ms}`); }} onChange={(v) => setTime(v!)} /><AddHere study={study} time={time} /></div>
     <div className="scroll"><table aria-label="Tasks at the moment"><thead><tr><th>Task</th><th>State</th><th>Since</th><th>Waiting releases</th><th>Last run ended</th><th>Next release</th></tr></thead><tbody>{rows.map((t) => <tr key={t.name}><td>{t.name}</td><td>{t.state}</td><td className="number">{ms(t.since)}</td><td className="number">{t.queued}</td><td className="number">{ms(t.last)}</td><td className="number">{ms(t.next)}</td></tr>)}</tbody></table></div>
-    <p className="note">The CPU was busy for {r.load_percent} % of the time. Of two things at one moment the later one counts.</p></>;
+    <p className="note">Of two things at one moment the later one counts.</p></>;
 }
 /** A copy of the study with one more thing at a moment. */
 export function AddHere({ study, time }: { study: Study | undefined; time: number }) {

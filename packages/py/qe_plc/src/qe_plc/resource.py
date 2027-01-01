@@ -11,8 +11,8 @@ from qe_core.automation.study import MOST_MEMORY
 from qe_core.validation import Outcome
 
 from . import channels as C
-from . import overrides as O
 from . import memory as M
+from . import overrides as O
 from . import run as R
 from . import values as T
 from .controller import (

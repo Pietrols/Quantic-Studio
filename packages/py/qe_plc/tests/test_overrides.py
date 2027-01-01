@@ -7,7 +7,18 @@ import pytest
 from qe_core.automation import validate_automation
 from qe_plc import run as R
 from test_channels import LINE, channel, plant, raw
-from test_controller_runtime import COUNT, PAIR, TAGS, TWICE, event, model, program, refused, signals, study
+from test_controller_runtime import (
+    COUNT,
+    PAIR,
+    TAGS,
+    TWICE,
+    event,
+    model,
+    program,
+    refused,
+    signals,
+    study,
+)
 from test_debug import Session
 from test_resource import ask, cpu, go
 
