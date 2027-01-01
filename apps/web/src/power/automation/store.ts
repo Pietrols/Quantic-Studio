@@ -7,7 +7,7 @@ import { findElement } from "./ladder";
 import { EMPTY_AUTOMATION, inputKey, places, type AutomationDoc, type Model, type Profile } from "./model";
 
 export type Tab = "controllers" | "programs" | "types" | "studies";
-export type PlcDialog = { kind: "controller" | "task" | "tag" | "instance" | "process" | "unit" | "variable" | "type" | "study" | "model" | "import"; id?: string; parent?: string; unit?: string };
+export type PlcDialog = { kind: "controller" | "task" | "tag" | "instance" | "process" | "unit" | "variable" | "type" | "study" | "module" | "channel" | "model" | "import"; id?: string; parent?: string; unit?: string };
 export type PlcResult = Record<string, any>;
 export type PlcRun = { envelope: Envelope; result: PlcResult | null; freshness: "current" | "stale" };
 export type Listed = { envelope: Envelope; freshness: string };
@@ -37,6 +37,10 @@ export function placeOf(doc: AutomationDoc, d: Diagnostic): { tab: Tab; unit?: s
   if (kind === "data_types" && model.data_types.some((t) => t.id === id)) return { tab: "types", dialog: { kind: "type", id } };
   if (kind === "controllers" && model.controllers.some((c) => c.id === id)) return { tab: "controllers", dialog: { kind: "controller", id } };
   if (kind === "processes" && model.processes.some((p) => p.id === id)) return { tab: "controllers", dialog: { kind: "process", id } };
+  for (const c of model.controllers) for (const m of c.io_modules) {
+    if (kind === "io_modules" && m.id === id) return { tab: "controllers", dialog: { kind: "module", id, parent: c.id } };
+    if (kind === "channels" && m.channels.some((x) => x.id === id)) return { tab: "controllers", dialog: { kind: "channel", id, parent: m.id } };
+  }
   for (const { resource } of places(model)) for (const [list, word] of [["tasks", "task"], ["tags", "tag"], ["program_instances", "instance"]] as const)
     if (kind === list && resource[list].some((r) => r.id === id)) return { tab: "controllers", dialog: { kind: word, id, parent: resource.id } };
   return null;

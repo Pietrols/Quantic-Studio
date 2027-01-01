@@ -1,6 +1,6 @@
 /** Ladder rungs (CC-25) as data: finding, changing and lighting them up. Only pure functions; docs/specs/plc-ladder.md has the rules.
  * While a rung is edited, its condition and every branch is a series, so that there is always a place to put the next element. */
-import { allIds, type Model, type Unit } from "./model";
+import { PARTS, allIds, type Model, type Unit } from "./model";
 
 export type Contact = { id: string; contact: "open" | "closed"; operand: string };
 export const OPS = ["=", "<>", "<", "<=", ">", ">="] as const;
@@ -144,7 +144,7 @@ export function copyRung(rungs: Rung[], id: string, fresh: () => string): Rung[]
 
 /** A project that uses a part of CC-25 says so in its version. One that does not keeps the version that it has. */
 export function versioned(model: Model): Model {
-  return model.schema_version === "1.0.0" && model.program_units.some((u: Unit) => u.body.language === "ld") ? { ...model, schema_version: "1.1.0" } : model;
+  return model.schema_version === "1.0.0" && (model.program_units.some((u: Unit) => u.body.language === "ld") || model.controllers.some((c) => c.io_modules.some((m) => m.channels.some((x) => PARTS.some((p) => x[p] !== undefined))))) ? { ...model, schema_version: "1.1.0" } : model;
 }
 
 /** The value of an operand that is a plain name, or a name with a field, among the values that a debug session shows. */

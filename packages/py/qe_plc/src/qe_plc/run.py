@@ -20,6 +20,7 @@ from qe_core.plc_contracts import LANGUAGE as SUBSET
 from qe_core.studies import canonical_input_hash
 from qe_core.validation import Diagnostic, Outcome, diagnostic
 
+from . import channels as C
 from . import values as T
 from .errors import PlcError
 from .ir import Machine, build_subset, load_ir
@@ -184,6 +185,11 @@ def _prepare(model, study, builds):
         if {v["section"] for v in rows} == {"input", "output"}:
             return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", f"The program writes and reads tag {tags[tag]['name']}. Run its whole task instead, there tags are shared", name)])
     warnings = [d for d in built.diagnostics if d.severity != "error"]
+    rows = C.active(controller)
+    told, analog = C.labels(rows), {c["id"] for _, c in rows}
+    warnings += [Diagnostic("CHANNEL_NOT_USED", f"This study sets tag {tags[tag]['name']} itself, so channel {told[c['id']]} with its scaling and limits takes no part. Run the whole task to see it",
+                            {"element_type": "automation_study", "element_id": name, "field": "instance_id"}, "warning")
+                 for tag in links for _, c in rows if c["direction"] == "input" and tag in (c["tag_id"], c.get("quality_tag_id"))]
     others = {link["tag_id"] for i in resource["program_instances"] if i is not instance for link in i["connections"]
               if any(v["id"] == link["variable_id"] and v["section"] == "output" for u in model["program_units"] if u["id"] == i["unit_id"] for v in u["variables"])}
     processes, error = _processes(model, links, others, study)
@@ -213,7 +219,7 @@ def _prepare(model, study, builds):
         rows = [variables[target]] if target in variables and target not in connected else links.get(target, [])
         rows = [v for v in rows if v["section"] == "input"]
         if not rows or "port" in event:
-            text = "Its value comes from the tag it is connected to; name the tag" if target in connected else "Must name a tag or an open input of this program, or its process"
+            text = "Its value comes from the tag it is connected to; name the tag" if target in connected else "A study of one program sets the tags itself. Run the whole task to use its channels" if target in analog else "Must name a tag or an open input of this program, or its process"
             errors.append(_issue("EVENT_TARGET", f"events.{i}.target_id", text, name))
         for v in rows:
             kind = ports[v["name"].upper()]["type"]

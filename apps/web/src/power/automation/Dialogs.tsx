@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, ApiError } from "../api";
 import { Modal } from "../dialogs/Modal";
 import { bench } from "../store";
+import { ChannelDialog, ModuleDialog } from "./Channels";
 import { Check, Parsed, Pick, Text, Whole, having } from "./Fields";
 import { newRung, numbering, versioned } from "./ladder";
 import { SECTIONS, duration, followLinks, freshId, freshName, inResource, keptRows, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, runAs, runsOf, targetsOf, taskOf, typeText, valueText, type AutomationDoc, type Controller, type Cost, type Restart, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
@@ -26,6 +27,8 @@ export function PlcDialogs() {
     case "task": return place ? <TaskDialog key={key} parent={place.resource.id} tags={place.resource.tags} row={place.resource.tasks.find((t) => t.id === d.id)} /> : null;
     case "tag": return place ? <TagDialog key={key} parent={place.resource.id} row={place.resource.tags.find((t) => t.id === d.id)} /> : null;
     case "instance": return place ? <InstanceDialog key={key} parent={place.resource.id} wanted={d.unit} row={place.resource.program_instances.find((i) => i.id === d.id)} /> : null;
+    case "module": return m.controllers.some((c) => c.id === d.parent) ? <ModuleDialog key={key} parent={d.parent!} row={m.controllers.flatMap((c) => c.io_modules).find((x) => x.id === d.id)} /> : null;
+    case "channel": return m.controllers.some((c) => c.io_modules.some((x) => x.id === d.parent)) ? <ChannelDialog key={key} parent={d.parent!} row={m.controllers.flatMap((c) => c.io_modules).flatMap((x) => x.channels).find((x) => x.id === d.id)} /> : null;
     case "process": return <ProcessDialog key={key} row={m.processes.find((p) => p.id === d.id)} />;
     case "unit": return <UnitDialog key={key} row={m.program_units.find((u) => u.id === d.id)} />;
     case "variable": return <VariableDialog key={key} unit={m.program_units.find((u) => u.id === d.parent)} id={d.id} />;
@@ -43,7 +46,7 @@ function ControllerDialog({ row }: { row: Controller | undefined }) {
     <Text live label="Name" value={c.name} error={error("name")} onChange={(name) => set({ ...c, name: name! })} />
     <Pick label="Language" value={c.profile.profile_id} error={error("profile", "profile.profile_id", "profile.version")} options={state.profiles.map((p) => [p.profile_id, p.profile_id === "quantic-st-0.1" ? "Structured Text, first set (0.1)" : p.profile_id === "quantic-st-1.0" ? "Structured Text 1.0" : p.profile_id])} hint="Use 1.0 for new programs. 0.1 keeps programs of the first PLC workspace as they were" onChange={(id) => { const p = state.profiles.find((x) => x.profile_id === id); if (p) set({ ...c, profile: { profile_id: id, version: p.version } }); }} />
     {c.resources.map((r, k) => <Text live key={r.id} label={c.resources.length > 1 ? `Processor ${k + 1}` : "Processor"} value={r.name} onChange={(name) => set({ ...c, resources: c.resources.map((x) => (x.id === r.id ? { ...x, name: name! } : x)) })} />)}
-    <p className="note">Tags, tasks and programs of the controller are on the page behind this dialog. Input and output cards are in the JSON tab for now.</p></>}</RowDialog>;
+    <p className="note">Tags, tasks, programs and cards of the controller are on the page behind this dialog.</p></>}</RowDialog>;
 }
 function TaskDialog({ row, parent, tags }: { row: Task | undefined; parent: string; tags: Tag[] }) {
   const m = plc.doc.model;
@@ -160,7 +163,7 @@ function StudyDialog({ row }: { row: Study | undefined }) {
         {s.memory && <p className="message">Begins like after a warm restart, with {keptRows(s.memory, () => "").length} kept values of {s.memory.source}. <button onClick={() => { const { memory: _m, ...rest } = s; set(rest); }}>Begin with the start values instead</button></p>}</fieldset>}
       <fieldset><legend>What happens</legend>{s.events.length > 0 && <table aria-label="Events"><thead><tr><th>Time, ms</th><th>What</th><th>New value</th><th /></tr></thead><tbody>{s.events.map((e, k) => { const t = targets.find((x) => x.key === keyOf(e)), bool = t && typeText(t.type).toUpperCase() === "BOOL"; return <tr key={k}>
         <td><Parsed<number> live hidden label={`Time of event ${k + 1}`} value={e.time_ms} show={(v) => String(v)} parse={duration} error={error(`events.${k}.time_ms`)} onChange={(v) => put(k, { ...e, time_ms: v! })} /></td>
-        <td><Pick hidden label={`Target of event ${k + 1}`} value={keyOf(e)} error={t ? error(`events.${k}.target_id`) : "gone"} options={targets.map((x) => [x.key, x.label])} onChange={(v) => { const n = targets.find((x) => x.key === v); if (n) put(k, { time_ms: e.time_ms, target_id: n.id, ...(n.port ? { port: n.port } : {}), value: t && typeText(t.type) === typeText(n.type) ? e.value : zero(n.type) }); }} /></td>
+        <td><Pick hidden label={`Target of event ${k + 1}`} value={keyOf(e)} error={t ? error(`events.${k}.target_id`) : "gone"} options={targets.map((x) => [x.key, x.label])} onChange={(v) => { const n = targets.find((x) => x.key === v); if (n) put(k, { time_ms: e.time_ms, target_id: n.id, ...(n.port ? { port: n.port } : {}), value: t && typeText(t.type) === typeText(n.type) ? e.value : n.port === "updates" ? false : zero(n.type) }); }} /></td>
         <td>{!t ? valueText(e.value) : bool ? <Pick hidden label={`Value of event ${k + 1}`} value={String(e.value)} options={[["true", "TRUE"], ["false", "FALSE"]]} onChange={(v) => put(k, { ...e, value: v === "true" })} /> : <Parsed<unknown> key={keyOf(e)} live hidden label={`Value of event ${k + 1}`} value={e.value} show={valueText} parse={(x) => parseValue(x, t.type, m)} error={error(`events.${k}.value`)} onChange={(v) => put(k, { ...e, value: v })} />}</td>
         <td><button aria-label={`Delete event ${k + 1}`} onClick={() => set({ ...s, events: s.events.filter((_, j) => j !== k) })}>Delete</button></td></tr>; })}</tbody></table>}
         <button disabled={!targets.length} onClick={add}>Add event</button><small>{targets.length ? `${cpu ? "A task sees an event when it starts at this time or later." : "A program sees an event in the first scan that starts at this time or later."} A pushbutton needs two events: pressed and released.` : "Nothing here has an input, so nothing can happen from outside."}</small></fieldset></>; }}</RowDialog>;

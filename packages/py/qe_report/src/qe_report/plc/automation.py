@@ -107,6 +107,31 @@ def _restarts(r):
     return lines + ([f"The first {MOST_RUNS} of {len(rows)}.", ""] if len(rows) > MOST_RUNS else [])
 
 
+def _channels(rows):
+    """What the channels of the controller did, and with which settings."""
+    def number(value):
+        return "" if value is None else f"{value:.7g}" if isinstance(value, float) else str(value)
+
+    def settings(row):
+        p, found = row["parts"], []
+        if s := p.get("scaling"):
+            found.append(f"raw {number(s['raw_low'])} to {number(s['raw_high'])} is {number(s['low'])} to {number(s['high'])} {s.get('unit', '')}".strip())
+        if g := p.get("limits"):
+            sides = [f"below {number(g['under'])}"] * ("under" in g) + [f"above {number(g['over'])}"] * ("over" in g)
+            answer = {"last": "the last good value", "low": "the low end", "high": "the high end"}.get(g["answer"]) or number(g["value"])
+            found.append(f"bad {' or '.join(sides)}, then {answer}")
+        found += [text.format(p[key]) for key, text in (("filter_ms", "filter {} ms"), ("deadband", "deadband {}"), ("stale_after_ms", "stale after {} ms")) if key in p]
+        return "; ".join(found)
+    lines = ["## Channels", "", "| Channel | Direction | Tag | Settings | Last raw value | Last value | Unit |", "|---|---|---|---|---|---|---|"]
+    lines += [f"| {_cell(c['label'])} | {c['direction']} | {_cell(c['tag'])} | {_cell(settings(c))} | {number(c['raw'])} | {_cell(number(c['value']))} | {_cell(c['unit'] or '')} |" for c in rows]
+    inputs = [c for c in rows if c["direction"] == "input"]
+    if inputs:
+        lines += ["", "| Input | Quality at the end | Bad in all (ms) | First bad (ms) | By reason (ms) | Last value arrived (ms) | Quality tag |", "|---|---|---|---|---|---|---|"]
+        lines += [f"| {_cell(c['label'])} | {c['quality']} | {c['bad_ms']} | {'never' if c['first_bad_ms'] is None else c['first_bad_ms']} | {', '.join(f'{k} {v}' for k, v in c['reasons'].items())} | {'never' if c['updated_ms'] is None else c['updated_ms']} | {_cell(c['quality_tag'] or 'none')} |" for c in inputs]
+        lines += ["", "value = low + (raw - raw_low) (high - low) / (raw_high - raw_low). A setting that is not named was not given, so nothing was checked for it.", ""]
+    return [*lines, ""]
+
+
 def render_automation(result, trace, envelope, freshness):
     r = result
     profile = f"{r['profile']['profile_id']} {r['profile']['version']}"
@@ -133,6 +158,8 @@ def render_automation(result, trace, envelope, freshness):
         lines += ["## Programs in their order", "", "| Order | Program | Program unit | Most statements in one scan | At scan | Limit |", "|---|---|---|---|---|---|"]
         lines += [f"| {k + 1} | {_cell(p['instance_name'])} | {_cell(p['program_name'])} | {w['most_statements']} | {w['at_scan']} | {w['limit'] or 'none'} |" for k, (p, w) in enumerate(zip(r["programs"], r["work"]))]
         lines += ["", "Each program copies its inputs from the tags, runs once, and writes its outputs to the tags. A later program sees them in the same scan, an earlier one in the next.", ""]
+    if "channels" in r:
+        lines += _channels(r["channels"])
     lines += ["## Signals", "", "| Signal | Role | Type | Unit | First | Last | Changes |", "|---|---|---|---|---|---|---|"]
     for s in r["signals"]:
         kept = "" if s["kept_to_ms"] is None else f" (listed to {s['kept_to_ms']} ms)"

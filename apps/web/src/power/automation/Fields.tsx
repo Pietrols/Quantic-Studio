@@ -32,6 +32,8 @@ export function Parsed<T>({ label, value, show, parse, onChange, live, optional,
 export const Text = (p: Omit<ParsedProps<string>, "show" | "parse"> & { parse?: (text: string) => string | Error }) => <Parsed show={(v) => v ?? ""} parse={(t) => (t.trim() ? t : new Error("Must not be empty"))} {...p} />;
 export const Whole = ({ min, max, ...p }: Omit<ParsedProps<number>, "show" | "parse"> & { min: number; max: number }) => <Parsed {...p} show={(v) => (v === undefined ? "" : String(v))} parse={(t) => { const v = Number(t.trim()); return !/^-?\d+$/.test(t.trim()) ? new Error("A whole number") : v < min ? new Error(`At least ${min}`) : v > max ? new Error(`At most ${max}`) : v; }} />;
 
+export const Real = (p: Omit<ParsedProps<number>, "show" | "parse">) => <Parsed {...p} show={(v) => (v === undefined ? "" : String(v))} parse={(t) => { const n = t.trim().replace(",", "."), v = Number(n); return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(n) && Number.isFinite(v) ? v : new Error("A number"); }} />;
+
 export function Pick({ label, value, options, onChange, hidden, empty, hint, error }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; hidden?: boolean; empty?: string; hint?: string; error?: string | undefined }) {
   const id = useId(), known = options.some(([v]) => v === value), note = error || hint ? `${id}-note` : undefined;
   const box = <select id={id} aria-label={hidden ? label : undefined} aria-invalid={!!error} aria-describedby={note} value={known ? value : ""} onChange={(e) => onChange(e.target.value)}>{(empty !== undefined || !known) && <option value="">{empty ?? "Choose"}</option>}{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;

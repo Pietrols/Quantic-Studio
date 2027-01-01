@@ -12,7 +12,7 @@ export type Break = { text: string; lines: number[] };
 export type Question = { data: AutomationDoc; study_id: string; command: Command; state: string | null; breakpoints: { unit_id: string; line: number }[]; forces: { target_id: string; port?: string; value: unknown }[]; watch: string[] };
 type Span = [number, number, number, number];
 export type Frame = { unit_id: string; unit_name: string; path: string; span: Span | null; variables: { name: string; section: string; type: string; value: unknown }[]; beside: { line: number; name: string | null; value: unknown }[]; /** Places [rung, element] of a ladder program that let power pass. */ power?: [number, number][] };
-export type TagRow = { target_id: string; port?: string; name: string; role: "input" | "output" | "process"; type: string; value: unknown; forced: boolean; /** what holds the tag at this position */ held?: unknown };
+export type TagRow = { target_id: string; port?: string; name: string; role: "input" | "output" | "process" | "channel"; type: string; value: unknown; forced: boolean; /** what holds the tag at this position */ held?: unknown };
 export type Echo = { target_id: string; port?: string; value: unknown; acting: boolean };
 /** An override as it stands: it acts, waits for the next scan, acts with an older value, or is released and acts until the next scan. */
 export type Hold = { name: string; state: "acts" | "waits" | "changes" | "ends"; wanted?: unknown; held?: unknown };
@@ -154,7 +154,7 @@ class Debugger {
     const s = this.session;
     if (!s) return [];
     const model = s.doc.model, ids = new Set(runsOf(model, s.doc.studies.find((x) => x.id === s.study)!)?.instances.map((i) => i.id));
-    return [...s.now.tags.filter((t) => t.role !== "process" && t.port === undefined).map((t) => t.name), ...places(model).flatMap((p) => p.resource.program_instances).filter((i) => ids.has(i.id)).flatMap((i) => model.program_units.find((u) => u.id === i.unit_id)?.variables.filter((v) => v.section !== "in_out").map((v) => `${i.name}.${v.name}`) ?? [])];
+    return [...s.now.tags.filter((t) => t.role !== "process" && t.role !== "channel" && t.port === undefined).map((t) => t.name), ...places(model).flatMap((p) => p.resource.program_instances).filter((i) => ids.has(i.id)).flatMap((i) => model.program_units.find((u) => u.id === i.unit_id)?.variables.filter((v) => v.section !== "in_out").map((v) => `${i.name}.${v.name}`) ?? [])];
   }
 }
 export const walker = new Debugger();

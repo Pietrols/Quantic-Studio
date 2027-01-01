@@ -128,7 +128,7 @@ def _prepare(model, study) -> Outcome:
     alone, instance = study["instance_id"], next(i for c in model["controllers"] for r in c["resources"] for i in r["program_instances"] if i["id"] == study["instance_id"])
     unit = next(u for u in model["program_units"] if u["id"] == instance["unit_id"])
     own = {v["id"] for v in unit["variables"]}
-    model = {**model, "controllers": [{**c, "resources": [{**r, "program_instances": [i for i in r["program_instances"] if i["id"] == alone]} for r in c["resources"]]} for c in model["controllers"]]}
+    model = {**model, "controllers": [{**c, "resources": [{**r, "program_instances": [i for i in r["program_instances"] if i["id"] == alone]} for r in c["resources"]], "io_modules": []} for c in model["controllers"]]}
     events = [{**e, "target_id": alone, "port": e["target_id"]} if e["target_id"] in own else e for e in study["events"]]
     task = R.prepare(model, {**{k: v for k, v in study.items() if k != "instance_id"}, "kind": "controller", "task_id": instance["task_id"], "events": events})
     return Outcome(task.value, ready.diagnostics) if task.value else task
@@ -183,7 +183,8 @@ class _Outside:
         for at, target, value in run["events"]:
             self.times.setdefault(target, []).append(at)
             self.values.setdefault(target, []).append(value)
-        self.written = {tag for p in run["programs"] for _, tag in p["writes"]} | {p[port] for p in run["processes"] for port in ("contactor_feedback", "overload_ok")}
+        self.written = {tag for p in run["programs"] for _, tag in p["writes"]} | {p[port] for p in run["processes"] for port in ("contactor_feedback", "overload_ok")} \
+            | {c[part] for c in run.get("channels", ()) if c["direction"] == "input" for part in ("tag", "quality_tag")}
 
     def target(self, key):
         """The key of an event as the controller takes it."""
@@ -553,4 +554,8 @@ def _report(model, prepared, controller, status, pause, fault, watch, trail, bou
     for process, starter, ports in controller.starters:
         tags += [{"target_id": process["id"], "port": port, "name": f"{process['id']} {port.replace('_', ' ')}", "role": "input", "type": "BOOL", "value": ports[port], **held_value(f".{process['id']}.{port}")} for port in PORTS]
         tags += [{"target_id": process["id"], "name": f"{process['id']} {state.replace('_', ' ')}", "role": "process", "type": "BOOL", "value": value, "forced": False} for state, value in starter.state().items()]
+    about = {c["id"]: c for c in prepared["about"].get("channels", ())}
+    for channel in controller.channels:
+        label = about[channel.id]["label"]
+        tags += [{"target_id": channel.id, "name": f"{label} {what}", "role": "channel", "type": kind, "value": value, "forced": False} for what, kind, value in (("raw", "LREAL", channel.raw), ("quality", "STRING", channel.why))]
     return R.portable(answer | {"frames": frames, "tags": tags, "watch": [row | {"changes": changes} for row, changes in zip(rows, trail)], "breakpoints": bound})

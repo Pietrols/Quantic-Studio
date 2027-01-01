@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 from qe_core.validation import Diagnostic, Outcome
 
+from . import channels as C
 from . import run as R
 from . import values as T
 from .ir.machine import shown
@@ -56,6 +57,15 @@ def _wire(model, resource, readers, writers, other_writers, tags, study, field="
 def _said(value):
     text = json.dumps(value).upper() if isinstance(value, bool) else json.dumps(value)
     return text if len(text) <= 40 else text[:40] + ".."
+
+
+def linked_channels(model, controller, ports, writers, driven, labels):
+    """(rows for the run, rows for the result, {id: row of an input}, {tag: why an event cannot set it}, diagnostics)."""
+    rows, about, errors = C.link(model, controller, ports, writers, driven)
+    inputs = {row["id"]: row for row in rows if row["direction"] == "input"}
+    names = {a["id"]: a["label"] for a in about}
+    given = {tag: f"Channel {names[row['id']]} gives {labels[tag]} its value. Give the raw value to the channel" for row in inputs.values() for tag in (row["tag"], row["quality_tag"]) if tag is not None}
+    return rows, about, inputs, given, errors
 
 
 def _unseen(events, period, total, labels, start, name):
@@ -168,6 +178,9 @@ def prepare_task(model, study, builds) -> Outcome:
         return Outcome(diagnostics=[error])
     driven = {p[port] for p in processes for port in ("contactor_feedback", "overload_ok")}
     starters = {p["id"] for p in processes}
+    channels, channel_rows, analog, given, errors = linked_channels(model, controller, ports, writers, driven, {t: label for t, label, *_ in signals})
+    if errors:
+        return Outcome(diagnostics=errors)
 
     events, labels = [], {t: label for t, label, *_ in signals} | {f".{p}.{port}": f"{p} {port.replace('_', ' ')}" for p in starters for port in PORTS}
     for i, event in enumerate(study["events"]):
@@ -178,9 +191,15 @@ def prepare_task(model, study, builds) -> Outcome:
             else:
                 events.append([event["time_ms"], f".{target}.{port}", value])
             continue
+        if target in analog:
+            if wrong := C.take(analog[target], i, event, name, R._issue):
+                errors.append(wrong)
+            continue
         tag, text = open_inputs.get((target, port)) if port is not None else target if target in rows and target in ports else None, None
         if tag is None:
             text = "Must name a tag that the task reads, an open input (the running program, with the variable as port), or a process"
+        elif tag in given:
+            text = given[tag]
         elif tag in driven:
             text = "The process gives this signal its value"
         elif tag not in readers:
@@ -198,13 +217,15 @@ def prepare_task(model, study, builds) -> Outcome:
     if errors:
         return Outcome(diagnostics=errors)
     events.sort(key=lambda e: e[0])  # events of one time keep the order of the study
+    C.sort(channels)
     warnings += _unseen(events, task["period_ms"], total, labels, {t: p["value"] for t, p in ports.items()} | dict.fromkeys((f".{p}.{port}" for p in starters for port in PORTS), False), name)
+    warnings += C.late(channels, (total - 1) * task["period_ms"], name, _warning)
     run = {"kind": "controller", "period_ms": task["period_ms"], "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"],
-           "documents": documents, "programs": programs, "tags": list(ports.values()), "processes": processes, "events": events}
+           "documents": documents, "programs": programs, "tags": list(ports.values()), "processes": processes, "events": events, **({"channels": channels} if channels else {})}
     about = {"kind": "controller", "study_id": name, "study_name": study["name"], "task_id": task["id"], "task_name": task["name"], "controller_name": controller["name"],
              "profile": dict(controller["profile"]), "units": {label: unit for _, label, _, _, unit in signals if unit},
              "programs": [{"instance_id": i["id"], "instance_name": i["name"], "program_unit_id": i["unit_id"], "program_name": units[i["unit_id"]]["name"],
-                          "ports": [v["name"] for v in units[i["unit_id"]]["variables"] if v["section"] in ("input", "output")]} for i in instances]}
+                          "ports": [v["name"] for v in units[i["unit_id"]]["variables"] if v["section"] in ("input", "output")]} for i in instances], **({"channels": channel_rows} if channels else {})}
     return Outcome({"run": run, "about": about, "signals": [[t, label, role] for t, label, role, *_ in signals]}, warnings)
 
 
@@ -212,6 +233,11 @@ def _brief(scan, labels):
     """A cycle as it is stored: tags by their name, large values by their size."""
     parts = [{**p, **{part: {k: shown(v) for k, v in p[part].items()} for part in ("inputs", "outputs")}} for p in scan["programs"]]
     return R.portable({**scan, "sampled": {labels[t]: shown(v) for t, v in scan["sampled"].items()}, "programs": parts})
+
+
+def _notes(remarks):
+    """Remarks that only the run can make. A result without any does not mention them."""
+    return {"notes": [{"code": code, "severity": "warning", "field": field, "message": text} for _, code, field, text in remarks]} if remarks else {}
 
 
 def simulate_task(prepared, progress=None):
@@ -225,6 +251,7 @@ def simulate_task(prepared, progress=None):
     for process, starter, _ in controller.starters:
         for state, value in {**starter.state(), "motor_running": starter.contactor_closed}.items():
             signals.add(f"{process['id']}.{state}", "process", "BOOL", value)
+    book = C.Book(prepared, controller.channels, signals, controller.tags)
     targets = {f".{p['id']}.{port}": (p["id"], port) for p in run["processes"] for port in PORTS}
     events, work = run["events"], [{"most": 0, "scan": 0} for _ in run["programs"]]
     kept, budget, position, last, fault, stopped = [], R.DETAIL_BYTES, 0, None, None, None
@@ -242,6 +269,8 @@ def simulate_task(prepared, progress=None):
             stopped = R.portable({**stop.report, "inputs": {n: shown(v) for n, v in stop.report["inputs"].items()}, "program": run["programs"][stop.number]["id"],
                                   "finished": [p["id"] for p in run["programs"][:stop.number]]})
             break
+        book.see(start)
+        book.give(end, controller.tags)
         for tag, value in scan["sampled"].items():
             signals.see(labels[tag], "output" if ("output", labels[tag]) in signals.rows else "input", start, value)
         for tag, label, role in prepared["signals"]:
@@ -260,14 +289,16 @@ def simulate_task(prepared, progress=None):
         last = scan
         if progress and total >= 50 and k % (total // 50) == 0:
             progress(k / total)
-    done, rows = controller.cycles, signals.done()
+    done = controller.cycles
+    channels, remarks = book.done(done * period, controller.tags)
+    rows = signals.done()
     if last is not None and (not kept or kept[-1] is not last):
         last = _brief(last, labels)
     result = {
         "result_version": "1.0.0", **about, "engine": R.ENGINE, "ir_version": next(iter(run["documents"].values()))["ir_version"],
         "period_ms": period, "duration_ms": run["duration_ms"], "status": "complete" if fault is None else "stopped",
         "scans": done, "scans_asked": total, "reached_ms": done * period,
-        "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
+        **channels, **_notes(remarks), "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], work)],
         "last_scan": last, "stopped": stopped, "processes": [{"id": p["id"], "coil": labels[p["coil"]]} for p in run["processes"]],
         "detail": {"from_scan": kept[0]["scan"] if kept else None, "scans": len(kept), "complete": bool(kept) and kept[-1]["scan"] == done - 1}}

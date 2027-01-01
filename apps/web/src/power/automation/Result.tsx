@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type PlcExport } from "../api";
 import { bench } from "../store";
 import { cell, Whole } from "./Fields";
+import { ChannelResults } from "./Channels";
 import { newStudy } from "./Dialogs";
 import { keptRows, valueAt, valueText, type Kept, type Study } from "./model";
 import { Problems } from "./Programs";
@@ -71,6 +72,7 @@ export function Result({ study, name, run }: { study: Study | undefined; name: s
     {e.diagnostics.length > 0 && <Problems rows={e.diagnostics} />}
     {cpuOf(r) && <Tasks r={r} />}
     {r.limits && <Limits r={r} />}
+    {r.channels && <ChannelResults rows={r.channels} />}
     {r.restarts && <Restarts r={r} study={old ? undefined : study} />}
     {(r.kind === "controller" || cpuOf(r)) && <Programs r={r} current={!old} />}
     {r.stopped && <Stopped stopped={r.stopped} r={r} current={!old} />}
@@ -117,8 +119,10 @@ function Timeline({ r, study, run, current }: { r: Record<string, any>; study: s
   const span = spanOf(r, scan), read = (s: Signal) => (!span ? "" : cpu ? readAt(s, span[1], end) : s.role === "input" && scan === r.scans - 1 ? readAt(s, end, end) : readAt(s, s.role === "input" ? span[0] : span[1], end));
   const tops = rows.reduce<number[]>((a, s) => [...a, a[a.length - 1]! + tall(s)], [tasks.length * LANE]), H = tops[tops.length - 1]! + 22, x = (t: number) => L + ((t - from) / (to - from)) * (W - L - R);
   const paths = useMemo(() => rows.map((s) => {
-    const h = tall(s) - 10, numbers = s.type === "BOOL" ? [] : s.changes.map((c) => Number(c[1])).filter(Number.isFinite), low = numbers.reduce((a, b) => Math.min(a, b), Infinity), high = numbers.reduce((a, b) => Math.max(a, b), -Infinity);
-    return { d: steps(s.changes, from, to, W - L - R, (v) => (s.type === "BOOL" ? (v === true ? 0 : h) : high > low && Number.isFinite(Number(v)) ? Math.round((1 - (Number(v) - low) / (high - low)) * h * 10) / 10 : h / 2), s.kept_to_ms), low, high };
+    // A raw value may not exist at the start. Its line begins with the first one.
+    const known = s.changes.findIndex((c) => c[1] !== null), begin = known > 0 ? Math.max(from, s.changes[known]![0]) : from, gap = ((begin - from) / (to - from)) * (W - L - R);
+    const h = tall(s) - 10, numbers = s.type === "BOOL" ? [] : s.changes.filter((c) => c[1] !== null).map((c) => Number(c[1])).filter(Number.isFinite), low = numbers.reduce((a, b) => Math.min(a, b), Infinity), high = numbers.reduce((a, b) => Math.max(a, b), -Infinity);
+    return { gap, d: known < 0 || begin >= to ? "" : steps(s.changes, begin, to, W - L - R - gap, (v) => (s.type === "BOOL" ? (v === true ? 0 : h) : high > low && Number.isFinite(Number(v)) ? Math.round((1 - (Number(v) - low) / (high - low)) * h * 10) / 10 : h / 2), s.kept_to_ms), low, high };
   }), [rows, from, to]);
   const zoom = (factor: number) => { const mid = span ? (span[0] + span[1]) / 2 : (from + to) / 2, wide = Math.max(closest, Math.min(end, (to - from) * factor)), a = Math.max(0, Math.min(end - wide, mid - wide / 2)); setRange([a, Math.min(end, a + wide)]); };
   const cut = all.some((s) => s.kept_to_ms !== null);
@@ -133,7 +137,7 @@ function Timeline({ r, study, run, current }: { r: Record<string, any>; study: s
       {tasks.map((t, n) => <Lane key={t.task_id} task={t} at={n} jobs={jobs} from={from} to={to} until={t.listed_to_ms} x={x} />)}
       {rows.map((s, k) => <g key={s.role + s.name} transform={`translate(0 ${tops[k]! + 5})`}><title>{`${s.name}, ${s.role}, ${s.type}`}</title><line className="rule" x1={0} x2={W} y1={tall(s) - 5} y2={tall(s) - 5} /><text x={0} y={tall(s) / 2} className={s.role}>{s.name.length > 24 ? `${s.name.slice(0, 23)}..` : s.name}{r.units[s.name] ? ` (${r.units[s.name]})` : ""}</text>
         {s.type !== "BOOL" && paths[k]!.high > paths[k]!.low && <><text className="scale" x={L - 6} y={8} textAnchor="end">{Number(paths[k]!.high.toPrecision(5))}</text><text className="scale" x={L - 6} y={tall(s) - 10} textAnchor="end">{Number(paths[k]!.low.toPrecision(5))}</text></>}
-        <path className={`trace ${s.role}`} d={paths[k]!.d} transform={`translate(${L} 0)`} />{s.kept_to_ms !== null && s.kept_to_ms < to && <g className="unknown"><rect x={x(Math.max(from, s.kept_to_ms))} width={W - R - x(Math.max(from, s.kept_to_ms))} y={0} height={tall(s) - 10} />{W - R - x(Math.max(from, s.kept_to_ms)) > 60 && <text className="scale" x={x(Math.max(from, s.kept_to_ms)) + 6} y={tall(s) / 2}>not kept</text>}</g>}<text x={W - R + 8} y={tall(s) / 2} className="now">{read(s).slice(0, 16)}</text></g>)}
+        <path className={`trace ${s.role}`} d={paths[k]!.d} transform={`translate(${L + paths[k]!.gap} 0)`} />{s.kept_to_ms !== null && s.kept_to_ms < to && <g className="unknown"><rect x={x(Math.max(from, s.kept_to_ms))} width={W - R - x(Math.max(from, s.kept_to_ms))} y={0} height={tall(s) - 10} />{W - R - x(Math.max(from, s.kept_to_ms)) > 60 && <text className="scale" x={x(Math.max(from, s.kept_to_ms)) + 6} y={tall(s) / 2}>not kept</text>}</g>}<text x={W - R + 8} y={tall(s) / 2} className="now">{read(s).slice(0, 16)}</text></g>)}
       {[0, 0.25, 0.5, 0.75, 1].map((f) => <text key={f} className="scale" x={L + f * (W - L - R)} y={H - 4} textAnchor={f === 0 ? "start" : f === 1 ? "end" : "middle"}>{cpu ? Number((from + f * (to - from)).toFixed(to - from < 10 ? 3 : to - from < 100 ? 1 : 0)) : Math.round(from + f * (to - from))}{f === 1 ? " ms" : ""}</text>)}</svg>
       <p className="note">{cpu ? <>{tasks.length > 0 && "Upper part: a filled bar is a task on the CPU, a frame reaches from its release to its end. "}{(r.restarts?.length || r.stops?.length) ? "In the grey parts the controller did not run. " : ""}{span ? `Values on the right are those at ${span[1]} ms, when the marked run ended. ` : "The time of this run is given below. "}Click in the chart to choose a run.</> : <>Values on the right belong to the marked scan: inputs as it read them at {span![0]} ms, outputs as they count from {span![1]} ms. Click in the chart to choose a scan.</>}</p></figure>}
     <div className="bar scanbar"><button aria-label={`Previous ${word}`} disabled={scan === 0} onClick={() => go(scan - 1)}>Previous</button><Whole label={Word} min={0} max={r.scans - 1} value={scan} onChange={(v) => go(v!)} /><button aria-label={`Next ${word}`} disabled={scan >= r.scans - 1} onClick={() => go(scan + 1)}>Next</button><input type="range" aria-label={`${Word} on the time axis`} min={0} max={r.scans - 1} value={scan} onChange={(e) => go(Number(e.target.value))} /></div>

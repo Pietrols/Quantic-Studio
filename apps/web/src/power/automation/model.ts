@@ -14,8 +14,15 @@ export type Tag = { id: string; name: string; type: TypeRef; initial?: unknown; 
 export type Task = { id: string; name: string; kind: "cyclic" | "event"; period_ms?: number; trigger_tag_id?: string; priority: number; watchdog_ms?: number };
 export type Instance = { id: string; name: string; unit_id: string; task_id: string; connections: { variable_id: string; tag_id: string }[] };
 export type Resource = { id: string; name: string; tags: Tag[]; tasks: Task[]; program_instances: Instance[] };
-export type Channel = { id: string; name: string; direction: string; signal: string; tag_id: string | null; quality_tag_id?: string };
-export type Controller = { id: string; name: string; profile: { profile_id: string; version: string }; resources: Resource[]; io_modules: { id: string; name: string; channels: Channel[] }[] };
+/** Two points of a straight line: raw_low is low, raw_high is high. */
+export type Scaling = { raw_low: number; raw_high: number; low: number; high: number; unit?: string };
+export type Limits = { under?: number; over?: number; answer: "last" | "low" | "high" | "value"; value?: number };
+export type Channel = { id: string; name: string; direction: string; signal: string; tag_id: string | null; scaling?: Scaling; limits?: Limits; filter_ms?: number; deadband?: number; stale_after_ms?: number; quality_tag_id?: string };
+export type IoModule = { id: string; name: string; channels: Channel[] };
+export const PARTS = ["scaling", "limits", "filter_ms", "deadband", "stale_after_ms", "quality_tag_id"] as const;
+/** A channel that does something to its value. Any other one only connects a wire with a tag. */
+export const analog = (c: Channel) => c.tag_id !== null && PARTS.some((p) => c[p] !== undefined);
+export type Controller = { id: string; name: string; profile: { profile_id: string; version: string }; resources: Resource[]; io_modules: IoModule[] };
 export type Process = { id: string; kind: "motor_starter"; wiring: { coil: string; contactor_feedback: string; overload_ok: string }; initial: { contactor_closed: boolean; overload_tripped: boolean } };
 export type Model = { schema_version: string; project_id: string; name: string; data_types: DataType[]; program_units: Unit[]; controllers: Controller[]; devices: { id: string; label: string; tag_ids: string[] }[]; processes: Process[] };
 export type StudyEvent = { time_ms: number; target_id: string; port?: string; value: unknown };
@@ -160,6 +167,8 @@ export function removeTag(doc: AutomationDoc, id: string): AutomationDoc | Error
   const devices = doc.model.devices.map((d) => ({ ...d, tag_ids: d.tag_ids.filter((t) => t !== id) }));
   return { ...doc, model: { ...doc.model, controllers, devices }, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id) })) };
 }
+/** Channels are gone: the events that they had go too. */
+export const removeChannels = (doc: AutomationDoc, ids: string[]): AutomationDoc => ({ ...doc, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => !ids.includes(e.target_id)) })) });
 /** Deletes a variable of a program unit with its connections and events. */
 export function removeVariable(doc: AutomationDoc, unitId: string, id: string): AutomationDoc {
   const model = { ...doc.model, program_units: doc.model.program_units.map((u) => (u.id === unitId ? { ...u, variables: without(u.variables, id) } : u)),
@@ -206,9 +215,17 @@ export function targetsOf(model: Model, study: Runs): Target[] {
   const rows = new Map<string, Target>();
   // The tags that start tasks come first: often nothing else can start such a task.
   if (study.kind === "resource") for (const task of found.resource.tasks) { const tag = found.resource.tags.find((t) => t.id === task.trigger_tag_id); if (task.kind === "event" && tag && !driven.has(tag.id)) rows.set(tag.id, { key: tag.id, id: tag.id, label: `${tag.name} (starts ${task.name})`, type: tag.type }); }
+  // An analog channel gives its tags their values, so what happens outside is a raw value.
+  const channels = whole ? found.controller.io_modules.flatMap((m) => m.channels).filter((c) => c.direction === "input" && analog(c)) : [], given = new Set(channels.flatMap((c) => [c.tag_id, c.quality_tag_id ?? null]));
+  const used = new Set([...programs.flatMap((p) => p.instance.connections.map((c) => c.tag_id)), ...found.resource.tasks.flatMap((t) => t.trigger_tag_id ?? [])]);
+  for (const c of channels) if ([c.tag_id, c.quality_tag_id].some((t) => t && used.has(t))) {
+    rows.set(c.id, { key: c.id, id: c.id, label: `${c.name}: raw value`, type: "LREAL" });
+    if (c.scaling) rows.set(`${c.id}.value`, { key: `${c.id}.value`, id: c.id, port: "value", label: `${c.name}: value${c.scaling.unit ? ` in ${c.scaling.unit}` : ""}`, type: "LREAL" });
+    rows.set(`${c.id}.updates`, { key: `${c.id}.updates`, id: c.id, port: "updates", label: `${c.name}: new values arrive`, type: "BOOL" });
+  }
   for (const row of inputs) {
     const { instance, v, tag: id } = row, tag = found.resource.tags.find((t) => t.id === id);
-    if (tag ? rows.has(tag.id) || driven.has(tag.id) || !early(row) : id !== undefined) continue;
+    if (tag ? rows.has(tag.id) || given.has(tag.id) || driven.has(tag.id) || !early(row) : id !== undefined) continue;
     const target: Target = tag ? { key: tag.id, id: tag.id, label: tag.name, type: tag.type } : whole ? { key: `${instance.id}.${v.id}`, id: instance.id, port: v.id, label: `${instance.name}.${v.name} (no tag)`, type: v.type } : { key: v.id, id: v.id, label: `${v.name} (no tag)`, type: v.type };
     rows.set(target.key, target);
   }
@@ -258,7 +275,7 @@ export function inputKey(doc: AutomationDoc, studyId: string): string | null {
   if (!study) return null;
   const plain = ({ name: _n, description: _d, ...rest }: Record<string, any>) => rest;
   const { id: _i, name: _s, ...what } = study, m = doc.model;
-  const controllers = m.controllers.map((c) => ({ id: c.id, profile: c.profile, resources: c.resources.map((r) => ({ id: r.id, tags: r.tags.map(plain), tasks: r.tasks.map(plain), program_instances: r.program_instances.map(plain) })) }));
+  const controllers = m.controllers.map((c) => ({ id: c.id, profile: c.profile, resources: c.resources.map((r) => ({ id: r.id, tags: r.tags.map(plain), tasks: r.tasks.map(plain), program_instances: r.program_instances.map(plain) })), channels: c.io_modules.flatMap((x) => x.channels.filter(analog).map(plain)) }));
   return JSON.stringify([m.data_types, m.program_units, controllers, m.processes, what]);
 }
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 
 from . import values as T
+from .channels import Input
 from .errors import PlcError
 from .ir import Machine
 from .memory import count, keep, read, recall
@@ -106,6 +107,7 @@ class Cpu:
                     self.remarks += [(tag, word, where) for word, where in found]
             self.remarks += [(None, "gone", row["name"]) for row in tags.values()]
         self.at_once, self.program_runs = 0, 0
+        self.channels = [Input(row) for row in run.get("channels", ()) if row["direction"] == "input"]
 
     # tags --------------------------------------------------------------------------------------
     def put(self, tag, value):
@@ -150,6 +152,7 @@ class Cpu:
         if self.program_runs > self.run["most_program_runs"]:
             raise Halt(job, "RUN_LIMIT", f"More than {self.run['most_program_runs']} program runs, reached at {ms(self.now)} ms. Make the study shorter")
         job.start = self.now
+        self.look()
         self.watch.start(job)
         if self.remembers:
             job.before = {p["id"]: keep(m) for p, m, _ in task.programs}
@@ -170,6 +173,16 @@ class Cpu:
             job.programs.append({"instance": program["id"], "number": number, "executed": machine.executed} | {k: v for k, v in scan.items() if k not in ("scan", "time_ms")})
         job.writes = list(local.items())
         job.left = job.cost = task.run_ns + job.executed * task.statement_ns
+
+    def look(self):
+        """The controller reads its channels whenever a task starts."""
+        for channel in self.channels:
+            channel.until(ms(self.now))
+            value = channel.look(ms(self.now))
+            for tag, now in ((channel.tag, value), (channel.quality_tag, channel.good)):
+                if tag is not None and now is not None and (type(self.tags[tag]) is not type(now) or self.tags[tag] != now):
+                    self.put(tag, now)
+        self.watch.looked()
 
     def finish(self, job):
         task, moved = job.task, {}
@@ -269,6 +282,13 @@ class Cpu:
         self.asleep_since = self.now if self.asleep_since is None else self.asleep_since
         self.wake, self.mode, self.saved = self.now + row["off_ms"] * NS, row["mode"], None
         self.remember(rows, tags)
+        for channel in self.channels:
+            channel.until(ms(self.now), on=False)
+            channel.forget()
+            for tag in (channel.tag, channel.quality_tag):
+                if tag is not None:
+                    self.put(tag, T.copy(self.rows[tag]["value"]))
+        self.watch.looked()
         for process, starter, held in self.starters:
             self.watch.moved(process["id"], starter.advance(False, **held)["after"])
             self.feedback(process, starter)
@@ -277,6 +297,9 @@ class Cpu:
         self.clock -= self.now - self.asleep_since
         self.wake = self.asleep_since = None
         self.due = [self.now if task.period else None for task in self.tasks]
+        for channel in self.channels:
+            channel.until(ms(self.now), on=False)
+            channel.switch_on(ms(self.now))
         self.watch.on()
 
     # time --------------------------------------------------------------------------------------

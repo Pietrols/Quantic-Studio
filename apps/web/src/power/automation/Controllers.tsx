@@ -1,6 +1,7 @@
 /** Controllers with their tasks, tags and running programs, and the motor starters wired to the tags. */
 import { useEffect, useRef } from "react";
 import { bench } from "../store";
+import { Cards } from "./Channels";
 import { Actions } from "./Fields";
 import { followLinks, freshId, freshName, inResource, moveInstance, places, removeTag, typeText, valueText, without, type AutomationDoc, type Instance, type Model, type Place, type Tag } from "./model";
 import { removeSafely } from "./RowDialog";
@@ -46,5 +47,6 @@ function One({ place }: { place: Place }) {
       <Actions>{group.length > 1 && ([[-1, "Earlier", "earlier"], [1, "Later", "later"]] as const).map(([by, text, word]) => <button key={by} aria-label={`Run ${i.name} ${word}`} disabled={by < 0 ? group[0] === i : group.at(-1) === i} onClick={() => plc.editModel(inResource(plc.doc.model, parent, (x) => moveInstance(x, i.id, by)))}>{text}</button>)}<button aria-label={`Make tags for ${i.name}`} disabled={i.connections.length >= ports} title="A tag of the same name for every input and output that has none" onClick={() => { const { doc, made } = makeTags(plc.doc, place, i); plc.edit(doc); bench.say("info", `${made} tag${made === 1 ? "" : "s"} made for ${i.name}`); }}>Make tags</button>{buttons("instance", i.id, i.name, () => ({ ...withModel(inResource(m, parent, (x) => ({ ...x, program_instances: without(x.program_instances, i.id) }))), studies: plc.doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== i.id) })) }))}</Actions></tr>; })}</tbody></table>}
       <button disabled={!m.program_units.some((u) => u.kind === "program") || !r.tasks.length} title={m.program_units.some((u) => u.kind === "program") ? "" : "Write a program first"} onClick={() => plc.open({ kind: "instance", parent })}>Run a program here</button>
     <h3>Tags</h3>{r.tags.length > 0 && <div className="scroll"><table aria-label={`Tags of ${c.name}`}><thead><tr><th>Name</th><th>Type</th><th>Start value</th><th>Unit</th><th>Used by</th><th>Description</th><th /></tr></thead><tbody>{r.tags.map((t) => <tr key={t.id} onDoubleClick={() => plc.open({ kind: "tag", id: t.id, parent })}><td>{t.name}</td><td>{typeText(t.type)}</td><td>{valueText(t.initial)}</td><td>{t.unit}</td><td>{users(t).join(", ")}</td><td>{t.description}</td><Actions>{buttons("tag", t.id, t.name, () => removeTag(plc.doc, t.id))}</Actions></tr>)}</tbody></table></div>}<button onClick={() => plc.open({ kind: "tag", parent })}>New tag</button>
+    {c.resources[0] === r && <Cards controller={c} />}
   </section>;
 }

@@ -10,10 +10,19 @@ import json
 from qe_core.automation.study import MOST_MEMORY
 from qe_core.validation import Outcome
 
+from . import channels as C
 from . import memory as M
 from . import run as R
 from . import values as T
-from .controller import MOST_WARNINGS, _names, _said, _warning, _wire, link_programs
+from .controller import (
+    MOST_WARNINGS,
+    _names,
+    _said,
+    _warning,
+    _wire,
+    link_programs,
+    linked_channels,
+)
 from .errors import PlcError
 from .ir.machine import shown
 from .scan import MAX_SCANS
@@ -79,7 +88,10 @@ def prepare_resource(model, study, builds) -> Outcome:
         process |= {port: wiring[port] if wiring[port] in ports else None for port in ("contactor_feedback", "overload_ok")}
     driven, starters = {p[port] for p in processes for port in ("contactor_feedback", "overload_ok")}, {p["id"] for p in processes}
 
-    labels, events, errors = {t: label for t, label, *_ in signals}, [], []
+    labels, events = {t: label for t, label, *_ in signals}, []
+    channels, channel_rows, analog, given, errors = linked_channels(model, controller, ports, writers, driven, labels)
+    if errors:
+        return Outcome(diagnostics=errors)
     for i, event in enumerate(study["events"]):
         target, value, port = event["target_id"], event["value"], event.get("port")
         if target in starters:
@@ -88,10 +100,16 @@ def prepare_resource(model, study, builds) -> Outcome:
             else:
                 events.append([event["time_ms"], f".{target}.{port}", value])
             continue
+        if target in analog:
+            if wrong := C.take(analog[target], i, event, name, R._issue):
+                errors.append(wrong)
+            continue
         tag, text = parts.open_inputs.get((target, port)) if port is not None else target if target in rows and target in ports else None, None
         first = {owner[n]: n for n in reversed(readers.get(tag, ()))}  # the first program of each task that reads the tag
         if tag is None:
             text = "Must name a tag that a program reads or that starts a task, an open input (the running program, with the variable as port), or a process"
+        elif tag in given:
+            text = given[tag]
         elif tag in driven:
             text = "The process gives this signal its value"
         elif tag in watched or any(all(owner[w] != task or w >= n for w in writers.get(tag, ())) for task, n in first.items()):
@@ -111,6 +129,7 @@ def prepare_resource(model, study, builds) -> Outcome:
     if errors:
         return Outcome(diagnostics=errors)
     events.sort(key=lambda e: e[0])  # events of one time keep the order of the study
+    C.sort(channels)
     if late := [t for t, _, _ in events if t >= study["duration_ms"]]:
         warnings.append(_warning("EVENT_TOO_LATE", "events", f"The study ends at {study['duration_ms']} ms. The {len(late)} event{'s' if len(late) > 1 else ''} from {late[0]} ms on change{'' if len(late) > 1 else 's'} nothing", name))
     limits, problem = _limits(study, resource["tasks"], refuse)
@@ -127,12 +146,12 @@ def prepare_resource(model, study, builds) -> Outcome:
     tasks = [{"id": t["id"], "priority": t["priority"], "period_ms": t.get("period_ms"), "trigger": t.get("trigger_tag_id"),
               "run_us": costs.get(t["id"], {}).get("run_us", 0), "statement_ns": costs.get(t["id"], {}).get("statement_ns", 0), **limits.get(t["id"], {})} for t in resource["tasks"]]
     run = {"kind": "resource", "duration_ms": study["duration_ms"], "detail_from_ms": study["detail_from_ms"], "most_program_runs": MAX_SCANS,
-           **restarts, "documents": parts.documents, "tasks": tasks, "programs": parts.programs, "tags": list(ports.values()), "processes": processes, "events": events}
+           **restarts, "documents": parts.documents, "tasks": tasks, "programs": parts.programs, "tags": list(ports.values()), "processes": processes, "events": events, **({"channels": channels} if channels else {})}
     about = {"kind": "resource", "study_id": name, "study_name": study["name"], "resource_id": resource["id"], "resource_name": resource["name"], "controller_name": controller["name"],
              "profile": dict(controller["profile"]), "units": {label: unit for _, label, _, _, unit in signals if unit},
              "programs": [{"instance_id": i["id"], "instance_name": i["name"], "program_unit_id": i["unit_id"], "program_name": parts.units[i["unit_id"]]["name"], "task_id": i["task_id"],
                            "ports": [v["name"] for v in parts.units[i["unit_id"]]["variables"] if v["section"] in ("input", "output")]} for i in instances],
-             "task_names": names, "triggers": {t["id"]: labels[t["trigger"]] for t in tasks if t["trigger"]}}
+             **({"channels": channel_rows} if channels else {}), "task_names": names, "triggers": {t["id"]: labels[t["trigger"]] for t in tasks if t["trigger"]}}
     return Outcome({"run": run, "about": about, "signals": [[t, label, role] for t, label, role, *_ in signals]}, warnings)
 
 
@@ -178,7 +197,7 @@ class _Watch:
     """Hears the CPU and keeps signals, runs, details and remarks, each with a limit that the result names."""
 
     def __init__(self, prepared, progress):
-        self.run, self.about, self.progress = prepared["run"], prepared["about"], progress
+        self.prepared, self.run, self.about, self.progress = prepared, prepared["run"], prepared["about"], progress
         self.labels, self.roles = {t: label for t, label, _ in prepared["signals"]}, {t: role for t, _, role in prepared["signals"]}
         self.signals, self.at = R._Signals(), 0
         self.names, self.called = self.about["task_names"], {p["instance_id"]: p["instance_name"] for p in self.about["programs"]}
@@ -198,6 +217,10 @@ class _Watch:
         for process, starter, _ in cpu.starters:
             for state, value in {**starter.state(), "motor_running": starter.contactor_closed}.items():
                 self.signals.add(f"{process['id']}.{state}", "process", "BOOL", value)
+        self.book = C.Book(self.prepared, cpu.channels, self.signals, cpu.tags)
+
+    def looked(self):
+        self.book.see(self.at)
 
     def time(self, now):
         self.at = ms(now)
@@ -266,6 +289,7 @@ class _Watch:
         row[0] += 1
 
     def end(self, job, moved):
+        self.book.give(self.at, self.cpu.tags)
         stats, response = self.stats[job.task.id], job.end - job.release
         if response > stats["worst"]:
             stats |= {"worst": response, "worst_at": job.release}
@@ -342,6 +366,8 @@ class _Watch:
                      "Check that this is wanted: a machine that starts by itself can hurt people")
         for tag, times in list(self.edges.items())[:MOST_WARNINGS]:
             note(times[0], "EVENT_WHILE_OFF", "events", f"{self.labels[tag]} became TRUE at {times[0]} ms while the controller did not run{f', and {len(times) - 1} more times' if len(times) > 1 else ''}. The task that it starts did not run for it")
+        for at, code, field, message in self.outside_cards:
+            note(at, code, field, message)
         for task in tasks:
             if task.skipped:
                 note(ms(task.first_skipped), "RELEASE_SKIPPED", "costs", f"Task {self.names[task.id]} still ran when it was released again, {task.skipped} time{'s' if task.skipped > 1 else ''}, first at {ms(task.first_skipped)} ms. "
@@ -402,6 +428,7 @@ def simulate_resource(prepared, progress=None):
         if job not in watch.gone:
             watch.judge(job, cpu.now)
     reached, notes, stopped, fault = ms(cpu.now), None, None, None
+    channels, watch.outside_cards = watch.book.done(reached, cpu.tags)
     memory = _memory(cpu, run, about, watch.labels) if cpu.remembers else None
     notes = watch.notes(cpu.tasks, too_many=cpu.remembers and memory is None)
     if halt:
@@ -432,7 +459,7 @@ def simulate_resource(prepared, progress=None):
         "duration_ms": run["duration_ms"], "status": "stopped" if halt else "complete", "scans": watch.numbers, "reached_ms": reached,
         "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": min(watch.listed_to.values(), default=None)}, "unfinished": sum(job.end is None for job in left if job not in watch.gone),
         **limits, **({"restarts": watch.offs, "stops": [R.portable(row) for row in watch.stops], "memory": memory} if cpu.remembers else {}),
-        "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
+        **channels, "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], watch.work)],
         "last_scan": watch.last, "stopped": stopped, "notes": notes, "processes": [{"id": p["id"], "coil": watch.labels[p["coil"]], "task": p["task"]} for p in run["processes"]],
         "detail": {"from_scan": kept[0]["scan"] if kept else None, "scans": len(kept), "complete": bool(kept) and kept[-1]["scan"] == watch.numbers - 1}}
