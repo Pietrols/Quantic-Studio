@@ -20,16 +20,18 @@ from qe_power.native.core.equipment import phase_shifts, resolve
 from qe_power.native.core.network import CONNECTIONS
 from qe_power.native.fault import PHASES
 
+from .anywhere import active_rows
+
 BREAKERS = ("lines", "series_reactors", "switches", "transformers_2w", "transformers_3w", "external_grids", "synchronous_machines", "static_generators")
 SHIFTS = {"transformers_2w": ["phase_shift_degree"], "transformers_3w": ["phase_shift_lv_degree", "phase_shift_tv_degree"]}
 
 
-def ends_of(model, zone):
+def ends_of(model, zone, grid_ids=None):
     """One device per breaker of the zone. They share one timer, so all of them open."""
-    name, found = zone["element_id"], []
+    name, found, active = zone["element_id"], [], active_rows(model, grid_ids)
     for kind in BREAKERS:
-        for row in model[kind]:
-            if row.get("out_of_service") or not row.get("closed", True):
+        for row in active[kind]:
+            if not row.get("closed", True):
                 continue
             for side in CONNECTIONS[kind]:
                 if row["id"] == name or row[side]["terminal"] == name:

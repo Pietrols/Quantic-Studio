@@ -165,3 +165,21 @@ def test_a_correct_scheme_is_called_selective():
     devices = [distance(f"{line}-{side}", line, side) for line in ("ab", "bc") for side in ("from", "to")]
     row, = solve(radial(2, ("a", "c")), devices, [fault("b")])["relay_operations"]
     assert row["verdict"] == "selective" and {(t["device_id"], t["stage"], t["nearest"]) for t in row["trips"] if t["order"] == 1} == {("ab-from", "zone_2", True), ("bc-to", "zone_2", True)}
+
+
+@pytest.mark.parametrize("form", ["parallel", "per unit"])
+def test_imported_and_parallel_lines_are_drawn_as_they_measure(form):
+    """The line in the R-X diagram ends where the relay measures a fault at the next busbar."""
+    network = radial(1)
+    line = network["lines"][0]
+    if form == "parallel":
+        line["parallel"] = 2
+    else:
+        for key in ("r_ohm_per_km", "x_ohm_per_km", "r0_ohm_per_km", "x0_ohm_per_km", "b_us_per_km", "b0_us_per_km"):
+            line.pop(key, None)
+        base = 11 ** 2 / network["base_mva"]
+        line |= {"length_km": 1, "r_pu": LINE.real / base, "x_pu": LINE.imag / base, "b_pu": 0, "r0_pu": ZERO.real / base, "x0_pu": ZERO.imag / base, "b0_pu": 0}
+    result = solve(network, [distance("D", "ab", "from")], [fault("b", name="end")])
+    series = {s["name"]: (s["x"][-1], s["y"][-1]) for s in next(c for c in result["charts"] if c.get("equal"))["series"]}
+    ohm = LINE / 2 if form == "parallel" else LINE
+    assert series["Line ab"] == pytest.approx(series["end"], rel=1e-9) and complex(*series["end"]) == pytest.approx(ohm, rel=1e-9)

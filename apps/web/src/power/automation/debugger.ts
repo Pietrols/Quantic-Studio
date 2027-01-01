@@ -71,10 +71,12 @@ class Debugger {
   get allBreaks() { return plc.doc.model.program_units.flatMap((u) => this.breaks(u).map((line) => ({ unit_id: u.id, line }))); }
 
   // Session -------------------------------------------------------------------------------
+  /** A session walks through one task, so it takes no study of a whole CPU. */
+  get studies() { return plc.doc.studies.filter((s) => s.kind !== "resource"); }
   /** The study that fits best to a program: the open one, then one that runs it, then any. */
   studyFor(unit: Unit | undefined): Study | undefined {
-    const { doc } = plc, runs = (s: Study) => runsOf(doc.model, s)?.instances.some((i) => i.unit_id === unit?.id);
-    return doc.studies.find((s) => s.id === this.session?.study) ?? doc.studies.find((s) => s.kind === "controller" && runs(s)) ?? doc.studies.find(runs) ?? doc.studies[0];
+    const { doc } = plc, all = this.studies, runs = (s: Study) => runsOf(doc.model, s)?.instances.some((i) => i.unit_id === unit?.id);
+    return all.find((s) => s.id === this.session?.study) ?? all.find((s) => s.kind === "controller" && runs(s)) ?? all.find(runs) ?? all[0];
   }
   async start(study: string) {
     const doc = plc.doc, key = inputKey(doc, study);

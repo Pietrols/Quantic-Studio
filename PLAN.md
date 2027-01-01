@@ -1485,6 +1485,28 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.69 A complete protection scheme, worked step by step
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.68
+Owned paths: `examples/power_protected/**`, `packages/py/qe_power/tests/native/protection/test_worked_example.py`, `docs/learning/protection-worked-example.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. An example project that opens in the program, and the reasons behind every setting in it.
+
+1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and an earth relay at T3, thermal limits, and currents that must pass.
+2. A learning note that derives each setting by hand, shows a first design that fails and why, and names what the scheme still cannot do.
+
+Acceptance:
+
+- 17 places with four fault types are cleared by the right devices, with the needed margin, at the highest and lowest fault level, and with T1 out of service.
+- Every number in the note that the program can calculate is checked by the test.
+- The failures that the note describes happen in the program as well.
+
+Learning note: `docs/learning/protection-worked-example.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
@@ -1774,7 +1796,7 @@ Change record: none
 
 ### WP-5.11 Several tasks on one controller
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit e2540c5 | 2026-12-31
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.08, WP-5.09
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
@@ -1802,7 +1824,7 @@ Change record: none
 
 ### WP-5.12 Execution limits: deadlines, budget, watchdog and event queue
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 0eba589 | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.11
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/research/automation/capability-register.md`
@@ -1830,7 +1852,7 @@ Change record: none
 
 ### WP-5.13 Restart and retained values
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 4041c1f | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.11, WP-5.12
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-restart.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
@@ -2125,7 +2147,7 @@ Change record: none
 
 ### WP-6.93 Delivery of batch 3: circuit engine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2139,7 +2161,7 @@ Change record: none
 
 ### WP-6.22 Linear circuit solver
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.02
 Owned paths: those of WP-6.93
@@ -2151,7 +2173,7 @@ Change record: none
 
 ### WP-6.23 Circuit transients
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.10, WP-6.22
 Owned paths: those of WP-6.93
@@ -2163,7 +2185,7 @@ Change record: none
 
 ### WP-6.24 Nonlinear devices
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 6ceda42 | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.23
 Owned paths: those of WP-6.93
@@ -2175,7 +2197,7 @@ Change record: none
 
 ### WP-6.27 SPICE netlists and part library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93
@@ -2187,7 +2209,7 @@ Change record: none
 
 ### WP-6.28 Sweeps, tolerance, noise and distortion
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2ec1d6b | 2026-12-31
 Lane: E (Claude), in WP-6.93
 Depends on: WP-6.24
 Owned paths: those of WP-6.93

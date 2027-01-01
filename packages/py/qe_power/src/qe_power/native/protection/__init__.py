@@ -138,9 +138,11 @@ def _beyond(command, operations):
 
 def protection_study(model, command, grid_ids, progress):
     command = command | {"devices": [with_settings(d) for d in command["devices"]]}
-    everyone = [*command["devices"], *(end for zone in command.get("differentials", []) for end in ends_of(model, zone))]
+    everyone = [*command["devices"], *(end for zone in command.get("differentials", []) for end in ends_of(model, zone, grid_ids))]
     model = with_relay_switches(model, everyone)
-    faults, devices = ThroughFault(model, command, grid_ids), {d["id"]: d for d in everyone}
+    # Motors count for the grading of pairs only. Without pairs nobody needs their short-circuit data.
+    feeding = model if command["pairs"] else model | {"asynchronous_machines": [motor | {"out_of_service": True} for motor in model["asynchronous_machines"]]}
+    faults, devices = ThroughFault(feeding, command, grid_ids), {d["id"]: d for d in everyone}
     times, grading, violations, solved = [], [], [], {}
     places = list(dict.fromkeys(pair["fault_terminal_id"] for pair in command["pairs"]))
     for k, place in enumerate(places, 1):
@@ -184,7 +186,7 @@ def protection_study(model, command, grid_ids, progress):
             table("Operating times", [column("Device"), column("Fault at"), column("Fault current", "kA"), column("Through the device", "A", 0), column("Multiple of setting", "", 2),
                                       column("Relay time", "s"), column("With breaker", "s")], times, "A dash means that the device does not operate."),
         ] if command["pairs"] or not (operations or passing) else [])],
-        "charts": [*([_curves(faults, model, command, solved)] if any(d["curve"] is not None for d in command["devices"]) else []), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else []), *_planes(model, command, operations)],
+        "charts": [*([_curves(faults, model, command, solved)] if command.get("withstands") or command.get("must_pass") or any(d["curve"] is not None for d in command["devices"]) else []), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else []), *_planes(model, command, operations)],
         "working": ["IEC curves: t = TMS k / ((I / Is)^p - 1)", "North American curves: t = TD / 7 (A / ((I / Is)^p - 1) + B)",
                     *(["Phase loop: Z = (Va - Vb) / (Ia - Ib)", "Earth loop: Z = Va / (Ia + k0 3 I0), k0 = (Z0 - Z1) / (3 Z1)", "Mho zone: |Z - R/2| <= |R|/2"] if any(d.get("distance") for d in command["devices"]) else []),
                     *(["Differential zone: difference = |sum of I|, bias = half the sum of |I|, for every phase"] if command.get("differentials") else []),
@@ -280,7 +282,12 @@ def _planes(model, command, operations):
         line = next((row for row in model["lines"] if row["id"] == d["element_id"]), None)
         if line is not None:
             data = resolve(model, "lines", line)
-            z = complex(data["r_ohm_per_km"], data["x_ohm_per_km"]) * data["length_km"]
+            if data.get("r_pu") is not None:  # imported lines have no length that means anything
+                level = next(t["nominal_kv"] for t in model["terminals"] if t["id"] == line["from"]["terminal"])
+                z = complex(data["r_pu"], data["x_pu"]) * level ** 2 / model["base_mva"]
+            else:
+                z = complex(data["r_ohm_per_km"], data["x_ohm_per_km"]) * data["length_km"]
+            z /= data.get("parallel", 1)
             series.append((f"Line {line['name']}", [0, z.real], [0, z.imag]))
         plane = chart(f"R-X diagram of {d['name']}", axis("Resistance", "ohm"), axis("Reactance", "ohm"), series) | {"equal": True}
         for o in operations:

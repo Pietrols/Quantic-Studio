@@ -72,7 +72,7 @@ export function PartDialog({ part }: { part: Part }) {
       {part.kind === "fault" && <button className="primary" disabled={bad || !!state.running} onClick={() => accept(true)}>Execute</button>}</>}>
       <p className="note">{ABOUT[part.kind]}</p>
       <div className="grid">{shown.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row}
-        onChange={(v) => setRow((r) => ({ ...r, [k]: v, ...(k === "element_id" ? { side: undefined, position_percent: rowsOf(network, "lines").some((l) => l.id === v) ? 50 : null } : {}) }))} />)}</div>
+        onChange={(v) => setRow((r) => ({ ...r, [k]: v, ...(k === "element_id" ? (part.kind === "fault" ? { position_percent: rowsOf(network, "lines").some((l) => l.id === v) ? r.position_percent ?? 50 : null } : { side: undefined }) : {}) }))} />)}</div>
       {part.kind === "relay" && <fieldset><legend>Overcurrent</legend>
         <label className="check"><input type="checkbox" checked={over} onChange={(e) => setRow((r) => ({ ...r, curve: e.target.checked ? undefined : null, pickup_a: e.target.checked ? undefined : null, time_setting: e.target.checked ? undefined : null, instantaneous_a: null, points: null, clearing_points: null, direction: null }))} /> Phase element, measures the largest phase current</label>
         {over && <div className="grid">{current.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row} onChange={(v) => setRow((r) => (k === "curve" ? withCurve(r, v) : { ...r, [k]: v }))} />)}</div>}
