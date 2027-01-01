@@ -208,8 +208,19 @@ def test_two_ways_to_the_next_busbar_and_a_relay_on_only_one():
     assert {t["device_id"]: t["nearest"] for t in row["trips"]} == {"one of two": False, "both": True} and row["verdict"] == "not_selective"
 
 
+def test_either_end_of_the_last_line_is_right():
+    """Opening ab at a or at b switches off the same line. Without any of them both names stand in the message."""
+    devices = [relay("near", "ab", "to", 200, 0.4), relay("far", "ab", "from", 200, 0.1), relay("behind", "bc", "from", 200, 0.05)]
+    for first in ("far", "near"):
+        quick = [d | {"time_setting": 0.1 if d["id"] == first else 0.4} if d["id"] != "behind" else d for d in devices]
+        row, = solve(radial(2), quick, [fault("b")])["relay_operations"]
+        assert row["verdict"] == "selective" and next(t for t in row["trips"] if t["order"] == 1) | {} == {**next(t for t in row["trips"] if t["device_id"] == first), "nearest": True}
+    blind = solve(radial(2), [d | {"pickup_a": 1e6} for d in devices], [fault("b")])
+    assert blind["relay_operations"][0]["verdict"] == "not_cleared" and "f: far or near should open and does not" in blind["messages"]
+
+
 def test_verdicts_in_random_meshed_networks():
-    """400 networks. Cleared means that no grid reaches the fault, and in a right order every opened breaker is needed for that."""
+    """400 networks. Cleared means that no grid reaches the fault, and in a right order every element that is switched off is needed for that."""
     seen = set()
     for seed in range(400):
         draw = random.Random(seed)
@@ -227,7 +238,9 @@ def test_verdicts_in_random_meshed_networks():
         opened = {(t["element_id"], t["side"]) for t in row["trips"] if t["order"] == 1}
         assert fed(network, asked, opened) == (row["cleared_s"] is None), seed
         if row["verdict"] in ("selective", "margin_short"):
-            assert all(fed(network, asked, opened - {end}) for end in opened), seed
+            # Both ends of one healthy line may open: that is one line off. On the faulty line each end is needed by itself.
+            on_line = asked["position_percent"] is not None
+            assert all(fed(network, asked, opened - ({end} if on_line and end[0] == asked["element_id"] else {(end[0], "from"), (end[0], "to")})) for end in opened), seed
         seen.add(row["verdict"])
     assert seen == {"selective", "margin_short", "not_selective", "not_cleared"}
 

@@ -158,3 +158,10 @@ def test_a_relay_without_a_curve_cannot_be_graded_by_curves():
 
 def test_no_current_measures_nothing():
     assert loops([0j, 0j, 0j], [0j, 1 + 0j, 0j], 1 + 0j, distance("D", "ab", "from")["distance"]) == {}
+
+
+def test_a_correct_scheme_is_called_selective():
+    """The relays at b look into their lines and do not see a fault at b. Zone 2 from the far ends is the right answer, not a mistake."""
+    devices = [distance(f"{line}-{side}", line, side) for line in ("ab", "bc") for side in ("from", "to")]
+    row, = solve(radial(2, ("a", "c")), devices, [fault("b")])["relay_operations"]
+    assert row["verdict"] == "selective" and {(t["device_id"], t["stage"], t["nearest"]) for t in row["trips"] if t["order"] == 1} == {("ab-from", "zone_2", True), ("bc-to", "zone_2", True)}
