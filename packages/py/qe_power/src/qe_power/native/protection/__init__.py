@@ -228,7 +228,7 @@ def protection_study(model, command, grid_ids, progress):
     return {
         "method": "iec60255_ieee_curves", "limits_checked": bool(command["pairs"] or operations or passing) and not unsure, "violations": violations,
         **({"relay_operations": [_operation(o, devices) for o in operations], } if operations else {}),
-        "messages": [*unsure, *_messages(operations, devices), *_beyond(command, operations)],
+        "messages": [*unsure, *_messages(operations, devices), *_only_with_first(command, operations), *_beyond(command, operations)],
         "tables": [*order, *passing, *([
             table("Grading", [column("Primary"), column("Backup"), column("Fault at"), column("Primary relay", "s"), column("Backup relay", "s"), column("Margin at the fault current", "s"),
                               column("Smallest margin", "s"), column("at primary current", "A", 0), column("Needed", "s"), column("Verdict")], grading,
@@ -264,10 +264,11 @@ def _operation_tables(command, devices, operations, violations):
                 d = devices[name]
                 phase, earth = amperes(o["through"].get((d["element_id"], d["side"]), np.zeros(3)))
                 rows.append((d["element_id"], [fault["name"], str(number), _name(d), stage.replace("_", " "), earth if stage == "earth" else phase, relay, opened, "yes" if name in o["nearest"] else "no"]))
-        for limit, normal in zip(command.get("withstands", []), o["heat"][0] if o["heat"] else (), strict=False):
-            can = limit["ka"] ** 2 * limit["seconds"]
+        for limit, can, normal, backup in _heats(command, o):
             if normal is not None and normal > can:
                 violations.append({"element_id": limit["element_id"], "kind": f"{fault['name']}: heat in {limit['element_id']} until the fault is cleared", "value": normal, "limit": can, "unit": "kA2 s"})
+            if limit.get("with_backup") and not _survives(backup, can) and _survives(normal, can):
+                violations.append({"element_id": limit["element_id"], "kind": f"{fault['name']}: heat in {limit['element_id']} when a first device fails{' has no end' if backup is None else ''}", "value": backup, "limit": can, "unit": "kA2 s"})
         if o["verdict"] == "not_cleared":
             violations.append({"element_id": fault["element_id"], "kind": f"{fault['name']}: not cleared", "value": None, "limit": needed, "unit": "s"})
         for name in o["orders"][0] if o["orders"] else ():
@@ -303,14 +304,30 @@ def _zone_table(command, operations):
                   "At the start of the fault, in the phase that is closest to a trip. Currents of a transformer are taken to the HV side, without the zero sequence.")] if rows else []
 
 
+def _heats(command, operation):
+    """(limit, what it can take, heat as planned, heat when a first device fails) in kA2 s. None: the current never stops."""
+    found = operation["heat"]
+    return [(limit, limit["ka"] ** 2 * limit["seconds"], found[0][k], found[1][k] if len(found) > 1 else None) for k, limit in enumerate(command.get("withstands", []) if found else ())]
+
+
+def _survives(heat, can):
+    return heat is not None and heat <= can
+
+
 def _heat_table(command, operations):
     rows = []
     for o in operations:
-        for k, limit in enumerate(command.get("withstands", []) if o["heat"] else ()):
-            can, (normal, backup) = limit["ka"] ** 2 * limit["seconds"], ([h[k] for h in o["heat"]] + [None])[:2]
-            rows.append((limit["element_id"], [o["fault"]["name"], limit["element_id"], normal, backup, can, None if normal is None else 100 * normal / can, "not cleared" if normal is None else "yes" if normal <= can else "no"]))
-    return [table("Heat until the fault is cleared", [column("Fault"), column("Element"), column("I2t", "kA2 s"), column("If the first relays fail", "kA2 s"), column("Can take", "kA2 s"), column("Used", "%", 0), column("Survives")], rows,
-                  "The largest phase current, step by step while breakers open. A dash means that the fault is not cleared.")] if rows else []
+        for limit, can, normal, backup in _heats(command, o):
+            say = ["not cleared" if h is None else "yes" if h <= can else "no" for h in (normal, backup)]
+            rows.append((limit["element_id"], [o["fault"]["name"], limit["element_id"], normal, backup, can, None if normal is None else 100 * normal / can, *say]))
+    return [table("Heat until the fault is cleared", [column("Fault"), column("Element"), column("I2t", "kA2 s"), column("If a first device fails", "kA2 s"), column("Can take", "kA2 s"), column("Used", "%", 0), column("Survives"), column("Survives a failure")], rows,
+                  "The largest phase current, step by step while breakers open. A dash means that the current never stops. The failure: one of the devices that open first, or all of them, whichever is worse.")] if rows else []
+
+
+def _only_with_first(command, operations):
+    """Elements that the command does not ask to survive a failure, and that would not."""
+    return [f"{o['fault']['name']}: {limit['element_id']} survives only if every device that opens first works" for o in operations for limit, can, normal, backup in _heats(command, o)
+            if not limit.get("with_backup") and _survives(normal, can) and backup is not None and backup > can]
 
 
 def _seen(device, operation):

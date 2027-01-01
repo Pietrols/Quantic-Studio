@@ -601,6 +601,10 @@ export interface ProtectionCommandV1 {
      * for this long
      */
     seconds: number;
+    /**
+     * It also has to survive when one of the devices that open first fails, or all of them
+     */
+    with_backup?: boolean;
   }[];
   /**
    * Currents that no overcurrent element of the same element may trip for
@@ -1338,6 +1342,10 @@ export const protectionCommandV1Schema = {
             "type": "number",
             "exclusiveMinimum": 0,
             "description": "for this long"
+          },
+          "with_backup": {
+            "type": "boolean",
+            "description": "It also has to survive when one of the devices that open first fails, or all of them"
           }
         },
         "required": [

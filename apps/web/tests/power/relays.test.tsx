@@ -291,8 +291,9 @@ describe("direction, differential zones and winding faults", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Thermal limits" })).getByRole("button", { name: "Add" }));
     expect([...(screen.getByLabelText("Element, Thermal limits 1") as HTMLSelectElement).options].map((o) => o.value)).toContain("F1");
     set("Element, Thermal limits 1", "F1"); set("Side, Thermal limits 1", "from"); set("Carries (kA), Thermal limits 1", "20"); set("for (s), Thermal limits 1", "1");
+    fireEvent.click(screen.getByLabelText("Also if a first device fails, Thermal limits 1"));
     press("OK");
-    expect((bench.command("protection") as any).withstands).toEqual([{ element_id: "F1", side: "from", ka: 20, seconds: 1 }]);
+    expect((bench.command("protection") as any).withstands).toEqual([{ element_id: "F1", side: "from", ka: 20, seconds: 1, with_backup: true }]);
   });
 });
 

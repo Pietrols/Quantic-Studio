@@ -177,15 +177,29 @@ def nearest(place, devices):
     return first, sorted(bare)
 
 
-def heat(place, limit, cleared, steps):
-    """I2t in kA2 s of the largest phase current that the element carried until the fault was cleared, or None when it never was."""
-    if cleared is None:
-        return None
+def heat(place, limit, devices, trips, cleared, steps):
+    """I2t in kA2 s of the largest phase current that the element carried until it stopped, or None when it never does."""
     sides = ("from", "to") if limit["side"] in ("from", "to") else (limit["side"],)
     if (limit["element_id"], limit["side"] + WINDING) in place.at()[1]:
         sides = (limit["side"] + WINDING,)  # what flows to a fault at the terminals does not heat the winding
-    return sum(seconds * max((amperes(place.at(opened)[1][end])[0] / 1000 for end in ((limit["element_id"], side) for side in sides) if end in place.at(opened)[1]), default=0.0) ** 2
-               for seconds, opened in steps)
+
+    def carries(opened):
+        through = place.at(opened)[1]
+        return max((amperes(through[end])[0] / 1000 for end in ((limit["element_id"], side) for side in sides) if end in through), default=0.0)
+
+    if cleared is None and carries(_opened(devices, trips)) > TINY:
+        return None
+    return sum(seconds * carries(opened) ** 2 for seconds, opened in steps)
+
+
+def _opened(devices, trips):
+    """Every breaker that is open in the end."""
+    return frozenset((d["element_id"], d["side"]) for d in devices if d["id"] in trips and trips[d["id"]][2] is not None)
+
+
+def _worst(cases):
+    """For every thermal limit the largest heat of some failures. None, a heat without an end, is larger than all."""
+    return [None if None in found else max(found) for found in zip(*cases, strict=True)] if cases else []
 
 
 def operate(model, command, fault, grid_ids, devices):
@@ -199,16 +213,15 @@ def operate(model, command, fault, grid_ids, devices):
     # A differential zone is asked for faults inside it only, and then every end of it belongs to the answer.
     must, bare = nearest(place, [d for d in devices if not d.get("zone") or inside(d["zone"], fault)])
     must |= {d["id"] for d in devices if d.get("zone") and inside(d["zone"], fault)}
-    failed = frozenset()
+    failed, heats = frozenset(), []
     for order in range(ORDERS):
         trips, cleared, steps = run(place, devices, failed)
-        if order < 2:
-            found["heat"].append([heat(place, limit, cleared, steps) for limit in limits])
+        if order < 2:  # as planned, and with all first devices failed
+            heats.append([heat(place, limit, devices, trips, cleared, steps) for limit in limits])
         fresh = {name: trip for name, trip in trips.items() if name not in failed}
         if order == 0:
             found["cleared"] = cleared
-            end = frozenset((d["element_id"], d["side"]) for d in devices if d["id"] in trips and trips[d["id"]][2] is not None)
-            found["live"] = cleared is not None and place.at(end)[2]
+            found["live"] = cleared is not None and place.at(_opened(devices, trips))[2]
         if not fresh:
             break
         found["orders"].append(fresh)
@@ -216,7 +229,8 @@ def operate(model, command, fault, grid_ids, devices):
     first = found["orders"][0] if found["orders"] else {}
     for name in {min(group[n]) if group[n] <= set(first) else n: None for n in first}:
         done = first[name][2]
-        trips, cleared, _ = run(place, devices, frozenset(group[name]))
+        trips, cleared, steps = run(place, devices, frozenset(group[name]))
+        heats.append([heat(place, limit, devices, trips, cleared, steps) for limit in limits])
         behind = {n: t for n, t in trips.items() if n not in first and n not in must}  # only these switch off more than needed
         if cleared is None and found["cleared"] is not None:
             found["alone"].append(name)
@@ -224,6 +238,7 @@ def operate(model, command, fault, grid_ids, devices):
             seconds = done - next(d for d in devices if d["id"] == name)["breaker_s"]  # a fuse is finished when it has cleared
             follower = min(behind, key=lambda n: behind[n][1])
             found["margins"].append((name, follower, behind[follower][1] - seconds))
+    found["heat"] = [heats[0], _worst(heats[1:])] if heats[1:] else heats
     if found["cleared"] is None:
         verdict = "not_cleared"
     elif set(first) - must:

@@ -202,7 +202,7 @@ def test_heat_of_a_fault_cleared_in_two_steps_by_hand():
     table = next(t for t in result["tables"] if t["title"] == "Heat until the fault is cleared")
     row, = table["rows"]
     heat = first ** 2 * 0.16 + last ** 2 * 0.2
-    assert row["cells"][2:] == [pytest.approx(heat, rel=1e-6), None, 50, pytest.approx(2 * heat, rel=1e-6), "yes" if heat < 50 else "no"]
+    assert row["cells"][2:] == [pytest.approx(heat, rel=1e-6), None, 50, pytest.approx(2 * heat, rel=1e-6), "yes" if heat < 50 else "no", "not cleared"]
     weak, _ = run_plant_study(network, command(devices, [asked]) | {"withstands": [{"element_id": "ab", "side": "to", "ka": 1, "seconds": 1}]})
     assert any("heat in ab" in v["kind"] and v["limit"] == 1 for v in weak["violations"])
     limit = next(s for s in weak["charts"][0]["series"] if s["name"] == "Limit of ab")
