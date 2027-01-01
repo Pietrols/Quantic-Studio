@@ -1,0 +1,18 @@
+# Power failures, worked out by hand before the run.
+# Scans every 100 ms from the moment the power is on. This study runs all tasks of the CPU and assumes that a run takes no time, so an output counts at the time of its scan.
+time_ms,Coil_Ladder,Running_Ladder,Fault_Ladder,Coil_Text,Running_Text,Fault_Text,note
+0,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,nothing runs
+300,TRUE,,,TRUE,,,start pressed at 250
+400,,TRUE,,,TRUE,,
+1050,FALSE,FALSE,,FALSE,FALSE,,power off for 400 ms: everything is dark
+1750,TRUE,,,TRUE,,,no start by itself at 1450; a new press at 1700
+1850,,TRUE,,,TRUE,,
+2650,FALSE,FALSE,,FALSE,FALSE,,power off for 300 ms with a held start button; on again at 2950 (cold): no start
+3450,TRUE,,,TRUE,,,released at 3200 and pressed again at 3400
+3550,,TRUE,,,TRUE,,
+3750,FALSE,FALSE,TRUE,FALSE,FALSE,TRUE,overload trips at 3600
+4050,,,FALSE,,,FALSE,power off for 200 ms: the lamp is dark
+4250,,,TRUE,,,TRUE,warm restart: the relay is healthy since 3950 but the trip was kept
+4950,,,FALSE,,,FALSE,start at 4700 is refused; reset at 4900
+5150,TRUE,,,TRUE,,,start at 5100
+5250,,TRUE,,,TRUE,,
