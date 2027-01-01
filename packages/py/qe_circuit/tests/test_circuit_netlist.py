@@ -486,3 +486,10 @@ def test_names_that_cannot_be_kept_apart_are_refused(cards, part):
 
 def test_a_part_called_ground_is_not_the_ground():
     assert rest_of(read("t\nV1 1 0 1\nground 2 0 1 0 1\nR1 2 0 1\n"))["v(2)"] == pytest.approx(-1)
+
+
+@pytest.mark.parametrize("first, second", [("a+", "b"), ("b", "a+"), ("a+", "a/"), ("z", "a")])
+def test_the_nodes_of_a_subcircuit_are_joined_in_the_order_of_its_line(first, second):
+    """A diode inside: 1 V the right way round drives about 0.7 V across it, the wrong way round leaves the resistor without current."""
+    found = rest_of(read(f"t\nV1 1 0 1\nX1 1 2 pair\nR1 2 0 1k\n.subckt pair {first} {second}\nD1 {first} {second} DX\n.ends\n.model DX D (IS=1e-14)\n"))
+    assert 0.3 < found["v(2)"] < 0.5

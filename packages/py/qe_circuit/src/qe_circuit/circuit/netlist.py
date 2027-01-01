@@ -468,7 +468,8 @@ def _names(texts, taken=()):
     """{text in small letters: a name of its own that a model allows}. Names that need no change keep theirs, whatever comes before them."""
     texts, taken = list(dict.fromkeys(texts)), {t.lower() for t in taken}
     clean = {t: _clean(t.replace(" ", "-")) for t in texts}
-    return {t.lower(): _free(clean[t], taken) for t in sorted(texts, key=lambda t: clean[t] != t)}
+    found = {t: _free(clean[t], taken) for t in sorted(texts, key=lambda t: clean[t] != t)}
+    return {t.lower(): found[t] for t in texts}             # in the order that was given: the nodes of a subcircuit are joined by their place
 
 
 def read(text, name="netlist"):
