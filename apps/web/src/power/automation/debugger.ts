@@ -2,6 +2,7 @@
 import { api, ApiError, type Diagnostic } from "../api";
 import { bench } from "../store";
 import { inputKey, places, runsOf, textOf, type AutomationDoc, type Study, type Unit } from "./model";
+import { recorded, type Record as HeldRecord } from "./signals";
 import { moveLines } from "./st";
 import { plc } from "./store";
 
@@ -12,7 +13,7 @@ export type Break = { text: string; lines: number[] };
 export type Question = { data: AutomationDoc; study_id: string; command: Command; state: string | null; breakpoints: { unit_id: string; line: number }[]; forces: { target_id: string; port?: string; value: unknown }[]; watch: string[] };
 type Span = [number, number, number, number];
 export type Frame = { unit_id: string; unit_name: string; path: string; span: Span | null; variables: { name: string; section: string; type: string; value: unknown }[]; beside: { line: number; name: string | null; value: unknown }[]; /** Places [rung, element] of a ladder program that let power pass. */ power?: [number, number][] };
-export type TagRow = { target_id: string; port?: string; name: string; role: "input" | "output" | "process" | "channel"; type: string; value: unknown; forced: boolean; /** what holds the tag at this position */ held?: unknown };
+export type TagRow = { target_id: string; port?: string; name: string; role: "input" | "output" | "process" | "channel"; type: string; value: unknown; forced: boolean; /** what holds the tag at this position */ held?: unknown; /** the study holds it, not the session */ by?: "study" };
 export type Echo = { target_id: string; port?: string; value: unknown; acting: boolean };
 /** An override as it stands: it acts, waits for the next scan, acts with an older value, or is released and acts until the next scan. */
 export type Hold = { name: string; state: "acts" | "waits" | "changes" | "ends"; wanted?: unknown; held?: unknown };
@@ -22,7 +23,8 @@ export type Answer = {
   frames: Frame[]; tags: TagRow[]; forces: Echo[]; watch: { name: string; type?: string; value?: unknown; error?: string; changes: [number, unknown][] }[]; breakpoints: { unit_id: string; line: number; at: number | null }[]; diagnostics: Diagnostic[];
 };
 type Trails = Record<string, [number, unknown][]>;
-type Step = { now: Answer; trails: Trails };
+/** `held` is what was held in which scans so far. */
+type Step = { now: Answer; trails: Trails; held: HeldRecord };
 export type Session = Step & { study: string; key: string; doc: AutomationDoc; back: Step[]; frame: number; busy: Command | null; pausing: boolean; error: string; tick: number };
 const MOST_BACK = 200, MOST_POINTS = 2000;
 
@@ -41,10 +43,10 @@ const sameTarget = (a: { target_id: string; port?: string }, b: { target_id: str
 /** What is asked for now, beside what acts at the position on the screen. They differ until the next scan, and after a step back. */
 export function holds(now: Answer, forces: Force[]): Hold[] {
   const wanted = forces.map((f): Hold => {
-    const tag = now.tags.find((t) => sameTarget(t, f) && t.forced), acting = now.forces.some((e) => e.acting && sameTarget(e, f) && JSON.stringify(e.value) === JSON.stringify(f.value));
+    const tag = now.tags.find((t) => sameTarget(t, f) && t.forced && !t.by), acting = now.forces.some((e) => e.acting && sameTarget(e, f) && JSON.stringify(e.value) === JSON.stringify(f.value));
     return { name: f.name, state: acting ? "acts" : tag ? "changes" : "waits", wanted: f.value, ...(tag ? { held: tag.held } : {}) };
   });
-  return [...wanted, ...now.tags.filter((t) => t.forced && !forces.some((f) => sameTarget(t, f))).map((t): Hold => ({ name: t.name, state: "ends", held: t.held }))];
+  return [...wanted, ...now.tags.filter((t) => t.forced && !t.by && !forces.some((f) => sameTarget(t, f))).map((t): Hold => ({ name: t.name, state: "ends", held: t.held }))];
 }
 
 class Debugger {
@@ -82,30 +84,32 @@ class Debugger {
     const doc = plc.doc, key = inputKey(doc, study);
     if (key === null) return;
     const mine = (this.turn += 1), project = plc.project;
-    if (this.session?.study !== study) plc.set({ forces: [] }); // they belong to the tags of another run
+    if (this.session?.study !== study) plc.set({ forces: [], overriding: false }); // they belong to the tags of another run
     if (this.session) this.put({ busy: "start", error: "" });
     try {
       const now = await api.automation.debug(project, this.question(doc, study, "start", null));
       if (mine !== this.turn || project !== bench.state.project) return;
-      plc.set({ tab: "programs", debug: { study, key, doc, now, trails: this.trails({}, now), back: [], frame: 0, busy: null, pausing: false, error: "", tick: 1 } });
+      plc.set({ tab: "programs", debug: { study, key, doc, now, trails: this.trails({}, now), held: [], back: [], frame: 0, busy: null, pausing: false, error: "", tick: 1 } });
       this.look(0);
       for (const d of now.diagnostics) plc.tell(d);
     } catch (e) { this.failed(e, mine, project); }
   }
-  stop() { this.turn += 1; plc.set({ debug: null, forces: [] }); }
+  stop() { this.turn += 1; plc.set({ debug: null, forces: [], overriding: false }); }
   pause() { this.put({ pausing: true }); }
   /** One command. A long way comes in parts; each part is shown, and a pause counts between two of them. */
   async go(command: Command) {
     if (command === "stay" ? !this.session || this.session.busy || this.old || !this.session.now.state : !this.canMove) return;
     const mine = (this.turn += 1), project = plc.project, first = this.session!;
-    this.put({ busy: command, pausing: false, error: "", ...(command === "stay" ? {} : { back: [...first.back, { now: first.now, trails: first.trails }].slice(-MOST_BACK) }) });
+    this.put({ busy: command, pausing: false, error: "", ...(command === "stay" ? {} : { back: [...first.back, { now: first.now, trails: first.trails, held: first.held }].slice(-MOST_BACK) }) });
     try {
       for (;;) {
-        const s = this.session!, now = await api.automation.debug(project, this.question(s.doc, s.study, command, s.now.state));
+        const s = this.session!, forces = plc.state.forces, now = await api.automation.debug(project, this.question(s.doc, s.study, command, s.now.state));
         if (mine !== this.turn || project !== bench.state.project || !this.session) return;
         // Between two scans a repeated question has no statements to show; those of the last answer still count.
         const kept = command === "stay" && now.status !== "statement" ? { ...now, frames: now.frames.map((f, k) => ({ ...f, beside: this.session!.now.frames[k]?.beside ?? [] })) } : now;
-        this.put({ now: kept, trails: this.trails(this.session.trails, now), tick: this.session.tick + 1 });
+        // An override acts from the next scan that starts. Did one start with these?
+        const first = s.now.scan + (s.now.status === "statement" ? 1 : 0), started = now.scan - (now.status === "statement" || now.status === "fault" ? 0 : 1);
+        this.put({ now: kept, trails: this.trails(this.session.trails, now), held: command !== "stay" && started >= first ? recorded(this.session.held, first, forces) : this.session.held, tick: this.session.tick + 1 });
         if (now.status !== "working" || this.session.pausing || this.old) break;
       }
       this.put({ busy: null, pausing: false });
@@ -147,7 +151,9 @@ class Debugger {
   }
   unwatch(name: string) { plc.set({ watched: plc.state.watched.filter((w) => w !== name) }); }
   forceOf(row: { target_id: string; port?: string }) { return plc.state.forces.find((f) => sameTarget(f, row)); }
-  force(row: TagRow, value: unknown) { plc.set({ forces: [...plc.state.forces.filter((f) => !sameTarget(f, row)), { target_id: row.target_id, ...(row.port === undefined ? {} : { port: row.port }), name: row.name, value }].slice(-100) }); }
+  /** Overrides have to be allowed first. Without that no value can be held, and taking it back releases all. */
+  allow(on: boolean) { plc.set(on ? { overriding: true } : { overriding: false, forces: [] }); }
+  force(row: TagRow, value: unknown) { if (plc.state.overriding) plc.set({ forces: [...plc.state.forces.filter((f) => !sameTarget(f, row)), { target_id: row.target_id, ...(row.port === undefined ? {} : { port: row.port }), name: row.name, value }].slice(-100) }); }
   release(row?: { target_id: string; port?: string }) { plc.set({ forces: row ? plc.state.forces.filter((f) => !sameTarget(f, row)) : [] }); }
   /** Names that can be watched: every tag of the run and every variable of its programs. */
   names(): string[] {

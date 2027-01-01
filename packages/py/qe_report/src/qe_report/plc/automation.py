@@ -107,6 +107,18 @@ def _restarts(r):
     return lines + ([f"The first {MOST_RUNS} of {len(rows)}.", ""] if len(rows) > MOST_RUNS else [])
 
 
+def _overrides(rows):
+    """What the study held by hand. It stands before all results, so that nobody reads them without it."""
+    lines = ["## Overrides", "", f"**This study holds {len(rows)} signal{'s' if len(rows) > 1 else ''} by hand. The result shows the controller with {'them' if len(rows) > 1 else 'it'} and is no evidence for the program without.**", "",
+             "| Signal | Held at | Asked from (ms) | Until (ms) | Acted from (ms) | Until (ms) | Something else wanted |", "|---|---|---|---|---|---|---|"]
+    for r in rows:
+        acted = "never" if r["acted_from_ms"] is None else r["acted_from_ms"]
+        until = "" if r["acted_from_ms"] is None else "the end" if r["acted_until_ms"] is None else r["acted_until_ms"]
+        wanted = f"{r['differed']} times, first at {r['first_differed_ms']} ms" if r["differed"] else "never"
+        lines.append(f"| {_cell(r['label'])} | {_cell(r['value'])} | {r['from_ms']} | {'the end' if r['until_ms'] is None else r['until_ms']} | {acted} | {until} | {wanted} |")
+    return [*lines, ""]
+
+
 def _channels(rows):
     """What the channels of the controller did, and with which settings."""
     def number(value):
@@ -148,6 +160,8 @@ def render_automation(result, trace, envelope, freshness):
         *([f"| Completed task runs | {r['scans']} | |"] if cpu else [f"| Task period | {r['period_ms']} | ms |", f"| Completed scans | {r['scans']} of {r['scans_asked']} | |"]), f"| Language | {profile} | |", "",
         "A task copies the tags it reads when it starts, and gives its outputs when it ends. Then the motor starter that it drives moves, when there is one." if cpu
         else "Inputs are read at the start of a scan. Outputs count from its end, one period later. Then the motor starter moves, when there is one.", ""]
+    if "overrides" in r:
+        lines += _overrides(r["overrides"])
     if cpu:
         lines += _tasks(r)
         if "limits" in r:

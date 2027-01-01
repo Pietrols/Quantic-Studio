@@ -94,6 +94,8 @@
 .timing .unknown rect { fill: var(--panel); }
 .timing .scan { fill: var(--accent-soft); stroke: var(--accent); stroke-width: .6; }
 .timing .asleep rect { fill: var(--tab); }
+.timing .held rect { fill: none; stroke: var(--accent); stroke-dasharray: 4 3; }
+.automation .devices { margin-top: 16px; }
 .timing .lane .frame { fill: var(--panel); stroke: var(--strong-line); stroke-width: .6; }
 .timing .lane .busy { fill: var(--series-1); }
 .timing .lane text { font-weight: 600; }
@@ -183,3 +185,4 @@ p.scan-view { min-height: 260px; }
 .ladder .pins input { height: 20px; text-align: left; border-color: var(--line); }
 .ladder .value { display: inline-block; margin: 2px 0; padding: 0 5px; border: 1px solid var(--line); background: var(--panel); font: 11px/15px var(--mono); }
 .automation .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.automation button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }

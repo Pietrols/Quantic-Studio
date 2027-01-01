@@ -7,7 +7,7 @@ import { findElement } from "./ladder";
 import { EMPTY_AUTOMATION, inputKey, places, type AutomationDoc, type Model, type Profile } from "./model";
 
 export type Tab = "controllers" | "programs" | "types" | "studies";
-export type PlcDialog = { kind: "controller" | "task" | "tag" | "instance" | "process" | "unit" | "variable" | "type" | "study" | "module" | "channel" | "model" | "import" | "library"; id?: string; parent?: string; unit?: string };
+export type PlcDialog = { kind: "controller" | "task" | "tag" | "instance" | "process" | "unit" | "variable" | "type" | "study" | "module" | "channel" | "model" | "import" | "library" | "device"; id?: string; parent?: string; unit?: string };
 export type PlcResult = Record<string, any>;
 export type PlcRun = { envelope: Envelope; result: PlcResult | null; freshness: "current" | "stale" };
 export type Listed = { envelope: Envelope; freshness: string };
@@ -15,9 +15,9 @@ type State = {
   tab: Tab; unitId: string; controller: { id: string; tick: number } | null; dialog: PlcDialog | null; profiles: Profile[]; of: string | null;
   problems: Diagnostic[]; checked: AutomationDoc | null; checking: boolean; mark: { unit: string; line: number; column: number; tick: number } | null;
   running: { id: string; study: string; done: number } | null; runs: Record<string, Listed[]>; keys: Record<string, string | null>; shown: { study: string; run: PlcRun } | null;
-  debug: Session | null; breaks: Record<string, Break>; watched: string[]; forces: Force[];
+  debug: Session | null; breaks: Record<string, Break>; watched: string[]; forces: Force[]; /** the user allowed overrides in this session */ overriding: boolean;
 };
-const START: State = { tab: "controllers", unitId: "", controller: null, dialog: null, profiles: [], of: null, problems: [], checked: null, checking: false, mark: null, running: null, runs: {}, keys: {}, shown: null, debug: null, breaks: {}, watched: [], forces: [] };
+const START: State = { tab: "controllers", unitId: "", controller: null, dialog: null, profiles: [], of: null, problems: [], checked: null, checking: false, mark: null, running: null, runs: {}, keys: {}, shown: null, debug: null, breaks: {}, watched: [], forces: [], overriding: false };
 
 /** The dialog or program that holds an element, by the words the service uses for its kind. */
 export function placeOf(doc: AutomationDoc, d: Diagnostic): { tab: Tab; unit?: string; line?: number; column?: number; dialog?: PlcDialog } | null {
@@ -36,6 +36,7 @@ export function placeOf(doc: AutomationDoc, d: Diagnostic): { tab: Tab; unit?: s
   if (kind === "automation_study" && doc.studies.some((s) => s.id === id)) return { tab: "studies", dialog: { kind: "study", id } };
   if (kind === "data_types" && model.data_types.some((t) => t.id === id)) return { tab: "types", dialog: { kind: "type", id } };
   if (kind === "controllers" && model.controllers.some((c) => c.id === id)) return { tab: "controllers", dialog: { kind: "controller", id } };
+  if (kind === "devices" && model.devices.some((x) => x.id === id)) return { tab: "controllers", dialog: { kind: "device", id } };
   if (kind === "processes" && model.processes.some((p) => p.id === id)) return { tab: "controllers", dialog: { kind: "process", id } };
   for (const c of model.controllers) for (const m of c.io_modules) {
     if (kind === "io_modules" && m.id === id) return { tab: "controllers", dialog: { kind: "module", id, parent: c.id } };

@@ -78,7 +78,7 @@ describe("a session", () => {
   it("asks with the last position, the breakpoints, the names and the overrides", async () => {
     const { doc, asked, reply } = await open();
     walker.toggle(doc.model.program_units.find((u) => u.id === "horn")!, 3); plc.set({ watched: ["LevelLow"] });
-    walker.force({ target_id: "tag-horn-ack", name: "HornAck", role: "input", type: "BOOL", value: false, forced: false }, true);
+    walker.allow(true); walker.force({ target_id: "tag-horn-ack", name: "HornAck", role: "input", type: "BOOL", value: false, forced: false }, true);
     void walker.go("into"); await reply(answer({ state: "s1" }));
     expect(asked[0]).toMatchObject({ command: "start", state: null, study_id: "tank-horn" });
     expect(asked[1]).toMatchObject({ command: "into", state: "s0", breakpoints: [{ unit_id: "horn", line: 3 }], watch: ["LevelLow"], forces: [{ target_id: "tag-horn-ack", value: true }] });
@@ -111,15 +111,15 @@ describe("a session", () => {
   });
   it("forgets the overrides with the session and with another study, not with the same one", async () => {
     const { reply } = await open(), row = { target_id: "t", name: "T", role: "input" as const, type: "BOOL", value: false, forced: false };
-    walker.force(row, true); walker.force(row, false); expect(plc.state.forces).toEqual([{ target_id: "t", name: "T", value: false }]);
+    walker.force(row, true); expect(plc.state.forces).toEqual([]); walker.allow(true); walker.force(row, true); walker.force(row, false); expect(plc.state.forces).toEqual([{ target_id: "t", name: "T", value: false }]);
     void walker.start("tank-horn"); await reply(answer()); expect(plc.state.forces).toHaveLength(1); void walker.start("tank-level"); await reply(answer()); expect(plc.state.forces).toHaveLength(0);
-    walker.force(row, true); walker.force({ ...row, port: "x" }, true); walker.release(row); expect(plc.state.forces).toMatchObject([{ port: "x" }]); walker.stop(); expect(plc.state.forces).toHaveLength(0);
+    walker.allow(true); walker.force(row, true); walker.force({ ...row, port: "x" }, true); walker.release(row); expect(plc.state.forces).toMatchObject([{ port: "x" }]); walker.stop(); expect(plc.state.forces).toHaveLength(0);
   });
   it("names every override that acts, waits, changes or is released, at each position", async () => {
     const { reply } = await open(), row = { target_id: "tag-horn-ack", name: "HornAck", role: "input" as const, type: "BOOL", value: false, forced: false };
     const banner = () => screen.queryByRole("status", { name: "Overrides" })?.textContent ?? null, place = { unit_id: "horn", unit_name: "AlarmHorn", span: [2, 1, 2, 9] as [number, number, number, number] };
     render(<DebugBar unit={undefined} />); expect(banner()).toBeNull();
-    act(() => walker.force(row, true)); expect(banner()).toContain("HornAck = TRUE acts from the next scan");
+    act(() => walker.allow(true)); act(() => walker.force(row, true)); expect(banner()).toContain("HornAck = TRUE acts from the next scan");
     void walker.go("into"); await reply(answer({ status: "statement", state: "s1", place, tags: [{ ...row, value: true, forced: true, held: true }], forces: [{ target_id: "tag-horn-ack", value: true, acting: true }] }));
     expect(banner()).toContain("1 override, only in this session: HornAck = TRUE acts. ");
     act(() => walker.force(row, false)); expect(banner()).toContain("HornAck = TRUE still acts, from the next scan FALSE");

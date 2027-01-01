@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { bench } from "../store";
 import { Cards } from "./Channels";
+import { Devices, SignalList } from "./Commissioning";
 import { Actions } from "./Fields";
 import { followLinks, freshId, freshName, inResource, moveInstance, places, removeTag, typeText, valueText, without, type AutomationDoc, type Instance, type Model, type Place, type Tag } from "./model";
 import { removeSafely } from "./RowDialog";
@@ -31,7 +32,8 @@ export function Controllers() {
       <section><h2>Motor starters</h2><p className="note">A contactor with an overload relay that reacts to the outputs of a program, so that a study has something to control.</p>
         {m.processes.length > 0 && <table><thead><tr><th>ID</th><th>Coil</th><th>Contactor feedback</th><th>Overload healthy</th><th /></tr></thead><tbody>{m.processes.map((s) => { const name = (id: string) => places(m).flatMap((p) => p.resource.tags).find((t) => t.id === id)?.name ?? "-"; return <tr key={s.id} onDoubleClick={() => plc.open({ kind: "process", id: s.id })}><td>{s.id}</td><td>{name(s.wiring.coil)}</td><td>{name(s.wiring.contactor_feedback)}</td><td>{name(s.wiring.overload_ok)}</td>
           <Actions><button aria-label={`Edit ${s.id}`} onClick={() => plc.open({ kind: "process", id: s.id })}>Edit</button><button aria-label={`Delete ${s.id}`} onClick={() => void removeSafely({ ...doc, model: { ...m, processes: without(m.processes, s.id) }, studies: doc.studies.map((x) => ({ ...x, events: x.events.filter((e) => e.target_id !== s.id) })) }, s.id)}>Delete</button></Actions></tr>; })}</tbody></table>}
-        <button onClick={() => plc.open({ kind: "process" })}>New motor starter</button></section></>}
+        <button onClick={() => plc.open({ kind: "process" })}>New motor starter</button></section>
+      <Devices /></>}
   </div>;
 }
 function One({ place }: { place: Place }) {
@@ -48,5 +50,6 @@ function One({ place }: { place: Place }) {
       <button disabled={!m.program_units.some((u) => u.kind === "program") || !r.tasks.length} title={m.program_units.some((u) => u.kind === "program") ? "" : "Write a program first"} onClick={() => plc.open({ kind: "instance", parent })}>Run a program here</button>
     <h3>Tags</h3>{r.tags.length > 0 && <div className="scroll"><table aria-label={`Tags of ${c.name}`}><thead><tr><th>Name</th><th>Type</th><th>Start value</th><th>Unit</th><th>Used by</th><th>Description</th><th /></tr></thead><tbody>{r.tags.map((t) => <tr key={t.id} onDoubleClick={() => plc.open({ kind: "tag", id: t.id, parent })}><td>{t.name}</td><td>{typeText(t.type)}</td><td>{valueText(t.initial)}</td><td>{t.unit}</td><td>{users(t).join(", ")}</td><td>{t.description}</td><Actions>{buttons("tag", t.id, t.name, () => removeTag(plc.doc, t.id))}</Actions></tr>)}</tbody></table></div>}<button onClick={() => plc.open({ kind: "tag", parent })}>New tag</button>
     {c.resources[0] === r && <Cards controller={c} />}
+    <SignalList controller={c} resource={r} />
   </section>;
 }

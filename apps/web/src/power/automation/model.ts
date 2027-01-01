@@ -24,8 +24,12 @@ export const PARTS = ["scaling", "limits", "filter_ms", "deadband", "stale_after
 export const analog = (c: Channel) => c.tag_id !== null && PARTS.some((p) => c[p] !== undefined);
 export type Controller = { id: string; name: string; profile: { profile_id: string; version: string }; resources: Resource[]; io_modules: IoModule[] };
 export type Process = { id: string; kind: "motor_starter"; wiring: { coil: string; contactor_feedback: string; overload_ok: string }; initial: { contactor_closed: boolean; overload_tripped: boolean } };
-export type Model = { schema_version: string; project_id: string; name: string; data_types: DataType[]; program_units: Unit[]; controllers: Controller[]; devices: { id: string; label: string; tag_ids: string[] }[]; processes: Process[] };
+/** A contact or a lamp in the field, with the tags that belong to it. */
+export type Device = { id: string; label: string; tag_ids: string[] };
+export type Model = { schema_version: string; project_id: string; name: string; data_types: DataType[]; program_units: Unit[]; controllers: Controller[]; devices: Device[]; processes: Process[] };
 export type StudyEvent = { time_ms: number; target_id: string; port?: string; value: unknown };
+/** A tag, or an open input or output, that a study holds at a value. Without until_ms it holds it to the end. */
+export type Override = { target_id: string; port?: string; value: unknown; from_ms: number; until_ms?: number };
 /** Assumed execution time of a task: a fixed part and a part for each executed statement. */
 export type Cost = { task_id: string; run_us: number; statement_ns: number };
 /** What a study watches of a task. Without a deadline a cyclic task has its period. Only an event task has a queue. */
@@ -37,7 +41,7 @@ export type Kept = { memory_version: string; source: string; tags: { id: string;
 /** `scan` runs one program alone and has an instance_id. `controller` runs all programs of a task together and has a task_id.
  * `resource` runs all tasks of a CPU by their priority and has a resource_id and the execution times of its tasks. With `limits`, also an
  * empty list, it watches deadlines, budgets, queues and the watchdog times of the tasks. */
-export type Study = { id: string; name: string; kind: "scan" | "controller" | "resource"; instance_id?: string; task_id?: string; resource_id?: string; costs?: Cost[]; limits?: Limit[]; restarts?: Restart[]; memory?: Kept; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
+export type Study = { id: string; name: string; kind: "scan" | "controller" | "resource"; instance_id?: string; task_id?: string; resource_id?: string; costs?: Cost[]; limits?: Limit[]; restarts?: Restart[]; memory?: Kept; overrides?: Override[]; duration_ms: number; detail_from_ms: number; events: StudyEvent[] };
 export type AutomationDoc = { schema_version: string; model: Model; studies: Study[] };
 export type Profile = { profile_id: string; version: string; name?: string; types: string[]; library: { blocks: string[]; functions?: string[] }; symbols?: Symbols } & Record<string, any>;
 
@@ -156,6 +160,7 @@ export function newController(model: Model): Controller {
 function unlink({ quality_tag_id: quality, ...channel }: Channel, id: string): Channel {
   return { ...channel, tag_id: channel.tag_id === id ? null : channel.tag_id, ...(quality && quality !== id ? { quality_tag_id: quality } : {}) };
 }
+const heldOnly = (s: Study, keep: (o: Override) => boolean) => (s.overrides ? { overrides: s.overrides.filter(keep) } : {});
 /** Deletes a tag with its connections, channels and events. A motor starter needs its tags, so it is named instead. */
 export function removeTag(doc: AutomationDoc, id: string): AutomationDoc | Error {
   const user = doc.model.processes.find((p) => Object.values(p.wiring).includes(id));
@@ -165,7 +170,7 @@ export function removeTag(doc: AutomationDoc, id: string): AutomationDoc | Error
   const controllers = doc.model.controllers.map((c) => ({ ...c, io_modules: c.io_modules.map((m) => ({ ...m, channels: m.channels.map((x) => unlink(x, id)) })),
     resources: c.resources.map((r) => ({ ...r, tags: without(r.tags, id), program_instances: r.program_instances.map((i) => ({ ...i, connections: i.connections.filter((x) => x.tag_id !== id) })) })) }));
   const devices = doc.model.devices.map((d) => ({ ...d, tag_ids: d.tag_ids.filter((t) => t !== id) }));
-  return { ...doc, model: { ...doc.model, controllers, devices }, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id) })) };
+  return { ...doc, model: { ...doc.model, controllers, devices }, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id), ...heldOnly(s, (o) => o.target_id !== id) })) };
 }
 /** Channels are gone: the events that they had go too. */
 export const removeChannels = (doc: AutomationDoc, ids: string[]): AutomationDoc => ({ ...doc, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => !ids.includes(e.target_id)) })) });
@@ -175,7 +180,7 @@ export function removeVariable(doc: AutomationDoc, unitId: string, id: string): 
     controllers: doc.model.controllers.map((c) => ({ ...c, resources: c.resources.map((r) => ({ ...r, program_instances: r.program_instances.map((i) => ({ ...i, connections: i.connections.filter((x) => x.variable_id !== id) })) })) })) };
   // The port of an event is a variable only when its target is a running program. A motor starter has ports of its own.
   const mine = new Set(places(doc.model).flatMap((p) => p.resource.program_instances).filter((i) => i.unit_id === unitId).map((i) => i.id));
-  return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id && !(e.port === id && mine.has(e.target_id))) })) };
+  return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id && !(e.port === id && mine.has(e.target_id))), ...heldOnly(s, (o) => !(o.port === id && mine.has(o.target_id))) })) };
 }
 
 /** The lines of a program: its statements, or the IDs of its rungs, so that a breakpoint stays at its line or rung when others come and go. */
@@ -232,8 +237,13 @@ export function targetsOf(model: Model, study: Runs): Target[] {
   for (const p of mine) for (const [port, text] of [["overload_event", "overload trips"], ["overload_reset", "overload reset pressed"]] as const) rows.set(`${p.id}.${port}`, { key: `${p.id}.${port}`, id: p.id, port, label: `${p.id}: ${text}`, type: "BOOL" });
   return [...rows.values()];
 }
+/** A first value for an event or an override: TRUE, 0, an empty text or the first name. */
+export function firstValue(type: TypeRef, model: Model): unknown {
+  const base = baseOf(type, model);
+  return base === "BOOL" ? true : base === "STRING" || (typeof base === "object" && "string_length" in base) ? "" : typeof base === "object" && "kind" in base && base.kind === "enumeration" ? base.values[0] : 0;
+}
 /** One key for a target. No ID holds a ".", so an ID with a port is never taken for another ID. */
-export const keyOf = (e: StudyEvent) => (e.port === undefined ? e.target_id : `${e.target_id}.${e.port}`);
+export const keyOf = (e: { target_id: string; port?: string }) => (e.port === undefined ? e.target_id : `${e.target_id}.${e.port}`);
 
 /** Studies after the connections of a running program changed. An event stays with its input: a connected one is named by its tag, an open one by
  * the variable, and in a study of a whole task by the running program with the variable as port. */
@@ -253,10 +263,10 @@ export function followLinks(studies: Study[], model: Model, before: Instance | u
 }
 /** The same study for one program, for a whole task or for a CPU (`i|id`, `t|id` or `r|id`). Events of open inputs are named in the way of the new kind. */
 export function runAs(study: Study, model: Model, choice: string): Study {
-  const id = choice.slice(2), { kind: _k, instance_id: _i, task_id: _t, resource_id: _r, costs, limits, restarts, memory, events, ...rest } = study, whole = !choice.startsWith("i|");
+  const id = choice.slice(2), { kind: _k, instance_id: _i, task_id: _t, resource_id: _r, costs, limits, restarts, memory, overrides, events, ...rest } = study, whole = !choice.startsWith("i|");
   const owner = study.kind === "scan" ? study.instance_id : undefined, open = new Set(instanceOf(model, owner ?? "")?.unit?.variables.map((v) => v.id) ?? []);
   const turned = events.map((e) => (whole && owner && e.port === undefined && open.has(e.target_id) ? { time_ms: e.time_ms, target_id: owner, port: e.target_id, value: e.value } : !whole && e.port !== undefined && e.target_id === id ? { time_ms: e.time_ms, target_id: e.port, value: e.value } : e));
-  return { ...rest, ...(choice.startsWith("r|") ? { kind: "resource", resource_id: id, ...(study.resource_id === id ? { costs: costs ?? [], ...(limits ? { limits } : {}), ...(restarts ? { restarts } : {}), ...(memory ? { memory } : {}) } : { costs: [], limits: [], restarts: [] }) } : whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), events: turned } as Study;
+  return { ...rest, ...(choice.startsWith("r|") ? { kind: "resource", resource_id: id, ...(study.resource_id === id ? { costs: costs ?? [], ...(limits ? { limits } : {}), ...(restarts ? { restarts } : {}), ...(memory ? { memory } : {}) } : { costs: [], limits: [], restarts: [] }) } : whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), ...(whole && overrides ? { overrides } : {}), events: turned } as Study;
 }
 /** Kept values as rows for people: name, type and value. Of a timer or counter its own state counts. The row of a function block only names its type. */
 export function keptRows(kept: Kept, nameOf: (instance: string) => string): { name: string; type: string; value: unknown }[] {

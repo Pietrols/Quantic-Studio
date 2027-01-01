@@ -4,6 +4,7 @@ import { api, type PlcExport } from "../api";
 import { bench } from "../store";
 import { cell, Whole } from "./Fields";
 import { ChannelResults } from "./Channels";
+import { AddHere, OverrideResults, TaskMonitor } from "./Commissioning";
 import { newStudy } from "./Dialogs";
 import { keptRows, valueAt, valueText, type Kept, type Study } from "./model";
 import { Problems } from "./Programs";
@@ -72,6 +73,7 @@ export function Result({ study, name, run }: { study: Study | undefined; name: s
     {e.diagnostics.length > 0 && <Problems rows={e.diagnostics} />}
     {cpuOf(r) && <Tasks r={r} />}
     {r.limits && <Limits r={r} />}
+    {r.overrides && <OverrideResults rows={r.overrides} />}
     {r.channels && <ChannelResults rows={r.channels} />}
     {r.restarts && <Restarts r={r} study={old ? undefined : study} />}
     {(r.kind === "controller" || cpuOf(r)) && <Programs r={r} current={!old} />}
@@ -112,11 +114,11 @@ function Stopped({ stopped, r, current }: { stopped: Record<string, any>; r: Rec
 
 function Timeline({ r, study, run, current }: { r: Record<string, any>; study: string; run: string; current: boolean }) {
   const all = r.signals as Signal[], end = r.reached_ms as number, cpu = cpuOf(r), word = wordOf(r), Word = cpu ? "Run" : "Scan", closest = cpu ? Math.min(1, end) : 4 * r.period_ms, tasks = (cpu ? r.tasks : []) as Record<string, any>[], jobs = (cpu ? r.schedule.rows : []) as Job[];
-  const [words, setWords] = useState(""), [range, setRange] = useState<[number, number]>([0, end]), [scan, setScan] = useState(0), [table, setTable] = useState(false);
+  const [words, setWords] = useState(""), [range, setRange] = useState<[number, number]>([0, end]), [scan, setScan] = useState(0), [table, setTable] = useState(false), [moment, setMoment] = useState<number | null>(null), mine = current ? plc.doc.studies.find((s) => s.id === study) : undefined;
   const shown = useMemo(() => all.filter((s) => s.name.toLowerCase().includes(words.trim().toLowerCase())), [all, words]), rows = useMemo(() => shown.slice(0, MOST), [shown]), [from, to] = range;
-  const go = (k: number) => { const next = Math.max(0, Math.min(r.scans - 1, k)); setScan(next); const at = spanOf(r, next), wide = to - from; if (at && (at[0] < from || at[1] > to)) { const t = at[0]; const a = Math.max(0, Math.min(end - wide, t - wide / 2)); setRange([a, a + wide]); } };
+  const go = (k: number, kept = false) => { const next = Math.max(0, Math.min(r.scans - 1, k)); setScan(next); setMoment((m) => (kept ? m : null)); const at = spanOf(r, next), wide = to - from; if (at && (at[0] < from || at[1] > to)) { const t = at[0]; const a = Math.max(0, Math.min(end - wide, t - wide / 2)); setRange([a, a + wide]); } };
   // Inputs are read when the scan starts, outputs count when it ends. With a CPU other tasks give values in between, so there all values are those at the end of the run.
-  const span = spanOf(r, scan), read = (s: Signal) => (!span ? "" : cpu ? readAt(s, span[1], end) : s.role === "input" && scan === r.scans - 1 ? readAt(s, end, end) : readAt(s, s.role === "input" ? span[0] : span[1], end));
+  const span = spanOf(r, scan), at = moment ?? span?.[0] ?? 0, read = (s: Signal) => (!span ? "" : cpu ? readAt(s, span[1], end) : s.role === "input" && scan === r.scans - 1 ? readAt(s, end, end) : readAt(s, s.role === "input" ? span[0] : span[1], end));
   const tops = rows.reduce<number[]>((a, s) => [...a, a[a.length - 1]! + tall(s)], [tasks.length * LANE]), H = tops[tops.length - 1]! + 22, x = (t: number) => L + ((t - from) / (to - from)) * (W - L - R);
   const paths = useMemo(() => rows.map((s) => {
     // A raw value may not exist at the start. Its line begins with the first one.
@@ -131,15 +133,17 @@ function Timeline({ r, study, run, current }: { r: Record<string, any>; study: s
     {shown.length > MOST && <p className="note">The first {MOST} of {shown.length} signals. Type a part of a name to choose others.</p>}
     {cut && <p className="message">This run has more changes than are kept. The lists of some signals end, the first at {Math.min(...all.map((s) => s.kept_to_ms ?? Infinity))} ms; first and last values and the numbers of changes are complete.</p>}
     {cpu && r.schedule.listed_to_ms !== null && <p className="message">This run has more task runs than the schedule keeps. The first missing one was released at {r.schedule.listed_to_ms} ms. The numbers of the tasks above count all runs.</p>}
-    {table ? <>{cpu && <Schedule jobs={jobs} tasks={tasks} done={r.scans} />}<Changes rows={rows} /></> : <figure className="chart timing"><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${cpu ? "Tasks and signals" : "Signals"} from ${from} to ${to} ms. The table of changes has the same content`} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(), t = from + (((e.clientX - box.left) / box.width) * W - L) / (W - L - R) * (to - from); if (t >= from && t <= to) { const k = scanAt(r, t); if (k !== null) go(k); } }}>
+    {table ? <>{cpu && <Schedule jobs={jobs} tasks={tasks} done={r.scans} />}<Changes rows={rows} /></> : <figure className="chart timing"><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${cpu ? "Tasks and signals" : "Signals"} from ${from} to ${to} ms. The table of changes has the same content`} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(), t = from + (((e.clientX - box.left) / box.width) * W - L) / (W - L - R) * (to - from); if (t >= from && t <= to) { setMoment(Number(t.toFixed(to - from < 100 ? 3 : 0))); const k = scanAt(r, t); if (k !== null) go(k, true); } }}>
       {span && <rect className="scan" x={x(Math.max(from, span[0]))} width={Math.max(1.5, x(Math.min(to, span[1])) - x(Math.max(from, span[0])))} y={0} height={H - 18} />}
       {[...(r.stops ?? []).map((s: Record<string, any>) => [s.time_ms, s.until_ms, "stopped"]), ...(r.restarts ?? []).map((o: Record<string, any>) => [o.time_ms, o.on_ms ?? end, `off, ${o.mode} restart`])].filter(([a, b]) => b >= from && a <= to).map(([a, b, text]) => <g key={`${text}${a}`} className="asleep"><title>{`${text}, from ${a} to ${b} ms`}</title><rect x={x(Math.max(from, a))} width={Math.max(2, x(Math.min(to, b)) - x(Math.max(from, a)))} y={0} height={H - 18} /></g>)}
       {tasks.map((t, n) => <Lane key={t.task_id} task={t} at={n} jobs={jobs} from={from} to={to} until={t.listed_to_ms} x={x} />)}
       {rows.map((s, k) => <g key={s.role + s.name} transform={`translate(0 ${tops[k]! + 5})`}><title>{`${s.name}, ${s.role}, ${s.type}`}</title><line className="rule" x1={0} x2={W} y1={tall(s) - 5} y2={tall(s) - 5} /><text x={0} y={tall(s) / 2} className={s.role}>{s.name.length > 24 ? `${s.name.slice(0, 23)}..` : s.name}{r.units[s.name] ? ` (${r.units[s.name]})` : ""}</text>
         {s.type !== "BOOL" && paths[k]!.high > paths[k]!.low && <><text className="scale" x={L - 6} y={8} textAnchor="end">{Number(paths[k]!.high.toPrecision(5))}</text><text className="scale" x={L - 6} y={tall(s) - 10} textAnchor="end">{Number(paths[k]!.low.toPrecision(5))}</text></>}
+        {(r.overrides as Record<string, any>[] | undefined)?.filter((o) => o.label === s.name && o.acted_from_ms !== null && o.acted_from_ms < to && (o.acted_until_ms ?? end) > from).map((o) => { const a = x(Math.max(from, o.acted_from_ms)), b = x(Math.min(to, o.acted_until_ms ?? end)); return <g key={o.acted_from_ms} className="held"><title>{`${s.name} held at ${valueText(o.value)}, from ${o.acted_from_ms} ms to ${o.acted_until_ms === null ? "the end" : `${o.acted_until_ms} ms`}`}</title><rect x={a} width={Math.max(2, b - a)} y={-3} height={tall(s) - 4} />{b - a > 40 && <text className="scale" x={a + 4} y={tall(s) - 9}>held</text>}</g>; })}
         <path className={`trace ${s.role}`} d={paths[k]!.d} transform={`translate(${L + paths[k]!.gap} 0)`} />{s.kept_to_ms !== null && s.kept_to_ms < to && <g className="unknown"><rect x={x(Math.max(from, s.kept_to_ms))} width={W - R - x(Math.max(from, s.kept_to_ms))} y={0} height={tall(s) - 10} />{W - R - x(Math.max(from, s.kept_to_ms)) > 60 && <text className="scale" x={x(Math.max(from, s.kept_to_ms)) + 6} y={tall(s) / 2}>not kept</text>}</g>}<text x={W - R + 8} y={tall(s) / 2} className="now">{read(s).slice(0, 16)}</text></g>)}
       {[0, 0.25, 0.5, 0.75, 1].map((f) => <text key={f} className="scale" x={L + f * (W - L - R)} y={H - 4} textAnchor={f === 0 ? "start" : f === 1 ? "end" : "middle"}>{cpu ? Number((from + f * (to - from)).toFixed(to - from < 10 ? 3 : to - from < 100 ? 1 : 0)) : Math.round(from + f * (to - from))}{f === 1 ? " ms" : ""}</text>)}</svg>
       <p className="note">{cpu ? <>{tasks.length > 0 && "Upper part: a filled bar is a task on the CPU, a frame reaches from its release to its end. "}{(r.restarts?.length || r.stops?.length) ? "In the grey parts the controller did not run. " : ""}{span ? `Values on the right are those at ${span[1]} ms, when the marked run ended. ` : "The time of this run is given below. "}Click in the chart to choose a run.</> : <>Values on the right belong to the marked scan: inputs as it read them at {span![0]} ms, outputs as they count from {span![1]} ms. Click in the chart to choose a scan.</>}</p></figure>}
+    {cpu && tasks.length > 0 ? <TaskMonitor r={r} time={at} setTime={setMoment} study={mine} /> : <div className="bar"><AddHere study={mine} time={at} /></div>}
     <div className="bar scanbar"><button aria-label={`Previous ${word}`} disabled={scan === 0} onClick={() => go(scan - 1)}>Previous</button><Whole label={Word} min={0} max={r.scans - 1} value={scan} onChange={(v) => go(v!)} /><button aria-label={`Next ${word}`} disabled={scan >= r.scans - 1} onClick={() => go(scan + 1)}>Next</button><input type="range" aria-label={`${Word} on the time axis`} min={0} max={r.scans - 1} value={scan} onChange={(e) => go(Number(e.target.value))} /></div>
     <Scan r={r} study={study} run={run} scan={scan} current={current} /></>;
 }

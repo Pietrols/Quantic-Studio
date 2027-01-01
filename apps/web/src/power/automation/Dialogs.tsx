@@ -4,6 +4,7 @@ import { api, ApiError } from "../api";
 import { Modal } from "../dialogs/Modal";
 import { bench } from "../store";
 import { ChannelDialog, ModuleDialog } from "./Channels";
+import { DeviceDialog, Overrides } from "./Commissioning";
 import { Check, Parsed, Pick, Text, Whole, having } from "./Fields";
 import { newRung, numbering, versioned } from "./ladder";
 import { SECTIONS, addBlock, duration, followLinks, freshId, freshName, inResource, keptRows, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, runAs, runsOf, targetsOf, taskOf, typeText, valueText, type AutomationDoc, type Controller, type Cost, type Restart, type DataType, type Instance, type Library, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
@@ -29,6 +30,7 @@ export function PlcDialogs() {
     case "instance": return place ? <InstanceDialog key={key} parent={place.resource.id} wanted={d.unit} row={place.resource.program_instances.find((i) => i.id === d.id)} /> : null;
     case "module": return m.controllers.some((c) => c.id === d.parent) ? <ModuleDialog key={key} parent={d.parent!} row={m.controllers.flatMap((c) => c.io_modules).find((x) => x.id === d.id)} /> : null;
     case "channel": return m.controllers.some((c) => c.io_modules.some((x) => x.id === d.parent)) ? <ChannelDialog key={key} parent={d.parent!} row={m.controllers.flatMap((c) => c.io_modules).flatMap((x) => x.channels).find((x) => x.id === d.id)} /> : null;
+    case "device": return <DeviceDialog key={key} row={m.devices.find((x) => x.id === d.id)} />;
     case "process": return <ProcessDialog key={key} row={m.processes.find((p) => p.id === d.id)} />;
     case "unit": return <UnitDialog key={key} row={m.program_units.find((u) => u.id === d.id)} />;
     case "variable": return <VariableDialog key={key} unit={m.program_units.find((u) => u.id === d.parent)} id={d.id} />;
@@ -162,6 +164,7 @@ function StudyDialog({ row }: { row: Study | undefined }) {
           <td><Pick hidden label={`Kind of restart ${k + 1}`} value={r.mode} options={[["warm", "warm: keeps what is marked"], ["cold", "cold: keeps nothing"]]} onChange={(mode) => put({ mode: mode as "warm" | "cold" })} /></td><td><button aria-label={`Delete restart ${k + 1}`} onClick={() => set({ ...s, restarts: s.restarts!.filter((_, j) => j !== k) })}>Delete</button></td></tr>; })}</tbody></table>}
         <button onClick={() => { const last = s.restarts?.at(-1); set({ ...s, restarts: [...(s.restarts ?? []), { time_ms: last ? last.time_ms + last.off_ms + 100 : Math.max(1, Math.floor(s.duration_ms / 2)), mode: "warm", off_ms: 0 }] }); }}>Add restart</button><small>A warm restart keeps the tags and variables that are marked "Keeps its value". While the controller is off, no task runs and the contactors are open.</small>
         {s.memory && <p className="message">Begins like after a warm restart, with {keptRows(s.memory, () => "").length} kept values of {s.memory.source}. <button onClick={() => { const { memory: _m, ...rest } = s; set(rest); }}>Begin with the start values instead</button></p>}</fieldset>}
+      {s.kind !== "scan" && <Overrides s={s} set={set} error={error} />}
       <fieldset><legend>What happens</legend>{s.events.length > 0 && <table aria-label="Events"><thead><tr><th>Time, ms</th><th>What</th><th>New value</th><th /></tr></thead><tbody>{s.events.map((e, k) => { const t = targets.find((x) => x.key === keyOf(e)), bool = t && typeText(t.type).toUpperCase() === "BOOL"; return <tr key={k}>
         <td><Parsed<number> live hidden label={`Time of event ${k + 1}`} value={e.time_ms} show={(v) => String(v)} parse={duration} error={error(`events.${k}.time_ms`)} onChange={(v) => put(k, { ...e, time_ms: v! })} /></td>
         <td><Pick hidden label={`Target of event ${k + 1}`} value={keyOf(e)} error={t ? error(`events.${k}.target_id`) : "gone"} options={targets.map((x) => [x.key, x.label])} onChange={(v) => { const n = targets.find((x) => x.key === v); if (n) put(k, { time_ms: e.time_ms, target_id: n.id, ...(n.port ? { port: n.port } : {}), value: t && typeText(t.type) === typeText(n.type) ? e.value : n.port === "updates" ? false : zero(n.type) }); }} /></td>

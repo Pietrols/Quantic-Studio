@@ -62,11 +62,14 @@ In the middle of a scan a tag shows what the last program wrote. The outside see
 
 ## Overrides ("Hold", in other tools "force")
 
+0. Overrides have to be allowed first ("Allow overrides" on the debug bar). Until then the page offers none. Switching it off releases all.
 1. An override acts from the next scan that starts, never inside the scan that has begun (choice).
 2. The value is written after the inputs were read and again after the last program (F1). Between these two moments a program can change it, and programs after it see that.
 3. It can hold a tag, an open input or output, and the overload relay of a motor starter. A variable inside a program cannot be held (choice).
 4. After its release an input shows again what the study gives from outside at that time. A tag that a program writes keeps the value until the next time it is written (choice; the products do not say it).
-5. Overrides belong to the session. They end with it, and no study, project or stored run ever holds one. A banner names every one that acts at the position on the screen, waits for the next scan, or is released or changed and still acts until the next scan. An answer says for each asked override whether it acts (`forces`) and for each tag what holds it (`held`).
+5. Overrides belong to the session and end with it. They reach no study or project by themselves. The session lists what was held in which scans, and "Keep as a study" makes a copy of the study that
+   holds the same signals at the same times ([overrides of a study](controller-overrides.md)). The relay of a motor starter is no tag, so it does not come along; give it an event.
+   What the study itself holds is shown with the word "by the study". An override of the session on the same tag comes before it. A banner names every one that acts at the position on the screen, waits for the next scan, or is released or changed and still acts until the next scan. An answer says for each asked override whether it acts (`forces`) and for each tag what holds it (`held`).
 
 ## Limits (choice)
 

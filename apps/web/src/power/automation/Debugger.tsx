@@ -1,6 +1,7 @@
 /** Walking through a study: the commands, where the program stands, its values, the watch window and the overrides. */
 import { useId, useMemo, useState } from "react";
 import { holds, walker, type Answer, type Hold, type TagRow } from "./debugger";
+import { OverrideLog } from "./Commissioning";
 import { cell, Parsed, Pick } from "./Fields";
 import { parseValue, places, runsOf, valueText, type TypeRef, type Unit } from "./model";
 import { steps } from "./Result";
@@ -17,14 +18,14 @@ export function whereText(a: Answer, units: Unit[] = []): string {
   return a.scan === 0 ? "Before the first scan. Nothing has run yet" : `Between two scans: ${a.scan} of ${a.scans} done, ${time}`;
 }
 export function DebugBar({ unit }: { unit: Unit | undefined }) {
-  const { state: { debug: s }, doc } = usePlc(), [picked, setPicked] = useState(""), study = walker.studies.find((x) => x.id === picked) ?? walker.studyFor(unit), old = walker.old;
+  const { state: { debug: s, overriding }, doc } = usePlc(), [picked, setPicked] = useState(""), study = walker.studies.find((x) => x.id === picked) ?? walker.studyFor(unit), old = walker.old;
   if (!s) return <div className="bar debug-bar"><b>Debug</b>{walker.studies.length ? <><Pick hidden label="Study to walk through" value={study?.id ?? ""} options={walker.studies.map((x) => [x.id, x.name])} onChange={setPicked} /><button disabled={!study} onClick={() => void walker.start(study!.id)}>Start</button><span className="note">Runs the study step by step. Click the number of a line or rung to stop there.</span></>
     : <span className="note">A session walks through a study. <button className="link" onClick={() => { plc.set({ tab: "studies" }); plc.open({ kind: "study" }); }}>Make a study first</button></span>}</div>;
   const can = walker.canMove, go = (command: Parameters<typeof walker.go>[0]) => () => void walker.go(command), busy = s.busy === "continue";
   return <><div className="bar debug-bar" role="toolbar" aria-label="Debug"><b>{doc.studies.find((x) => x.id === s.study)?.name ?? "Deleted study"}</b>
       {busy ? <button className="primary" disabled={s.pausing} onClick={() => walker.pause()}>Pause</button> : <button className="primary" disabled={!can} title="To the next breakpoint or the end of the study" onClick={go("continue")}>Continue</button>}
       <button disabled={!can} title="One statement, also inside functions and blocks (F8)" onClick={go("into")}>Step into</button><button disabled={!can} title="One statement; a call counts as one (F10)" onClick={go("over")}>Step over</button><button disabled={!can} title="Back to the statement after the call (Shift+F10)" onClick={go("out")}>Step out</button><button disabled={!can} title="To the end of this scan" onClick={go("scan")}>Next scan</button>
-      <button disabled={!!s.busy || !s.back.length || old} title="To the position before the last command" onClick={() => walker.back()}>Back</button><button disabled={!!s.busy || !doc.studies.some((x) => x.id === s.study)} onClick={() => void walker.start(s.study)}>Start again</button><button onClick={() => walker.stop()}>End session</button>
+      <button disabled={!!s.busy || !s.back.length || old} title="To the position before the last command" onClick={() => walker.back()}>Back</button><button disabled={!!s.busy || !doc.studies.some((x) => x.id === s.study)} onClick={() => void walker.start(s.study)}>Start again</button><button onClick={() => walker.stop()}>End session</button><button aria-pressed={overriding} title="Only when this is on, signals can be held at a value. Switching it off releases all" onClick={() => walker.allow(!overriding)}>Allow overrides</button>
       <span className="running" role="status">{s.busy ? `Running, scan ${s.now.scan} of ${s.now.scans}` : ""}</span></div>
     {old && <p className="message" role="alert">The program or the study changed after this session began. The values below belong to the old one. Start again to go on.</p>}
     <Holds />
@@ -53,12 +54,12 @@ function typeOfTarget(row: TagRow): TypeRef {
   return places(m).flatMap((p) => p.resource.tags).find((t) => t.id === row.target_id)?.type ?? "BOOL";
 }
 function Tags({ rows, old }: { rows: TagRow[]; old: boolean }) {
-  const { state: { debug, forces } } = usePlc(), states = new Map(holds(debug!.now, forces).map((h) => [h.name, h.state]));
+  const { state: { debug, forces, overriding } } = usePlc(), states = new Map(holds(debug!.now, forces).map((h) => [h.name, h.state]));
   const [words, setWords] = useState(""), m = walker.session!.doc.model, list = rows.filter((r) => r.name.toLowerCase().includes(words.trim().toLowerCase()));
   return <details open><summary>Tags outside ({rows.length})</summary>{rows.length > 12 && <input type="text" aria-label="Show tags with" placeholder="Show tags with" value={words} onChange={(e) => setWords(e.target.value)} />}
     <table aria-label="Tags of the session"><thead><tr><th>Name</th><th>Value</th><th>Override</th></tr></thead><tbody>{list.slice(0, 200).map((r) => { const f = walker.forceOf(r), state = states.get(r.name);
       return <tr key={`${r.target_id}.${r.port ?? ""}.${r.name}`} className={r.forced ? "forced" : ""}><td>{r.name}<small>{r.role === "process" ? "motor starter" : r.role}</small></td><td className="code">{cell(r.value)}{r.forced && <small>held at {cell(r.held)}</small>}</td>
-        <td>{r.role === "process" || r.role === "channel" ? "" : !f ? <button disabled={old} aria-label={`Hold ${r.name}`} title="Holds this value from the next scan until you release it" onClick={() => walker.force(r, r.value)}>Hold</button>
+        <td>{r.by ? "by the study" : r.role === "process" || r.role === "channel" || !overriding ? "" : !f ? <button disabled={old} aria-label={`Hold ${r.name}`} title="Holds this value from the next scan until you release it" onClick={() => walker.force(r, r.value)}>Hold</button>
           : <span className="hold">{r.type === "BOOL" ? <Pick hidden label={`Held value of ${r.name}`} value={String(f.value)} options={[["true", "TRUE"], ["false", "FALSE"]]} onChange={(v) => walker.force(r, v === "true")} /> : <Parsed<unknown> hidden label={`Held value of ${r.name}`} value={f.value} show={valueText} parse={(t) => parseValue(t, typeOfTarget(r), m)} onChange={(v) => { if (v !== undefined) walker.force(r, v); }} />}
             <button aria-label={`Release ${r.name}`} onClick={() => walker.release(r)}>Release</button>{state !== "acts" && <small>from the next scan</small>}</span>}{state === "ends" && <small>released, acts until the next scan</small>}</td></tr>; })}</tbody></table>
     {list.length > 200 && <p className="note">The first 200 of {list.length}.</p>}</details>;
@@ -75,7 +76,7 @@ export function DebugPanel() {
   return <aside className={`debug-panel${old ? " old" : ""}`} aria-label="Debug session">
     {now.frames.length > 0 && <details open><summary>{open ? "Open calls" : "Programs"} ({now.frames.length})</summary><ol className="calls">{now.frames.map((f, k) => <li key={f.path}><button className={k === s.frame ? "current" : ""} aria-current={k === s.frame} onClick={() => walker.look(k)}>{f.path}<small>{f.unit_name}{f.span ? `, ${spotText(s.doc.model.program_units.find((u) => u.id === f.unit_id), f.span)}` : ""}</small></button></li>)}</ol></details>}
     {frame && <details open><summary>Variables of {frame.path}</summary><table aria-label={`Variables of ${frame.path}`}><thead><tr><th>Name</th><th>Value</th><th /></tr></thead><tbody>{frame.variables.map((v) => { const full = `${program}.${v.name}`; return <tr key={v.name}><td>{v.name}<small>{v.type}</small></td><td className="code">{cell(v.value)}</td><td>{frame.path === program && v.section !== "in_out" && <button disabled={old} aria-label={`Watch ${full}`} onClick={() => walker.watch(full)}>Watch</button>}</td></tr>; })}</tbody></table></details>}
-    <Watch /><Tags rows={now.tags} old={old} /></aside>;
+    <Watch /><Tags rows={now.tags} old={old} /><OverrideLog /></aside>;
 }
 
 const W = 900, L = 200, R = 120;

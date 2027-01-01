@@ -32,6 +32,7 @@ gone, can be saved, because people save half-finished work. The check and the ru
 | `resource_id`, `costs` | only for `resource`: the CPU and the assumed execution times of its tasks |
 | `limits` | only for `resource`, can be left out: [what the study watches](controller-limits.md) |
 | `restarts`, `memory` | only for `resource`, can be left out: [restarts, and the kept values of another run](controller-restart.md) |
+| `overrides` | for `controller` and `resource`, can be left out: [signals that the study holds at a value](controller-overrides.md) |
 | `duration_ms` | simulated time. A part of a period needs a whole scan. At most 100,000 scans, counted for each program of a task |
 | `detail_from_ms` | from this time each scan is kept with its working, up to about 16 MB |
 | `events` | a new value from the first scan that starts at or after `time_ms` |

@@ -262,6 +262,7 @@ test("write with completion, stop at a breakpoint, step through two programs, wa
   await page.getByRole("button", { name: "Step out" }).click(); await page.getByRole("button", { name: "Step out" }).click();
   await expect(where).toContainText("before line 2 of AlarmHorn"); await expect(horn).toBeVisible();
   // Hold an input: from the next scan the horn is acknowledged all the time.
+  await expect(session.getByRole("button", { name: "Hold HornAck" })).toHaveCount(0); await page.getByRole("button", { name: "Allow overrides" }).click();
   await session.getByRole("button", { name: "Hold HornAck" }).click(); await session.getByLabel("Held value of HornAck").selectOption("true");
   const banner = page.getByRole("status", { name: "Overrides" }); await expect(banner).toContainText("HornAck = TRUE acts from the next scan");
   const tags = session.getByRole("table", { name: "Tags of the session" }), ack = tags.getByRole("row", { name: /HornAck/ });
@@ -523,5 +524,30 @@ test("the control library: a PID added to a project, and the level example run a
   const where = page.getByRole("status", { name: "Position" }); await expect(where).toContainText("Before the first scan");
   await page.getByRole("button", { name: "Step into" }).click(); await page.getByRole("button", { name: "Step over" }).click(); await page.getByRole("button", { name: "Step over" }).click(); await expect(where).toContainText("of OneLoop");
   await page.getByRole("button", { name: "Step into" }).click(); await expect(where).toContainText("of PID, in OneLoop_1"); await shot(page, "15-inside");
+  expect(seen).toEqual([]);
+});
+
+test("an override is allowed first, held in a session, kept as a study, and named in chart, table and report", async ({ page }) => {
+  const seen = watch(page); const fetched = (name: string) => { const copy = resolve(import.meta.dirname, `../../.e2e-projects/${name}`); rmSync(copy, { recursive: true, force: true }); cpSync(resolve(import.meta.dirname, `../../../../examples/automation/${name}`), copy, { recursive: true, filter: (path) => !/[\\/]results$/.test(path) }); };
+  fetched("plc_ladder"); fetched("plc_restart"); await open(page, "plc_ladder", "2 Programs"); await page.getByRole("button", { name: /^StarterLadder program/ }).click();
+  await page.getByLabel("Study to walk through").selectOption({ label: "One starter in two languages" }); await page.getByRole("button", { name: "Start", exact: true }).click(); await expect(page.getByRole("status", { name: "Position" })).toContainText("Before the first scan");
+  const session = page.getByRole("complementary", { name: "Debug session" }); await expect(session.getByRole("button", { name: "Hold Contactor" })).toHaveCount(0);
+  // The contactor of the second start does not answer, so both programs raise a fault at 2250 ms. Somebody holds the feedback at TRUE.
+  await page.getByRole("button", { name: "Allow overrides" }).click(); await session.getByRole("button", { name: "Hold Contactor" }).click(); await session.getByLabel("Held value of Contactor").selectOption("true");
+  await page.getByRole("button", { name: "Next scan" }).click(); await expect(session.getByRole("table", { name: "Overrides so far" })).toContainText("Contactor"); await page.getByRole("button", { name: "Continue" }).click(); await expect(page.getByRole("status", { name: "Position" })).toContainText("Finished"); await shot(page, "16-session");
+  await session.getByRole("button", { name: "Keep as a study" }).click(); await expect(page.getByLabel("Target of override 1")).toBeVisible(); await expect(page.getByLabel("Start of override 1")).toHaveValue("0"); await shot(page, "16-study"); await ok(page);
+  await page.getByRole("button", { name: "Run One starter in two languages, with overrides" }).click();
+  const result = page.getByRole("region", { name: "Result of One starter in two languages, with overrides" }); await expect(result.getByText("the whole time simulated").first()).toBeVisible();
+  await expect(result.getByRole("table", { name: "What was held" }).getByRole("row").nth(1)).toContainText("ContactorTRUE0 msthe end"); await expect(result.locator("svg .held")).toHaveCount(1); await shot(page, "16-result");
+  await result.getByRole("button", { name: "Table of changes" }).click(); await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "Fault_" })).toHaveCount(0);
+  const at = "/api/v1/projects/plc_ladder/automation/studies", studies = (await (await page.request.get("/api/v1/projects/plc_ladder")).json()).documents.automation.data.studies as { id: string; overrides?: unknown[] }[], id = studies.find((s) => s.overrides)!.id, runs = (await (await page.request.get(`${at}/${id}/runs`)).json()).runs as { envelope: { run_id: string } }[];
+  const report = await (await page.request.get(`${at}/${id}/runs/${runs[0]!.envelope.run_id}/export?format=markdown`)).text(); expect(report).toContain("## Overrides"); expect(report).toContain("This study holds 1 signal by hand");
+
+  // The task monitor of a whole CPU, and a restart that is added at the chosen moment.
+  await open(page, "plc_restart", "4 Studies and results"); await page.getByRole("button", { name: "Run Power fails, warm restart" }).click();
+  const cpu = page.getByRole("region", { name: "Result of Power fails, warm restart" }); await expect(cpu.getByText("the whole time simulated").first()).toBeVisible(); const off = Number((await cpu.getByRole("table", { name: "Restarts of the run" }).getByRole("row").nth(1).getByRole("cell").first().innerText()).replace(" ms", ""));
+  await cell(page, "Moment", String(off)); await expect(cpu.getByRole("table", { name: "Tasks at the moment" }).getByRole("row").nth(1)).toContainText("controller off"); await cell(page, "Moment", String(off - 1)); await expect(cpu.getByRole("table", { name: "Tasks at the moment" }).getByRole("row").nth(1)).not.toContainText("controller off"); await shot(page, "16-monitor");
+  await cpu.getByRole("button", { name: "Hold a signal from here, in a new study" }).click(); await expect(page.getByLabel("Start of override 1")).toHaveValue(String(off - 1)); await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByText(/^Where each signal comes from and goes to/).first().click(); await expect(page.getByRole("table", { name: /^Signal list of/ })).toContainText("pump-motor: coil"); await shot(page, "16-signals");
   expect(seen).toEqual([]);
 });
