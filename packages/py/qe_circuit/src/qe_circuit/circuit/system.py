@@ -14,6 +14,7 @@ from qe_circuit.errors import CircuitError
 
 from . import devices, parts  # noqa: F401  (fill the catalogue)
 from .parts import Part
+from .solve import truly_singular
 
 K, Q, ZERO_C = 1.380649e-23, 1.602176634e-19, 273.15      # exact values of the SI; J/K, C, K
 
@@ -303,12 +304,32 @@ class System:
         for (path, terminal), node in at.items():
             if find(node) != find(ground):
                 loose.setdefault(find(node), []).append((node, path, terminal))
-        if loose and not given_start:
+        if loose and not given_start and not self._determined_by_control(loose):
             _, members = min(loose.items())
             nodes, touching = sorted({short(m[0]) for m in members}), sorted({short(m[1]) for m in members})
             raise CircuitError("FLOATING", f"No direct current can reach {'node' if len(nodes) == 1 else 'nodes'} {', '.join(nodes[:6])} from ground (parts there: {', '.join(touching[:8])}). "
                                "A capacitor, a current source and a control input carry none. Its voltage has no single answer: add a large resistance to ground.",
                                members[0][0], "terminals", "nodes")
+
+    def _determined_by_control(self, loose):
+        """True when controlled currents into the loose nodes give them one answer all the same, such as i = g v at the node itself.
+
+        The matrix decides. Transistors stand in it with slopes by chance: a pin without a direct current has a row of zeros, and every
+        row and column adds up to zero, as for any part that only sees differences of voltages.
+        """
+        touched = {path for members in loose.values() for _, path, terminal in members if terminal in ("p", "n")}
+        if not any(p.path in touched and p.type in ("vccs", "cccs") for p in self.parts):
+            return False
+        n, chance = self.size, np.random.default_rng(1)
+        a = self.G.copy()
+        for part, index in zip(self.devices, self.places, strict=True):
+            carrying = {k for pair in part.conducts for k in pair}
+            rows = [k for k, pin in enumerate(part.pins) if pin in carrying or pin not in part.terminals]
+            g = chance.uniform(0.5, 1.5, (len(index), len(index)))
+            g -= g.mean(axis=1, keepdims=True)
+            g[rows] -= g[rows].mean(axis=0) if len(rows) > 1 else 0.0
+            np.add.at(a, np.ix_([index[k] for k in rows], index), g[rows])
+        return not truly_singular(a[:n, :n])
 
     def explain_singular(self, a):
         """Names the unknowns of a matrix that has no single solution."""

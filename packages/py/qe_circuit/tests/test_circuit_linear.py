@@ -357,3 +357,24 @@ def test_a_controlled_source_in_a_ring_with_its_own_current_has_one_answer():
     assert va == pytest.approx(1, rel=1e-12) and abs(i) == pytest.approx(0.01, rel=1e-12)
     d = fault([V(dc=1), ("E", "vcvs", {"gain": 2.0}), R("R", 1), G], ["V.p E.p E.cp R.p", "V.n E.n E.cn R.n g.t"])          # v = 2 v and v = 1: no answer
     assert d["code"] == "SINGULAR" and "E" in d["message"]
+
+
+def test_a_node_that_only_controlled_currents_determine_has_one_answer():
+    """g v = 1 mA with g = 1 mS gives 1 V, without any resistance. The same through a current mirror, and through the gate of a transistor."""
+    va, = rest([J(dc=-1e-3), ("F", "vccs", {"transconductance": 1e-3}), G], ["J.p F.p F.cp", "J.n F.n F.cn g.t"], "J.p")
+    assert va == pytest.approx(1, rel=1e-12)
+    # Two nodes: each is the control of the other one, a gyrator. 1 mA into one gives 1 V at the other.
+    a, b = rest([J(dc=-1e-3), ("X", "vccs", {"transconductance": 1e-3}), ("Y", "vccs", {"transconductance": -1e-3}), G], ["J.p X.p Y.cp", "X.cp Y.p", "J.n X.n X.cn Y.n Y.cn g.t"], "J.p Y.p")
+    assert a == pytest.approx(0, abs=1e-12) and b == pytest.approx(1, rel=1e-12)
+    # A loop that sets the gate so that the drain stands at 2 V: id = (5 - 2) / 1 k = K / 2 (vgs - 1)^2 with K = 6 mS / V: vgs = 2 V.
+    parts = [V("VD", dc=5), V("VR", dc=2), R("R", 1e3), ("M", "mosfet", {"threshold": 1.0, "transconductance": 6e-3}), ("E", "vccs", {"transconductance": -1e-3}), G]
+    d, g = rest(parts, ["VD.p R.p", "R.n M.d E.cp", "VR.p E.cn", "E.p M.g", "VD.n VR.n M.s M.b E.n g.t"], "M.d M.g")
+    assert d == pytest.approx(2, rel=1e-6) and g == pytest.approx(2, rel=1e-6)
+
+
+@pytest.mark.parametrize("more, nodes", [
+    ([C("C1", 1e-6)], ["V.p F.cp", "F.p C1.p", "V.n F.cn F.n C1.n g.t"]),                                       # the control is elsewhere
+    ([("M", "mosfet", {})], ["V.p F.cp M.d", "F.p M.g", "V.n F.cn F.n M.s M.b g.t"])])                          # a gate takes no current
+def test_a_controlled_current_into_a_node_without_a_way_is_still_named(more, nodes):
+    d = fault([V(dc=1), ("F", "vccs", {"transconductance": 1e-3}), *more, G], nodes)
+    assert d["code"] == "FLOATING" and "F" in d["message"]
