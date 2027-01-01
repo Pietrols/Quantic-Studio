@@ -28,6 +28,7 @@ from .system import Now, System, short
 from .transient import Transient
 
 UNITS = {"v": "V", "i": "A", "power": "W"}
+SHAFT = {"v": "rad/s", "i": "N*m", "power": "W"}         # of parts whose first terminal is a shaft
 LIMIT = 200_000          # most points of a sweep, a frequency list or a tolerance study
 
 
@@ -57,15 +58,18 @@ class Probe:
         self.node, self.part = None, None
         if port == "node":
             self.node, self.source = system.node[path], f"{path}.v"
+            self.unit = SHAFT["v"] if path in system.turning else "V"
             return
         self.part = next((p for p in system.parts if p.path == path), None)
         if self.part is None:
             raise CircuitError("MISSING_LINK", f"There is no part {short(path)!r} to read", path, port, "record")
         self.source = f"{path}.{port}"
         if port in self.part.terminals:
-            self.node, self.unit = system.index[path][port], "V"
+            self.node, self.unit = system.index[path][port], (SHAFT if self.part.terminals[port] == "rotational" else UNITS)["v"]
         elif port not in UNITS:
             raise CircuitError("MISSING_LINK", f"{short(path)} has no reading {port!r}; it has v, i, power and its terminals {', '.join(self.part.terminals)}", path, port, "record")
+        elif next(iter(self.part.terminals.values()), "") == "rotational":
+            self.unit = SHAFT[port]
 
     def __call__(self, now):
         if self.node is not None:
@@ -138,7 +142,7 @@ class Bench:
             return rows
         for name, k in s.node.items():
             if k < s.size:
-                rows.append(Probe(s, name, "node", f"v({short(name)})"))
+                rows.append(Probe(s, name, "node", s.name(k)))
         for part in s.parts:
             if part.type in ("voltage_source", "ammeter", "current_sensor"):
                 rows.append(Probe(s, part.path, "i", f"i({short(part.path)})"))

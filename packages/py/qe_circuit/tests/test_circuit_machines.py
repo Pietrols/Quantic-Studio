@@ -142,3 +142,25 @@ def test_angle_sensor_counts_turns():
     m = mixed([part("J", "inertia", inertia=1, initial_speed=5), part("s", "angle_sensor", initial=1), part("y", "gain", gain=1)], [("s.out", "y")], [], "s.out", shafts=["J.shaft s.shaft"], stop_s=2)
     t, (x,), _ = run_mixed(m, start="given")
     assert x == pytest.approx(1 + 5 * t, abs=1e-6)
+
+
+def test_readings_of_a_shaft_have_the_units_of_a_shaft():
+    """Speed and torque stand where voltage and current stand in a circuit; power is watt on both sides."""
+    parts = [part("V", "voltage_source", dc=10), part("M", "dc_machine", resistance=1, inductance=1e-3, constant=0.1), part("J", "inertia", inertia=0.01), part("k", "elastic_shaft", stiffness=100, damping=0.1), part("f", "friction", coefficient=0.01), G]
+    nodes, shafts = ["V.p M.p", "V.n M.n g.t"], ["M.shaft J.shaft k.one", "k.two f.shaft"]
+    m = mixed(parts, [], nodes, "J.shaft J.v J.i J.power k.v k.i f.i M.v M.i M.shaft V.p", shafts=shafts, stop_s=0.01)
+    from qe_circuit.circuit import studies
+    units = [p.unit for p in studies.Bench(m, mixed=True).probes]
+    assert units == ["rad/s", "rad/s", "N*m", "W", "rad/s", "N*m", "N*m", "V", "A", "rad/s", "V"]
+    plain = {p.label: p.unit for p in studies.Bench(mixed(parts, [], nodes, shafts=shafts, stop_s=0.01), mixed=True).probes}
+    assert plain["v(n_0)"] == "V" and plain["w(n_2)"] == plain["w(n_3)"] == "rad/s" and plain["i(V)"] == "A"
+
+
+def test_the_file_of_a_run_says_radians_per_second(tmp_path):
+    import json
+
+    from qe_circuit.circuit import studies
+    m = mixed([part("J", "inertia", inertia=0.01, initial_speed=3), part("f", "friction", coefficient=0.01)], [], [], shafts=["J.shaft f.shaft"], stop_s=0.1)
+    r = studies.transient(m, tmp_path, start="given")
+    assert r["status"] == "complete", r["diagnostics"]
+    assert [(s["label"], s["unit"]) for s in json.loads((tmp_path / "waveforms.json").read_text())["signals"]] == [("w(n_0)", "rad/s")]

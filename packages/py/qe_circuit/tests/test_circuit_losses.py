@@ -73,7 +73,7 @@ def test_junction_temperature_and_sink():
     # On the largest sink exactly one junction is at its limit.
     size = r["values"]["sink"]["largest_k_per_w"]
     r = study(leg(resistance_rise=rise), 10 / F, 20 / F, ambient=40, cooling=cooling)
-    assert max(x["junction_c"] for x in r["values"]["switches"]) == pytest.approx(125, abs=1e-6) and r["values"]["sink"]["resistance_k_per_w"] == size
+    assert max(x["peak_junction_c"] for x in r["values"]["switches"]) == pytest.approx(125, abs=1e-6) and r["values"]["sink"]["resistance_k_per_w"] == size
     r = study(leg(resistance_rise=rise), 10 / F, 20 / F, ambient=40, cooling=cooling, sink=2 * size)
     assert {x["code"] for x in r["diagnostics"]} == {"TOO_HOT"}
 
@@ -115,9 +115,10 @@ def test_table_beyond_its_last_row():
 def test_course_of_temperature_that_repeats():
     """Half a period on, half off. For one stage the highest value is known: R P (1 - e^-a) / (1 - e^-2a) with a = T / (2 tau)."""
     n, tau, r, p, period = 400, 0.03, 0.8, 50.0, 0.02
-    course = np.where(np.arange(n) < n / 2, p, 0.0)
+    course = np.where(np.arange(n) < n / 2, p, 0.0)[:, None] * np.ones(3)
+    times = np.linspace(0, period, n + 1)
     a = period / 2 / tau
-    assert L.repeated([[r, tau]], period / n, course).max() == pytest.approx(r * p * (1 - math.exp(-a)) / (1 - math.exp(-2 * a)), rel=1e-12)
+    assert L.repeated([[r, tau]], times, course, np.zeros(n))[0].max() == pytest.approx(r * p * (1 - math.exp(-a)) / (1 - math.exp(-2 * a)), rel=1e-12)
     assert L.step_response([[r, tau], [0.1, 0]], [0, tau, 1e9], p) == pytest.approx([5, 5 + 40 * (1 - math.exp(-1)), 45])
 
 
@@ -138,3 +139,86 @@ def test_no_damage_to_the_cooling_ends_in_an_exception():
         r = L.losses(m, 1 / F, 2 / F, cooling=cooling)
         assert validate_result(r) == [] and (r["status"] == "complete" or r["diagnostics"]), (path, bad)
         json.dumps(r, allow_nan=False)
+
+
+def discharge(**diode):
+    """5 V in a capacitor, a diode and a resistor. No source anywhere."""
+    return mixed([part("C", "capacitor", capacitance=1e-6, initial=5.0), part("D", "ideal_diode", forward_voltage=0.0, on_resistance=1.0, **diode), part("R", "resistor", resistance=9.0), G],
+                 [], ["C.p D.p", "D.n R.p", "C.n R.n g.t"], "C.v", stop_s=3e-5, relative_tolerance=1e-4)
+
+
+def test_a_circuit_without_a_source_has_a_balance_too():
+    """C V^2 / 2 (1 - e^-2T/RC) leaves the capacitor: a tenth of it heats the diode. There is no efficiency without a source."""
+    r = study(discharge(), 0, 2e-5)
+    b = r["values"]["balance"]
+    left = 12.5e-6 * (1 - math.exp(-4)) / 2e-5
+    assert r["status"] == "complete" and b["given_w"] == 0 and b["efficiency"] is None
+    assert b["stored_w"] == pytest.approx(-left, rel=1e-2) and b["conduction_w"] == pytest.approx(left / 10, rel=1e-2)
+    assert [d["code"] for d in r["diagnostics"] if d["code"] == "BALANCE"] == ([] if abs(b["unexplained_w"]) <= 1e-2 * left else ["BALANCE"])
+    rough = discharge()
+    rough["solver"] |= {"relative_tolerance": 0.3, "absolute_tolerance": 1.0}
+    r = study(rough, 0, 2e-5)          # a poor run gets a share of the energy that moved, whatever it is
+    assert r["status"] == "complete" and all("inf" not in d["message"] and "nan" not in d["message"] for d in r["diagnostics"])
+    still = study(mixed([part("C", "capacitor", capacitance=1e-6), part("D", "ideal_diode"), part("R", "resistor", resistance=9.0), G], [], ["C.p D.p", "D.n R.p", "C.n R.n g.t"], "C.v", stop_s=1e-5), 0, 1e-5)
+    assert still["values"]["balance"]["efficiency"] is None and "BALANCE" not in [d["code"] for d in still["diagnostics"]]
+
+
+@pytest.mark.parametrize("tau", [0.0, 1e-9, 2e-6])
+def test_the_limit_holds_for_the_hottest_moment(tau):
+    """43.3 W for 30 percent of the time are 13 W on average. A fast stage of 1 K/W is then (43.3 - 13) K above its mean at the end of a pulse."""
+    m = leg()
+    for e in m["systems"][0]["elements"]:
+        e["parameters"] = {k: v for k, v in e["parameters"].items() if not k.endswith("_energy")} | ({"forward_voltage": 0.0, "on_resistance": 13 / D / I0**2} if e["id"] == "S" else {})
+    pulse, mean, on, off = 13 / D, 13.0, D / F, (1 - D) / F
+    top = pulse if tau == 0 else pulse * -math.expm1(-on / tau) / -math.expm1(-(on + off) / tau)
+    cooling = {"S": {"stages": [[1.0, tau], [0.2, 10.0]], "limit": 90.0}}
+    r = study(m, 10 / F, 20 / F, ambient=40, cooling=cooling)
+    s = both(r)[0]
+    assert s["peak_junction_c"] == pytest.approx(90, abs=1e-3) and s["peak_junction_c"] - s["junction_c"] == pytest.approx(top - mean, rel=1e-3)
+    assert "TOO_HOT" not in {d["code"] for d in r["diagnostics"]}
+    size = r["values"]["sink"]["largest_k_per_w"]
+    hot = study(m, 10 / F, 20 / F, ambient=40, cooling=cooling, sink=size * 1.05)          # the mean stays far below 90 here
+    found = [d for d in hot["diagnostics"] if d["code"] == "TOO_HOT"]
+    assert both(hot)[0]["junction_c"] < 90 and len(found) == 1 and found[0]["element_ref"]["element_id"] == "main/S"
+    refused = study(m, 10 / F, 20 / F, ambient=40, cooling={"S": {"stages": [[1.0, tau], [0.2, 10.0]], "limit": 40 + 1.2 * mean + (top - mean) / 2}})
+    assert refused["diagnostics"][0]["code"] == "NO_HEATSINK"
+
+
+def test_the_energy_of_one_edge_heats_a_stage_at_once():
+    """An edge of E joule lifts a stage by R E / tau, however long the steps are."""
+    r, tau, e, period = 0.5, 1e-3, 2e-3, 1e-2
+    for n in (2, 100):
+        inside, after = L.repeated([[r, tau]], np.linspace(0, period, n + 1), np.zeros((n, 3)), np.where(np.arange(n) == n // 2, e, 0.0))
+        assert max(inside.max(), after.max()) == pytest.approx(r * e / tau / -math.expm1(-period / tau), rel=1e-12)
+    inside, after = L.repeated([[r, 0.0]], np.arange(5.0), np.array([[4.0] * 3, [0] * 3, [0] * 3, [0] * 3]), np.array([0, 8.0, 0, 0]))
+    assert inside[:, 0] == pytest.approx([r * 6, r * 2, r * 2, r * 2]) and after == pytest.approx([r * 6, r * 2, r * 2, r * 2])
+
+
+@pytest.mark.parametrize("tau", [1e-7, 1e-4, 3e-3, 0.02, 1.0, 1e5, 1e12, 1e308])
+def test_temperature_does_not_depend_on_the_steps(tau):
+    """Two steps with a power that runs along parabolas against an independent integrator, from stages far faster to far slower than a step."""
+    from scipy.integrate import quad
+    times, curve = np.array([0.0, 0.004, 0.01]), [[10.0, 22.5, 40.0], [30.0, 7.5, 0.0]]            # 10 (1 + x)^2 and 30 (1 - x)^2
+    power = [lambda t: 10 * (1 + t / 0.004) ** 2, lambda t: 30 * (1 - (t - 0.004) / 0.006) ** 2]
+    inside, after = L.repeated([[2.0, tau]], times, curve, np.zeros(2))
+
+    def exact(t):                # the sum over all that came before; whole periods add up to one factor
+        total = 0.0
+        for a, b, p in ((0, 0.004, power[0]), (0.004, 0.01, power[1])):
+            for shift in (0.0, -0.01):
+                top = min(b + shift, t)
+                low = max(a + shift, t - 40 * tau, t - 0.01)
+                if top > low:
+                    total += quad(lambda x, p=p, s=shift: p(x - s) * math.exp(-(t - x) / tau), low, top, epsabs=0, epsrel=1e-11, limit=200)[0]
+        return 2.0 / tau * total / -math.expm1(-0.01 / tau)
+    for j, s in enumerate(L.INSIDE):
+        assert inside[0, j] == pytest.approx(exact(0.004 * s), rel=1e-7) and inside[1, j] == pytest.approx(exact(0.004 + 0.006 * s), rel=1e-7)
+
+
+def test_a_long_window_does_not_hide_the_peak():
+    """The same course, looked at for 10 and for 200 periods, has the same highest temperature."""
+    m = leg()
+    m["solver"]["stop_s"] = 220 / F
+    cooling = {"S": {"stages": [[1.0, 1e-5]]}}
+    short, long = (both(study(m, 10 / F, (10 + n) / F, cooling=cooling, sink=0.1))[0] for n in (10, 200))
+    assert long["peak_junction_c"] == pytest.approx(short["peak_junction_c"], rel=1e-5) and long["peak_junction_c"] > long["junction_c"] + 10

@@ -74,10 +74,16 @@ Heat flows through stages `[K/W, s]` from junction to case, then `to_sink`, then
 kelvin above 25 degrees Celsius), is a set of linear equations. It has a stable answer only while every root of `Z dP/dT` lies below 1; otherwise `THERMAL_RUNAWAY`. Without `--sink` the largest resistance that keeps every
 limit is found. `peak_junction_c` repeats the course of power in the window for ever. The sink and coupling between chips have no time constant here.
 
+The limit holds for the peak, not for the mean: `TOO_HOT`, `NO_HEATSINK` and the largest sink all look at `peak_junction_c`. Each stage `T + tau dT/dt = R P` is solved exactly over every step, so the
+peak does not depend on the steps or on the length of the window. A switching energy `E` is released in no time and lifts a stage by `R E / tau` at once. That is too much for a stage faster than the
+real edge; give such a stage the time 0, then it follows the conduction at once and the edges count with their mean. The balance is judged by the power that moves between the parts, so it also holds for a
+circuit without a source, which has no efficiency.
+
 ## 5. Shafts and machines (6.33)
 
 A shaft is a node of kind `rotational`: speed in rad/s takes the place of voltage and torque that of current. An inertia is a capacitor, friction a conductance, a gearbox a transformer, an elastic
-shaft a coil. A torque counts as positive when it flows from the shaft into the part.
+shaft a coil. A torque counts as positive when it flows from the shaft into the part. Readings carry the units of the shaft: `v` and the terminals rad/s, `i` N*m, `power` W; without
+a choice of readings a shaft is named `w(...)`.
 
 | Part | Equations |
 | --- | --- |

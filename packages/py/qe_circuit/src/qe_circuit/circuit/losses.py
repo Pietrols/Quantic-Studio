@@ -22,7 +22,7 @@ from .system import Now, short
 
 STORES = ("capacitor", "inductor", "coupled_inductors", "inertia", "elastic_shaft")
 REFERENCE = 25.0          # degree Celsius of the on resistance in the model
-BINS = 400
+INSIDE = np.array([1 / 64, 1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 3 / 4, 1.0])       # where a step is looked at for its highest temperature
 TABLES = ("on_energy", "off_energy", "recovery_energy")
 
 
@@ -53,7 +53,7 @@ class Meter:
         n = len(system.switching)
         self.fixed, self.ohmic = np.zeros(n), np.zeros(n)      # by the forward voltage, by the resistance
         self.square = np.zeros(n)
-        self.times, self.course = [begin], [np.zeros((n, 2))]
+        self.times, self.course = [begin], []              # of every step: [Vf, Ron, current at its begin, at its end] of each switch
 
     def add(self, t, z, rate, after=False):
         s = self.system
@@ -75,6 +75,7 @@ class Meter:
             now = Now(s, z[:-1] if len(z) > s.size else z, slope, at, at == t0)
             for k, part in enumerate(s.parts):
                 self.energy[k] += share * h / 6 * s.power(part, now.of(part))
+        course = np.zeros((len(s.switching), 4))
         for k, (part, mode) in enumerate(zip(s.switching, s.mode, strict=True)):
             row = s.index[part.path]["i"]
             i0, i1 = z0[row], z1[row]
@@ -82,9 +83,10 @@ class Meter:
                 vf, r, _ = part.drop(mode)
                 self.fixed[k] += vf * abs(i0 + i1) / 2 * h
                 self.ohmic[k] += r * h / 3 * (i0 * i0 + i0 * i1 + i1 * i1)
+                course[k] = vf, r, i0, i1
             self.square[k] += h / 3 * (i0 * i0 + i0 * i1 + i1 * i1) if mode else 0.0
         self.times.append(t1)
-        self.course.append(np.stack([self.fixed, self.ohmic], axis=1))
+        self.course.append(course)
 
 
 def switched(run, meter, tables):
@@ -139,22 +141,54 @@ def temperatures(ambient, loss, growth, own, shared):
     return np.linalg.solve(np.eye(len(loss)) - loop, ambient + z @ (loss - growth * REFERENCE)) if len(loss) else np.zeros(0)
 
 
-def repeated(rows, width, powers):
-    """Temperature above the case, bin by bin, when a course of power repeats for ever. Every stage is solved exactly."""
-    out = np.zeros(len(powers))
+def repeated(rows, times, power, edges):
+    """Temperature above the case when a course of power repeats for ever: (samples of each step, samples just after the energies at its end).
+
+    power[k] is the power at the begin, in the middle and at the end of step k, a parabola as currents run straight. edges[k] is an energy
+    released in no time at the end of step k; it lifts a stage by R E / tau. Every stage is solved exactly, T + tau dT/dt = R P, so the
+    answer does not depend on the steps. A stage without a time has no heat to store: there an edge counts with its mean.
+    """
+    h, power, edges = np.diff(times), np.asarray(power, dtype=float), np.asarray(edges, dtype=float)
+    inside, after = np.zeros((len(h), len(INSIDE) + 2)), np.zeros(len(h))
+    p0, slope, bend = power[:, 0], 4 * power[:, 1] - 3 * power[:, 0] - power[:, 2], 2 * (power[:, 0] - 2 * power[:, 1] + power[:, 2])
+
+    def at(s):
+        return p0[:, None] + s * (slope[:, None] + s * bend[:, None])
     for r, tau in rows:
-        if tau == 0:
-            out += r * powers
+        if tau and h.sum() / tau < 1e-12:                                           # so slow that it stands still at its mean
+            mean = r * ((power @ [1, 4, 1]) / 6 @ h + edges.sum()) / h.sum()
+            inside, after = inside + mean, after + mean
             continue
-        keep = math.exp(-width / tau)
+        if tau == 0:
+            s = np.append(INSIDE, [0.0, 0.0])
+            mean = r * edges.sum() / h.sum()
+            inside += r * at(s) + mean
+            after += r * power[:, 2] + mean
+            continue
+        k = (h / tau)[:, None]
+        early = np.minimum(8 / k, INSIDE[0])                                        # a stage much faster than the step follows at once
+        s = np.concatenate([np.broadcast_to(INSIDE, (len(h), len(INSIDE))), early, early / 8], axis=1)
+        gone = -np.expm1(-k * s)
+        # A short step: the mean power up to s. A longer one: the parabola that the temperature runs along, plus what fades away.
+        b2 = bend[:, None]
+        b1 = slope[:, None] - 2 * b2 / k
+        b0 = p0[:, None] - b1 / k
+        rise = r * np.where(k < 1e-3, (p0[:, None] + s * (slope[:, None] / 2 + s * b2 / 3)) * gone, b0 * gone + s * (b1 + s * b2))
+        full = len(INSIDE) - 1
+        lift = r * edges / tau
+        keep, gain = (1 - gone[:, full]).tolist(), (rise[:, full] + lift).tolist()
         x = 0.0
-        for p in powers:
-            x = x * keep + r * p * (1 - keep)
-        x /= -math.expm1(-width * len(powers) / tau)    # the start that the period reproduces
-        for k, p in enumerate(powers):
-            x = x * keep + r * p * (1 - keep)
-            out[k] += x
-    return out
+        for a, g in zip(keep, gain, strict=True):
+            x = x * a + g
+        x /= -math.expm1(-h.sum() / tau)                                            # the start that the period reproduces
+        begin = np.empty(len(h))
+        for j, (a, g) in enumerate(zip(keep, gain, strict=True)):
+            begin[j] = x
+            x = x * a + g
+        whole = begin[:, None] * (1 - gone) + rise
+        inside += whole
+        after += whole[:, full] + lift
+    return inside, after
 
 
 def step_response(rows, times, power=1.0):
@@ -163,13 +197,16 @@ def step_response(rows, times, power=1.0):
     return power * sum((r * (1.0 if tau == 0 else -np.expm1(-t / tau)) for r, tau in rows), np.zeros(len(t)))
 
 
-def largest_sink(ambient, loss, growth, own, limits):
-    """Largest resistance from sink to air that keeps every junction at or below its limit, or None if even a perfect sink does not."""
+def largest_sink(ambient, loss, growth, own, limits, hottest=lambda t: t):
+    """Largest resistance from sink to air that keeps every junction at or below its limit, or None if even a perfect sink does not.
+
+    hottest: from the mean temperatures to the highest ones. The limit holds for those.
+    """
     n = len(loss)
 
     def fits(r):
         t = temperatures(ambient, loss, growth, own, np.full((n, n), r))
-        return t is not None and bool((t <= limits).all())
+        return t is not None and bool((hottest(t) <= limits).all())
     if not fits(0.0):
         return None
     if not (loss > 0).any():
@@ -238,7 +275,7 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         else:
             kinds["given" if energy < 0 else "taken"] += energy / span
     kinds.pop("open")
-    given = -kinds["given"]
+    given = 0.0 - kinds["given"]
     rest = given - kinds["taken"] - kinds["stored"] - kinds["conduction"]
     warm = {}
     if cooling:
@@ -248,9 +285,15 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         limits = np.array([number(c.get("limit", 150.0), "limit", -273.15) for c in cooling.values()])
         loss, grow = (fixed + ohmic + switching)[chosen], growth[chosen]
         ambient = number(ambient, "ambient", -273.15)
-        largest = largest_sink(ambient, loss, grow, own, limits)
+        swings = [swing(meter, single, s.switching[k].path, k, r) for k, r in zip(chosen, parts, strict=True)]
+        heat = np.array([s.switching[k].p["resistance_rise"] for k in chosen])
+
+        def hottest(t):
+            return np.array([x + float((stays + (1 + a * (x - REFERENCE)) * grows).max()) for x, a, (stays, grows) in zip(t, heat, swings, strict=True)])
+        largest = largest_sink(ambient, loss, grow, own, limits, hottest)
         if largest is None:
             bare = temperatures(ambient, loss, grow, own, np.zeros((len(loss),) * 2))
+            bare = hottest(bare) if bare is not None else None
             who = list(cooling)[int(np.argmax(bare - limits)) if bare is not None else int(np.argmax(own * grow))]
             raise CircuitError("NO_HEATSINK", f"{who} gets too hot even on a perfect sink" + (f": {bare[list(cooling).index(who)]:.4g} degrees" if bare is not None else ": its loss rises faster than the heat leaves")
                                + ". Lower the loss, use a better case, or put more parts side by side.", s.switching[names[who]].path, "cooling")
@@ -260,13 +303,12 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         t = temperatures(ambient, loss, grow, own, np.full((len(loss),) * 2, used))
         if t is None:
             raise CircuitError("THERMAL_RUNAWAY", f"On a sink of {used:g} K/W the loss rises faster with temperature than the heat leaves. The largest sink resistance that keeps all limits is {largest:.4g} K/W", "study", "sink", "study")
-        hot = loss + grow * (t - REFERENCE)
-        for j, (n, r, k) in enumerate(zip(cooling, parts, chosen, strict=True)):
-            course = powers(meter, single, s.switching[k].path, k, s.switching[k].p["resistance_rise"] * (t[j] - REFERENCE))
-            above = repeated(r, span / BINS, course)
-            warm[k] = {"junction_c": float(t[j]), "peak_junction_c": float(t[j] + above.max() - r[:, 0] @ np.full(len(r), course.mean())), "limit_c": float(limits[j]), "loss_when_warm_w": float(hot[j])}
-            if t[j] > limits[j] * (1 + 1e-9):
-                notes.append({"code": "TOO_HOT", "message": f"{n} reaches {t[j]:.4g} degrees, above its limit of {limits[j]:g}. The sink may have at most {largest:.4g} K/W", "severity": "warning", "element_ref": None})
+        hot, peak = loss + grow * (t - REFERENCE), hottest(t)
+        for j, (n, k) in enumerate(zip(cooling, chosen, strict=True)):
+            warm[k] = {"junction_c": float(t[j]), "peak_junction_c": float(peak[j]), "limit_c": float(limits[j]), "loss_when_warm_w": float(hot[j])}
+            if peak[j] > limits[j] + 1e-9 * abs(limits[j]):
+                notes.append({"code": "TOO_HOT", "message": f"{n} reaches {peak[j]:.4g} degrees at its hottest moment ({t[j]:.4g} on average), above its limit of {limits[j]:g}. The sink may have at most {largest:.4g} K/W",
+                              "severity": "warning", "element_ref": {"element_type": "element", "element_id": s.switching[k].path, "field": "cooling"}})
             working.append({"title": "junction at rest", "element": s.switching[k].path, "equation": "T = Ta + P (Rjc + Rcs) + Rsa sum(P)", "substituted":
                             f"{show(ambient)} + {show(float(hot[j]))} * {show(float(own[j]))} + {show(used)} * {show(float(hot.sum()))}", "result": f"{show(float(t[j]))} degrees Celsius"})
     for k, part in enumerate(s.switching):
@@ -285,8 +327,9 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         notes.append({"code": "NO_ENERGY_TABLE", "message": "No switch has an energy table, so the losses of switching are missing here, not zero", "severity": "warning", "element_ref": None})
     if abs(kinds["stored"]) > 0.02 * abs(given):
         notes.append({"code": "NOT_SETTLED", "message": f"Coils and capacitors take {show(kinds['stored'])} W in this window, so it is not a steady state. Efficiency and temperatures need a later window of whole periods", "severity": "warning", "element_ref": None})
-    if abs(rest) > 1e-2 * max(given, 1e-300):
-        notes.append({"code": "BALANCE", "message": f"{abs(rest) / given:.2%} of the power is not accounted for; use a smaller tolerance", "severity": "warning", "element_ref": None})
+    moved = float(np.abs(meter.energy).sum()) / 2 / span         # what goes from one part to another; without a source the stores give it
+    if abs(rest) > 1e-2 * moved:
+        notes.append({"code": "BALANCE", "message": f"{abs(rest) / moved:.2%} of the power is not accounted for; use a smaller tolerance", "severity": "warning", "element_ref": None})
     values = {"window_s": [begin, end], "switches": rows, "balance": balance}
     if cooling:
         values["sink"] = {"ambient_c": ambient, "resistance_k_per_w": used, "largest_k_per_w": None if math.isinf(largest) else largest}
@@ -296,13 +339,19 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
                                    "on resistance grows in a straight line with temperature; the current is taken as unchanged by it", *(["temperatures at rest, as if the window repeated for ever"] if cooling else [])])
 
 
-def powers(meter, single, path, k, rise):
-    """Mean power of one switch in each of the equal bins of the window, with its resistance at working temperature."""
+def swing(meter, single, path, k, rows):
+    """How far the junction is above its mean at each instant: (part that stays, part that grows with the on resistance)."""
     course = np.array(meter.course)[:, k]
-    energy = course[:, 0] + course[:, 1] * (1 + rise)
-    edges = np.linspace(meter.begin, meter.end, BINS + 1)
-    out = np.diff(np.interp(edges, meter.times, energy))
+    vf, ron, i0, i1 = course.T
+    current = np.stack([i0, (i0 + i1) / 2, i1], axis=1)
+    times = np.array(meter.times)
+    edges = np.zeros(len(times) - 1)
     for t, p, e in single:
         if p == path:
-            out[min(int((t - meter.begin) / (meter.end - meter.begin) * BINS), BINS - 1)] += e
-    return out * BINS / (meter.end - meter.begin)
+            edges[max(int(np.searchsorted(times, t)), 1) - 1] += e
+    out = []
+    for power, hits in ((vf[:, None] * abs(current), edges), (ron[:, None] * current**2, np.zeros_like(edges))):
+        inside, after = repeated(rows, times, power, hits)
+        mean = ((power @ [1, 4, 1]) / 6 @ np.diff(times) + hits.sum()) / (times[-1] - times[0])
+        out.append(np.append(inside.ravel(), after) - rows[:, 0].sum() * mean)
+    return out

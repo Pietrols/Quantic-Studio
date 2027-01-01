@@ -171,6 +171,8 @@ class System:
                     known.add(name)
                     at[(part.path, terminal)] = name
         self.at = at
+        # A node of a shaft carries a speed and passes torques, where a node of wires carries a voltage and passes currents.
+        self.turning = {at[(p.path, t)] for p in self.parts for t, kind in p.terminals.items() if kind == "rotational"}
         if not grounded and any(kind == "electrical" for p in self.parts for kind in p.terminals.values()):
             raise CircuitError("NO_GROUND", "The circuit has no ground. Voltages are differences, so one node must be named 0 V: add a ground.", ir["model_id"], "elements", "model")
         nodes = [n for n in dict.fromkeys(at[(p.path, t)] for p in self.parts for t in p.terminals) if n not in grounded]
@@ -237,7 +239,7 @@ class System:
 
     def name(self, k):
         kind, name = self.unknowns[k]
-        return f"{kind}({name.partition('/')[2] or name})"
+        return f"{'w' if k < self.voltages and name in self.turning else kind}({name.partition('/')[2] or name})"
 
     # ---- modes of switches -----------------------------------------------------------------------------------------------------------
 
