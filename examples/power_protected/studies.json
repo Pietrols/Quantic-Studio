@@ -53,8 +53,8 @@
           "element_id": "F1",
           "side": "from",
           "curve": "iec_standard_inverse",
-          "pickup_a": 600,
-          "time_setting": 0.2,
+          "pickup_a": 1000,
+          "time_setting": 0.15,
           "instantaneous_a": null,
           "breaker_s": 0.06,
           "earth": {
@@ -70,7 +70,7 @@
           "element_id": "F1",
           "side": "to",
           "curve": "definite_time",
-          "pickup_a": 600,
+          "pickup_a": 750,
           "time_setting": 0.35,
           "instantaneous_a": null,
           "breaker_s": 0.06,
@@ -96,8 +96,8 @@
           "element_id": "F2",
           "side": "from",
           "curve": "iec_standard_inverse",
-          "pickup_a": 600,
-          "time_setting": 0.2,
+          "pickup_a": 1000,
+          "time_setting": 0.15,
           "instantaneous_a": null,
           "breaker_s": 0.06,
           "earth": {
@@ -113,7 +113,7 @@
           "element_id": "F2",
           "side": "to",
           "curve": "definite_time",
-          "pickup_a": 600,
+          "pickup_a": 750,
           "time_setting": 0.35,
           "instantaneous_a": null,
           "breaker_s": 0.06,
@@ -139,8 +139,8 @@
           "element_id": "F3",
           "side": "from",
           "curve": "iec_standard_inverse",
-          "pickup_a": 600,
-          "time_setting": 0.2,
+          "pickup_a": 1600,
+          "time_setting": 0.12,
           "instantaneous_a": null,
           "breaker_s": 0.06,
           "earth": {
@@ -156,7 +156,7 @@
           "element_id": "F3",
           "side": "to",
           "curve": "definite_time",
-          "pickup_a": 600,
+          "pickup_a": 750,
           "time_setting": 0.35,
           "instantaneous_a": null,
           "breaker_s": 0.06,
@@ -182,8 +182,8 @@
           "element_id": "F4",
           "side": "from",
           "curve": "iec_standard_inverse",
-          "pickup_a": 600,
-          "time_setting": 0.2,
+          "pickup_a": 1600,
+          "time_setting": 0.12,
           "instantaneous_a": null,
           "breaker_s": 0.06,
           "earth": {
@@ -199,7 +199,7 @@
           "element_id": "F4",
           "side": "to",
           "curve": "definite_time",
-          "pickup_a": 600,
+          "pickup_a": 750,
           "time_setting": 0.35,
           "instantaneous_a": null,
           "breaker_s": 0.06,
@@ -225,8 +225,8 @@
           "element_id": "T1",
           "side": "lv",
           "curve": "iec_standard_inverse",
-          "pickup_a": 1300,
-          "time_setting": 0.35,
+          "pickup_a": 2000,
+          "time_setting": 0.3,
           "instantaneous_a": null,
           "breaker_s": 0.06
         },
@@ -236,8 +236,8 @@
           "element_id": "T1",
           "side": "hv",
           "curve": "iec_standard_inverse",
-          "pickup_a": 250,
-          "time_setting": 0.35,
+          "pickup_a": 350,
+          "time_setting": 0.3,
           "instantaneous_a": 2600,
           "breaker_s": 0.06
         },
@@ -247,8 +247,8 @@
           "element_id": "T2",
           "side": "lv",
           "curve": "iec_standard_inverse",
-          "pickup_a": 1300,
-          "time_setting": 0.35,
+          "pickup_a": 2000,
+          "time_setting": 0.3,
           "instantaneous_a": null,
           "breaker_s": 0.06
         },
@@ -258,8 +258,8 @@
           "element_id": "T2",
           "side": "hv",
           "curve": "iec_standard_inverse",
-          "pickup_a": 250,
-          "time_setting": 0.35,
+          "pickup_a": 350,
+          "time_setting": 0.3,
           "instantaneous_a": 2600,
           "breaker_s": 0.06
         },
@@ -319,10 +319,27 @@
           ]
         },
         {
-          "id": "T3-earth",
-          "name": "T3 earth",
+          "id": "T3-relay",
+          "name": "T3 relay",
           "element_id": "T3",
           "side": "hv",
+          "curve": "definite_time",
+          "pickup_a": 200,
+          "time_setting": 1.6,
+          "instantaneous_a": null,
+          "breaker_s": 0.06,
+          "earth": {
+            "curve": "definite_time",
+            "pickup_a": 20,
+            "time_setting": 0.05,
+            "instantaneous_a": null
+          }
+        },
+        {
+          "id": "F1-far-earth",
+          "name": "F1 far, earth backup",
+          "element_id": "F1",
+          "side": "to",
           "curve": null,
           "pickup_a": null,
           "time_setting": null,
@@ -330,8 +347,59 @@
           "breaker_s": 0.06,
           "earth": {
             "curve": "definite_time",
-            "pickup_a": 20,
-            "time_setting": 0.05,
+            "pickup_a": 30,
+            "time_setting": 1.1,
+            "instantaneous_a": null
+          }
+        },
+        {
+          "id": "F2-far-earth",
+          "name": "F2 far, earth backup",
+          "element_id": "F2",
+          "side": "to",
+          "curve": null,
+          "pickup_a": null,
+          "time_setting": null,
+          "instantaneous_a": null,
+          "breaker_s": 0.06,
+          "earth": {
+            "curve": "definite_time",
+            "pickup_a": 30,
+            "time_setting": 1.1,
+            "instantaneous_a": null
+          }
+        },
+        {
+          "id": "F3-far-earth",
+          "name": "F3 far, earth backup",
+          "element_id": "F3",
+          "side": "to",
+          "curve": null,
+          "pickup_a": null,
+          "time_setting": null,
+          "instantaneous_a": null,
+          "breaker_s": 0.06,
+          "earth": {
+            "curve": "definite_time",
+            "pickup_a": 30,
+            "time_setting": 1.1,
+            "instantaneous_a": null
+          }
+        },
+        {
+          "id": "F4-far-earth",
+          "name": "F4 far, earth backup",
+          "element_id": "F4",
+          "side": "to",
+          "curve": null,
+          "pickup_a": null,
+          "time_setting": null,
+          "instantaneous_a": null,
+          "breaker_s": 0.06,
+          "earth": {
+            "curve": "definite_time",
+            "pickup_a": 30,
+            "time_setting": 1.1,
             "instantaneous_a": null
           }
         }
@@ -388,6 +456,14 @@
           "fault_r_ohm": 0
         },
         {
+          "id": "board-a-earth",
+          "name": "Board A earth",
+          "element_id": "main-A",
+          "position_percent": null,
+          "fault_type": "phase_to_earth",
+          "fault_r_ohm": 0
+        },
+        {
           "id": "t2-lv",
           "name": "T2 LV terminals",
           "element_id": "T2",
@@ -433,7 +509,8 @@
           "corner_a": 350,
           "slope_2_percent": 100,
           "time_s": 0.03,
-          "breaker_s": 0.06
+          "breaker_s": 0.06,
+          "inrush_restraint": true
         },
         {
           "id": "T2-diff",
@@ -444,7 +521,8 @@
           "corner_a": 350,
           "slope_2_percent": 100,
           "time_s": 0.03,
-          "breaker_s": 0.06
+          "breaker_s": 0.06,
+          "inrush_restraint": true
         },
         {
           "id": "F1-diff",
@@ -518,57 +596,53 @@
           "element_id": "F1",
           "side": "from",
           "ka": 28,
-          "seconds": 1
+          "seconds": 1,
+          "with_backup": true
         },
         {
           "element_id": "F2",
           "side": "from",
           "ka": 28,
-          "seconds": 1
+          "seconds": 1,
+          "with_backup": true
         },
         {
           "element_id": "F3",
           "side": "from",
           "ka": 28,
-          "seconds": 1
+          "seconds": 1,
+          "with_backup": true
         },
         {
           "element_id": "F4",
           "side": "from",
           "ka": 28,
-          "seconds": 1
+          "seconds": 1,
+          "with_backup": true
         },
         {
           "element_id": "T1",
           "side": "hv",
           "ka": 1.75,
-          "seconds": 2
+          "seconds": 2,
+          "with_backup": true
         },
         {
           "element_id": "T2",
           "side": "hv",
           "ka": 1.75,
-          "seconds": 2
+          "seconds": 2,
+          "with_backup": true
         },
         {
           "element_id": "T3",
           "side": "hv",
           "ka": 1.4,
-          "seconds": 2
+          "seconds": 2,
+          "with_backup": true
         }
       ],
       "must_pass": [
-        {
-          "name": "T3 inrush",
-          "element_id": "T3",
-          "side": "hv",
-          "points": [
-            {
-              "amperes": 1008,
-              "seconds": 0.1
-            }
-          ]
-        },
         {
           "name": "T1 inrush",
           "element_id": "T1",
@@ -578,7 +652,38 @@
               "amperes": 1400,
               "seconds": 0.1
             }
-          ]
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "nothing"
+        },
+        {
+          "name": "T2 inrush",
+          "element_id": "T2",
+          "side": "hv",
+          "points": [
+            {
+              "amperes": 1400,
+              "seconds": 0.1
+            }
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "nothing"
+        },
+        {
+          "name": "T3 inrush",
+          "element_id": "T3",
+          "side": "hv",
+          "points": [
+            {
+              "amperes": 1008,
+              "seconds": 0.1
+            }
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "nothing"
         },
         {
           "name": "Pump start, F4 out",
@@ -586,10 +691,111 @@
           "side": "from",
           "points": [
             {
-              "amperes": 617,
-              "seconds": 6
+              "amperes": 1330,
+              "seconds": 12.6
             }
-          ]
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "same_power"
+        },
+        {
+          "name": "Pump start, F3 out",
+          "element_id": "F4",
+          "side": "from",
+          "points": [
+            {
+              "amperes": 1330,
+              "seconds": 12.6
+            }
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "same_power"
+        },
+        {
+          "name": "Pump start, F3 out, over the mill board",
+          "element_id": "F1",
+          "side": "from",
+          "points": [
+            {
+              "amperes": 750,
+              "seconds": 12.6
+            }
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "same_power"
+        },
+        {
+          "name": "Pump start, F4 out, over the mill board",
+          "element_id": "F2",
+          "side": "from",
+          "points": [
+            {
+              "amperes": 750,
+              "seconds": 12.6
+            }
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "same_power"
+        },
+        {
+          "name": "Pump start, F4 out, back from the mill board",
+          "element_id": "F1",
+          "side": "to",
+          "points": [
+            {
+              "amperes": 495,
+              "seconds": 12.6
+            }
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "same_power"
+        },
+        {
+          "name": "Pump start, F3 out, back from the mill board",
+          "element_id": "F2",
+          "side": "to",
+          "points": [
+            {
+              "amperes": 495,
+              "seconds": 12.6
+            }
+          ],
+          "flows": "in",
+          "residual_a": 0,
+          "other_side": "same_power"
+        },
+        {
+          "name": "Pump start, T2 out",
+          "element_id": "T1",
+          "side": "lv",
+          "points": [
+            {
+              "amperes": 1610,
+              "seconds": 15.3
+            }
+          ],
+          "flows": "out",
+          "residual_a": 0,
+          "other_side": "same_power"
+        },
+        {
+          "name": "Pump start, T1 out",
+          "element_id": "T2",
+          "side": "lv",
+          "points": [
+            {
+              "amperes": 1610,
+              "seconds": 15.3
+            }
+          ],
+          "flows": "out",
+          "residual_a": 0,
+          "other_side": "same_power"
         }
       ]
     }
