@@ -21,6 +21,7 @@ from qe_circuit.engine import enough_steps, run_length
 from qe_circuit.errors import CircuitError
 
 from .solve import NotFound, factor, newton, operating_point
+from .start import agree, choose, hold
 
 STEP_LIMIT = 5_000_000
 LONGEST = 1e30            # s; the error of a step needs the third power of its length
@@ -110,29 +111,22 @@ class Transient:
         s = self.system
         s.check_structure(given_start=True)
         n = s.size
-        extra = []                       # rows: capacitor voltages, coil currents
         g, b = s.G.copy(), s.driven(self.start, False)
         for part in s.parts:
             index = s.index[part.path]
-            if part.type == "capacitor":
-                want = part.p["initial"]
-                extra.append(((index["p"], 1.0), (index["n"], -1.0), 0.0 if math.isnan(want) else want))
             for branch, field in (("i", "initial"),) if part.type == "inductor" else (("i1", "initial_1"), ("i2", "initial_2")) if part.type == "coupled_inductors" else ():
                 k, want = index[branch], part.p[field]
                 g[k, :] = 0.0
                 g[k, k] = 1.0
                 b[k] = 0.0 if math.isnan(want) else -want
-        # A capacitor becomes a source with a small resistance, so that rings of capacitors stay solvable.
-        small = 1e-6
-        for (p, _), (m, _), want in extra:
-            for r, c, sign in ((p, p, 1), (m, m, 1), (p, m, -1), (m, p, -1)):
-                g[r, c] += sign / small
-            b[p] -= want / small
-            b[m] += want / small
+        held, following = choose(s)
+        wide, g, b = hold(s, g, b, held)
         try:
-            z, used, *_ = newton(s, np.zeros(n + 1), g, b, shunt=1e-12)
+            z, used, *_ = newton(wide, np.zeros(wide.size + 1), g, b, shunt=1e-12)
         except NotFound as exc:
-            raise CircuitError("NO_START", f"No start was found from the given values; the search moved most at {s.name(exc.worst)}", s.unknowns[exc.worst][1], "initial", "nodes") from None
+            raise CircuitError("NO_START", f"No start was found from the given values; the search moved most at {wide.name(exc.worst)}", wide.unknowns[exc.worst][1], "initial", "nodes") from None
+        z = np.append(z[:n], 0.0)
+        agree(s, z, following)
         return z, used
 
     # ---- the run -----------------------------------------------------------------------------------------------------------------------

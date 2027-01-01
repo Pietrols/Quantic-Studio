@@ -321,3 +321,39 @@ def test_readings_at_rest_belong_to_the_start_time(tmp_path):
 
 def circuit_without_power(m):
     return m | {"record": [r for r in m["record"] if "power" not in str(r)]}
+
+
+@pytest.mark.parametrize("ohm", [1e-9, 1e-6, 1e-3, 1.0])
+def test_a_capacitor_starts_at_its_voltage_whatever_stands_beside_it(ohm):
+    """v = 5 exp(-t / RC) from the first instant, also when the load is smaller than any resistance that a program could use as a helper."""
+    tau = ohm * 1e-6
+    (t, v), _ = run([C("C", 1e-6, initial=5), R("R", ohm), G], ["C.p R.p", "C.n R.n g.t"], "C.v", start="given", method="trapezoidal", stop_s=5 * tau, relative_tolerance=1e-6)
+    assert v[0] == pytest.approx(5, rel=1e-12) and np.abs(v - 5 * np.exp(-t / tau)).max() < 1e-3
+
+
+def test_capacitors_that_share_a_voltage_follow_the_one_that_has_a_value():
+    """Two in parallel, a ring of three, and one across a source: what has no value of its own takes what the others give."""
+    nodes = ["C1.p C2.p R.p", "C1.n C2.n R.n g.t"]
+    (t, a, b), _ = run([C("C1", 1e-6), C("C2", 3e-6, initial=5), R("R", 1e3), G], nodes, "C1.v C2.v", start="given", method="trapezoidal", stop_s=4e-3, relative_tolerance=1e-6)
+    assert a[0] == b[0] == pytest.approx(5, rel=1e-12) and a[-1] == pytest.approx(5 * math.exp(-1), rel=1e-4)
+    (t, c), _ = run([V(dc=3), C("C1", 1e-6), C("C2", 1e-6, initial=1), R("R", 1e3), G], ["V.p C1.p", "C1.n C2.p R.p", "V.n C2.n R.n g.t"], "C1.v", start="given", method="trapezoidal", stop_s=1e-3)
+    assert c[0] == pytest.approx(2, rel=1e-12)
+    (t, e), _ = run([V(dc=2), ("E", "vcvs", {"gain": 2.0}), C("C1", 1e-6), R("R", 1e3), G], ["V.p E.cp", "E.p C1.p R.p", "V.n E.cn E.n C1.n R.n g.t"], "C1.v", start="given", method="trapezoidal", stop_s=1e-3)
+    assert e[0] == pytest.approx(4, rel=1e-12)
+
+
+@pytest.mark.parametrize("parts, nodes, name", [
+    ([C("C1", 1e-6, initial=5), C("C2", 1e-6, initial=2), R("R", 1e3), G], ["C1.p C2.p R.p", "C1.n C2.n R.n g.t"], "C2"),
+    ([V(dc=3), C("C1", 1e-6, initial=1), R("R", 1e3), G], ["V.p C1.p R.p", "V.n C1.n R.n g.t"], "C1")])
+def test_start_values_that_contradict_each_other_are_refused(tmp_path, parts, nodes, name):
+    r = studies.transient(circuit(parts, nodes, "C1.v", stop_s=1e-3), tmp_path, start="given")
+    assert r["status"] == "failed" and r["diagnostics"][0]["code"] == "START_CONTRADICTION" and r["diagnostics"][0]["element_ref"] == {"element_type": "elements", "element_id": f"main/{name}", "field": "initial"}
+
+
+def test_a_controlled_source_in_a_ring_with_its_own_current_has_one_answer():
+    """Ring V, H, sense of H: the source gives 1 V, H must give 1 V = 100 ohm times the ring current, so 10 mA flow."""
+    parts, nodes = [V(dc=1), ("H", "ccvs", {"transresistance": 100.0}), G], ["V.p H.p", "H.n H.cp", "V.n H.cn g.t"]
+    va, i = rest(parts, nodes, "H.p V.i")
+    assert va == pytest.approx(1, rel=1e-12) and abs(i) == pytest.approx(0.01, rel=1e-12)
+    d = fault([V(dc=1), ("E", "vcvs", {"gain": 2.0}), R("R", 1), G], ["V.p E.p E.cp R.p", "V.n E.n E.cn R.n g.t"])          # v = 2 v and v = 1: no answer
+    assert d["code"] == "SINGULAR" and "E" in d["message"]

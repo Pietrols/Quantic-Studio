@@ -24,6 +24,7 @@ class Part(Element):
     internal: tuple = ()       # further nodes inside the part
     conducts: tuple = ()       # pairs of terminals that carry a direct current
     fixes: tuple = ()          # pairs whose voltage is given in direct current: a ring of these has no solution or too many
+    follows: tuple = ()        # pairs whose voltage another reading of the circuit gives: only the numbers say whether a ring has a solution
     equation = ""
 
     def stamp(self, m):
@@ -331,7 +332,7 @@ class VoltageControlledVoltage(Controlled):
     type, title, equation = "vcvs", "Voltage source controlled by a voltage", "v(p, n) = gain v(cp, cn)"
     P = {"gain": P()}
     branches = ("i",)
-    conducts = fixes = (("p", "n"),)
+    conducts = follows = (("p", "n"),)
 
     def stamp(self, m):
         m.branch("i", "p", "n")
@@ -359,7 +360,8 @@ class CurrentControlledVoltage(Controlled):
     type, title, equation = "ccvs", "Voltage source controlled by a current", "v(p, n) = r i(cp to cn), v(cp, cn) = 0"
     P = {"transresistance": P(unit="ohm")}
     branches = ("i", "control")
-    conducts = fixes = (("p", "n"), ("cp", "cn"))
+    conducts = (("p", "n"), ("cp", "cn"))
+    fixes, follows = (("cp", "cn"),), (("p", "n"),)
 
     def stamp(self, m):
         m.branch("control", "cp", "cn")
