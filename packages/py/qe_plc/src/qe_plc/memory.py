@@ -6,7 +6,7 @@ can take what still fits:
 
     {"path": "Pumps[2]", "type": "Pump"}
     {"path": "Pumps[2].Hours", "type": "DINT", "value": 5}
-    {"path": "Delay", "type": "TON", "state": {...}}
+    {"path": "Delay", "type": "TON", "state": {...}}              the start of a timer is a time before now, so 0 or less
     {"path": "Point", "type": "Spot", "value": {"X": 2.0}, "shape": {"type": "Spot", "fields": {"X": "REAL"}}}
 
 The first row is a function block with kept values inside. It has no value of its own, but its type decides whether the rows under it belong here:
@@ -14,6 +14,8 @@ the same names in another block mean something else. A value with a structure in
 another type while the structure keeps its name.
 """
 from __future__ import annotations
+
+from qe_core.automation.types import RANGES
 
 from . import values as T
 from .ir.machine import DamagedState, Frame, Machine, _block_state, _load_block
@@ -105,8 +107,14 @@ def slots(machine: Machine, frame: Frame | None = None, whole=False):
 
 
 def keep(machine: Machine) -> list:
-    """The kept values of a program as rows of JSON values."""
+    """The kept values of a program as rows of JSON values. A timer still has its start on the clock of this machine."""
     return [{"path": path, "type": T.text(kind)} | ({} if box is None else {"state": _block_state(box[key])} if T.is_block(kind) else {k: v for k, v in write(box[key], kind, machine.types).items() if k != "type"}) for path, kind, box, key in slots(machine)]
+
+
+def rebase(rows: list, clock: int) -> list:
+    """The same rows for a clock that begins at 0 now: a timer that was started 20 ms ago has the start -20. A start that is longer ago than the
+    longest TIME counts as that long ago. That changes nothing, because the elapsed time of a timer ends at its PT, which is a TIME."""
+    return [row | {"state": row["state"] | {"block": row["state"]["block"] | {"start": max(row["state"]["block"]["start"] - clock, -RANGES["TIME"][1])}}} if "start" in row.get("state", {}).get("block", {}) else row for row in rows]
 
 
 def count(rows: list) -> int:
@@ -114,10 +122,10 @@ def count(rows: list) -> int:
     return sum(len(row) > 2 for row in rows)
 
 
-def recall(machine: Machine, rows: list) -> list:
+def recall(machine: Machine, rows: list, clock: int) -> list:
     """Puts kept values into a program that has its start values. Names count without capitals, as in the language.
     Returns what did not fit as (word, path): `new` has no kept value, `gone` has no place, `type` and `value` do not fit the place.
-    When a whole function block does not fit, only the block is named, and nothing inside it is used."""
+    `clock` is the time of the machine now: no timer was started later. When a whole function block does not fit, only the block is named, and nothing inside it is used."""
     known, remarks, closed = {row["path"].upper(): row for row in rows}, [], []
 
     def inside(path):
@@ -135,7 +143,7 @@ def recall(machine: Machine, rows: list) -> list:
             continue
         elif T.is_block(kind):
             try:
-                _load_block(box[key], row["state"], path)
+                _load_block(box[key], row["state"], path, clock)
             except DamagedState:
                 remarks.append(("value", path))
         else:

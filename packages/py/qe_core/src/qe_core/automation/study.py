@@ -105,12 +105,12 @@ def _memory(kept, issue):
     def text(value, most=500):
         return isinstance(value, str) and len(value) <= most
 
-    if not isinstance(kept, dict) or set(kept) != {"memory_version", "source", "clock_ms", "tags", "programs"}:
-        return [issue("SCHEMA_INVALID", "memory", "Kept values have memory_version, source, clock_ms, tags and programs")]
+    if not isinstance(kept, dict) or set(kept) != {"memory_version", "source", "tags", "programs"}:
+        return [issue("SCHEMA_INVALID", "memory", "Kept values have memory_version, source, tags and programs")]
     if kept["memory_version"] != MEMORY_VERSION:
         return [issue("MEMORY_VERSION", "memory.memory_version", f"Kept values of version {str(kept['memory_version'])[:40]} cannot be read; known: {MEMORY_VERSION}")]
-    if not text(kept["source"]) or not _whole(kept["clock_ms"], 0, LONGEST_MS):  # with the longest study after it, a timer still counts in a TIME
-        return [issue("SCHEMA_INVALID", "memory", f"source is a text and clock_ms a whole number from 0 to {LONGEST_MS}")]
+    if not text(kept["source"]):
+        return [issue("SCHEMA_INVALID", "memory", "source is a text")]
     if not isinstance(kept["tags"], list) or not isinstance(kept["programs"], list) or not _plain(kept):
         return [issue("SCHEMA_INVALID", "memory", "tags and programs are lists of plain values")]
     if len(json.dumps(kept)) > MOST_MEMORY:

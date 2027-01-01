@@ -278,7 +278,7 @@ def test_a_study_that_begins_with_kept_values_goes_on_like_the_restarted_one():
     second, signals, found, _ = go(m, off(ask(100), memory=first["memory"]))
     # The restarted run went on at 35 ms. What it did at 35 + t, the second study does at t.
     assert whole["Out"][-1] == [125, 14] and signals["Out"][-1] == [90, 14] and whole["Q"][1:] == [[75, True]] and signals["Q"][1:] == [[40, True]] and found == []
-    assert first["memory"]["clock_ms"] == 35 and second["memory"]["clock_ms"] == 135 and first["memory"]["source"] == "S, until 35 ms" and validate_study_row(off(ask(5), memory=first["memory"])) == []
+    assert values(first)["Late.T1"]["block"]["start"] == -15 and values(second)["Late.T1"]["block"]["start"] == -115 and first["memory"]["source"] == "S, until 35 ms" and validate_study_row(off(ask(5), memory=first["memory"])) == []
 
 
 def test_a_changed_program_takes_what_still_fits():
@@ -414,12 +414,23 @@ def test_a_stored_run_with_restarts_calculates_again_to_the_same():
     assert R.input_hash(ready) != R.input_hash(R.prepare(m, off(ask(100, {"Main": 3}), (25, "warm", 7))).value["run"])
 
 
-def test_the_clock_of_kept_values_leaves_room_for_the_longest_study():
-    unit = keep(program("Late", "T1(IN := TRUE, PT := T#50ms); Q := T1.Q;", Out_Q="BOOL", T1="TON"), "T1")
-    m = cpu({"Main": (10, 1, ["Late"])}, [unit], {"Q": "BOOL"}, {"Late/Q": "Q"})
-    memory = go(m, off(ask(30)))[0]["memory"]
-    assert memory["clock_ms"] == 30 and validate_study_row(off(ask(10), memory={**memory, "clock_ms": 10**9})) == []
-    assert [d.code for d in validate_study_row(off(ask(10), memory={**memory, "clock_ms": 10**9 + 1}))] == ["SCHEMA_INVALID"]
-    # A timer that was started at the last possible moment is kept through a restart as well.
-    fresh = {**memory, "clock_ms": 10**9, "programs": []}
-    assert go(m, off(ask(100), (25, "warm"), memory=fresh))[1]["Q"] == [[0, False], [55, True]]
+def test_studies_can_follow_each_other_without_an_end():
+    unit = keep(program("Late", "T1(IN := TRUE, PT := T#50ms); Q := T1.Q; Et := T1.ET;", Out_Q="BOOL", Out_Et="TIME", T1="TON"), "T1")
+    m = cpu({"Main": (10, 1, ["Late"])}, [unit], {"Q": "BOOL", "Et": "TIME"}, {"Late/Q": "Q", "Late/Et": "Et"})
+    first, *_ = go(m, off(ask(30)))
+    assert values(first)["Late.T1"]["block"]["start"] == -30
+    # 30 ms are over. The next study reaches 50 ms at 20 ms.
+    second, signals, *_ = go(m, off(ask(40), memory=first["memory"]))
+    assert signals["Et"][:3] == [[0, 30], [10, 40], [20, 50]] and signals["Q"][-1] == [20, True] and values(second)["Late.T1"]["block"]["start"] == -70
+
+    def started(memory, start):
+        memory = copy.deepcopy(memory)
+        memory["programs"][0]["values"][0]["state"]["block"]["start"] = start
+        return memory
+    # As long ago as a TIME can say: the document stays as it is from study to study, and the timer is over, also with the longest PT.
+    oldest = started(first["memory"], -(2**31 - 1))
+    third, signals, found, _ = go(m, off(ask(40), (15, "warm"), memory=oldest))
+    assert values(third)["Late.T1"]["block"]["start"] == -(2**31 - 1) and found == [] and signals["Q"][0] == [0, True] and validate_study_row(off(ask(5), memory=third["memory"])) == []
+    # A timer cannot have been started after the end of the run that kept it.
+    _, signals, found, _ = go(m, off(ask(40), memory=started(first["memory"], 1)))
+    assert codes(found) == ["KEPT_TYPE"] and signals["Et"][0] == [0, 0]

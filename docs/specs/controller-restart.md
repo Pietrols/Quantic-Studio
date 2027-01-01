@@ -59,7 +59,7 @@ When a contactor was closed before the controller was switched off and closes ag
 
 ```json
 {
-  "memory_version": "1.0.0", "source": "Pump, until 3000 ms", "clock_ms": 2600,
+  "memory_version": "1.0.0", "source": "Pump, until 3000 ms",
   "tags": [{"id": "t-total", "name": "TotalWater", "type": "REAL", "value": 0.34}],
   "programs": [{"instance_id": "run-pump", "values": [
     {"path": "Total", "type": "REAL", "value": 0.34},
@@ -72,7 +72,9 @@ When a contactor was closed before the controller was switched off and closes ag
   now, or its row is missing, nothing inside it is taken, also not under equal names.
 - A value with a structure inside has a `shape`: the types of its fields, also of structures in structures and in arrays. A structure can keep its name while a field
   becomes a `TIME` instead of an `INT`, and both are stored as a number. So every field is compared by name and type.
-- `clock_ms` is the clock of the timers: the time the controller has run, at most 1,000,000,000 ms.
+- A timer has in its `state` when it was started, in milliseconds before the end of the run: `"start": -20` was 20 ms ago. So a document does not depend on the
+  time of any study, and studies can follow each other without an end. A start longer ago than the longest `TIME` counts as that long ago, which changes
+  nothing, because the elapsed time of a timer ends at its `PT`. A start after the end is refused for that timer with `KEPT_TYPE`.
 - Whole numbers beyond 9007199254740991 are decimal strings, as everywhere in a project.
 - Exactly this form and version `1.0.0` is read. Another version is refused with `MEMORY_VERSION`, any other form with `SCHEMA_INVALID`.
   At most 4,000,000 characters.

@@ -375,10 +375,9 @@ def _stop_row(halt, names, number, time_ms):
 def _memory(cpu, run, about, labels):
     """The kept values at the end as a document that another study can begin with (docs/specs/controller-restart.md)."""
     rows, tags = cpu.memory()
-    clock = (cpu.now if cpu.asleep_since is None else cpu.asleep_since) + cpu.clock
-    return R.portable({"memory_version": M.VERSION, "source": f"{about['study_name'][:150]}, until {ms(cpu.now)} ms", "clock_ms": clock // NS,
+    return R.portable({"memory_version": M.VERSION, "source": f"{about['study_name'][:150]}, until {ms(cpu.now)} ms",
                        "tags": [{"id": t["id"], "name": labels[t["id"]], **M.write(tags[t["id"]], t["type"], run["documents"][t["document"]]["types"])} for t in run["tags"] if t["id"] in tags],
-                       "programs": [{"instance_id": p["id"], "values": rows[p["id"]]} for p in run["programs"] if rows[p["id"]]]})
+                       "programs": [{"instance_id": p["id"], "values": M.rebase(rows[p["id"]], cpu.time())} for p in run["programs"] if rows[p["id"]]]})
 
 
 def simulate_resource(prepared, progress=None):

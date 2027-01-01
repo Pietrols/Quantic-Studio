@@ -87,7 +87,7 @@ class Cpu:
         # Restarts. The controller is on when `wake` is None; math.inf means that it stopped and waits for its next restart.
         self.restarts, self.wake, self.mode, self.saved = list(run.get("restarts", ())), None, None, None
         self.remembers = "restarts" in run or "memory" in run
-        self.clock = run["memory"]["clock_ms"] * NS if run.get("memory") else 0  # what the clock of the timers is ahead of the time of the study
+        self.clock = 0  # the clock of the timers minus the time of the study: it stands while the controller does not run
         self.written = {tag for p in run["programs"] for _, tag in p["writes"]}
         self.rows = {tag["id"]: tag for tag in run["tags"]}
         self.asleep_since = None
@@ -95,7 +95,7 @@ class Cpu:
         if run.get("memory"):  # it starts as after a warm restart: what another run kept, where it still fits
             rows, tags = {p["instance_id"]: p["values"] for p in run["memory"]["programs"]}, {t["id"]: t for t in run["memory"]["tags"]}
             for program, machine, _ in machines:
-                self.remarks += [(program["id"], *remark) for remark in recall(machine, rows.pop(program["id"], []))]
+                self.remarks += [(program["id"], *remark) for remark in recall(machine, rows.pop(program["id"], []), 0)]
             self.remarks += [(None, "gone", name) for name in rows]
             for tag in [t for t in self.rows if t in self.written and self.rows[t].get("retain")]:  # in the order of the run, never of a set
                 row, kind = tags.pop(tag, None), self.rows[tag]["type"]
@@ -224,12 +224,16 @@ class Cpu:
             rows |= job.before
         return rows, {tag: T.copy(self.tags[tag]) for tag in self.rows if tag in self.written and self.rows[tag].get("retain")}
 
+    def time(self):
+        """The clock of the timers in milliseconds."""
+        return ((self.now if self.asleep_since is None else self.asleep_since) + self.clock) // NS
+
     def remember(self, rows, tags):
         """Every program and written tag gets its start value, then what was kept."""
         for task in self.tasks:
             for program, machine, _ in task.programs:
                 machine.restart()
-                lost = recall(machine, rows[program["id"]]) if program["id"] in rows else []
+                lost = recall(machine, rows[program["id"]], self.time()) if program["id"] in rows else []
                 if lost:  # the same program takes its own values back, so this is a mistake of the engine and no result
                     raise RuntimeError(f"Kept values of {program['id']} did not come back: {lost[:3]}")
         for tag in self.rows:

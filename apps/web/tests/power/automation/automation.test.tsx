@@ -353,7 +353,7 @@ describe("all tasks of a CPU", () => {
     expect(outcome(e)).toBe("the whole time simulated, limits violated"); expect(outcome({ ...e, valid_result: false })).toBe("stopped before the end, limits violated"); expect(outcome({ ...e, limit_assessment: "not_evaluated" })).toBe("the whole time simulated");
   });
   it("keeps restarts and kept values with their CPU and shows them by name", () => {
-    const doc = cpu(), memory: Kept = { memory_version: "1.0.0", source: "S, until 5 ms", clock_ms: 5, tags: [{ id: "t", name: "Total", type: "REAL", value: 1.5 }], programs: [{ instance_id: "run-belt", values: [{ path: "Pump", type: "PumpBlock" }, { path: "Hours", type: "INT", value: 3 }, { path: "Delay", type: "TON", state: { block: { ET: 20, Q: false } } }] }] };
+    const doc = cpu(), memory: Kept = { memory_version: "1.0.0", source: "S, until 5 ms", tags: [{ id: "t", name: "Total", type: "REAL", value: 1.5 }], programs: [{ instance_id: "run-belt", values: [{ path: "Pump", type: "PumpBlock" }, { path: "Hours", type: "INT", value: 3 }, { path: "Delay", type: "TON", state: { block: { ET: 20, Q: false } } }] }] };
     const study: Study = { ...doc.studies[0]!, restarts: [{ time_ms: 5, mode: "warm", off_ms: 0 }], memory };
     expect(runAs(study, doc.model, "r|scale-cpu")).toEqual(study); for (const other of ["i|run-belt", "t|task-main"]) for (const key of ["restarts", "memory"]) expect(runAs(study, doc.model, other)).not.toHaveProperty(key);
     // Another CPU has other programs, so it does not take these values.

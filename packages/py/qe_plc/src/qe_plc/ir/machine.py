@@ -51,7 +51,8 @@ def _block_state(item):
     return state | {"given": dict(item.given)} if isinstance(item, LibraryBlock) else state
 
 
-def _load_block(item, state, place):
+def _load_block(item, state, place, latest=None):
+    """Puts a stored state into a block. `latest` is the last time at which a timer can have been started, when that is known."""
     fresh = _block_state(item)
     if not isinstance(state, dict) or set(state) != set(fresh):
         raise DamagedState(f"{place} is not the state of a function block")
@@ -61,6 +62,7 @@ def _load_block(item, state, place):
         for name, value in rows.items():
             found = state[part][name]
             low, high = RANGES["INT" if name in ("CV", "PV") else "TIME"]
+            high = latest if name == "start" and latest is not None else high
             if type(found) is not type(value) or type(found) is int and not low <= found <= high:
                 raise DamagedState(f"{place}.{name} has a wrong value")
     for name, value in state["block"].items():

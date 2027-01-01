@@ -159,7 +159,7 @@ def test_restarts_and_kept_values_through_the_api_and_the_command_line(tmp_path,
     # The kept values of this run are the start of another study in the same document.
     data["studies"].append({**{k: v for k, v in data["studies"][0].items() if k != "restarts"}, "id": "next", "events": [], "memory": first["memory"]})
     second, report = run("next")
-    assert {s["name"]: s["last"] for s in second["signals"]}["PumpStarts"] == 2 and second["memory"]["clock_ms"] == first["memory"]["clock_ms"] + 3000
+    assert {s["name"]: s["last"] for s in second["signals"]}["PumpStarts"] == 2 and second["memory"]["source"].endswith("until 3000 ms")
     # A damaged document of kept values is refused when it is saved.
     data["studies"][-1]["memory"] = {**first["memory"], "memory_version": "9.0.0"}
     refused = client.put(f"{BASE}/documents/automation", json={"etag": etag, "data": data})

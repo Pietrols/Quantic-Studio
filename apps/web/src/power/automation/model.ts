@@ -22,7 +22,7 @@ export type Limit = { task_id: string; deadline_ms?: number; budget_us?: number;
 /** The controller is switched off at a time and on again after `off_ms`. warm keeps the values marked retain, cold keeps nothing. */
 export type Restart = { time_ms: number; mode: "warm" | "cold"; off_ms: number };
 /** Values that a controller kept at the end of a run. Another study can begin with them. */
-export type Kept = { memory_version: string; source: string; clock_ms: number; tags: { id: string; name: string; type: string; value: unknown }[]; programs: { instance_id: string; values: { path: string; type: string; value?: unknown; state?: { block: Record<string, unknown> } }[] }[] };
+export type Kept = { memory_version: string; source: string; tags: { id: string; name: string; type: string; value: unknown }[]; programs: { instance_id: string; values: { path: string; type: string; value?: unknown; state?: { block: Record<string, unknown> } }[] }[] };
 /** `scan` runs one program alone and has an instance_id. `controller` runs all programs of a task together and has a task_id.
  * `resource` runs all tasks of a CPU by their priority and has a resource_id and the execution times of its tasks. With `limits`, also an
  * empty list, it watches deadlines, budgets, queues and the watchdog times of the tasks. */
