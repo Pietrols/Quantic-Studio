@@ -1,0 +1,369 @@
+{
+ "schema_version": "1.0.0",
+ "model_id": "regulated-buck",
+ "name": "Step-down converter with a voltage controller",
+ "root_system": "main",
+ "parameters": [],
+ "systems": [
+  {
+   "id": "main",
+   "elements": [
+    {
+     "id": "V",
+     "type": "voltage_source",
+     "parameters": {
+      "dc": 24
+     }
+    },
+    {
+     "id": "X",
+     "type": "subsystem",
+     "parameters": {
+      "L": 0.0001,
+      "C": 0.0002,
+      "f": 50000.0
+     },
+     "system": "buck"
+    },
+    {
+     "id": "set",
+     "type": "constant",
+     "parameters": {
+      "value": 9
+     }
+    },
+    {
+     "id": "sensor",
+     "type": "voltage_sensor",
+     "parameters": {}
+    },
+    {
+     "id": "controller",
+     "type": "pid",
+     "parameters": {
+      "gain": 0.01,
+      "integral_time": 0.0003,
+      "lower": 0,
+      "upper": 0.95
+     }
+    },
+    {
+     "id": "R",
+     "type": "resistor",
+     "parameters": {
+      "resistance": 3
+     }
+    },
+    {
+     "id": "g",
+     "type": "ground",
+     "parameters": {}
+    }
+   ],
+   "lines": [
+    {
+     "id": "line0",
+     "from": {
+      "element": "set",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "controller",
+       "port": "setpoint"
+      }
+     ]
+    },
+    {
+     "id": "line1",
+     "from": {
+      "element": "sensor",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "controller",
+       "port": "measurement"
+      }
+     ]
+    },
+    {
+     "id": "line2",
+     "from": {
+      "element": "controller",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "X",
+       "port": "duty"
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "n_0",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "V",
+       "port": "p"
+      },
+      {
+       "element": "X",
+       "port": "in"
+      }
+     ]
+    },
+    {
+     "id": "n_1",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "V",
+       "port": "n"
+      },
+      {
+       "element": "X",
+       "port": "com"
+      },
+      {
+       "element": "R",
+       "port": "n"
+      },
+      {
+       "element": "g",
+       "port": "t"
+      },
+      {
+       "element": "sensor",
+       "port": "n"
+      }
+     ]
+    },
+    {
+     "id": "n_2",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "X",
+       "port": "out"
+      },
+      {
+       "element": "R",
+       "port": "p"
+      },
+      {
+       "element": "sensor",
+       "port": "p"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "buck",
+   "parameters": [
+    {
+     "name": "L",
+     "value": 0.0001,
+     "unit": "henry"
+    },
+    {
+     "name": "C",
+     "value": 0.0001,
+     "unit": "farad"
+    },
+    {
+     "name": "f",
+     "value": 50000.0,
+     "unit": "hertz"
+    },
+    {
+     "name": "Ron",
+     "value": 0.001,
+     "unit": "ohm"
+    },
+    {
+     "name": "Vf",
+     "value": 0.0,
+     "unit": "volt"
+    }
+   ],
+   "elements": [
+    {
+     "id": "duty",
+     "type": "inport",
+     "parameters": {}
+    },
+    {
+     "id": "in",
+     "type": "connector",
+     "parameters": {}
+    },
+    {
+     "id": "out",
+     "type": "connector",
+     "parameters": {}
+    },
+    {
+     "id": "com",
+     "type": "connector",
+     "parameters": {}
+    },
+    {
+     "id": "pwm",
+     "type": "pwm",
+     "parameters": {
+      "frequency": "f"
+     }
+    },
+    {
+     "id": "S",
+     "type": "transistor_switch",
+     "parameters": {
+      "on_resistance": "Ron",
+      "diode_resistance": "Ron"
+     }
+    },
+    {
+     "id": "D",
+     "type": "ideal_diode",
+     "parameters": {
+      "forward_voltage": "Vf",
+      "on_resistance": "Ron"
+     }
+    },
+    {
+     "id": "L",
+     "type": "inductor",
+     "parameters": {
+      "inductance": "L"
+     }
+    },
+    {
+     "id": "C",
+     "type": "capacitor",
+     "parameters": {
+      "capacitance": "C"
+     }
+    }
+   ],
+   "lines": [
+    {
+     "id": "l1",
+     "from": {
+      "element": "duty",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "pwm",
+       "port": "duty"
+      }
+     ]
+    },
+    {
+     "id": "l2",
+     "from": {
+      "element": "pwm",
+      "port": "gate"
+     },
+     "to": [
+      {
+       "element": "S",
+       "port": "gate"
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "n1",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "in",
+       "port": "t"
+      },
+      {
+       "element": "S",
+       "port": "p"
+      }
+     ]
+    },
+    {
+     "id": "n2",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "out",
+       "port": "t"
+      },
+      {
+       "element": "C",
+       "port": "p"
+      },
+      {
+       "element": "L",
+       "port": "n"
+      }
+     ]
+    },
+    {
+     "id": "n3",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "com",
+       "port": "t"
+      },
+      {
+       "element": "C",
+       "port": "n"
+      },
+      {
+       "element": "D",
+       "port": "p"
+      }
+     ]
+    },
+    {
+     "id": "n4",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "S",
+       "port": "n"
+      },
+      {
+       "element": "D",
+       "port": "n"
+      },
+      {
+       "element": "L",
+       "port": "p"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "solver": {
+  "method": "trapezoidal",
+  "stop_s": 0.008
+ },
+ "record": [
+  {
+   "element": "R",
+   "port": "v",
+   "label": "R.v"
+  },
+  {
+   "element": "controller",
+   "port": "out",
+   "label": "controller.out"
+  }
+ ]
+}
