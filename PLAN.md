@@ -1534,6 +1534,35 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.71 A relay that opens another breaker
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.69, WP-3.70
+Owned paths: `contracts/studies/protection-command.schema.json`, `docs/contracts/proposals/cc-35-relay-opens-another-breaker.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/diagram/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_protected/**`, `docs/learning/protection-and-arc-flash.md`, `docs/learning/protection-worked-example.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. The worked example shows the gap: an earth fault at a main board has no backup, because the earth current comes from the earthing transformer at the board and no incomer sees it. A real plant has a relay in the neutral of the earthing transformer that trips the incomer.
+
+Contract Change CC-35, an addition only.
+
+1. A relay may open breakers other than the one where it measures, one or several.
+2. An earth element may measure the residual current of an earthing transformer. Such a relay has no breaker of its own and has to name what it opens.
+3. The order of tripping, the nearest devices, the heat and the messages use the breakers that really open.
+4. The drawing and the dialog let you place such a relay and choose what it opens.
+5. The worked example gets these relays, and its known gap closes.
+
+Acceptance:
+
+- The relay in the neutral measures three times the zero-sequence current of the earthing transformer, by hand from the impedances.
+- After its trip the chosen breaker is open, and the currents equal those of the network without that branch.
+- A relay that opens its own breaker by name gives the same answer as one that does not say it.
+- In the worked example every one of the 68 and 60 faults is cleared with any one first device failed.
+- Browser journey: place a relay at an earthing transformer, choose the incomer, see it clear the fault when the zone is gone.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
