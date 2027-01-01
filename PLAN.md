@@ -1933,6 +1933,60 @@ Acceptance:
 Learning note: `docs/learning/ladder-diagrams.md`, explaining where the picture comes from, series and parallel as AND and OR, the order of execution, seal-in, why one coil should be written once, and how a rung becomes statements.
 Change record: none
 
+### WP-5.10 Motor starter from an empty project, in both languages
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.09, WP-5.16
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `apps/web/src/workspaces/plc/**`, `apps/web/src/workspaces/SuitePanel.tsx`, `apps/web/src/App.tsx`, `apps/web/src/power/App.tsx`, `apps/web/tests/plc/**`, `apps/web/tests/suite/**`, `apps/web/e2e/plc/**`, `apps/web/e2e/start.spec.ts`, `apps/web/e2e/workspace.spec.ts`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/research/automation/capability-register.md`
+
+The first usable delivery of Phase 5 (milestone M5.1): a virtual motor starter written once in ladder and once in Structured Text, started, stopped, tripped, reset and restarted, and proven against a sequence that was written down before the run. The PLC page of the first workspace goes, because the new pages do everything that it did.
+
+1. Example project with two equal motor starters, one for each language: start, stop, latch, overload, reset, feedback watch and lamps.
+2. Commissioning trace: a table with one row for each moment at which something changed and one column for each signal. API, command line and the result page export it as CSV.
+3. Expected sequence: a table in the same form, with the columns that matter, written before the run. The command line compares a run with it, names the first difference of each signal and ends with an error when there is one.
+4. The old PLC page is removed. A project of the first workspace shows where its PLC program goes now: the import that exists since WP-5.04. Its command line, its contracts and its stored results stay.
+
+Acceptance:
+
+- The expected sequence of the example is worked by hand from the circuit and the scan rules, and both programs meet it: normal start and stop, start while tripped, trip while running, reset with and without a pressed start button, stop and start at the same moment, and a power failure of the controller with a warm and a cold restart.
+- Both programs give the same signals at every time, also for random button presses over thousands of scans.
+- The exported table is the same from the API, the command line and the page. A changed value, a missing signal, a wrong number of columns, a time that does not exist and a file that is no table are named, and never raise an exception.
+- A browser journey builds the starter in both languages from an empty project without JSON, runs the sequence, exports the trace, saves, opens the project again and finds program, study and result unchanged.
+- Everything that the old page could do is done by the new pages, item by item in the pull request. No link leads to a page that is gone.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/commissioning-a-motor-starter.md`, explaining the circuit, the sequence to test before anybody trusts a program, why it is written first, and what a simulation cannot prove about a real starter.
+Change record: none
+
+### WP-5.14 Analog channels with scaling and quality
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.49, WP-5.08, WP-5.16
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/contracts/automation-v1.md`, `docs/specs/controller-channels.md`, `docs/specs/automation-studies.md`, `docs/research/automation/capability-register.md`
+
+A study can give a raw number to an analog input, as the card of a controller sees it, and the program gets a value in engineering units with a statement about its quality. The parts of a channel are those of CC-25. Nothing has a default threshold: what the user does not enter is not checked, and the page says so.
+
+1. Input channel in a study of a task or of all tasks: raw value, straight line through the two points of the user, limits with a stated answer, first order filter, deadband, time without a new value, quality tag. One stated order of these steps and one exact formula for the filter, so a result does not depend on how often it is looked at.
+2. Events for a channel: a new raw value, a value in engineering units that is turned into a raw one, and "no new values arrive" for a broken connection.
+3. Output channel with scaling: the raw number that leaves the card.
+4. Result: raw value and quality with the reason beside the signals, and for each channel how long it was bad, since when, and when its last value arrived. Report and page show them. A study of one program alone sets its tags itself and says that the channels take no part.
+5. Forms for modules and channels, and an example with a level transmitter, a broken wire and a program that reacts to bad quality.
+
+Acceptance:
+
+- Hand cases: both end points, middle, a falling line, a value outside the two points without limits, limits exactly met and just passed, each of the four answers, a filter after one and two time constants, a deadband just below and at its size, stale to the millisecond, recovery after each kind of failure, no value yet, an integer channel without scaling.
+- The filter gives the same value for any scan period and any number of looks between two events, against the closed formula.
+- Two programs, several tasks, interrupted tasks, a restart, a checkpoint in the middle of a filter, and the debugger with a held tag see the same values as the study.
+- A tag with two sources, an event on a tag that a channel writes, a raw value that does not fit and a channel event without a channel are refused by name. Damaged documents never raise an exception.
+- Projects without these parts give the same results as before, value by value.
+- A browser journey makes a module with a channel, scales it, breaks the wire in a study and sees the quality tag stop the pump.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/analog-signals-and-quality.md`, explaining raw numbers, two point scaling, live zero, filters and what they cost, deadband, stale values, and what a program should do with a bad value.
+Change record: none
+
 ---
 
 ## 16. Phase 4: solar plants
