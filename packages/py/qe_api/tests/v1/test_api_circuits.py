@@ -415,3 +415,44 @@ def test_the_list_of_runs_refuses_a_linked_folder(client, tmp_path_factory, link
     circuits._read.cache_clear()
     r = client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs")
     assert r.status_code == 422 and codes(r) == ["PROJECT_PATH"]
+
+
+@pytest.mark.parametrize("fault", ["results is a file", "case is a file", "not allowed", "disk full"])
+def test_a_folder_that_cannot_be_made_is_told(client, monkeypatch, fault):
+    """Neither a run nor a check of a run begins. The answer names the circuit, and no job and no folder stay behind."""
+    etag = save(client, document(SERVO))
+    run_id, _ = run(client, etag)
+    base, results = f"{BASE}/circuits", client.root / "plant/results"
+    jobs_before = set(client.app.state.v1_jobs.jobs)
+    if fault == "results is a file":
+        results.rename(client.root / "elsewhere")
+        results.write_text("")
+    elif fault == "case is a file":
+        (results / f"circuit.{SERVO['model_id']}").rename(client.root / "elsewhere")
+        (results / f"circuit.{SERVO['model_id']}").write_text("")
+    else:
+        make = Path.mkdir
+
+        def refuse(path, *args, **kwargs):
+            if circuits.PENDING in path.name:
+                raise PermissionError(13, "Permission denied", str(path)) if fault == "not allowed" else OSError(28, "No space left on device", str(path))
+            return make(path, *args, **kwargs)
+        monkeypatch.setattr(Path, "mkdir", refuse)
+        r = client.post(f"{base}/{SERVO['model_id']}/runs/{run_id}/replay")
+        assert r.status_code == 409 and codes(r) == ["RESULT_FOLDER"]
+    r = client.post(f"{base}/runs", json={"circuit_id": SERVO["model_id"], "etag": etag})
+    assert r.status_code == 409 and codes(r) == ["RESULT_FOLDER"] and SERVO["model_id"] in r.text and str(client.root) not in r.text
+    assert set(client.app.state.v1_jobs.jobs) == jobs_before and not list(client.root.rglob(f"{circuits.PENDING}*"))
+
+
+def test_a_result_that_cannot_be_stored_names_the_reason_and_no_path(client, monkeypatch):
+    from qe_core.results import ResultStore
+
+    def full(self, *_):
+        raise OSError(28, "No space left on device", str(self.project))
+    etag = save(client, document(SERVO))
+    monkeypatch.setattr(ResultStore, "save", full)
+    started = client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": etag}).json()
+    envelope = follow(client, started["run_id"])[-1]["envelope"]
+    (note,) = envelope["diagnostics"]
+    assert envelope["lifecycle"] == "failed" and note["code"] == "RESULT_WRITE" and "No space left" in note["message"] and str(client.root) not in note["message"]

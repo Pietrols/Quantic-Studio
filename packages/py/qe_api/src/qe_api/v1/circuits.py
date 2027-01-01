@@ -245,7 +245,10 @@ def register(api, store, jobs, lock):
     def begin(job, identifier):
         # One start after the other: between its folder and its entry among the jobs a run looks like one that was left behind.
         with starting:
-            job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
+            try:
+                job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
+            except OSError as exc:
+                raise fail(409, "RESULT_FOLDER", f"No folder can be made for the results of {identifier}: {exc.strerror or type(exc).__name__}", identifier, "results", "circuit") from exc
             try:
                 jobs.start(job)
             except WorkerError as exc:
