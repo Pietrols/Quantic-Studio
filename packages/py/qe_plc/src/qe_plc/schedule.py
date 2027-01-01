@@ -229,7 +229,9 @@ class Cpu:
         for task in self.tasks:
             for program, machine, _ in task.programs:
                 machine.restart()
-                recall(machine, rows.get(program["id"], []))
+                lost = recall(machine, rows[program["id"]]) if program["id"] in rows else []
+                if lost:  # the same program takes its own values back, so this is a mistake of the engine and no result
+                    raise RuntimeError(f"Kept values of {program['id']} did not come back: {lost[:3]}")
         for tag in self.rows:
             if tag in self.written:
                 self.put(tag, T.copy(tags.get(tag, self.rows[tag]["value"])))

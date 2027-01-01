@@ -105,6 +105,23 @@ def test_blocks_arrays_and_structures():
     assert kept["Use.List"] == [0, 5, 0] and kept["Use.Point"] == {"X": 5.0, "Y": 0.0} and kept["Use.Two[1].N"] == 0 and kept["Use.Whole.Delay"]["block"]["ET"] == 35
 
 
+def test_whole_numbers_that_a_browser_cannot_hold_are_kept_exactly():
+    big = 2**53 + 1  # 9007199254740993, the first whole number that a binary64 number cannot hold
+    unit = keep(program("P", "N := N + 1; M := M - 1; W := ROL(W, 1); L[2] := L[2] + 1; S.X := S.X + 1; U := U + 1; Out := N;", Out_Out="LINT", N="LINT", M="LINT", U="ULINT", W="LWORD", L={"array": [{"low": 1, "high": 2}], "of": "LINT"}, S="Spot"), "N", "M", "U", "W", "L", "S")
+    for name, value in {"N": str(big), "M": str(-big), "U": str(2**64 - 9), "W": str(2**63), "L": [1, str(big)], "S": {"X": str(big)}}.items():
+        next(v for v in unit["variables"] if v["name"] == name)["initial"] = value
+    m = cpu({"Main": (10, 1, ["P"])}, [unit], {"Out": "LINT"}, {"P/Out": "Out"})
+    m["data_types"] = [{"id": "spot", "name": "Spot", "kind": "structure", "fields": [{"name": "X", "type": "LINT"}]}]
+    m["controllers"][0]["resources"][0]["tags"][0]["retain"] = True
+    result, *_ = go(m, off(ask(30), (15, "warm")))
+    # Runs at 0, 10, 15 and 25 ms: four times one.
+    four = {"Out": str(big + 4), "P.N": str(big + 4), "P.M": str(-big - 4), "P.U": str(2**64 - 5), "P.W": 8, "P.L": [1, str(big + 4)], "P.S": {"X": str(big + 4)}}
+    assert values(result) == four
+    # And through the document into another study: one more run.
+    result, _, found, _ = go(m, off(ask(10), memory=json.loads(json.dumps(result["memory"]))))
+    assert values(result)["P.N"] == str(big + 5) and values(result)["P.L"] == [1, str(big + 5)] and not [d for d in found if d.code.startswith("KEPT")]
+
+
 def test_two_copies_of_one_program_keep_their_own_values():
     unit = keep(program("Add", "S := S + Step; Out := S;", In_Step="INT", Out_Out="INT", S="INT"), "S")
     m = cpu({"Main": (10, 1, ["Add"])}, [unit], {"One": "INT", "Two": "INT", "A": "INT", "B": "INT"}, {"Add/Step": "One", "Add/Out": "A"})
@@ -309,9 +326,9 @@ def test_fields_of_a_kept_tag_are_compared_too():
         return m
     memory = go(plant("INT"), off(ask(30)))[0]["memory"]
     assert memory["tags"] == [{"id": "t-Place", "name": "Place", "type": "SPOT", "value": {"X": 5, "Y": 3}, "shape": {"type": "SPOT", "fields": {"X": "INT", "Y": "INT"}}}]
-    assert go(plant("INT"), off(ask(10), memory=memory))[1]["Place"][-1][1] == {"X": 5, "Y": 4}
-    _, signals, found, _ = go(plant("TIME"), off(ask(10), memory=memory))
-    assert signals["Place"][-1][1] == {"X": 5, "Y": 4} and [d.message.split(" has")[0] for d in found] == ["Place.X", "P_1.Out.X"]
+    assert values(go(plant("INT"), off(ask(10), memory=memory))[0])["Place"] == {"X": 5, "Y": 4}
+    result, _, found, _ = go(plant("TIME"), off(ask(10), memory=memory))
+    assert values(result)["Place"] == {"X": 5, "Y": 4} and [d.message.split(" has")[0] for d in found] == ["P_1.Out.X", "Place.X"]
 
 
 def test_another_function_block_takes_nothing_from_the_one_before_it():
@@ -395,3 +412,14 @@ def test_a_stored_run_with_restarts_calculates_again_to_the_same():
     assert R.differences(first[0], again[0]) == [] and first[1] == again[1]
     ready = R.prepare(m, study).value["run"]
     assert R.input_hash(ready) != R.input_hash(R.prepare(m, off(ask(100, {"Main": 3}), (25, "warm", 7))).value["run"])
+
+
+def test_the_clock_of_kept_values_leaves_room_for_the_longest_study():
+    unit = keep(program("Late", "T1(IN := TRUE, PT := T#50ms); Q := T1.Q;", Out_Q="BOOL", T1="TON"), "T1")
+    m = cpu({"Main": (10, 1, ["Late"])}, [unit], {"Q": "BOOL"}, {"Late/Q": "Q"})
+    memory = go(m, off(ask(30)))[0]["memory"]
+    assert memory["clock_ms"] == 30 and validate_study_row(off(ask(10), memory={**memory, "clock_ms": 10**9})) == []
+    assert [d.code for d in validate_study_row(off(ask(10), memory={**memory, "clock_ms": 10**9 + 1}))] == ["SCHEMA_INVALID"]
+    # A timer that was started at the last possible moment is kept through a restart as well.
+    fresh = {**memory, "clock_ms": 10**9, "programs": []}
+    assert go(m, off(ask(100), (25, "warm"), memory=fresh))[1]["Q"] == [[0, False], [55, True]]

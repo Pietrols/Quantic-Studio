@@ -33,7 +33,7 @@ def shape(kind, types):
 def write(value, kind, types) -> dict:
     """The fields `type`, `value` and, with a structure inside, `shape` of a row."""
     form = shape(kind, types)
-    return {"type": T.text(kind), "value": T.copy(value)} | ({"shape": form} if isinstance(form, dict) else {})
+    return {"type": T.text(kind), "value": T.portable(value)} | ({"shape": form} if isinstance(form, dict) else {})
 
 
 def read(row, kind, now, types):
