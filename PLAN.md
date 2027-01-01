@@ -1404,6 +1404,109 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.66 Directional and differential protection, damage curves
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.65
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-32-directional-differential.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 31 December 2026. Third of three steps of the protection work.
+
+Contract Change CC-32, additions only.
+
+1. Directional elements: the phase and the earth element of a relay may look one way only, into the element or away from it, with a characteristic angle given by the user. Phase elements compare each phase current with the voltage between the two other phases, earth elements the residual current with the residual or the negative-sequence voltage. A dead voltage uses the value from before the fault.
+2. Differential zones: a line, a transformer or a busbar with the relays at all its ends. Difference and bias current of every phase, two slopes, smallest setting and time. For a transformer the ratio and the vector group are corrected and the zero sequence is taken out. A trip opens every end. The zone works in the same run of events, so its backup is found in the same way.
+3. Damage: a short-time withstand (current and seconds, given by the user) of a line or transformer as an I2t line in the time-current chart, and for every fault the heat that the element took until the fault was cleared against what it can take.
+4. Drawing, dialogs, tables and reports show the same.
+
+Limits, stated in every result: current transformer errors, inrush and charging current compensation are left out; a zone with a tap changer away from its middle position shows a real difference current.
+
+Acceptance:
+
+- Two parallel feeders with directional relays at the far ends trip only the faulty one, for all fault types; the same relays without direction trip both.
+- Direction is right in random networks for faults in front of and behind the relay, including zero distance.
+- The difference current of a healthy zone is zero for every fault outside it, for lines, busbars and transformers of every vector group in the network contract; for a fault inside it equals the fault current by hand calculation.
+- The bias characteristic equals a hand calculation on both slopes and at the corner.
+- The heat of a fault that is cleared in steps equals the sum of I2t worked by hand.
+- Browser journey: directional relays on parallel feeders; a differential zone on a transformer with one fault inside and one outside.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
+### WP-3.67 A timeout test that does not depend on the speed of the machine
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: none
+Owned paths: `tests/integration/test_phase2_routing.py`, `docs/learning/worker-timeouts.md`
+
+Approved by Peter on 1 January 2027. `test_worker_timeout_kills_and_releases_slot` gives Python 0.05 s to start and answer. On a busy machine that is not enough, and a good commit turns red.
+
+1. Only the part that must run into the limit keeps the short limit. The part that must succeed gets a generous one.
+
+Acceptance:
+
+- `uv run pytest tests/integration/test_phase2_routing.py` passes 20 times in a row while every processor core is busy.
+- The test still fails when the runner does not release its slot after a timeout.
+
+Learning note: `docs/learning/worker-timeouts.md`
+
+Change record:
+
+### WP-3.68 Fuses and breakers from data sheet points
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.66
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-33-curves-from-points.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. Half of a plant is protected by fuses and moulded case breakers. Their curves are drawings in a data sheet, not formulas.
+
+Contract Change CC-33, additions only.
+
+1. A phase or earth element may have a curve of points (current in A, time in s) typed from a data sheet, with straight lines between them on logarithmic scales. No device data comes with the program.
+2. A device may have a second line of points for the end of clearing: melting and total clearing of a fuse, or the two edges of the band of a breaker. Then the device acts at the first line, the current stops at the second, and grading compares the slow edge of the near device with the fast edge of the far one.
+3. What must not trip: load points and lines that the protection has to let pass, such as the start of a motor (current and seconds) or the inrush of a transformer. The study checks every device against the ones given for its element and shows them in the chart.
+4. Dialog, chart, tables and reports show the same.
+
+Limits, stated in every result: let-through energy of current-limiting fuses below the shortest time in the data is not known; ambient temperature and preloading are left out.
+
+Acceptance:
+
+- Interpolation equals a hand calculation; at a point it gives the point; below the smallest current the device does not act.
+- A fuse behind a relay and a relay behind a fuse give the hand-worked margins, with the band on the right side.
+- A points curve sampled from a formula curve gives the same times and the same order of tripping as the formula.
+- A device that would trip during the start of a motor is named, one that lets it pass is not.
+- Browser journey: type a fuse, see the band in the chart, see that it saves the cable.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
+### WP-3.69 A complete protection scheme, worked step by step
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.68
+Owned paths: `examples/power_protected/**`, `packages/py/qe_power/tests/native/protection/test_worked_example.py`, `docs/learning/protection-worked-example.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. An example project that opens in the program, and the reasons behind every setting in it.
+
+1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and an earth relay at T3, thermal limits, and currents that must pass.
+2. A learning note that derives each setting by hand, shows a first design that fails and why, and names what the scheme still cannot do.
+
+Acceptance:
+
+- 17 places with four fault types are cleared by the right devices, with the needed margin, at the highest and lowest fault level, and with T1 out of service.
+- Every number in the note that the program can calculate is checked by the test.
+- The failures that the note describes happen in the program as well.
+
+Learning note: `docs/learning/protection-worked-example.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
@@ -2348,4 +2451,110 @@ Acceptance:
 - No blue hue, no information by colour alone, every field with its unit, every control with a name.
 
 Learning note: `docs/learning/circuit/block-diagram-editor.md`
+Change record: none
+
+### WP-6.08 Scope and signal viewer
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.03, WP-6.04, WP-6.07
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/scope.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`
+
+Run a circuit in the workbench and read its signals.
+
+1. Run, progress in simulated time, cancel, list of stored runs with current or stale, problems in the output window.
+2. Several axes one above the other with one time axis: each signal on the axis the user gives it, with its unit. Zoom and shift in time with mouse, wheel and keys. The values come from the reduced view of the service, again for every zoom.
+3. Two cursors with the value of every signal, the difference and the time between them.
+4. Readings of every signal from the raw values: least, greatest, mean, effective value, final value, overshoot, time of the peak, rise time, settling time to a band of 2 or 5 percent, over the whole run or the part on the screen.
+5. A second run beside the first, with its readings and with what differs in the two models.
+6. Export: raw values as CSV, the picture as SVG and PNG. A stale run is marked in both and asked about.
+
+Acceptance:
+
+- Readings equal an independent calculation from the raw rows, and the closed formulas of a second-order system for the servo loop.
+- A spike of a single row is visible at every zoom.
+- No reading is taken from the reduced view: the readings do not change with the zoom unless the user asks for the part on the screen.
+- A run that was cancelled, or belongs to older inputs, is never shown without saying so.
+- Cursors, zoom and choice of signals with the keyboard alone in an end-to-end test.
+
+Learning note: `docs/learning/circuit/scope-and-readings.md`
+Change record: none
+
+### WP-6.09 Servo loop from the empty sheet to the record
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.05, WP-6.07, WP-6.08
+Owned paths: `packages/py/qe_report/src/qe_report/circuit.py`, `packages/py/qe_report/tests/test_circuit_report.py`, `packages/py/qe_cli/**`, `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `tests/integration/circuit/**`, `examples/control_servo/**`, `apps/web/src/power/circuits/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/servo.spec.ts`, `apps/web/playwright.config.ts`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `uv.lock`
+
+The first complete piece of Phase 6: one control loop in browser, terminal and API with the same numbers, and one page that a colleague can check with paper and pencil.
+
+1. `qe circuit check` and `qe circuit run` on a project folder, with the functions that the API uses.
+2. Report of a run, one A4 page as PDF and the same as Markdown: what was calculated, parameters, blocks with their equations, the curves, the readings with the numbers put into their formulas, the signals of one instant with their working, settings of the solver, versions and fingerprint. What does not fit the page is counted and named, never dropped in silence.
+3. The report in the workbench, with the values that the user gave as the end of a step. An older or broken run says so on the page.
+4. Example project `examples/control_servo/` that opens in the workbench.
+
+Acceptance:
+
+- Browser, terminal and API give the same input hash, the same rows and the same readings.
+- Every number of the report equals the result it was made from.
+- End-to-end test: empty sheet, drawing, run, readings against the closed formulas, save, reload, replay without a difference, and the terminal on the saved folder.
+- Private check: Ogata, Example 5-2 (pass or fail only).
+
+Learning note: `docs/learning/circuit/servo-from-sheet-to-record.md`
+Change record: none
+
+### WP-6.25 Schematic editor
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.07, WP-6.93, WP-6.94, WP-6.95
+Owned paths: `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/schematic.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `packages/py/qe_report/src/qe_report/circuit.py`, `packages/py/qe_report/tests/test_circuit_report.py`, `tests/integration/circuit/**`, `examples/circuit_amplifier/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/sources/entries/**`, `uv.lock`
+
+Circuit parts on the sheet of WP-6.07: terminals, wires that join, values as they are printed on parts, and the checks a drawing needs before it is simulated or built.
+
+1. Symbols for resistor, capacitor, inductor, sources, meters, diodes, transistors, amplifiers, switches, machines and logic, in two styles: IEC and ANSI. Every other element of the catalogue gets a box with named terminals. The style is a setting of the screen and changes no model.
+2. Wires: join terminals with terminals or with a wire, junction dots, a net keeps its name when it is joined or parted. A net can be shown as labels at its terminals instead of wires.
+3. A group of equal nets between two parts in one step, named D0 to D7: the bus of this version. It is shown as labels.
+4. Values: `4k7`, `100n`, `2u2`, `0R1`, `3V3` as well as numbers with units. Shown with their prefix and unit at the symbol.
+5. Reference names R1, C1, Q1 when a part is placed, and a command that numbers a sheet anew from left to right and from top to bottom.
+6. Sheets: a part of the circuit on a sheet of its own with terminals to the outside, entered and left with a click or a key.
+7. Electrical rule check by the engine: terminals and nets without a partner, parts with both ends on one net, no ground, outputs against each other, besides what the compiler finds.
+8. Bill of materials: equal parts together with their names and number, as CSV, in browser and terminal.
+
+Acceptance:
+
+- An amplifier stage drawn from an empty sheet gives the same input hash as the example model and the operating point of the engine.
+- Joining, parting and deleting keeps every net consistent: after any sequence of edits the model passes the contract check (random test).
+- Every value code of the table reads as its number, and back.
+- Each rule has a drawing that breaks it and one that does not.
+- The same stage drawn with the keyboard alone in an end-to-end test.
+
+Learning note: `docs/learning/circuit/schematic-editor.md`
+Change record: none
+
+### WP-6.26 Virtual instruments
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.08, WP-6.24, WP-6.25
+Owned paths: `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `tests/integration/circuit/**`, `examples/circuit_filter/**`, `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/instruments.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/sources/entries/**`
+
+Instruments that are parts of the drawing: placed, joined and read like those on a bench, with the load that a real one puts on the circuit.
+
+1. Voltmeter and ammeter with inner resistance and capacitance, oscilloscope with up to four channels, signal generator with output resistance, power meter, Bode plotter.
+2. Loading is part of the calculation and can be switched off for each instrument, so that both answers can be compared. Usual values carry their source.
+3. Two ways to measure: at rest, and over a run. Over a run: mean, effective value, frequency and peak to peak over the last whole periods, so that the beginning does not count; the power meter also gives active power, apparent power and power factor.
+4. Bode plotter: size and phase of the answer over frequency, with the corner frequencies.
+5. Readings stand beside the instrument on the sheet, and on a page with all instruments. They are marked as old as soon as the circuit changes.
+
+Acceptance:
+
+- A voltmeter of 10 megohm on a divider of two resistors of 10 megohm reads a third and not a half of the voltage; without loading it reads the half.
+- Power, power factor and frequency of a resistor with a coil at 50 Hz equal the closed formulas, whatever the beginning of the run was.
+- The corner frequency of a low pass equals 1 / (2 pi R C), and with the load of the plotter the value of the loaded circuit.
+- An instrument without a circuit, or a study that does not suit the circuit, is refused with the name of the element.
+- Browser and terminal give the same readings; end-to-end test with keys alone.
+
+Learning note: `docs/learning/circuit/virtual-instruments.md`
 Change record: none
