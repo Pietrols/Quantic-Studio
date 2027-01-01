@@ -406,7 +406,7 @@ class Debug:
             elif op == 0x90:
                 place = ("register", b.leb(), 1)
             elif 0x70 <= op <= 0x8F:
-                stack.append(machine.wide(op - 0x70, size) + b.leb(True))
+                stack.append(machine.wide(op - 0x70, 2) + b.leb(True))          # a pointer, whatever lies there
             elif op == 0x91:
                 stack.append(self.frame_base(machine) + b.leb(True))
             elif op == 0x9C:

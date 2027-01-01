@@ -191,3 +191,17 @@ def test_the_example_with_firmware(tmp_path):
     mean = np.trapezoid(v[last], t[last]) / np.ptp(t[last])
     assert mean == pytest.approx(2.5, abs=0.03) and np.ptp(v[last]) < 0.06 and v[(t > 0.012) & (t < 0.015)].min() < 2.2
     assert r["values"]["logic"]["displays"]["terminal"][-1][1].endswith("==")
+
+
+@pytest.mark.parametrize("size", [1, 2, 4])
+def test_an_address_made_from_a_register_has_both_bytes_whatever_lies_there(size):
+    """A byte at Y + 1 with Y = 0x08f0 lies at 0x08f1. The width of the variable has nothing to do with the width of the pointer."""
+    from qe_circuit.digital.avr import debugger, dwarf
+    machine = object.__new__(debugger.Machine)
+    machine.registers, machine.sp = [0] * 32, 0x08FF
+    machine.registers[28], machine.registers[29], machine.registers[24], machine.registers[25] = 0xF0, 0x08, 0x10, 0x77
+    look = lambda *text: dwarf.Debug._expression(None, bytes(text), None, machine, size)  # noqa: E731
+    assert look(0x70 + 28, 1) == [("memory", 0x08F1, size)] and look(0x70 + 28, 0x7F) == [("memory", 0x08EF, size)]
+    assert look(0x70 + 28, 1, 0x93, 1, 0x70 + 28, 2, 0x93, 1) == [("memory", 0x08F1, 1), ("memory", 0x08F2, 1)]
+    ((kind, value, n),) = look(0x70 + 24, 1, 0x9F)          # a value, not a place: the bytes of the variable count
+    assert (kind, value & 0xFF, n) == ("value", 0x11, size)

@@ -415,3 +415,103 @@ def test_a_jump_over_many_cycles_ends_where_single_cycles_end(seed):
                     t.flags = 0
             ends.append(seen)
         assert ends[0] == ends[1], (number, control, start, first, later, moments)
+
+
+@pytest.mark.parametrize("divider", [1, 3, 5, 7])
+def test_conversions_take_the_cycles_of_the_table(divider):
+    """Clocks of the ADC from start to sample and to the end: first 13.5 and 25, normal 1.5 and 13, started by a source 2 and 13.5 (and 3 cycles to notice it), free running one after the other."""
+    clock = 2 ** divider
+
+    def ends(chip, until):
+        out = []
+        while chip.cycles < until:
+            chip.m[0x7A] &= ~16
+            chip.advance(chip.cycles + 1)
+            if chip.m[0x7A] & 16:
+                out.append(chip.cycles - 1)
+        return out
+    chip, bench = bare([*sts(0x7B, 0), *sts(0x7A, 0xE0 | divider), 0xCFFF])              # free running
+    found = ends(chip, 25 * clock + 5 * 13 * clock + 20)
+    assert {b - a for a, b in itertools.pairwise(found)} == {13 * clock} and found[0] - bench.samples[0] == 23 * clock // 2
+    assert {e - s for s, e in zip(bench.samples[1:], found[1:], strict=False)} == {23 * clock // 2}
+    chip, bench = bare([*sts(0x69, 3), *sts(0x7B, 2), *sts(0x7A, 0xA0 | divider), 0xCFFF])
+    chip.adc_first = False
+    chip.advance(37)                              # any place within a clock: the divider begins anew with the source
+    chip.input(2, 2, 1)
+    (end,) = ends(chip, 37 + 15 * clock + 10)
+    assert bench.samples == [37 + 3 + 2 * clock] and end == 37 + 3 + 27 * clock // 2
+
+
+def test_the_divider_of_the_adc_begins_when_it_is_switched_on():
+    for wait in range(8):
+        chip, bench = bare([*[0] * wait, *sts(0x7A, 0x83), 0, 0, *sts(0x7A, 0xC3), 0xCFFF])
+        chip.advance(400)
+        on = wait + 3                             # the last cycle of ldi and sts is the third
+        start = on - 1 + 5
+        first = on - 1 + math.ceil((start - (on - 1) + 1) / 8) * 8
+        assert bench.samples == [first + 27 * 8 // 2]
+
+
+def test_sleep_for_less_noise_starts_a_conversion():
+    for mode, samples in ((3, 1), (1, 0)):
+        chip, bench = bare([*sts(0x7A, 0x83), *sts(0x53, mode), 0x9588, 0xCFFF])
+        chip.advance(400)
+        assert len(bench.samples) == samples
+
+
+def test_after_a_watchdog_reset_the_watchdog_stays_on_until_the_reason_is_cleared():
+    """WDE is set as long as WDRF is. A program that does not know that is reset again and again, every 16 ms."""
+    off = [*sts(0x60, 0x18), *sts(0x60, 0x00)]
+    for first, lives in (([], 4), ([*sts(0x54, 0)], 1)):
+        chip, _ = bare([*first, *off, 0xCFFF])
+        chip.restart(8)
+        resets, restart = [], chip.restart
+        chip.restart = lambda flag, r=resets, go=restart, c=chip: (r.append(c.cycles), go(flag))
+        chip.advance(round(3.5 * 16e-3 * 16e6))
+        assert len(resets) == lives - 1
+
+
+def test_serial_flags_by_the_data_sheet():
+    """TXC stays until a one is written, not until the next byte; the ninth bit is there before the byte is read; a byte under way is finished when the transmitter is switched off."""
+    chip, _ = bare([0xCFFF])
+    chip.write(0xC1, 0x18)
+    chip.m[0xC4] = 0
+    chip.write(0xC6, 0x55)
+    chip.advance(chip.cycles + 200)
+    assert chip.m[0xC0] & 64
+    chip.write(0xC6, 0x55)
+    assert chip.m[0xC0] & 64 and not chip.m[0xC0] & 32
+    chip.write(0xC0, 64)
+    assert not chip.m[0xC0] & 64
+    chip.advance(chip.cycles + 20)
+    chip.write(0xC1, 0x10)
+    assert chip.drive(2, 1) in "01"
+    chip.advance(chip.cycles + 200)
+    assert chip.drive(2, 1) == "Z" and chip.m[0xC0] & 64
+    chip.rx = ((0x1AB, 0), (0x0CD, 0))
+    assert chip.read(0xC1) & 2 and chip.read(0xC6) == 0xAB and not chip.read(0xC1) & 2 and chip.read(0xC6) == 0xCD
+
+
+@pytest.mark.parametrize("sense, edge", [(1, "01"), (1, "10"), (2, "10"), (3, "01")])
+@pytest.mark.parametrize("pin, flag", [("pd2", 1), ("pd3", 2)])
+def test_an_edge_is_remembered_while_its_interrupt_is_off(sense, edge, pin, flag):
+    """The flag rises with the edge, whether or not anybody listens. Later the program reads it, or allows the interrupt and is called at once."""
+    setup = sts(0x69, sense * (1 if flag == 1 else 4))
+    words = [*setup, *[0] * 40, 0xB30C, 0x9300, 0x0200, 0xCFFF]                    # in r16, EIFR and sts 0x0200, r16
+    for quiet in (False, True):
+        given = [("a", "logic_pattern", {"times": [0, 20 * CLOCK * 1e-12], "levels": edge[0] * 2 if quiet else edge})]
+        sim, _ = net([("u", "atmega328p", {"program": hex_lines(words)}), *given], f"a.out u.{pin}")
+        sim.run(MS // 50)
+        sim.finish(MS // 50)
+        chip = next(p for p in sim.parts if p.path == "u").chip
+        assert chip.m[0x0200] == (0 if quiet else flag)
+
+
+def test_pin_changes_are_remembered_by_the_mask_of_the_pin():
+    """PCMSK chooses the pin, PCICR only whether the program is interrupted."""
+    for mask, seen in ((1, 1), (2, 0)):
+        words = [*sts(0x6B, mask), *[0] * 40, 0xB30B, 0x9300, 0x0200, 0xCFFF]         # in r16, PCIFR
+        sim, _ = net([("u", "atmega328p", {"program": hex_lines(words)}), ("a", "logic_pattern", {"times": [0, 20 * CLOCK * 1e-12], "levels": "01"})], "a.out u.pb0")
+        sim.run(MS // 50)
+        sim.finish(MS // 50)
+        assert next(p for p in sim.parts if p.path == "u").chip.m[0x0200] == seen

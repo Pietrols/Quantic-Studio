@@ -86,11 +86,14 @@ class Chip(Core):
         self.serial_level, self.spi_lines, self.twi = 1, None, None
         self.twi_lines = (1, 1)
         self.adc_first, self.adc_value, self.adc_locked = True, 0, False
+        self.adc_origin = now                    # beginning of the divided clock
         self.sleeping = None
         self.busy = None                         # the processor is in the middle of something until this cycle; `cycles` may be earlier
         self.begun = None                        # first cycle of an instruction that has still to touch a peripheral in its last one
         self.shown = now                         # end of the cycle in which the last thing was done
         self.passed = -1                         # the cycle at which a debugger has let the program go on
+        if self.reset_flags & 8:
+            self.m[WDTCSR] = 8                   # the watchdog stays on until the program clears WDRF
         self.watch(now)
         self.replan()
 
@@ -144,6 +147,7 @@ class Chip(Core):
         w[ACSR] = lambda a, v: self.refuse(a, v, 0x0C, "ANALOG_COMPARATOR", "The analog comparator is not modelled")
         w[SPCR], w[SPSR], w[SPDR], r[SPSR], r[SPDR] = self.spi_control, self.spi_double, self.spi_send, self.spi_status, self.spi_data
         w[UCSRA], w[UCSRB], w[UCSRC], w[UDR], r[UDR], r[UCSRA] = self.serial_a, self.serial_b, self.serial_c, self.serial_send, self.serial_data, self.serial_status
+        r[UCSRB] = self.serial_control
         w[ADCSRA], w[ADMUX], w[ADCSRB], r[ADCL], r[ADCH] = self.adc_control, self.plain, self.adc_source, self.adc_low, self.adc_high
         w[ADCL] = w[ADCH] = lambda a, v: None
         w[TWCR], w[TWSR], w[TWDR], w[TWAR] = self.twi_control, lambda a, v: self.m.__setitem__(a, self.m[a] & 0xF8 | v & 3), self.plain, self.plain
@@ -212,7 +216,7 @@ class Chip(Core):
         out, direction = self.m[pin + 2] >> bit & 1, self.m[pin + 1] >> bit & 1
         if port == D and bit < 2:
             control = self.m[UCSRB]
-            if bit == 1 and control & 8:
+            if bit == 1 and (control & 8 or self.shifting is not None):          # switched off, it still finishes what it has
                 return str(self.serial_level)
             if bit == 0 and control & 16:
                 direction = 0
@@ -306,9 +310,10 @@ class Chip(Core):
     def listens(self, port, bit):
         """Whether a change at this pin can do something without an instruction that reads it."""
         m = self.m
-        if port == D and bit in (2, 3) and (m[EIMSK] >> bit - 2 & 1 or bit == 2 and self.source() == 2):
+        # The flags of edges rise whether or not their interrupts are allowed: the program may read them, or allow the interrupt later.
+        if port == D and bit in (2, 3) and (m[EICRA] >> 2 * (bit - 2) & 3 or m[EIMSK] >> bit - 2 & 1):
             return True
-        if m[PCICR] >> port & 1 and m[PCMSK[port]] >> bit & 1:
+        if m[PCMSK[port]] >> bit & 1:
             return True
         if port == D and bit == 0 and m[UCSRB] & 16:
             return True
@@ -329,7 +334,7 @@ class Chip(Core):
                 self.changes |= 1 << bit - 2
                 if fresh and bit == 2 and self.source() == 2:
                     self.trigger()
-        if m[PCICR] >> port & 1 and m[PCMSK[port]] >> bit & 1:
+        if m[PCMSK[port]] >> bit & 1:
             self.lines |= 1 << port
         if port == D and bit in (4, 5):
             t = self.timers[bit - 4]
@@ -575,6 +580,8 @@ class Chip(Core):
             if self.m[SMCR] & 1:
                 self.asleep, self.dirty = True, True
                 mode = self.m[SMCR] >> 1 & 7
+                if mode == 1 and self.m[ADCSRA] & 0xC0 == 0x80:
+                    self.adc_begin()                     # less noise: the conversion starts by itself
                 if mode:
                     # Everything on the system clock stands still. The timers go on from where they stopped.
                     for t in self.timers:
@@ -606,7 +613,7 @@ class Chip(Core):
     # ---- a picture of everything, to go back to ----------------------------------------------------------------------------------------------------------------------------------
 
     KEPT = ("pc", "s", "sp", "cycles", "hold", "asleep", "broken", "dirty", "next", "high", "changes", "lines", "spi_seen", "tx", "shifting", "rx", "frame", "serial_level", "spi_lines", "twi", "twi_lines",
-            "adc_first", "adc_value", "adc_locked", "sleeping", "reset_flags", "dog", "passed", "busy", "begun", "shown")
+            "adc_first", "adc_origin", "adc_value", "adc_locked", "sleeping", "reset_flags", "dog", "passed", "busy", "begun", "shown")
 
     def save(self):
         return (self.m[:], {k: getattr(self, k) for k in self.KEPT}, [{k: list(v) if isinstance(v, list) else v for k, v in vars(t).items()} for t in self.timers], self.first.origin, self.third.origin,
@@ -678,6 +685,8 @@ class Chip(Core):
             new = new & ~0x2F | v & 0x2F
         elif v & 8:
             new |= 8
+        if self.m[MCUSR] & 8:
+            new |= 8                             # WDE cannot be cleared before WDRF
         self.m[a] = new & ~0x10
         if (new ^ old) & 0x6F:
             self.watch(now)
@@ -713,8 +722,12 @@ class Chip(Core):
         self.m[a] = self.m[a] & ~(v & 64) & ~3 | v & 3
         self.replan()
 
+    def serial_control(self, a):
+        """With the ninth bit of the byte that is to be read next."""
+        return self.m[a] & ~2 | (self.rx[0][0] >> 7 & 2 if self.rx else 0)
+
     def serial_b(self, a, v):
-        self.m[a] = v & 0xFD | (self.m[a] & 2)
+        self.m[a] = v & 0xFD
         if not v & 16:
             self.rx, self.frame = (), None
             self.jobs.pop("rx", None)
@@ -727,7 +740,7 @@ class Chip(Core):
     def serial_send(self, a, v):
         if not self.m[UCSRB] & 8 or not self.m[UCSRA] & 32:
             return                                        # without the transmitter, or with a full buffer, the byte is ignored
-        self.m[UCSRA] &= ~(32 | 64)
+        self.m[UCSRA] &= ~32                              # TXC is cleared by its interrupt or by writing a one, not here
         self.tx = v | self.m[UCSRB] << 8 & 256
         if self.shifting is None:
             self.job("tx", self.cycles + 1, self.send_bit, True)
@@ -739,6 +752,8 @@ class Chip(Core):
             if self.shifting is not None and self.tx is None:
                 self.shifting = None                       # the last stop bit is over
                 self.m[UCSRA] |= 64
+                self.dirty = True
+                self.outside.moved()
                 return
             data, parity, stop = self.form()
             byte, self.tx = self.tx & (1 << data) - 1, None
@@ -777,7 +792,6 @@ class Chip(Core):
         if not self.rx:
             return 0
         byte, self.rx = self.rx[0][0], self.rx[1:]
-        self.m[UCSRB] = self.m[UCSRB] & ~2 | byte >> 7 & 2
         self.replan()
         return byte & 255
 
@@ -969,20 +983,26 @@ class Chip(Core):
         if not v & 128:
             self.adc_first = True
             self.jobs.pop("adc", None)
-        elif v & 64 and not old & 64:
-            self.adc_begin(self.cycles)
+            return
+        if not old & 128:
+            self.adc_origin = self.cycles
+        if v & 64 and not old & 64:
+            self.adc_begin()
 
     def trigger(self):
         """The chosen source has an edge. One that comes during a conversion is lost."""
         if self.m[ADCSRA] & 0xE0 == 0xA0:
-            self.adc_begin(self.cycles)
+            self.adc_origin = self.cycles + 3              # the divider begins anew; three cycles to notice the edge
+            self.adc_begin(self.adc_origin, 4, 27)
 
-    def adc_begin(self, now):
-        """Sampled 1.5 clocks after the start and ready after 13; the first conversion after switching on takes 25 with the sample at 13.5."""
+    def adc_begin(self, begin=None, hold=3, whole=26):
+        """Sampled 1.5 clocks after the start and ready after 13; 2 and 13.5 when a source started it; 13.5 and 25 for the first one after switching on."""
         self.m[ADCSRA] |= 64
         clock = ADC_DIVIDERS[self.m[ADCSRA] & 7]
-        begin = now - now % clock + clock                 # the next edge of the divided clock
-        hold, whole = (27, 50) if self.adc_first else (3, 26)          # in half clocks
+        if begin is None:
+            begin = self.cycles + clock - (self.cycles - self.adc_origin) % clock          # the next edge of the divided clock
+        if self.adc_first:
+            hold, whole = 27, 50                          # in half clocks
         self.adc_first = False
         mux = self.m[ADMUX]
 
@@ -997,7 +1017,7 @@ class Chip(Core):
             self.m[ADCSRA] = self.m[ADCSRA] & ~64 | 16
             self.dirty = True
             if self.m[ADCSRA] & 0xA0 == 0xA0 and self.m[ADCSRB] & 7 == 0:
-                self.adc_begin(at)
+                self.adc_begin(at)                        # free running: at once
         self.job("adc", begin + hold * clock // 2, sample, True)
 
     def convert(self, mux):
