@@ -2,7 +2,10 @@
 import copy
 import json
 import math
+import os
 import random
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -244,6 +247,14 @@ def test_messages_come_in_the_order_of_time():
     # The run from 0 to 250 ms makes the release of 100 ms get lost and hides the pulse, whichever comes first.
     for start, codes in ((10, ["EVENT_TOO_SHORT", "RELEASE_SKIPPED"]), (110, ["RELEASE_SKIPPED", "EVENT_TOO_SHORT"])):
         assert [d.code for d in go(m, ask(300, {"Main": 250}, [event(start, "t-Go", True), event(start + 20, "t-Go", False)]))[2]] == codes
+
+
+def test_the_order_of_signals_does_not_depend_on_the_hash_seed_of_python():
+    script = ("import hashlib, json, sys; sys.path.insert(0, sys.argv[1]); from test_resource import *; tags = {f'Trip{n}': 'BOOL' for n in 'ABCDEF'}\n"
+              "m = cpu({'Main': (100, 5, ['Tick'])} | {t: (t, 1, []) for t in tags}, [TICK], tags); ready = R.prepare(m, ask(10)).value['run']\n"
+              "result, _, _, trace = go(m, ask(10)); print(json.dumps([R.input_hash(ready), [s['name'] for s in result['signals']], [s['name'] for s in trace['signals']]]))")
+    answers = {subprocess.run([sys.executable, "-c", script, str(Path(__file__).parent)], env={**os.environ, "PYTHONHASHSEED": str(seed)}, capture_output=True, text=True, check=True).stdout for seed in range(1, 6)}
+    assert len(answers) == 1 and [n for n in json.loads(answers.pop())[1] if n.startswith("Trip")] == [f"Trip{n}" for n in "ABCDEF"]
 
 
 # motor starter ---------------------------------------------------------------------------------
