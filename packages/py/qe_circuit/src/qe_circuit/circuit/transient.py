@@ -19,6 +19,7 @@ from qe_circuit.engine import enough_steps, run_length
 from qe_circuit.errors import CircuitError
 
 from .solve import NotFound, factor, newton, operating_point
+from .start import SHUNT, agree, choose, hold
 
 STEP_LIMIT = 5_000_000
 LONGEST = 1e30            # s; the error of a step needs the third power of its length
@@ -112,22 +113,16 @@ class Transient:
         """Voltages of capacitors, currents of coils and other states hold as asked (0 where nothing is given); all else follows."""
         s = self.system
         s.check_structure(given_start=True)
-        g, b = s.G.copy(), s.driven(self.start, False)
-        # A capacitor becomes a source with a small resistance, so that rings of capacitors stay solvable.
-        small = 1e-6
-        for part in s.parts:
-            index = s.index[part.path]
-            for p, m, want in part.begin_voltages():
-                p, m = index[p], index[m]
-                for r, c, sign in ((p, p, 1), (m, m, 1), (p, m, -1), (m, p, -1)):
-                    g[r, c] += sign / small
-                b[p] -= want / small
-                b[m] += want / small
+        n, given = s.size, self._held(lambda p: p.begin())
         s.time = self.start
+        held, following = choose(s, given)
+        wide, g, b = hold(s, s.G, s.driven(self.start, False), held)
         try:
-            z, used, *_ = newton(s, s.first_guess(), g, b, shunt=1e-12, given=self._held(lambda p: p.begin()))
+            z, used, *_ = newton(wide, wide.first_guess(), g, b, shunt=SHUNT, given=given)
         except NotFound as exc:
-            raise CircuitError("NO_START", f"No start was found from the given values; the search moved most at {s.name(exc.worst)}", s.unknowns[exc.worst][1], "initial", "nodes") from None
+            raise CircuitError("NO_START", f"No start was found from the given values; the search moved most at {wide.name(exc.worst)}", wide.unknowns[exc.worst][1], "initial", "nodes") from None
+        z = np.append(z[:n], 0.0)
+        agree(z, following)
         return z, used
 
     def _held(self, ask):

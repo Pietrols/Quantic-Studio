@@ -16,7 +16,6 @@ from qe_core.automation import (
     validate_project,
     validate_study_row,
 )
-from qe_core.automation.types import SAFE_INTEGER
 from qe_core.plc_contracts import LANGUAGE as SUBSET
 from qe_core.studies import canonical_input_hash
 from qe_core.validation import Diagnostic, Outcome, diagnostic
@@ -29,6 +28,7 @@ from .process import MotorStarter
 from .scan import MAX_SCANS
 from .st import build_project, locate
 from .study import compose
+from .values import portable
 
 ENGINE = "qe_plc.ir"
 PORTS = ("overload_event", "overload_reset")
@@ -144,6 +144,10 @@ def _prepare(model, study, builds):
         from .controller import prepare_task  # it uses the parts of this module
 
         return prepare_task(model, study, builds)
+    if study["kind"] == "resource":
+        from .resource import prepare_resource
+
+        return prepare_resource(model, study, builds)
     name = study["id"]
     found = next(((c, r, i) for c in model["controllers"] for r in c["resources"] for i in r["program_instances"] if i["id"] == study["instance_id"]), None)
     if found is None:
@@ -151,7 +155,7 @@ def _prepare(model, study, builds):
     controller, resource, instance = found
     task = next(t for t in resource["tasks"] if t["id"] == instance["task_id"])
     if task["kind"] != "cyclic":
-        return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", "Only a program in a cyclic task can run. Event tasks come with a later package", name)])
+        return Outcome(diagnostics=[_issue("NEEDS_RUNTIME", "instance_id", "Only a program in a cyclic task can run alone. Run all tasks of the controller together to see an event task", name)])
     if (scans := -(-study["duration_ms"] // task["period_ms"])) > MAX_SCANS:
         return Outcome(diagnostics=[_issue("RUN_LIMIT", "duration_ms", f"{scans} scans exceed the limit of {MAX_SCANS}", name)])
     key = instance["unit_id"], *controller["profile"].values()
@@ -226,15 +230,6 @@ def input_hash(run) -> str:
     return canonical_input_hash({"engine": ENGINE, "run": run})
 
 
-def portable(value):
-    """JSON value that a browser reads without loss: a larger whole number becomes a decimal string."""
-    if isinstance(value, dict):
-        return {k: portable(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [portable(v) for v in value]
-    return str(value) if type(value) is int and abs(value) > SAFE_INTEGER else value
-
-
 class _Signals:
     """Changes of every single-valued signal, up to a limit that the result names."""
 
@@ -273,6 +268,10 @@ def simulate(prepared, progress=None):
         from .controller import simulate_task
 
         return simulate_task(prepared, progress)
+    if run.get("kind") == "resource":
+        from .resource import simulate_resource
+
+        return simulate_resource(prepared, progress)
     machine = Machine(run["document"], run["period_ms"])
     period, total = run["period_ms"], -(-run["duration_ms"] // run["period_ms"])
     values, wires = machine.frame.values, run["processes"]
@@ -344,7 +343,14 @@ def run_study(model, study, progress=None):
     if prepared.value is None:
         return None, None, prepared.diagnostics
     result, trace, fault = simulate(prepared.value, progress)
-    return result, trace, [*prepared.diagnostics, *([locate(fault, model)] if fault else [])]
+    seen = [Diagnostic(n["code"], n["message"], {"element_type": "automation_study", "element_id": study["id"], "field": n["field"]}, n["severity"]) for n in result.get("notes", ())]
+    return result, trace, [*prepared.diagnostics, *seen, *([locate(fault, model)] if fault else [])]
+
+
+def limit_assessment(result):
+    """The word of a result envelope for the limits of a study: only a study that has limits is assessed."""
+    limits = result.get("limits")
+    return "not_evaluated" if limits is None else "passed" if limits["kept"] and result["status"] == "complete" else "violated"
 
 
 def differences(old, new, most=20):

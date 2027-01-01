@@ -12,6 +12,15 @@ sources:
     access: "Defined constants."
   - citation: "ngspice-42, BSD-style and other free licences"
     access: "Run as a separate program by packages/py/qe_circuit/tests/data/make_ngspice_reference.py on netlists written here. Its answers are stored as numbers; it is not a dependency."
+  - citation: "S. Mandal and R. Sarpeshkar, A Simple Model for the Thermal Noise of Saturated MOSFETs at All Inversion Levels, IEEE Journal of the Electron Devices Society, January 2017, equation (1)"
+    url: "https://par.nsf.gov/servlets/purl/10062393"
+    access: "Read as search extract on 2027-01-01: channel noise from the whole charge in the channel, 4 k T mu |Q| / L^2. The form for the square law is worked out here and checked by adding up the charge in test_circuit_devices.py."
+  - citation: "C. Enz, Compact Modeling of Thermal Noise in the MOS Transistor, EPFL, November 2004, slide 6"
+    url: "https://www.epfl.ch/labs/iclab/wp-content/uploads/2019/02/5_EKV_UMW04_Christian_Enz.pdf"
+    access: "Read as search extract on 2027-01-01: limits of the long channel, 1 without a drain voltage and 2/3 in saturation."
+  - citation: "Texas Instruments, uA741 general-purpose operational amplifier, data sheet SLOS094B, September 2000, electrical characteristics at 15 V, and the product page"
+    url: "https://www.phys.uconn.edu/~eyler/phys3150/R/741.pdf"
+    access: "Read as search extract on 2027-01-01, typical values: amplification 200 V/mV, input resistance 2 megohm, output resistance 75 ohm, slew rate 0.5 V per microsecond; product page: bandwidth 1 MHz. Used as the usual values of the operational amplifier."
 accessed: 2026-12-31
 purpose: WP-6.93 circuit engine
 terms: Methods and default values cited, no text, figures or example data copied. No code of another simulator was read or used.

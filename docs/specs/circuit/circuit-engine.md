@@ -45,7 +45,7 @@ A circuit with several points of rest gives one of them. A sweep starts each poi
 - Trapezoidal ringing: a jump that is no corner of a source, such as a diode that turns off, can make a current or voltage jump up and down with every step. Four such
   steps in a row start the method anew. The number of new starts is in the result.
 - With `step_s` the step is fixed and no error is checked. This is for comparison by hand only.
-- `start="given"` begins from the `initial` values of capacitors and coils, 0 where nothing is given.
+- `start="given"` begins from the `initial` values of capacitors and coils, 0 where nothing is given. They hold exactly. Where other parts already determine a value (capacitors in a ring, two inertias with a gear between them), a part without a value of its own follows; a value there that contradicts the others is refused (`START_CONTRADICTION`). Coils in series need equal values.
 - A run is refused before its first step when its span divided by the longest allowed step, or by the period of a pulse, is more than `max_steps` (5 000 000 unless the model says
   otherwise). The message names the span, the step and the limit.
 - An ideal jump on a capacitor without any resistance has no answer and is refused.
@@ -53,7 +53,7 @@ A circuit with several points of rest gives one of them. A sweep starts each poi
 ## 5. Frequency, noise, harmonics
 
 `ac` replaces every curve by its slope at rest and solves `(G + j w C) z = -s`. `noise` adds the powers of independent random currents:
-thermal `4 k T / R`, channel `4 k T (2/3) gm` in saturation, shot `2 q I`. There is no flicker noise, and the result says so. `fourier` integrates the last period of a run
+thermal `4 k T / R`, channel `4 k T (2/3) gm` in saturation, shot `2 q I` in every junction, also in the body diodes of a MOSFET. There is no flicker noise, and the result says so. `fourier` integrates the last period of a run
 exactly for straight lines between the rows, and compares it with the period before. When the two differ, the status is `partial`.
 
 ## 6. Parts
