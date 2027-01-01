@@ -8,7 +8,8 @@ import { makeTags } from "../../../src/power/automation/Controllers";
 import { newStudy } from "../../../src/power/automation/Dialogs";
 import { walker } from "../../../src/power/automation/debugger";
 import { readAt, scanAt, spanOf, steps, type Signal } from "../../../src/power/automation/Result";
-import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, keptRows, merge, moveInstance, parseType, parseValue, places, removeTag, removeVariable, runAs, runText, targetsOf, typeText, valueAt, type AutomationDoc, type Kept, type Model, type Study } from "../../../src/power/automation/model";
+import { EMPTY_AUTOMATION, duration, followLinks, inputKey, instanceOf, keptRows, merge, moveInstance, parseType, parseValue, places, removeTag, removeVariable, runAs, runText, targetsOf, typeText, valueAt, type AutomationDoc, type Kept, type Model, type Study, type Unit } from "../../../src/power/automation/model";
+import { Programs } from "../../../src/power/automation/Programs";
 import { outcome, placeOf, plc } from "../../../src/power/automation/store";
 import { bench } from "../../../src/power/store";
 
@@ -112,6 +113,22 @@ describe("the model", () => {
     const odd = JSON.parse(JSON.stringify({ ...doc, studies: [doc.studies[0], { ...doc.studies[2], events: [own] }] }).replaceAll('"horn-ack"', '"overload_event"')) as AutomationDoc, left = removeVariable(odd, "horn", "overload_event");
     expect(trips.length).toBeGreaterThan(0); expect(left.studies[0]!.events).toEqual(doc.studies[0]!.events); expect(left.studies[1]!.events).toEqual([]);
     expect(doc).toEqual(example());
+  });
+  it("keeps a ladder program and the quality tag of a channel (CC-25)", () => {
+    const doc = example(), controller = doc.model.controllers[0]!, tags = controller.resources[0]!.tags;
+    tags.push({ id: "level-ok", name: "LevelOk", type: "BOOL" }, { id: "level", name: "Level", type: "REAL" });
+    controller.io_modules.push({ id: "card", name: "Card", channels: [{ id: "card-0", name: "AI0", direction: "input", signal: "analog", tag_id: "level", quality_tag_id: "level-ok" }] });
+    const last = (d: AutomationDoc | Error) => (d as AutomationDoc).model.controllers[0]!.io_modules.at(-1)!.channels[0];
+    expect(last(removeTag(doc, "level-ok"))).toEqual({ id: "card-0", name: "AI0", direction: "input", signal: "analog", tag_id: "level" });
+    expect(last(removeTag(doc, "level"))).toEqual({ id: "card-0", name: "AI0", direction: "input", signal: "analog", tag_id: null, quality_tag_id: "level-ok" });
+    const rungs = [{ id: "r1", condition: { series: [] }, outputs: [{ id: "r1-a", coil: "normal", operand: "B" }] }], ladder: Unit = { id: "ladder", name: "Ladder", kind: "program", variables: [], body: { language: "ld", rungs } };
+    doc.model.program_units.push(ladder);
+    const all = { ...bench.state.doc, automation: doc };
+    bench.set({ project: "ladder", doc: all, saved: all, past: [], future: [], messages: [] }); plc.set({ unitId: "ladder", problems: [], debug: null });
+    render(<Programs />);
+    expect(screen.getByText(/ladder diagram with 1 rung\./)).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Statements/ })).toBeNull();
+    expect(plc.doc.model.program_units.at(-1)).toEqual(ladder);
   });
   it("knows which changes make a result old", () => {
     const doc = example(), key = inputKey(doc, "tank-level"), change = (f: (d: AutomationDoc) => void) => { const d = example(); f(d); return inputKey(d, "tank-level"); };
