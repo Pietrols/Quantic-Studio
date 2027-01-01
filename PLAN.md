@@ -1511,7 +1511,7 @@ Change record: 2027-01-01, review by ChatGPT of PR 130: start current from the m
 
 ### WP-3.70 Heat when the first devices fail
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 6b49e7d | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: WP-3.68
 Owned paths: `contracts/studies/protection-command.schema.json`, `docs/contracts/proposals/cc-34-heat-with-backup.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `apps/web/src/power/plant/**`, `apps/web/tests/power/**`, `docs/learning/protection-and-arc-flash.md`
