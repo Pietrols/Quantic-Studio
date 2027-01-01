@@ -1992,7 +1992,7 @@ Change record: none
 Status: [ ] Not started
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.07, WP-5.11, WP-5.14
-Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
 
 Two function blocks, `PID` and `RATIO`, written in Structured Text and shipped as the library `quantic-control` 1.0.0. A user puts a block into the project and sees its statements, so nothing about the control law is hidden, the debugger goes inside it, and a stored project keeps the version that it has. Neither the contract nor the language profile changes.
 
@@ -2015,6 +2015,35 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/pid-in-a-controller.md`, explaining what each part does, how a differential equation becomes a statement, windup, bumpless transfer, the cost of a slow task, and why nobody can give you safe tuning values.
+Change record: none
+
+### WP-5.15 Instrumentation, overrides with a trace, and task monitor
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.09, WP-5.12, WP-5.13, WP-5.14
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/study.py`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/specs/controller-overrides.md`, `docs/specs/automation-studies.md`, `docs/specs/plc-debugger.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
+
+Three views that an engineer needs at commissioning: where each signal comes from and goes to, what was held by hand and when, and what each task did at a chosen moment. No contract changes. The form of a study gets one optional field, as in WP-5.13.
+
+1. Signal list of a controller: for each tag its sources (channel, program, motor starter, or only a study) and its users (programs, channel, coil, event task, field device). Conflicts and gaps are named: several sources, no source, nobody reads it. Forms for field devices and their tags.
+2. Overrides in a study of a task or of a CPU: a tag or an open port is held at a value from one time to another. They belong to the input hash, and the result, the report and the chart say that this is a run with overrides, when each one acted, and how often and since when the program or the plant wanted something else.
+3. In a debug session overrides have to be switched on first. The session keeps a list of what was held, changed and released and at which scan, and this list can become a study that gives the same run again.
+4. Task monitor: for a chosen moment the state of each task (runs, interrupted, waits, in the queue, not released, controller off), since when, its last and its next release, beside the schedule that exists.
+5. From a chosen moment of a result: add a restart or an override to a copy of its study.
+
+Acceptance:
+
+- Hand cases for both kinds of study: an input, an output that the program writes differently, a coil, a feedback, a tag of a channel, a trigger of an event task; start and end at a scan boundary and between two; after the end an input shows the plant again and an output the next value of its program.
+- An override goes through a restart. Two that overlap on one tag, a wrong type, an unknown tag and times outside the study are refused by name.
+- A session with overrides and the study made from its list give the same tags at every scan.
+- Results without overrides stay the same, value by value.
+- Wrong wiring of a device, two sources of one tag and a signal that does not fit its tag are shown at their place.
+- The state of the tasks at a moment agrees with the schedule at every boundary of it, checked by an independent walk over the segments.
+- A browser journey holds a feedback in a session, keeps it as a study, runs it and finds the override in the chart, the table and the report.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/commissioning-overrides-and-task-monitor.md`, explaining an I/O check, what a force does and does not prove, why each one has to be written down, and how to read the load of a CPU.
 Change record: none
 
 ---
