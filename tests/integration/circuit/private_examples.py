@@ -13,10 +13,10 @@ class Differs(AssertionError):
 def private(test):
     """Runs a test without showing values. The traceback of pytest would print the arguments of every function, and messages of the engine hold numbers of the circuit."""
     @functools.wraps(test)
-    def run():
+    def run(**fixtures):
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                test()
+                test(**fixtures)
             return
         except Differs as exc:
             text = str(exc)

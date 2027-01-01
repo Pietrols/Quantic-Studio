@@ -221,7 +221,7 @@ def test_lost_or_damaged_values_are_told_and_never_an_exception(client, damage):
             file.mkdir()
     else:
         file.write_bytes(whole[:-8] if damage == "short" else whole[:-1] + bytes([whole[-1] ^ 1]))
-    for end, params in (("rows", {"first": last, "count": 10}), ("view", {"signal": label}), ("csv", {})):
+    for end, params in (("rows", {"first": last, "count": 10}), ("view", {"signal": label}), ("csv", {}), ("readings", {"signal": label}), ("report", {"format": "markdown"}), ("report", {"format": "pdf"})):
         r = client.get(f"{address}/{end}", params=params)
         assert r.status_code == 409 and codes(r) == ["WAVEFORM_FILE"], (end, r.text[:200])
         assert str(client.root) not in r.text and run_id in r.text
@@ -246,7 +246,7 @@ def test_a_cancelled_run_leaves_nothing_that_looks_like_a_result(client):
 def every_address_answers(client, circuit, run_id):
     """A run without a result: each address that reads it says what is missing and names the run."""
     address = f"{BASE}/circuits/{circuit}/runs/{run_id}"
-    for end, code in (("model", "NO_MODEL"), ("rows", "NO_WAVEFORMS"), ("view?signal=x", "NO_WAVEFORMS"), ("csv", "NO_WAVEFORMS")):
+    for end, code in (("model", "NO_MODEL"), ("rows", "NO_WAVEFORMS"), ("view?signal=x", "NO_WAVEFORMS"), ("csv", "NO_WAVEFORMS"), ("readings?signal=x", "NO_WAVEFORMS"), ("report?format=markdown", "NO_WAVEFORMS")):
         r = client.get(f"{address}/{end}")
         assert r.status_code == 409 and codes(r) == [code] and run_id in r.text, end
     assert codes(client.post(f"{address}/replay")) == ["NO_WAVEFORMS"]
