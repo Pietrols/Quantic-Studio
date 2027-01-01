@@ -124,3 +124,11 @@ def test_no_damage_to_a_model_with_logic_and_circuit_ends_in_an_exception(tmp_pa
         if k % 7 == 0:
             r = transient(m, tmp_path / str(k), progress=lambda _: False)
             assert validate_result(r) == [] and (r["status"] != "failed" or r["diagnostics"]), (path, bad)
+
+
+@pytest.mark.parametrize("value, level", [(0.5, 0), (0.5000001, 1), (0.4999999, 0)])
+def test_a_signal_exactly_at_the_threshold_is_not_above_it(value, level):
+    """Without hysteresis there is nothing between the levels, so the level is known from the first instant."""
+    m = model([part("s", "constant", value=value), part("a", "signal_to_logic"), part("c", "logic_to_signal"), part("k", "gain", gain=1), V(dc=1), part("R", "resistor", resistance=1)], ["V.p R.p", "V.n R.n g.t"], digital=["a.d c.d"], lines=[("s", "a.in"), ("c", "k")], record="k.out", stop_s=1e-3)
+    _, (y,), _ = run_mixed(m)
+    assert set(y.tolist()) == {float(level)}

@@ -131,7 +131,7 @@ class LogicPin(Switching):
     def reads(self, v):
         """The level for a voltage, with the old level kept between the thresholds."""
         low, high = self.limits
-        return "1" if v > high else "0" if v < low else self.node.value if self.node and self.node.value in "01" else "X"
+        return "1" if v > high else "0" if v < low else self.node.value if self.node and self.node.value in "01" else "X" if low < high else "0"
 
     def edge(self, mode, v, i):
         low, high = self.limits
