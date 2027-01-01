@@ -322,7 +322,7 @@ class _Watch:
         self.edges.setdefault(tag, []).append(self.at)
 
     # remarks ------------------------------------------------------------------------------------
-    def notes(self, tasks):
+    def notes(self, tasks, too_many=False):
         """In the order of the time when each thing happened first, then of the tasks in the project."""
         found = []
 
@@ -360,6 +360,8 @@ class _Watch:
         for rows, what in ((self.changed, "tags changed while a task was interrupted"), (self.unseen, "events are replaced before a task reads them"), (self.cpu.remarks, "kept values did not fit")):
             if len(rows) > MOST_WARNINGS:
                 note(self.at, "MORE_REMARKS", "events", f"{len(rows) - MOST_WARNINGS} more {what}")
+        if too_many:
+            note(self.at, "KEPT_TOO_MANY", "restarts", f"The kept values at the end are more than the {MOST_MEMORY:,} characters of a document, so no other study can begin with them. Restarts inside a study keep them all")
         return [row for _, row in sorted(found, key=lambda n: n[0])]
 
 
@@ -399,10 +401,9 @@ def simulate_resource(prepared, progress=None):
         watch.list(job)
         if job not in watch.gone:
             watch.judge(job, cpu.now)
-    reached, notes, stopped, fault = ms(cpu.now), watch.notes(cpu.tasks), None, None
+    reached, notes, stopped, fault = ms(cpu.now), None, None, None
     memory = _memory(cpu, run, about, watch.labels) if cpu.remembers else None
-    if cpu.remembers and memory is None:
-        notes.append({"code": "KEPT_TOO_MANY", "severity": "warning", "field": "restarts", "message": f"The kept values at the end are more than the {MOST_MEMORY:,} characters of a document, so no other study can begin with them. Restarts inside a study keep them all"})
+    notes = watch.notes(cpu.tasks, too_many=cpu.remembers and memory is None)
     if halt:
         job = halt.job
         stopped = {"scan": watch.numbers, "time_ms": reached, "task": job.task.id, "started_ms": None if job.start is None else ms(job.start), "code": halt.code}
