@@ -65,11 +65,23 @@ class Elements(Strict):
 
 def execute(payload):
     """Worker side. It writes the waveforms into the folder that the server made for this run, and nothing else."""
+    last = -1
+
     def report(part):
-        print(PROGRESS + json.dumps({"done": round(part * 100), "total": 100, "text": "simulated time"}), file=sys.stderr, flush=True)
+        """Passes a percentage on once. The engine reports every few hundred steps, and the server ends a worker that writes too much."""
+        nonlocal last
+        if (done := round(part * 100)) > last:
+            last = done
+            print(PROGRESS + json.dumps({"done": done, "total": 100, "text": "simulated time"}), file=sys.stderr, flush=True)
 
     result = run_circuit(payload["model"], payload["folder"], seconds=payload["seconds"], report=report)
     return {"result": result, "diagnostics": result["diagnostics"]}
+
+
+def inside(project, case):
+    """Refuses a folder of results that leads out of the project. Nothing in it may be listed, deleted, written or read before this."""
+    if case.parent.is_symlink() or case.is_symlink():
+        raise fail(422, "PROJECT_PATH", "Result folders must not be symlinks", project, "results")
 
 
 class CircuitJob(Job):
@@ -87,10 +99,12 @@ class CircuitJob(Job):
         name = self.payload["model"]["model_id"]
         return f"circuit.{name}", "transient", input_hash(self.payload["model"])
 
-    def open(self):
-        for folder in (self.case.parent, self.case):
-            if folder.is_symlink():
-                raise fail(422, "PROJECT_PATH", "Result folders must not be symlinks", self.project, "results")
+    def open(self, known):
+        """Makes the folder of this run, and removes those of runs that ended with the server: `known` tells whether a job still has them."""
+        inside(self.project, self.case)
+        for folder in self.case.glob(f"{PENDING}*"):
+            if not folder.is_symlink() and not known(folder.name.removeprefix(PENDING)):
+                shutil.rmtree(folder, ignore_errors=True)
         self.pending.mkdir(parents=True)
 
     def judge(self, envelope, answer):
@@ -144,6 +158,7 @@ def table(folder, labels):
     """The raw values as CSV, chunk by chunk."""
     reader = WaveformReader(Path(folder) / "waveforms")
     columns = [reader.column(name) for name in labels]
+    reader.check()                # once a download has begun, a fault can no longer be told
     units = {s["label"]: s.get("unit", "1") for s in reader.header["signals"]}
 
     def text(lines):
@@ -183,6 +198,7 @@ def register(api, store, jobs, lock):
     def waves(project, identifier, run_id):
         run = stored(project, identifier, run_id)
         folder = store.folder(project) / "results" / f"circuit.{identifier}" / f"{run_id}.waves"
+        inside(project, folder.parent)
         if run["result"] is None or not run["result"]["waveforms"] or folder.is_symlink() or not folder.is_dir():
             raise fail(409, "NO_WAVEFORMS", "This run has no waveforms", run_id, "run_id", "run")
         return folder
@@ -194,11 +210,7 @@ def register(api, store, jobs, lock):
             raise fail(409, "WAVEFORM_FILE", str(exc), run_id, "signal", "run") from exc
 
     def begin(job, identifier):
-        # Folders of runs that ended with the server: no job knows them any more.
-        for folder in job.case.glob(f"{PENDING}*"):
-            if not folder.is_symlink() and jobs.get(job.project, folder.name.removeprefix(PENDING)) is None:
-                shutil.rmtree(folder, ignore_errors=True)
-        job.open()
+        job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
         try:
             jobs.start(job)
         except WorkerError as exc:
@@ -266,7 +278,10 @@ def register(api, store, jobs, lock):
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/model")
     def model_of(project: str, identifier: str, run_id: str):
         """The model that this run calculated, as it was then."""
-        return {"model": stored(project, identifier, run_id)["trace"]["input"]["model"]}
+        trace = stored(project, identifier, run_id)["trace"]
+        if not (isinstance(trace, dict) and "input" in trace):
+            raise fail(409, "NO_MODEL", "This run was cancelled or its worker stopped, so no model was stored with it", run_id, "run_id", "run")
+        return {"model": trace["input"]["model"]}
 
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/view")
     def look(project: str, identifier: str, run_id: str, signal: list[str] = Query(), points: int = 1000, start_s: float | None = None, stop_s: float | None = None):
@@ -290,7 +305,7 @@ def register(api, store, jobs, lock):
         if stored(project, identifier, run_id)["freshness"] == "stale" and not allow_stale:
             raise fail(409, "STALE_RESULT", "The circuit changed after this run; confirm to export the historical result", run_id, "allow_stale", "run")
         lines = table(folder, signal or reading(WaveformReader, run_id, folder / "waveforms").labels)
-        head = reading(next, run_id, lines)          # a wrong name or a damaged header is told before the download begins
+        head = reading(next, run_id, lines)          # a wrong name or a damaged file is told before the download begins
 
         def body():
             yield head

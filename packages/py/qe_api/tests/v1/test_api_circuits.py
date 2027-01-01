@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from qe_api.app import create_app
+from qe_api.runner import WorkerError
 from qe_circuit.base import REGISTRY
 from qe_circuit.project import run_circuit
 from qe_circuit.study import transient
@@ -187,8 +188,33 @@ def test_pages_views_and_csv_hold_the_values_of_the_file(client):
         assert client.get(f"{address}/rows", params=more).status_code == code
     assert codes(client.get(f"{address}/view", params={"signal": "nobody"})) == ["WAVEFORM_FILE"] == codes(client.get(f"{address}/csv", params={"signal": "nobody"}))
     file = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves/waveforms.bin"
-    file.write_bytes(b"\x00" * 100 + file.read_bytes()[100:])
+    whole = file.read_bytes()
+    file.write_bytes(b"\x00" * 100 + whole[100:])
     assert codes(client.get(f"{address}/rows")) == ["WAVEFORM_FILE"]
+
+
+@pytest.mark.parametrize("damage", ["gone", "folder", "short", "last byte", "header gone", "header cut"])
+def test_lost_or_damaged_values_are_told_and_never_an_exception(client, damage):
+    """Every address that reads the values answers with the run, before a download begins, and without a path of the server."""
+    run_id, _ = run(client, save(client, document(SERVO)))
+    address = f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}"
+    seen = client.get(address).json()["waveforms"]
+    label, last = seen["signals"][0]["label"], max(seen["rows"] - 10, 0)
+    file = client.root / f"plant/results/circuit.{SERVO['model_id']}/{run_id}.waves/waveforms.bin"
+    head, whole = file.with_suffix(".json"), file.read_bytes()
+    if damage.startswith("header"):
+        text = head.read_text()
+        head.unlink() if damage == "header gone" else head.write_text(text[: len(text) // 2])
+    elif damage in ("gone", "folder"):
+        file.unlink()
+        if damage == "folder":
+            file.mkdir()
+    else:
+        file.write_bytes(whole[:-8] if damage == "short" else whole[:-1] + bytes([whole[-1] ^ 1]))
+    for end, params in (("rows", {"first": last, "count": 10}), ("view", {"signal": label}), ("csv", {})):
+        r = client.get(f"{address}/{end}", params=params)
+        assert r.status_code == 409 and codes(r) == ["WAVEFORM_FILE"], (end, r.text[:200])
+        assert str(client.root) not in r.text and run_id in r.text
 
 
 def test_a_cancelled_run_leaves_nothing_that_looks_like_a_result(client):
@@ -204,6 +230,27 @@ def test_a_cancelled_run_leaves_nothing_that_looks_like_a_result(client):
     got = client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{started['run_id']}").json()
     assert got["result"] is None and got["waveforms"] is None
     assert codes(client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{started['run_id']}/rows")) == ["NO_WAVEFORMS"]
+    every_address_answers(client, SERVO["model_id"], started["run_id"])
+
+
+def every_address_answers(client, circuit, run_id):
+    """A run without a result: each address that reads it says what is missing and names the run."""
+    address = f"{BASE}/circuits/{circuit}/runs/{run_id}"
+    for end, code in (("model", "NO_MODEL"), ("rows", "NO_WAVEFORMS"), ("view?signal=x", "NO_WAVEFORMS"), ("csv", "NO_WAVEFORMS")):
+        r = client.get(f"{address}/{end}")
+        assert r.status_code == 409 and codes(r) == [code] and run_id in r.text, end
+    assert codes(client.post(f"{address}/replay")) == ["NO_WAVEFORMS"]
+
+
+def test_a_run_whose_worker_died_answers_at_every_address(client, monkeypatch):
+    etag = save(client, document(SERVO))
+
+    def die(*_, **__):
+        raise WorkerError("WORKER_FAILED", "The worker stopped", 500)
+    monkeypatch.setattr(type(client.app.state.v1_jobs.runner), "run", die)
+    started = client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": etag}).json()
+    assert follow(client, started["run_id"])[-1]["envelope"]["lifecycle"] == "failed"
+    every_address_answers(client, SERVO["model_id"], started["run_id"])
 
 
 def test_a_run_that_breaks_off_keeps_its_waveforms_but_is_not_valid(client):
@@ -262,3 +309,40 @@ def test_what_a_dead_server_left_is_cleared_by_the_next_run(client):
     (old / "waveforms.bin").write_bytes(b"half")
     run(client, etag)
     assert not old.exists()
+
+
+def test_reports_of_a_long_run_stay_far_below_the_limit_of_the_worker(monkeypatch, capsys):
+    """Five million steps report twenty thousand times. Only a new percentage is passed on, and none is left out or goes back."""
+    from qe_api.v1 import circuits
+
+    def long_run(*_, report, **__):
+        for k in range(20_000):
+            report(k / 19_999)
+        report(0.5)
+        return {"diagnostics": []}
+    monkeypatch.setattr(circuits, "run_circuit", long_run)
+    circuits.execute({"model": {}, "folder": ".", "seconds": 1})
+    lines = capsys.readouterr().err.splitlines()
+    assert [json.loads(line[len(circuits.PROGRESS):])["done"] for line in lines] == list(range(101))
+
+
+@pytest.mark.parametrize("link", ["results", "case"])
+def test_a_linked_result_folder_is_refused_before_anything_outside_is_touched(client, tmp_path_factory, link):
+    """A link in the place of a result folder leads out of the project: nothing behind it is deleted, written or read."""
+    etag = save(client, document(SERVO))
+    run_id, _ = run(client, etag)
+    results, outside = client.root / "plant/results", tmp_path_factory.mktemp("outside")
+    name = f"circuit.{SERVO['model_id']}"
+    place = results if link == "results" else results / name
+    place.rename(outside / "moved")
+    place.symlink_to(outside / "moved", target_is_directory=True)
+    case = outside / "moved" / (name if link == "results" else "")
+    precious = case / ".pending-old/precious.txt"
+    precious.parent.mkdir()
+    precious.write_text("mine")
+    before = sorted(str(x) for x in outside.rglob("*"))
+    r = client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": etag})
+    assert r.status_code == 422 and codes(r) == ["PROJECT_PATH"]
+    assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code in (404, 409, 422)
+    assert client.post(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/replay").status_code in (404, 409, 422)
+    assert precious.read_text() == "mine" and sorted(str(x) for x in outside.rglob("*")) == before
