@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+UNIT = {"w": "W", "a": "A", "c": "degrees"}
+
 
 def run(args):
     from qe_core.simulation import validate_result
@@ -95,7 +97,7 @@ def study(args):
     if (folder / "result.json").exists():
         print(f"{folder} already holds a result; choose another folder with --out", file=sys.stderr)
         return 2
-    lacks = {"dc": ("target", "values"), "ac": ("range",), "noise": ("range", "output", "source"), "fourier": ("frequency",)}.get(args.study, ())
+    lacks = {"dc": ("target", "values"), "ac": ("range",), "noise": ("range", "output", "source"), "fourier": ("frequency",), "losses": ("window",)}.get(args.study, ())
     missing = [f"--{name}" for name in lacks if getattr(args, name) is None]
     if missing:
         print(f"The study {args.study} needs {' and '.join(missing)}", file=sys.stderr)
@@ -107,7 +109,7 @@ def study(args):
         return 2
     k = {"temperature": temperature}
     # What the .tran line of a netlist asks for, unless the command says otherwise.
-    start = "given" if args.given_start else "rest" if args.rest_start else next((s["start"] for s in studied if s["study"] == "transient"), "rest")
+    start = "given" if args.given_start else "rest" if args.rest_start else next((s["start"] for s in studied if s["study"] == "transient"), "auto")
     if args.study == "op":
         result = studies.operating_point(model, **k)
     elif args.study == "dc":
@@ -119,6 +121,14 @@ def study(args):
         result = studies.noise(model, args.output, args.source, frequencies, **k)
     elif args.study == "fourier":
         result = studies.fourier(model, args.frequency, start=start, **k)
+    elif args.study == "losses":
+        from .circuit.losses import losses
+        try:
+            cooling = json.loads(Path(args.cooling).read_text(encoding="utf-8")) if args.cooling else None
+        except (OSError, ValueError) as exc:
+            print(f"{args.cooling} cannot be read: {exc}", file=sys.stderr)
+            return 2
+        result = losses(model, *args.window, start="rest" if args.rest_start else "given", ambient=args.ambient, cooling=cooling, sink=args.sink)
     else:
         result = studies.transient(model, folder, start=start, **k)
     folder.mkdir(parents=True, exist_ok=True)
@@ -132,6 +142,12 @@ def study(args):
     for s in values.get("signals", []):
         rows.append((s["label"], "THD", "none" if s["thd"] is None else f"{100 * s['thd']:.4g} %"))
         rows += [(s["label"], f"harmonic {n}", f"{a:.6g} {s['unit']} at {q:.4g} deg") for n, (a, q) in enumerate(zip(s["amplitudes"], s["phases_deg"], strict=True), 1)]
+    for s in values.get("switches", []):
+        rows += [(s["element"], key[: key.rindex("_")].replace("_", " "), f"{v:.6g} {UNIT[key[key.rindex('_') + 1:]]}") for key, v in s.items() if key != "element"]
+    if "balance" in values:
+        rows += [("balance", key.removesuffix("_w"), "none" if v is None else f"{v:.6g} W" if key.endswith("_w") else f"{100 * v:.5g} %") for key, v in values["balance"].items()]
+    if "sink" in values:
+        rows += [("sink", key.replace("_k_per_w", ""), "any" if v is None else f"{v:.5g} K/W") for key, v in values["sink"].items() if key.endswith("_k_per_w")]
     if "output_rms_v" in values:
         rows.append(("output", "noise over the range", f"{values['output_rms_v']:.6g} V rms"))
         rows += [(s["part"], "share of the noise", f"{100 * s['share']:.4g} %") for s in values["shares"][:10]]
@@ -182,6 +198,23 @@ def netlist(args):
     for place, note in notes:
         print(f"warning: {'line ' if isinstance(place, int) else ''}{place}: {note}", file=sys.stderr)
     print(target)
+    return 0
+
+
+def converter(args):
+    """The definition of a ready converter, to be put under `systems` of a model."""
+    from .circuit import converters
+    from .errors import CircuitError
+    if args.kind is None:
+        for name, (_, title) in converters.KINDS.items():
+            print(f"{name}: {title}")
+        return 0
+    try:
+        text = json.dumps(converters.system(args.kind, args.averaged, args.name), indent=1)
+    except CircuitError as exc:
+        print(exc.message, file=sys.stderr)
+        return 2
+    print(text)
     return 0
 
 
@@ -247,7 +280,7 @@ def main(argv=None):
     p.set_defaults(call=run)
     p = commands.add_parser("study", help="study a circuit: a model (.json) or a SPICE netlist")
     p.add_argument("model")
-    p.add_argument("--study", choices=("op", "dc", "ac", "noise", "tran", "fourier"), default="op")
+    p.add_argument("--study", choices=("op", "dc", "ac", "noise", "tran", "fourier", "losses"), default="op")
     p.add_argument("--target", help="dc: what changes, such as V1.dc, R1.resistance, a parameter or temperature")
     p.add_argument("--values", type=float, nargs=3, metavar=("FROM", "TO", "POINTS"), help="dc: the values")
     p.add_argument("--range", type=float, nargs="+", metavar="HZ", help="ac, noise: lowest and highest frequency, then points per decade")
@@ -255,7 +288,11 @@ def main(argv=None):
     p.add_argument("--source", help="noise: the source that counts as input")
     p.add_argument("--frequency", type=float, help="fourier: the fundamental in Hz")
     p.add_argument("--given-start", action="store_true", help="tran, fourier: begin from the initial values of capacitors and coils")
-    p.add_argument("--rest-start", action="store_true", help="tran, fourier: begin at rest, also when the netlist says UIC")
+    p.add_argument("--rest-start", action="store_true", help="tran, fourier, losses: begin at rest, also when the netlist says UIC")
+    p.add_argument("--window", type=float, nargs=2, metavar=("FROM", "TO"), help="losses: the part of the run that counts, whole periods")
+    p.add_argument("--cooling", help='losses: file with {"switch": {"stages": [[K/W, s], ...], "to_sink": K/W, "limit": degrees}}')
+    p.add_argument("--ambient", type=float, default=40.0, help="losses: temperature of the air in degrees Celsius")
+    p.add_argument("--sink", type=float, help="losses: resistance of the common sink to the air in K/W; without it the largest allowed one is found")
     p.add_argument("--temperature", type=float, help="degrees Celsius")
     p.add_argument("--out", help="folder of the result")
     p.set_defaults(call=study)
@@ -263,6 +300,11 @@ def main(argv=None):
     p.add_argument("source")
     p.add_argument("target")
     p.set_defaults(call=netlist)
+    p = commands.add_parser("converter", help="print a ready converter as a subsystem, or list them")
+    p.add_argument("kind", nargs="?")
+    p.add_argument("--averaged", action="store_true", help="mean values over a switching period instead of switches")
+    p.add_argument("--name", help="ID of the subsystem")
+    p.set_defaults(call=converter)
     p = commands.add_parser("script", help="run a program of the command window")
     p.add_argument("program")
     p.add_argument("--model", action="append", metavar="[NAME=]FILE", help="a drawn model that the program may use")

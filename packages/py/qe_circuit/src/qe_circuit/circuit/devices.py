@@ -75,6 +75,7 @@ class Device(Part):
     """`pins` are the terminals and inner nodes in the order of the voltages that load gets."""
     pins: tuple = ()
     stores = False
+    steep = True           # far from the answer its slope misleads, so the search may not go too far at once
 
     def prepare(self, temperature, vt, gmin):
         """Values at the temperature, computed once."""
