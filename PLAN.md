@@ -1959,6 +1959,34 @@ Acceptance:
 Learning note: `docs/learning/commissioning-a-motor-starter.md`, explaining the circuit, the sequence to test before anybody trusts a program, why it is written first, and what a simulation cannot prove about a real starter.
 Change record: none
 
+### WP-5.14 Analog channels with scaling and quality
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.49, WP-5.08, WP-5.16
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/contracts/automation-v1.md`, `docs/specs/controller-channels.md`, `docs/specs/automation-studies.md`, `docs/research/automation/capability-register.md`
+
+A study can give a raw number to an analog input, as the card of a controller sees it, and the program gets a value in engineering units with a statement about its quality. The parts of a channel are those of CC-25. Nothing has a default threshold: what the user does not enter is not checked, and the page says so.
+
+1. Input channel in a study of a task or of all tasks: raw value, straight line through the two points of the user, limits with a stated answer, first order filter, deadband, time without a new value, quality tag. One stated order of these steps and one exact formula for the filter, so a result does not depend on how often it is looked at.
+2. Events for a channel: a new raw value, a value in engineering units that is turned into a raw one, and "no new values arrive" for a broken connection.
+3. Output channel with scaling: the raw number that leaves the card.
+4. Result: raw value and quality with the reason beside the signals, and for each channel how long it was bad, since when, and when its last value arrived. Report and page show them. A study of one program alone sets its tags itself and says that the channels take no part.
+5. Forms for modules and channels, and an example with a level transmitter, a broken wire and a program that reacts to bad quality.
+
+Acceptance:
+
+- Hand cases: both end points, middle, a falling line, a value outside the two points without limits, limits exactly met and just passed, each of the four answers, a filter after one and two time constants, a deadband just below and at its size, stale to the millisecond, recovery after each kind of failure, no value yet, an integer channel without scaling.
+- The filter gives the same value for any scan period and any number of looks between two events, against the closed formula.
+- Two programs, several tasks, interrupted tasks, a restart, a checkpoint in the middle of a filter, and the debugger with a held tag see the same values as the study.
+- A tag with two sources, an event on a tag that a channel writes, a raw value that does not fit and a channel event without a channel are refused by name. Damaged documents never raise an exception.
+- Projects without these parts give the same results as before, value by value.
+- A browser journey makes a module with a channel, scales it, breaks the wire in a study and sees the quality tag stop the pump.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/analog-signals-and-quality.md`, explaining raw numbers, two point scaling, live zero, filters and what they cost, deadband, stale values, and what a program should do with a bad value.
+Change record: none
+
 ---
 
 ## 16. Phase 4: solar plants
