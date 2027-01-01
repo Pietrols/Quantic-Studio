@@ -495,6 +495,6 @@ test("analog channels: a card with a scaled level, a wire that breaks, and a qua
   await expect(rows.filter({ hasText: /^\d+Run/ })).toHaveText([/^300Run.*TRUE$/, /^700Run.*FALSE$/]); await expect(rows.filter({ hasText: "LT101 raw" })).toHaveText([/^150.*16000$/, /^550.*0$/]);
   await expect(rows.filter({ hasText: "LT101 quality" })).toHaveText([/^200.*GOOD$/, /^600.*UNDER$/]);
   // A deleted channel takes its events along.
-  await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByRole("button", { name: "Delete LT101" }).click(); await expect(page.getByRole("table", { name: "Channels of Card 1" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByRole("button", { name: "Delete channel LT101" }).click(); await expect(page.getByRole("table", { name: "Channels of Card 1" })).toHaveCount(0);
   expect(seen).toEqual([]);
 });
