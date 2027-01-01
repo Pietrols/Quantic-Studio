@@ -1489,21 +1489,48 @@ Change record:
 
 Status: [ ] Not started
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
-Depends on: WP-3.68
+Depends on: WP-3.68, WP-3.70
 Owned paths: `examples/power_protected/**`, `packages/py/qe_power/tests/native/protection/test_worked_example.py`, `docs/learning/protection-worked-example.md`
 
 Approved by Peter on 1 January 2027 as part of the work on protection. An example project that opens in the program, and the reasons behind every setting in it.
 
-1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and an earth relay at T3, thermal limits, and currents that must pass.
+1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and a relay at T3, thermal limits, and currents that must pass.
 2. A learning note that derives each setting by hand, shows a first design that fails and why, and names what the scheme still cannot do.
+3. The start of the pump motor comes from the motor starting study, with one cable out and with T1 out, and passes every relay on its way.
 
 Acceptance:
 
-- 17 places with four fault types are cleared by the right devices, with the needed margin, at the highest and lowest fault level, and with T1 out of service.
+- A table written by hand, not taken from the program, says for each of 17 places and four fault types which devices open first. The program agrees at the highest and lowest fault level, and with T1 out of service.
+- The needed margin holds behind them, and every element with a thermal limit also survives when the first devices fail. Exceptions are listed one by one in the test and in the note.
 - Every number in the note that the program can calculate is checked by the test.
 - The failures that the note describes happen in the program as well.
 
 Learning note: `docs/learning/protection-worked-example.md`
+
+Change record: 2027-01-01, review by ChatGPT of PR 130: start current from the motor study, expected devices by hand, heat with failed first devices.
+
+### WP-3.70 Heat when the first devices fail
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.68
+Owned paths: `contracts/studies/protection-command.schema.json`, `docs/contracts/proposals/cc-34-heat-with-backup.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `apps/web/src/power/plant/**`, `apps/web/tests/power/**`, `docs/learning/protection-and-arc-flash.md`
+
+Found by ChatGPT in the review of PR 130: a small transformer survives a fault at its low voltage side only as long as its fuse works. The study calculates the heat that the backup lets through and judges nothing about it.
+
+Contract Change CC-34, an addition only.
+
+1. A thermal limit may ask that the element also survives when the devices that open first all fail. Then that heat is judged like the other one, and an element that nothing protects any more is a violation too.
+2. Without that wish the study still says in its messages which element would not survive.
+3. Dialog, table and report show both answers apart.
+
+Acceptance:
+
+- Heat with a failed first relay equals a hand calculation: current squared times the time of the backup.
+- An element that survives only with its first device is named, and is a violation when the command asks for it.
+- A fault that nothing clears after the first failure is reported as not survived, never as a heat of zero.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
