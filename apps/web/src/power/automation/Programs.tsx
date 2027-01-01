@@ -35,7 +35,8 @@ function Editor({ unit }: { unit: Unit }) {
       <Actions><button aria-label={`More about ${v.name}`} onClick={() => plc.open({ kind: "variable", id: v.id, parent: unit.id })}>More</button><button aria-label={`Delete ${v.name}`} onClick={() => plc.edit(removeVariable(plc.doc, unit.id, v.id))}>Delete</button></Actions></tr>)}</tbody></table></div>}
       <p className="bar">{([["input", "Add input"], ["output", "Add output"], ["internal", "Add internal"]] as const).map(([section, text]) => <button key={section} onClick={() => put({ ...unit, variables: [...unit.variables, newVariable(m, unit, section)] })}>{text}</button>)}</p></details>
     <DebugBar unit={unit} />
-    <div className={session ? "debugging" : "alone"}><Code unit={unit} problems={mine} symbols={profile?.symbols} onChange={(text) => put({ ...unit, body: { ...unit.body, text } }, `body:${unit.id}`)} /><DebugPanel /></div>
+    <div className={session ? "debugging" : "alone"}>{unit.body.language === "ld" ? <p className="empty">This program is a ladder diagram with {unit.body.rungs.length} rung{unit.body.rungs.length === 1 ? "" : "s"}. This version keeps it, but cannot show or run it yet.</p>
+      : <Code unit={unit} problems={mine} symbols={profile?.symbols} onChange={(text) => put({ ...unit, body: { language: "st", text } }, `body:${unit.id}`)} />}<DebugPanel /></div>
     <Trail /><Problems rows={mine} /></div>;
 }
 /** Messages of the check. Each leads to its source. */
