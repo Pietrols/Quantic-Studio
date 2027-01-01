@@ -9,6 +9,7 @@ import io
 import json
 import shutil
 import sys
+import threading
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -172,6 +173,8 @@ def table(folder, labels):
 
 
 def register(api, store, jobs, lock):
+    starting = threading.Lock()
+
     def document(project):
         with lock:
             return store.read(project)["circuits"]
@@ -210,12 +213,14 @@ def register(api, store, jobs, lock):
             raise fail(409, "WAVEFORM_FILE", str(exc), run_id, "signal", "run") from exc
 
     def begin(job, identifier):
-        job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
-        try:
-            jobs.start(job)
-        except WorkerError as exc:
-            job.close(False)
-            raise fail(exc.status, exc.code, exc.message, identifier, "execution", "circuit") from exc
+        # One start after the other: between its folder and its entry among the jobs a run looks like one that was left behind.
+        with starting:
+            job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
+            try:
+                jobs.start(job)
+            except WorkerError as exc:
+                job.close(False)
+                raise fail(exc.status, exc.code, exc.message, identifier, "execution", "circuit") from exc
         return {"run_id": job.id, "input_hash": job.envelope["input_hash"]}
 
     @api.get("/circuits/elements")

@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from qe_api.app import create_app
 from qe_api.runner import WorkerError
+from qe_api.v1 import circuits
 from qe_circuit.base import REGISTRY
 from qe_circuit.project import run_circuit
 from qe_circuit.study import transient
@@ -346,3 +348,34 @@ def test_a_linked_result_folder_is_refused_before_anything_outside_is_touched(cl
     assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code in (404, 409, 422)
     assert client.post(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/replay").status_code in (404, 409, 422)
     assert precious.read_text() == "mine" and sorted(str(x) for x in outside.rglob("*")) == before
+
+
+def test_two_starts_at_the_same_time_leave_each_other_alone(client, monkeypatch):
+    """The folder of a run exists a moment before its job is known. A second start must not take it for one that was left behind."""
+    etag, service = save(client, document(SERVO)), client.app.state.v1_jobs
+    start, opened, begun = service.start, circuits.CircuitJob.open, []
+    second = threading.Event()
+
+    def slow(job):
+        if len(begun) == 1:
+            second.wait(1.0)               # the first one waits here, so that the second can do what it likes
+        start(job)
+
+    def watched(job, *args):
+        begun.append(job.id)
+        opened(job, *args)
+        if len(begun) == 2:
+            second.set()
+    monkeypatch.setattr(service, "start", slow)
+    monkeypatch.setattr(circuits.CircuitJob, "open", watched)
+    body, answers = {"circuit_id": SERVO["model_id"], "etag": etag}, []
+    threads = [threading.Thread(target=lambda: answers.append(client.post(f"{BASE}/circuits/runs", json=body))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    runs = [r.json()["run_id"] for r in answers]
+    assert len(set(runs)) == 2
+    for run_id in runs:
+        assert follow(client, run_id)[-1]["envelope"]["lifecycle"] == "completed"
+        assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code == 200
