@@ -1884,7 +1884,7 @@ Change record: none
 Status: [x] Done | implemented by Claude | commit 8e133f7 | 2027-01-01
 Lane: D (Claude, lane B), runs alone on `contracts/automation/`
 Depends on: WP-5.13
-Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
+Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/src/qe_plc/run.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
 
 Peter approved this change on 2027-01-01. Two optional additions to `automation/project`: a program body can be ladder rungs, and an analog channel can say how its raw number becomes a value. Nothing is removed or renamed. This package defines and checks the form. Running rungs is WP-5.16, calculating channels is WP-5.14; until then a project with these parts can be stored and is refused with a clear message when it should run what nobody can run yet.
 
@@ -1906,7 +1906,7 @@ Change record: none
 
 ### WP-5.16 Ladder diagram editor
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 2e7ede3 | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.49, WP-5.07, WP-5.09
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `tests/benchmarks/automation/**`, `docs/api/v1.md`, `docs/contracts/automation-v1.md`, `docs/specs/plc-ladder.md`, `docs/specs/plc-debugger.md`, `docs/specs/structured-text-1.0.md`, `docs/research/automation/capability-register.md`
@@ -1957,7 +1957,7 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/commissioning-a-motor-starter.md`, explaining the circuit, the sequence to test before anybody trusts a program, why it is written first, and what a simulation cannot prove about a real starter.
-Change record: none
+Change record: Status: [!] Changed design | due to the old PLC page also drawing the controller and its field devices on a canvas, while original was that the new pages do everything that it did, as it was better for showing the same links in tables now and leaving a drawing to the shared canvas of WP-5.39 | Claude | 2027-01-01
 
 ### WP-5.14 Analog channels with scaling and quality
 
@@ -2568,7 +2568,7 @@ Authorized by Peter on 2026-12-31: build WP-6.04, WP-6.07, WP-6.08 and WP-6.09, 
 
 ### WP-6.04 Simulation runs in the shared job system
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit ea8387d | 2026-12-31
 Lane: C (Claude), automatic review by ChatGPT
 Depends on: WP-6.02, WP-6.03, WP-5.03
 Owned paths: `packages/py/qe_api/**`, `packages/py/qe_circuit/**`, `tests/integration/circuit/**`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `tools/ci/check_repository.py` and `tools/ci/tests/test_guards.py` (the API may use the circuit engine, as it may use the other engines), `pyproject.toml`, `uv.lock`
