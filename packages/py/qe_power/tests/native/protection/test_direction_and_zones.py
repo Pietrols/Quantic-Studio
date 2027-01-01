@@ -277,3 +277,12 @@ def test_what_the_calculation_leaves_out_has_no_breaker_and_no_fault():
     next(t for t in dead["terminals"] if t["id"] == "b")["out_of_service"] = True
     result, notes = run_plant_study(dead, command([relay("R", "T", "hv")], [at_winding("T", "hv")]))
     assert result is None and any("left out of this study" in n.message for n in notes)
+
+
+def test_a_thermal_limit_is_drawn_without_any_overcurrent_curve():
+    """Only a differential zone, and 10 kA for 1 s: the line goes through 10 kA at 1 s and 100 kA at 0.01 s."""
+    result, _ = run_plant_study(radial(1), command([], [fault("ab", 50)]) | {"differentials": [zone("ab")], "withstands": [{"element_id": "ab", "side": "from", "ka": 10, "seconds": 1}]})
+    drawn, = result["charts"]
+    limit, = drawn["series"]
+    assert limit["name"] == "Limit of ab" and (limit["x"][-1], limit["y"][-1]) == pytest.approx((100000, 0.01))
+    assert all(x ** 2 * y == pytest.approx(1e8) for x, y in zip(limit["x"], limit["y"], strict=True))
