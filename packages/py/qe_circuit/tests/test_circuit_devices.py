@@ -312,3 +312,15 @@ def test_a_transistor_makes_the_same_noise_from_either_side():
         (one, all_one, a), (two, all_two, b) = study("d", "s", "M.b", fields), study("s", "d", "M.b", fields)
         assert one > 0.01 and one == pytest.approx(two, rel=1e-6) and all_one == pytest.approx(all_two, rel=1e-6)
         assert a["id_a"] == pytest.approx(-b["id_a"], rel=1e-6) and b["region"] == a["region"] + ", drain and source reversed" and a["threshold_v"] == pytest.approx(b["threshold_v"])
+
+
+@pytest.mark.parametrize("polarity", ["n", "p"])
+@pytest.mark.parametrize("end", ["d", "s"])
+def test_shot_noise_of_the_body_diode_of_a_mosfet(polarity, end):
+    """Channel off, 1 mA through one body diode: the same noise as a diode, 2 q I across rd = Vt / I."""
+    way = 1 if polarity == "n" else -1
+    other = "s" if end == "d" else "d"
+    m = circuit([J(dc=1e-3 * way), ("M", "mosfet", {"polarity": polarity, "threshold": way * 1.0}), ("R", "resistor", {"resistance": 1e9}), G], [f"J.p M.{end}", "J.n M.b M.g g.t R.n", f"M.{other} R.p"])
+    r = studies.noise(m, "n_0", "J", [1.0, 10.0])
+    assert r["values"]["curves"][0]["values"][0] == pytest.approx(math.sqrt(2 * 1.602176634e-19 * 1e-3) * VT / 1e-3, rel=1e-5)
+    assert any(s["part"].startswith("M") and s["share"] > 0.99 for s in r["values"]["shares"]), r["values"]["shares"]

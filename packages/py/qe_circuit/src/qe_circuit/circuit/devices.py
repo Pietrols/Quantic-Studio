@@ -449,8 +449,10 @@ class Mosfet(Device):
         # Long channel: 4 k T 2/3 gm in saturation; the general form of the square law, which is 4 k T gd at vds = 0.
         eta = max(1 - vds / over, 0.0) if over else 0.0
         g0 = self.k * over
-        d, _, s, _ = self.pins
+        d, _, s, b = self.pins
         out = [(d, s, 4 * now.kt * g0 * 2 / 3 * (1 + eta + eta * eta) / (1 + eta), 0.0, "thermal, channel")]
+        # A body diode makes shot noise as every junction does; without current it adds nothing.
+        out += [(b, end, 2 * Q * abs(junction(self.sign * now.v(b, end), self.isat, self.vt, 0.0)[0]), 0.0, f"shot, body to {name}") for end, name in ((s, "source"), (d, "drain"))]
         return out + [(t, i, 4 * now.kt / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
 
     def explain(self, now):

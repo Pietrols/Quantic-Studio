@@ -455,6 +455,10 @@ def write(model):
 
     def f(v):
         return repr(float(v)) if math.isfinite(v) else "0"
+
+    def lost(part, p, *fields):
+        """A note for each of these fields that holds something else than its usual value."""
+        notes.extend((part.path, f"{k} has no counterpart and is left out") for k in fields if p[k] != REGISTRY[part.type].P[k].default)
     for item in ir["parts"]:
         part = make_part(item)
         p, at = {k: decode(v) for k, v in item["parameters"].items()}, s.index[part.path]
@@ -470,6 +474,8 @@ def write(model):
         kind = part.type
         if kind == "ground" or kind == "voltmeter":
             continue
+        if kind in ("resistor", "capacitor", "inductor"):
+            lost(part, p, "tolerance")
         if kind == "resistor":
             card("R", f(p["resistance"]), *([f"TC={f(p['tc1'])},{f(p['tc2'])}"] if p["tc1"] or p["tc2"] else []))
         elif kind in ("capacitor", "inductor"):
@@ -484,6 +490,8 @@ def write(model):
             card("V", "0")
         elif kind in ("voltage_source", "current_source"):
             card("V" if kind[0] == "v" else "I", _wave_text(p, f))
+            if p["shape"] == "pulse":
+                notes.extend((part.path, f"{k} = 0 is written, and SPICE takes {instead} for it") for k, instead in (("rise", "the step of .tran"), ("fall", "the step of .tran"), ("width", "the length of the run")) if p[k] == 0)
         elif kind == "vcvs":
             card("E", f(p["gain"]))
         elif kind == "vccs":
@@ -510,14 +518,15 @@ def write(model):
             kinds = _free(f"m_{label}", taken)
             card(letter, kinds, *extra)
             models.append(f".model {kinds} {word} ({' '.join(values)})")
-            if p["temperature_offset"]:
-                notes.append((part.path, "temperature_offset has no counterpart and is left out"))
+            lost(part, p, "temperature_offset", *(("mobility_exponent", "eg", "xti") if kind == "mosfet" else ()))
         else:
             notes.append((part.path, f"{part.title} has no counterpart in the subset; the netlist is not complete without it"))
             cards.append(f"* MISSING: {short(part.path)}, {part.title}")
     solver = ir["solver"]
     head = [model["name"].replace("\n", " ") or model["model_id"], "* Written by Quantic Studio"]
     stop = float(solver["stop_s"])
+    if solver.get("start_s"):
+        notes.append((ir["model_id"], f"start_s = {f(solver['start_s'])} has no counterpart: the run of the netlist begins at 0"))
     return "\n".join([*head, *cards, *models, f".tran {f(solver.get('max_step_s', stop / 50))} {f(stop)} 0 {f(solver.get('max_step_s', stop / 50))}", ".end"]) + "\n", notes
 
 

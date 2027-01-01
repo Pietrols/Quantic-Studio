@@ -6,6 +6,7 @@ import time
 import numpy as np
 import pytest
 from circuit_models import brief, circuit, damaged
+from qe_circuit.base import REGISTRY
 from qe_circuit.circuit import studies
 from qe_circuit.circuit.netlist import read, write
 from qe_circuit.circuit.stock import BUILT_IN, Library
@@ -399,3 +400,42 @@ def test_the_first_currents_of_coupled_coils_go_there_and_back(initial):
     text, notes = write(m)
     back = next(e for e in read(text).model["systems"][0]["elements"] if e["type"] == "coupled_inductors")
     assert notes == [] and back["parameters"] == fields
+
+
+NEEDED = {"resistor": {"resistance": 10.0}, "capacitor": {"capacitance": 1e-6}, "inductor": {"inductance": 1e-3}, "coupled_inductors": {"inductance_1": 1e-3, "inductance_2": 4e-3}, "diode": {}, "bjt": {}, "mosfet": {}}
+SHAPED = {"sine": {"amplitude": 2.0, "frequency": 1e3}, "pulse": {"high": 5.0, "rise": 1e-5, "fall": 1e-5, "width": 1e-4, "period": 1e-3}, "table": {"points": [[0.0, 0.0], [1e-3, 1.0]]}, "constant": {"dc": 1.0}}
+FIELDS = [(kind, field) for kind in NEEDED for field in REGISTRY[kind].P if field not in NEEDED[kind]]
+
+
+def exported(kind, fields):
+    """(fields that come back, notes) of one part with a wire from every terminal to a resistor."""
+    ports = list(REGISTRY[kind].terminals)
+    parts = [("X1", kind, fields), ("g", "ground", {}), *((f"R{k}", "resistor", {"resistance": 1.0}) for k in range(len(ports)))]
+    text, notes = write(circuit(parts, [*(f"X1.{p} R{k}.p" for k, p in enumerate(ports)), " ".join(["g.t", *(f"R{k}.n" for k in range(len(ports)))])], stop_s=1e-3, max_step_s=1e-6))
+    back = next(e for e in read(text).model["systems"][0]["elements"] if e["type"] == kind and not e["id"].lower().startswith(("r0", "r1", "r2", "r3")))
+    return {k: s.default for k, s in REGISTRY[kind].P.items()} | back["parameters"], notes
+
+
+@pytest.mark.parametrize("kind, field", FIELDS)
+def test_no_field_of_a_part_is_lost_without_a_note(kind, field):
+    spec = REGISTRY[kind].P[field]
+    if spec.kind == "choice":
+        value = next(c for c in spec.choices if c != spec.default)
+    else:
+        value = 0.25 if not isinstance(spec.default, float) or not math.isfinite(spec.default) or spec.default == 0 else spec.default * 0.75
+    back, notes = exported(kind, NEEDED[kind] | {field: value})
+    same = back[field] == value if isinstance(value, str) else back[field] == pytest.approx(value, rel=1e-12)
+    assert same or any(field in text for _, text in notes), f"{kind}.{field} = {value} came back as {back[field]}, notes: {notes}"
+
+
+@pytest.mark.parametrize("kind", ["voltage_source", "current_source"])
+@pytest.mark.parametrize("shape, field, value", [*((s, f, v) for s, more in SHAPED.items() for f, v in more.items()), ("sine", "dc", 1.0), ("sine", "phase", 0.5), ("sine", "delay", 1e-4), ("sine", "damping", 10.0),
+                                                 ("pulse", "low", -1.0), ("pulse", "delay", 1e-4), ("pulse", "rise", 0.0), ("pulse", "fall", 0.0), ("pulse", "width", 0.0), ("pulse", "period", math.inf), ("constant", "ac", 2.0), ("constant", "ac_phase", 0.5)])
+def test_no_field_of_a_source_is_lost_without_a_note(kind, shape, field, value):
+    extra = {"ac": 1.0} if field == "ac_phase" else {}
+    given = {"shape": shape, **SHAPED[shape], **extra, field: value}
+    if value == math.inf:
+        del given[field]
+    back, notes = exported(kind, given)
+    same = back[field] == value if isinstance(value, list) or value == math.inf else back[field] == pytest.approx(value, rel=1e-12)
+    assert back["shape"] == shape and (same or any(field in text for _, text in notes)), f"{field} = {value} came back as {back[field]}, notes: {notes}"

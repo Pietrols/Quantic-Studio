@@ -53,7 +53,7 @@ A circuit with several points of rest gives one of them. A sweep starts each poi
 ## 5. Frequency, noise, harmonics
 
 `ac` replaces every curve by its slope at rest and solves `(G + j w C) z = -s`. `noise` adds the powers of independent random currents:
-thermal `4 k T / R`, channel `4 k T (2/3) gm` in saturation, shot `2 q I`. There is no flicker noise, and the result says so. `fourier` integrates the last period of a run
+thermal `4 k T / R`, channel `4 k T (2/3) gm` in saturation, shot `2 q I` in every junction, also in the body diodes of a MOSFET. There is no flicker noise, and the result says so. `fourier` integrates the last period of a run
 exactly for straight lines between the rows, and compares it with the period before. When the two differ, the status is `partial`.
 
 ## 6. Parts
