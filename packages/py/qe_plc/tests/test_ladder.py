@@ -419,3 +419,11 @@ def test_damaged_rungs_never_raise():
             node[path[-1]] = value
             for item in R.check_model(project(row)):
                 assert item.code and item.element_ref["element_id"] is not None
+
+
+def test_a_program_that_runs_nowhere_yet_is_checked_too():
+    for unit, kind in ((ladder("P", [rung(no("?"), coil("Y"))], Out_Y="BOOL"), "elements"), (program("P", "Y := Nobody;", Out_Y="BOOL"), "program_units")):
+        m = {**project(unit), "controllers": []}
+        assert [d.element_ref["element_type"] for d in R.check_model(m)] == [kind]
+    assert R.check_model({**project(ladder("P", [rung(no("A"), coil("Y"))], In_A="BOOL", Out_Y="BOOL")), "controllers": []}) == []
+    assert R.check_model({**project(), "controllers": []}) == []

@@ -1,4 +1,5 @@
 /** The PLC part of a project: CC-22 model and its studies. Only pure functions; the document itself lives in the workbench. */
+import type { Rung } from "./ladder";
 import type { Symbols } from "./st";
 
 export type Simple = string | { string_length: number };
@@ -6,8 +7,8 @@ export type TypeRef = Simple | { array: { low: number; high: number }[]; of: Sim
 export type Section = "input" | "output" | "in_out" | "internal" | "temporary" | "external";
 export type Variable = { id: string; name: string; section: Section; type: TypeRef; initial?: unknown; constant?: boolean; retain?: boolean; unit?: string; description?: string };
 export type Unit = { id: string; name: string; kind: "program" | "function" | "function_block"; variables: Variable[]; body: { language: "st"; text: string } | Ladder; return_type?: TypeRef; description?: string };
-/** A program of rungs (CC-25). The pages keep it as it is until the ladder editor exists. */
-export type Ladder = { language: "ld"; rungs: unknown[] };
+/** A program of rungs (CC-25). */
+export type Ladder = { language: "ld"; rungs: Rung[] };
 export type DataType = { id: string; name: string; description?: string } & ({ kind: "enumeration"; values: string[]; initial?: string } | { kind: "structure"; fields: { name: string; type: TypeRef; initial?: unknown; unit?: string }[] } | { kind: "alias"; type: TypeRef; initial?: unknown });
 export type Tag = { id: string; name: string; type: TypeRef; initial?: unknown; retain?: boolean; unit?: string; description?: string };
 export type Task = { id: string; name: string; kind: "cyclic" | "event"; period_ms?: number; trigger_tag_id?: string; priority: number; watchdog_ms?: number };
@@ -168,8 +169,8 @@ export function removeVariable(doc: AutomationDoc, unitId: string, id: string): 
   return { ...doc, model, studies: doc.studies.map((s) => ({ ...s, events: s.events.filter((e) => e.target_id !== id && !(e.port === id && mine.has(e.target_id))) })) };
 }
 
-/** The statements of a program in Structured Text. A ladder program has none. */
-export const textOf = (unit: Unit) => (unit.body.language === "st" ? unit.body.text : "");
+/** The lines of a program: its statements, or the IDs of its rungs, so that a breakpoint stays at its line or rung when others come and go. */
+export const textOf = (unit: Unit) => (unit.body.language === "st" ? unit.body.text : unit.body.rungs.map((r) => r.id).join("\n"));
 export function taskOf(model: Model, id: string | undefined) {
   for (const place of places(model)) {
     const task = place.resource.tasks.find((t) => t.id === id);

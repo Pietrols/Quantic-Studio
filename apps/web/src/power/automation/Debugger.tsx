@@ -6,17 +6,19 @@ import { parseValue, places, runsOf, valueText, type TypeRef, type Unit } from "
 import { steps } from "./Result";
 import { plc, usePlc } from "./store";
 
+/** A place in a program: a line of text, or an element of a rung. */
+export const spotText = (unit: Unit | undefined, span: readonly number[]) => (unit?.body.language === "ld" ? `rung ${span[0]}, element ${span[1]}` : `line ${span[0]}`);
 /** Where the session stands, in one sentence. */
-export function whereText(a: Answer): string {
-  const time = `${a.time_ms} ms`, who = a.program?.instance_name, line = a.place?.span[0];
+export function whereText(a: Answer, units: Unit[] = []): string {
+  const time = `${a.time_ms} ms`, who = a.program?.instance_name, spot = a.place ? spotText(units.find((u) => u.id === a.place!.unit_id), a.place.span) : "";
   if (a.status === "finished") return `Finished: ${a.scans} of ${a.scans} scans, ${time}`;
-  if (a.status === "fault") return `Stopped by a fault in scan ${a.scan} at ${time}, ${who}, ${a.place?.unit_name} line ${line}: ${a.fault?.message.replace(/^line \d+, column \d+: /, "")}. Nothing of this scan counts outside`;
-  if (a.status === "statement") return `${a.reason === "breakpoint" ? "Breakpoint" : "Paused"} before line ${line} of ${a.place!.unit_name}, in ${who}, scan ${a.scan} at ${time}`;
+  if (a.status === "fault") return `Stopped by a fault in scan ${a.scan} at ${time}, ${who}, ${a.place?.unit_name} ${spot}: ${a.fault?.message.replace(/^(line|rung) \d+, (column|element) \d+: /, "")}. Nothing of this scan counts outside`;
+  if (a.status === "statement") return `${a.reason === "breakpoint" ? "Breakpoint" : "Paused"} before ${spot} of ${a.place!.unit_name}, in ${who}, scan ${a.scan} at ${time}`;
   return a.scan === 0 ? "Before the first scan. Nothing has run yet" : `Between two scans: ${a.scan} of ${a.scans} done, ${time}`;
 }
 export function DebugBar({ unit }: { unit: Unit | undefined }) {
   const { state: { debug: s }, doc } = usePlc(), [picked, setPicked] = useState(""), study = walker.studies.find((x) => x.id === picked) ?? walker.studyFor(unit), old = walker.old;
-  if (!s) return <div className="bar debug-bar"><b>Debug</b>{walker.studies.length ? <><Pick hidden label="Study to walk through" value={study?.id ?? ""} options={walker.studies.map((x) => [x.id, x.name])} onChange={setPicked} /><button disabled={!study} onClick={() => void walker.start(study!.id)}>Start</button><span className="note">Runs the study step by step. Click a line number to stop there.</span></>
+  if (!s) return <div className="bar debug-bar"><b>Debug</b>{walker.studies.length ? <><Pick hidden label="Study to walk through" value={study?.id ?? ""} options={walker.studies.map((x) => [x.id, x.name])} onChange={setPicked} /><button disabled={!study} onClick={() => void walker.start(study!.id)}>Start</button><span className="note">Runs the study step by step. Click the number of a line or rung to stop there.</span></>
     : <span className="note">A session walks through a study. <button className="link" onClick={() => { plc.set({ tab: "studies" }); plc.open({ kind: "study" }); }}>Make a study first</button></span>}</div>;
   const can = walker.canMove, go = (command: Parameters<typeof walker.go>[0]) => () => void walker.go(command), busy = s.busy === "continue";
   return <><div className="bar debug-bar" role="toolbar" aria-label="Debug"><b>{doc.studies.find((x) => x.id === s.study)?.name ?? "Deleted study"}</b>
@@ -27,7 +29,7 @@ export function DebugBar({ unit }: { unit: Unit | undefined }) {
     {old && <p className="message" role="alert">The program or the study changed after this session began. The values below belong to the old one. Start again to go on.</p>}
     <Holds />
     {s.error && <p className="error" role="alert">{s.error}</p>}
-    <p className={`where ${s.now.status}`} role="status" aria-label="Position">{whereText(s.now)}</p></>;
+    <p className={`where ${s.now.status}`} role="status" aria-label="Position">{whereText(s.now, s.doc.model.program_units)}</p></>;
 }
 
 /** One override in words. At the end and after a fault no scan follows, so nothing can wait for one. */
@@ -71,7 +73,7 @@ export function DebugPanel() {
   if (!s) return null;
   const now = s.now, frame = now.frames[s.frame] ?? now.frames[0], program = frame?.path.split(".")[0], open = now.status === "statement" || now.status === "fault", old = walker.old;
   return <aside className={`debug-panel${old ? " old" : ""}`} aria-label="Debug session">
-    {now.frames.length > 0 && <details open><summary>{open ? "Open calls" : "Programs"} ({now.frames.length})</summary><ol className="calls">{now.frames.map((f, k) => <li key={f.path}><button className={k === s.frame ? "current" : ""} aria-current={k === s.frame} onClick={() => walker.look(k)}>{f.path}<small>{f.unit_name}{f.span ? `, line ${f.span[0]}` : ""}</small></button></li>)}</ol></details>}
+    {now.frames.length > 0 && <details open><summary>{open ? "Open calls" : "Programs"} ({now.frames.length})</summary><ol className="calls">{now.frames.map((f, k) => <li key={f.path}><button className={k === s.frame ? "current" : ""} aria-current={k === s.frame} onClick={() => walker.look(k)}>{f.path}<small>{f.unit_name}{f.span ? `, ${spotText(s.doc.model.program_units.find((u) => u.id === f.unit_id), f.span)}` : ""}</small></button></li>)}</ol></details>}
     {frame && <details open><summary>Variables of {frame.path}</summary><table aria-label={`Variables of ${frame.path}`}><thead><tr><th>Name</th><th>Value</th><th /></tr></thead><tbody>{frame.variables.map((v) => { const full = `${program}.${v.name}`; return <tr key={v.name}><td>{v.name}<small>{v.type}</small></td><td className="code">{cell(v.value)}</td><td>{frame.path === program && v.section !== "in_out" && <button disabled={old} aria-label={`Watch ${full}`} onClick={() => walker.watch(full)}>Watch</button>}</td></tr>; })}</tbody></table></details>}
     <Watch /><Tags rows={now.tags} old={old} /></aside>;
 }

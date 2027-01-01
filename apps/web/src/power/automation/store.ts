@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { api, ApiError, follow, type Diagnostic, type Envelope } from "../api";
 import { bench, describe } from "../store";
 import type { Break, Force, Session } from "./debugger";
+import { findElement } from "./ladder";
 import { EMPTY_AUTOMATION, inputKey, places, type AutomationDoc, type Model, type Profile } from "./model";
 
 export type Tab = "controllers" | "programs" | "types" | "studies";
@@ -26,6 +27,10 @@ export function placeOf(doc: AutomationDoc, d: Diagnostic): { tab: Tab; unit?: s
   if (kind === "program_units") {
     const unit = model.program_units.find((u) => u.id === id), [part, line, column] = field.split(":");
     if (unit) return part === "body" && line ? { tab: "programs", unit: id, line: Number(line), column: Number(column) } : { tab: "programs", unit: id };
+  }
+  if (kind === "elements" || kind === "rungs") for (const unit of model.program_units) {
+    const at = unit.body.language === "ld" ? findElement(unit.body.rungs, id) : null;
+    if (at) return { tab: "programs", unit: unit.id, line: at.rung, column: at.element };
   }
   if (kind === "variables") { const unit = model.program_units.find((u) => u.variables.some((v) => v.id === id)); if (unit) return { tab: "programs", unit: unit.id, dialog: { kind: "variable", id, parent: unit.id } }; }
   if (kind === "automation_study" && doc.studies.some((s) => s.id === id)) return { tab: "studies", dialog: { kind: "study", id } };

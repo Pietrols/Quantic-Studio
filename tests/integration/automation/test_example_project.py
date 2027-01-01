@@ -48,6 +48,20 @@ def test_the_example_with_four_tasks_counts_all_pulses_until_the_slow_task_is_mo
     assert signals["PulseCount"][-1][1] == 9 and "RELEASE_SKIPPED" in found and found.count("EVENT_TOO_SHORT") == 7
 
 
+def test_the_example_in_ladder_and_text_agrees_and_its_sump_keeps_its_times():
+    document = json.loads((PROJECT.parents[1] / "plc_ladder/automation.json").read_text(encoding="utf-8"))
+    assert check_document(document) == []
+    both, sump = ({s["name"]: s["changes"] for s in run_study(document["model"], study)[1]["signals"]} for study in document["studies"])
+    # Scans of 50 ms; an output counts from the end of its scan. Start is read at 300 and 2000 ms, Stop at 1500 ms. At 2000 ms the contactor stays open:
+    # the timer has run 200 ms in the scan at 2200 ms, and the coil falls in the scan after.
+    assert both["Coil_Ladder"] == both["Coil_Text"] == [[0, False], [350, True], [1550, False], [2050, True], [2300, False]]
+    assert both["Fault_Ladder"] == both["Fault_Text"] == [[0, False], [2250, True], [3050, False]]
+    assert sump["Pump"] == [[0, False], [1050, True], [8550, False], [10050, True]] and sump["Starts"] == [[0, 0], [1050, 1], [10050, 2]]
+    # High from 2000 ms, two seconds later the flasher begins: 500 ms dark, then on. The pause is over in rung 2 and ends the light one scan later, after which
+    # the light timer begins one more scan later: on for 550 ms, off for 550 ms. At 7000 ms the level falls.
+    assert sump["Lamp"] == [[0, False], [4550, True], [5100, False], [5650, True], [6200, False], [6750, True], [7050, False]]
+
+
 def test_the_example_with_limits_loses_pieces_or_stops_or_keeps_them_late():
     document = json.loads((PROJECT.parents[1] / "plc_limits/automation.json").read_text(encoding="utf-8"))
     assert check_document(document) == []

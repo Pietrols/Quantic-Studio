@@ -10,11 +10,14 @@ service keeps no session, and the same commands always give the same answers. No
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import re
 import time
 import zlib
 from bisect import bisect_right
+from collections import OrderedDict
+from threading import Lock
 from types import SimpleNamespace
 
 from qe_core.validation import Outcome
@@ -35,6 +38,7 @@ MOST_STATEMENTS, MOST_SECONDS, MOST_CHANGES = 200_000, 1.0, 2000
 SLOWEST_CYCLE = 20.0  # s, for one cycle; the fault of an endless loop comes long before
 MOST_BREAKPOINTS, MOST_FORCED, MOST_WATCHED = 200, 100, 50
 STATE_BYTES = 64_000_000  # of an unpacked position
+MOST_PREPARED = 4  # sessions whose prepared run is kept in memory
 ROWS, VALUES = 500, 4000  # variables of one frame, and single values in one answer
 BLOCKS = (Frame, LibraryBlock, SubsetBlock)
 
@@ -92,7 +96,29 @@ class _Walk:
 
 
 # preparation -----------------------------------------------------------------------------------
+_ready = OrderedDict()  # the last prepared runs by their inputs: a session asks for the same one at every step
+_lock = Lock()
+
+
 def _prepared(model, study) -> Outcome:
+    """The prepared run of a session. Nothing in the walk changes it, so the next step can use it again."""
+    try:
+        key = hashlib.sha256(json.dumps([model, study], allow_nan=False).encode()).digest()
+    except (TypeError, ValueError, RecursionError):
+        return _prepare(model, study)  # no JSON; the check of the inputs says what is wrong
+    with _lock:
+        if key in _ready:
+            _ready.move_to_end(key)
+            return _ready[key]
+    found = _prepare(model, study)
+    with _lock:
+        _ready[key] = found
+        while len(_ready) > MOST_PREPARED:
+            _ready.popitem(last=False)
+    return found
+
+
+def _prepare(model, study) -> Outcome:
     """The run of the study in the form of a task. A program that runs alone becomes the only program of its task."""
     ready = R.prepare(model, study)
     if ready.value is not None and study["kind"] == "resource":

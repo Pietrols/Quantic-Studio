@@ -97,9 +97,9 @@ def _warning(row, project):
     return Diagnostic(found.code, found.message, found.element_ref, "warning")
 
 
-def build_project(project, instance_id) -> Outcome:
-    """IR of the program behind a program instance, with the profile of its controller."""
-    errors = [d for d in validate_project(project) if d.severity == "error"]
+def build_project(project, instance_id, checked=False) -> Outcome:
+    """IR of the program behind a program instance, with the profile of its controller. `checked`: the caller knows that the project is valid."""
+    errors = [] if checked else [d for d in validate_project(project) if d.severity == "error"]
     if errors:
         return Outcome(diagnostics=errors)
     found = next(((c, i) for c in project["controllers"] for r in c["resources"] for i in r["program_instances"] if i["id"] == instance_id), None)
@@ -110,12 +110,17 @@ def build_project(project, instance_id) -> Outcome:
         return Outcome(diagnostics=[diagnostic("PROFILE_LANGUAGE", f"This front end builds {LANGUAGE} only", "controllers", controller["id"], "profile")])
     if part := next((p for p in newer_parts(project) if p[0] == "channels"), None):
         return Outcome(diagnostics=[diagnostic("CHANNEL_PART", "This part of an analog channel can be stored, but no run uses it yet", *part)])
+    return build_units(project, instance["unit_id"], load_profile(**controller["profile"]))
+
+
+def build_units(project, program_id, profile) -> Outcome:
+    """IR of a program of a valid project with everything that it can use."""
     if empty := [d for u in project["program_units"] if u["body"]["language"] == "ld" for d in _unfinished(u, project)]:
         return Outcome(diagnostics=empty)
     try:
         units = [_unit(u) for u in project["program_units"]]
-        program = units[next(k for k, u in enumerate(project["program_units"]) if u["id"] == instance["unit_id"])]
-        document = assemble([_declared(t) for t in project["data_types"]], units, program, load_profile(**controller["profile"]),
+        program = units[next(k for k, u in enumerate(project["program_units"]) if u["id"] == program_id)]
+        document = assemble([_declared(t) for t in project["data_types"]], units, program, profile,
                             fingerprint([project["data_types"], project["program_units"]]))
         return Outcome(document, [_warning(row, project) for row in document["warnings"]])
     except PlcError as error:
