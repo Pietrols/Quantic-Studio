@@ -22,6 +22,7 @@ from qe_power.native.study import StudyError, prepared
 
 TINY = 1e-9  # kA; below it nothing flows
 CLOSED_SWITCH = 1e-7  # per unit of the network base: a switch with a relay needs an impedance, or its current has no value
+WINDING = "~winding"  # the side of a transformer behind a fault at its terminals
 PLACE, NEAR, FAR = "~fault", "~from", "~to"
 PER_LENGTH = ("r_pu", "x_pu", "b_pu", "r0_pu", "x0_pu", "b0_pu")
 
@@ -188,8 +189,9 @@ class FaultPlace:
 
         def put(element, side, sequence, value, at):
             if (element, side) in self.moved:
-                return  # behind the fault; the relay sits in front of it
-            place = self.outer(element, side)
+                place = element, side + WINDING  # behind the fault; the relay sits in front of it
+            else:
+                place = self.outer(element, side)
             found.setdefault(place, np.zeros(3, dtype=complex))[sequence] += value * ka[at]
 
         for branch, one, two in zip(net.snapshot.branches, net.stamps1, net.stamps2, strict=True):
