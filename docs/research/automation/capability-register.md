@@ -21,6 +21,7 @@ Last change: WP-5.08, 31 December 2026.
 | AF10 | Numbers | limited | Binary32 on assignment, INT and TIME with faults. Since WP-2.6 an overflow in the middle of an expression also stops the run. | 5.05 |
 | AF11 | Plant coupling | limited | One authored motor-starter table with one scan of feedback delay. | 5.19, 5.20 |
 | AF12 | Evidence | limited | Handwritten tables, 13 new corner cases and the freeze. No run of another product. | 5.35 |
+| AF13 | Closed loops | limited | A control library in Structured Text (WP-5.41): PID in three discrete forms with limits, anti-windup, manual and automatic, tracking for a cascade, and a ratio station. Agrees with the polynomial difference equation of Astrom and Hagglund and with hand steps. No automatic tuning, no gain scheduling, no output for motor-driven valves, no comparison with a product. | 5.41 |
 | AG1 | Siemens simulator documents | limited | The two manuals of the dossier were refused. A public read-me of S7-PLCSIM V21 now exists (S3); it is found, not yet studied. TIA Portal V21.1 was announced on 19 November 2026 (S4), after the dossier. | 5.07, 5.35 |
 | AG2 | Rockwell edition and activation | deferred | Logix Designer 38.02 is current (S5). The edition matters only when a licensed copy is used for a comparison. | 5.35 |
 | AG3 | Text of IEC 61131-3 | deferred | Edition 4 (2025) is bought at release (D18). Until then rules come from product documents and owned books, and no conformance is claimed. | 5.07, 5.35 |

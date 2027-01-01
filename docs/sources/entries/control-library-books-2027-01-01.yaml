@@ -1,0 +1,12 @@
+id: control-library-books-2027-01-01
+title: "Books for the control library: PID Controllers (Astrom and Hagglund); Process Dynamics and Control (Seborg and others)"
+authors:
+  - Karl J. Astrom and Tore Hagglund, PID Controllers - Theory, Design, and Tuning, 2nd edition, Instrument Society of America, 1995
+  - Dale E. Seborg, Thomas F. Edgar, Duncan A. Mellichamp and Francis J. Doyle III, Process Dynamics and Control, 4th edition, Wiley, 2017
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References (astrom-1995-pid-controllers, seborg-2017-process-dynamics-control)
+citation: "Astrom and Hagglund: derivative filter and usual values of N p. 77; back-calculation, tracking time and the stationary value at a limit pp. 83-85; discrete forms equations 3.26-3.37 pp. 95-97, polynomial form equations 3.38-3.40 and Table 3.1 pp. 98-99; manual and automatic pp. 103-105; change of settings equation 3.41 p. 106; order of the calculation pp. 107-108; cascade and its windup pp. 278-279. Seborg: ratio control section 15.2, pp. 264-265."
+notes: "Equation 3.38 on p. 98 prints the last term of u with the time kh - h. The polynomial R in equation 3.39 gives kh - 2h, and that is what the test uses."
+purpose: WP-5.41 control library
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed; equations are cited facts and were written in our own notation.
+evidence: docs/specs/control-library-1.0.md; packages/py/qe_plc/tests/test_control_library.py

@@ -1,0 +1,466 @@
+{
+  "library_id": "quantic-control",
+  "version": "1.0.0",
+  "blocks": [
+    {
+      "name": "PID",
+      "about": "PID controller with limits, anti-windup, manual and automatic without a bump, and a rule for a bad measured value",
+      "types": [
+        "PID_Form"
+      ],
+      "units": [
+        "PID"
+      ]
+    },
+    {
+      "name": "RATIO",
+      "about": "The setpoint of one flow follows another flow",
+      "types": [],
+      "units": [
+        "RATIO"
+      ]
+    }
+  ],
+  "data_types": [
+    {
+      "id": "control-1-0-0-form",
+      "name": "PID_Form",
+      "kind": "enumeration",
+      "values": [
+        "Backward",
+        "Tustin",
+        "Forward"
+      ],
+      "description": "How a PID of the library quantic-control 1.0.0 turns its equations into steps"
+    }
+  ],
+  "program_units": [
+    {
+      "id": "control-1-0-0-pid",
+      "name": "PID",
+      "kind": "function_block",
+      "description": "PID controller, library quantic-control 1.0.0. Its rules: docs/specs/control-library-1.0.md. Call it once in each run of a cyclic task.",
+      "variables": [
+        {
+          "id": "control-1-0-0-pid-sp",
+          "name": "SP",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Setpoint, in the unit of PV"
+        },
+        {
+          "id": "control-1-0-0-pid-pv",
+          "name": "PV",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Measured value"
+        },
+        {
+          "id": "control-1-0-0-pid-pvok",
+          "name": "PvOk",
+          "section": "input",
+          "type": "BOOL",
+          "description": "TRUE while PV is a good value",
+          "initial": true
+        },
+        {
+          "id": "control-1-0-0-pid-k",
+          "name": "K",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Gain: output for each unit of the error, 0 or more. 0 until you give one"
+        },
+        {
+          "id": "control-1-0-0-pid-ti",
+          "name": "Ti",
+          "section": "input",
+          "type": "TIME",
+          "description": "Integral time. T#0ms: no integral",
+          "initial": 0
+        },
+        {
+          "id": "control-1-0-0-pid-td",
+          "name": "Td",
+          "section": "input",
+          "type": "TIME",
+          "description": "Derivative time. T#0ms: no derivative",
+          "initial": 0
+        },
+        {
+          "id": "control-1-0-0-pid-b",
+          "name": "B",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Weight of the setpoint in the proportional part, 0 to 1",
+          "initial": 1.0
+        },
+        {
+          "id": "control-1-0-0-pid-n",
+          "name": "N",
+          "section": "input",
+          "type": "LREAL",
+          "description": "The derivative gives at most K * N",
+          "initial": 10.0
+        },
+        {
+          "id": "control-1-0-0-pid-low",
+          "name": "Low",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Lowest output"
+        },
+        {
+          "id": "control-1-0-0-pid-high",
+          "name": "High",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Highest output. It must be above Low"
+        },
+        {
+          "id": "control-1-0-0-pid-bias",
+          "name": "Bias",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Output of a controller without integral when there is no error, and the value from which an integral starts",
+          "initial": 0.0
+        },
+        {
+          "id": "control-1-0-0-pid-direct",
+          "name": "Direct",
+          "section": "input",
+          "type": "BOOL",
+          "description": "FALSE: the output rises when PV is too low. TRUE: it rises when PV is too high",
+          "initial": false
+        },
+        {
+          "id": "control-1-0-0-pid-manual",
+          "name": "Manual",
+          "section": "input",
+          "type": "BOOL",
+          "description": "TRUE: the output is ManualOut",
+          "initial": false
+        },
+        {
+          "id": "control-1-0-0-pid-manualout",
+          "name": "ManualOut",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Output in manual",
+          "initial": 0.0
+        },
+        {
+          "id": "control-1-0-0-pid-track",
+          "name": "Track",
+          "section": "input",
+          "type": "BOOL",
+          "description": "TRUE: something else decides what gets out, and TrackOut says what it is",
+          "initial": false
+        },
+        {
+          "id": "control-1-0-0-pid-trackout",
+          "name": "TrackOut",
+          "section": "input",
+          "type": "LREAL",
+          "description": "What really got out, for the integral",
+          "initial": 0.0
+        },
+        {
+          "id": "control-1-0-0-pid-tt",
+          "name": "Tt",
+          "section": "input",
+          "type": "TIME",
+          "description": "Tracking time of the integral at a limit. T#0ms: the root of Ti and Td, or Ti",
+          "initial": 0
+        },
+        {
+          "id": "control-1-0-0-pid-method",
+          "name": "Method",
+          "section": "input",
+          "type": "PID_Form",
+          "description": "Discrete form of integral and derivative",
+          "initial": "Backward"
+        },
+        {
+          "id": "control-1-0-0-pid-out",
+          "name": "Out",
+          "section": "output",
+          "type": "REAL",
+          "description": "Output, between Low and High"
+        },
+        {
+          "id": "control-1-0-0-pid-p",
+          "name": "P",
+          "section": "output",
+          "type": "LREAL",
+          "description": "Proportional part"
+        },
+        {
+          "id": "control-1-0-0-pid-i",
+          "name": "I",
+          "section": "output",
+          "type": "LREAL",
+          "description": "Integral part"
+        },
+        {
+          "id": "control-1-0-0-pid-d",
+          "name": "D",
+          "section": "output",
+          "type": "LREAL",
+          "description": "Derivative part"
+        },
+        {
+          "id": "control-1-0-0-pid-error",
+          "name": "Error",
+          "section": "output",
+          "type": "REAL",
+          "description": "SP - PV"
+        },
+        {
+          "id": "control-1-0-0-pid-atlow",
+          "name": "AtLow",
+          "section": "output",
+          "type": "BOOL",
+          "description": "The output is at Low"
+        },
+        {
+          "id": "control-1-0-0-pid-athigh",
+          "name": "AtHigh",
+          "section": "output",
+          "type": "BOOL",
+          "description": "The output is at High"
+        },
+        {
+          "id": "control-1-0-0-pid-held",
+          "name": "Held",
+          "section": "output",
+          "type": "BOOL",
+          "description": "PV is bad, so the output waits"
+        },
+        {
+          "id": "control-1-0-0-pid-badsettings",
+          "name": "BadSettings",
+          "section": "output",
+          "type": "BOOL",
+          "description": "The settings make no sense, so the output waits"
+        },
+        {
+          "id": "control-1-0-0-pid-cycle",
+          "name": "Cycle",
+          "section": "output",
+          "type": "TIME",
+          "description": "Time since the last call, as measured"
+        },
+        {
+          "id": "control-1-0-0-pid-clock",
+          "name": "Clock",
+          "section": "internal",
+          "type": "TON"
+        },
+        {
+          "id": "control-1-0-0-pid-h",
+          "name": "H",
+          "section": "internal",
+          "type": "LREAL",
+          "description": "Cycle in seconds"
+        },
+        {
+          "id": "control-1-0-0-pid-tis",
+          "name": "TiS",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-tds",
+          "name": "TdS",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-tts",
+          "name": "TtS",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-kc",
+          "name": "Kc",
+          "section": "internal",
+          "type": "LREAL",
+          "description": "Gain with the sign of the action"
+        },
+        {
+          "id": "control-1-0-0-pid-integral",
+          "name": "Integral",
+          "section": "internal",
+          "type": "BOOL"
+        },
+        {
+          "id": "control-1-0-0-pid-e",
+          "name": "E",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-eold",
+          "name": "EOld",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-spold",
+          "name": "SpOld",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-pvold",
+          "name": "PvOld",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-newp",
+          "name": "NewP",
+          "section": "internal",
+          "type": "LREAL"
+        },
+        {
+          "id": "control-1-0-0-pid-wanted",
+          "name": "Wanted",
+          "section": "internal",
+          "type": "LREAL",
+          "description": "Output before the limits"
+        },
+        {
+          "id": "control-1-0-0-pid-u",
+          "name": "U",
+          "section": "internal",
+          "type": "LREAL",
+          "description": "Output after the limits"
+        },
+        {
+          "id": "control-1-0-0-pid-excess",
+          "name": "Excess",
+          "section": "internal",
+          "type": "LREAL",
+          "description": "What did not get out"
+        },
+        {
+          "id": "control-1-0-0-pid-started",
+          "name": "Started",
+          "section": "internal",
+          "type": "BOOL"
+        },
+        {
+          "id": "control-1-0-0-pid-fresh",
+          "name": "Fresh",
+          "section": "internal",
+          "type": "BOOL",
+          "initial": true
+        }
+      ],
+      "body": {
+        "language": "st",
+        "text": "// PID controller in the standard form, library quantic-control 1.0.0. Rules and sources: docs/specs/control-library-1.0.md\n// Time since the last call, measured here, so nobody has to type the period a second time. At most one hour.\nClock(IN := TRUE, PT := T#1h);\nCycle := Clock.ET;\nClock(IN := FALSE);\nClock(IN := TRUE);\nH := TIME_TO_LREAL(Cycle) / 1000.0;\nIntegral := Ti > T#0ms;\nTiS := TIME_TO_LREAL(Ti) / 1000.0;\nTdS := TIME_TO_LREAL(Td) / 1000.0;\nTtS := TIME_TO_LREAL(Tt) / 1000.0;\n\n// Settings that make no sense stop the controller, and the output stays where it is.\nBadSettings := K < 0.0 OR Ti < T#0ms OR Td < T#0ms OR Tt < T#0ms OR Low >= High OR (Td > T#0ms AND N <= 0.0)\n  OR Method = Forward AND Td > T#0ms AND N * H >= 2.0 * TdS;\nIF BadSettings THEN\n  Fresh := TRUE;\n  RETURN;\nEND_IF;\nIF Direct THEN Kc := -K; ELSE Kc := K; END_IF;\nIF Tt = T#0ms THEN\n  // No tracking time given: the root of Ti and Td, or Ti when there is no derivative\n  IF Td > T#0ms THEN TtS := SQRT(TiS * TdS); ELSE TtS := TiS; END_IF;\nEND_IF;\n\n// A bad measured value: everything that looks at it waits.\nHeld := NOT PvOk;\nIF Held THEN\n  Fresh := TRUE;\n  IF Manual THEN U := LIMIT(Low, ManualOut, High); ELSE U := LIMIT(Low, U, High); END_IF;\n  Out := LREAL_TO_REAL(U);\n  AtLow := U <= Low;\n  AtHigh := U >= High;\n  RETURN;\nEND_IF;\n\nE := SP - PV;\nNewP := Kc * (B * SP - PV);\nIF Fresh THEN\n  // First call, or the first one after a break: no step of the integral and no derivative out of an old value\n  D := 0.0;\n  IF NOT Integral THEN I := Bias;\n  ELSIF Started THEN I := U - NewP;\n  ELSE I := Bias + Kc * E - NewP;              // the output starts at Kc * E + Bias, whatever the weight B is\n  END_IF;\nELSE\n  // New gain or weight: the sum of both parts stays what it was for the old signals\n  IF Integral THEN\n    I := I + P - Kc * (B * SpOld - PvOld);\n    CASE Method OF\n      Backward: I := I + Kc * H / TiS * E;\n      Tustin:   I := I + Kc * H / TiS * (E + EOld) / 2.0;\n      Forward:  I := I + Kc * H / TiS * EOld;\n    END_CASE;\n    // Back-calculation: what did not get out is taken from the integral with the time constant Tt\n    I := I + MIN(1.0, H / TtS) * Excess;\n  ELSE\n    I := Bias;\n  END_IF;\n  IF Td > T#0ms THEN\n    CASE Method OF\n      Backward: D := (TdS * D - Kc * TdS * N * (PV - PvOld)) / (TdS + N * H);\n      Tustin:   D := ((2.0 * TdS - N * H) * D - 2.0 * Kc * TdS * N * (PV - PvOld)) / (2.0 * TdS + N * H);\n      Forward:  D := (1.0 - N * H / TdS) * D - Kc * N * (PV - PvOld);\n    END_CASE;\n  ELSE\n    D := 0.0;\n  END_IF;\nEND_IF;\nP := NewP;\nIF Manual THEN\n  U := LIMIT(Low, ManualOut, High);\n  IF Integral THEN I := U - P - D; END_IF;       // so that automatic goes on from here\n  Excess := 0.0;\nELSE\n  Wanted := P + I + D;\n  U := LIMIT(Low, Wanted, High);\n  IF Track THEN Excess := TrackOut - Wanted; ELSE Excess := U - Wanted; END_IF;\nEND_IF;\nOut := LREAL_TO_REAL(U);\nError := LREAL_TO_REAL(E);\nAtLow := U <= Low;\nAtHigh := U >= High;\nSpOld := SP;\nPvOld := PV;\nEOld := E;\nStarted := TRUE;\nFresh := FALSE;\n"
+      }
+    },
+    {
+      "id": "control-1-0-0-ratio",
+      "name": "RATIO",
+      "kind": "function_block",
+      "description": "Ratio station, library quantic-control 1.0.0: the setpoint of one flow follows another flow. Its rules: docs/specs/control-library-1.0.md",
+      "variables": [
+        {
+          "id": "control-1-0-0-ratio-wild",
+          "name": "Wild",
+          "section": "input",
+          "type": "LREAL",
+          "description": "The flow that nobody controls here"
+        },
+        {
+          "id": "control-1-0-0-ratio-wildok",
+          "name": "WildOk",
+          "section": "input",
+          "type": "BOOL",
+          "description": "TRUE while Wild is a good value",
+          "initial": true
+        },
+        {
+          "id": "control-1-0-0-ratio-factor",
+          "name": "Factor",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Wanted flow for each unit of Wild"
+        },
+        {
+          "id": "control-1-0-0-ratio-offset",
+          "name": "Offset",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Added to it",
+          "initial": 0.0
+        },
+        {
+          "id": "control-1-0-0-ratio-low",
+          "name": "Low",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Lowest output"
+        },
+        {
+          "id": "control-1-0-0-ratio-high",
+          "name": "High",
+          "section": "input",
+          "type": "LREAL",
+          "description": "Highest output. It must be above Low"
+        },
+        {
+          "id": "control-1-0-0-ratio-out",
+          "name": "Out",
+          "section": "output",
+          "type": "REAL",
+          "description": "Setpoint for the controller of the other flow"
+        },
+        {
+          "id": "control-1-0-0-ratio-atlow",
+          "name": "AtLow",
+          "section": "output",
+          "type": "BOOL",
+          "description": "The output is at Low"
+        },
+        {
+          "id": "control-1-0-0-ratio-athigh",
+          "name": "AtHigh",
+          "section": "output",
+          "type": "BOOL",
+          "description": "The output is at High"
+        },
+        {
+          "id": "control-1-0-0-ratio-held",
+          "name": "Held",
+          "section": "output",
+          "type": "BOOL",
+          "description": "Wild is bad, so the output waits"
+        },
+        {
+          "id": "control-1-0-0-ratio-badsettings",
+          "name": "BadSettings",
+          "section": "output",
+          "type": "BOOL",
+          "description": "Low is not below High, so the output waits"
+        },
+        {
+          "id": "control-1-0-0-ratio-u",
+          "name": "U",
+          "section": "internal",
+          "type": "LREAL",
+          "description": "Output after the limits"
+        }
+      ],
+      "body": {
+        "language": "st",
+        "text": "// Ratio station, library quantic-control 1.0.0. Rules and sources: docs/specs/control-library-1.0.md\nBadSettings := Low >= High;\nHeld := NOT WildOk;\nIF BadSettings THEN RETURN; END_IF;\nIF NOT Held THEN U := Factor * Wild + Offset; END_IF;\nU := LIMIT(Low, U, High);\nOut := LREAL_TO_REAL(U);\nAtLow := U <= Low;\nAtHigh := U >= High;\n"
+      }
+    }
+  ]
+}

@@ -498,3 +498,30 @@ test("analog channels: a card with a scaled level, a wire that breaks, and a qua
   await page.getByRole("tab", { name: "1 Controllers and tags" }).click(); await page.getByRole("button", { name: "Delete LT101" }).click(); await expect(page.getByRole("table", { name: "Channels of Card 1" })).toHaveCount(0);
   expect(seen).toEqual([]);
 });
+
+test("the control library: a PID added to a project, and the level example run and walked through into the block", async ({ page }) => {
+  const seen = watch(page); for (const name of ["plc_library", "plc_control"]) rmSync(resolve(import.meta.dirname, `../../.e2e-projects/${name}`), { recursive: true, force: true });
+  await create(page, "plc_library"); await page.getByRole("button", { name: "New controller" }).first().click(); await ok(page);
+  await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: "Add from the library" }).first().click(); await shot(page, "15-library"); await page.getByRole("button", { name: "Add PID" }).click();
+  await expect(page.getByRole("heading", { name: "PID", exact: true })).toBeVisible(); await expect(page.getByLabel("Statements of PID")).toHaveValue(/^\/\/ PID controller/);
+  await page.getByRole("button", { name: "New program" }).first().click(); await cell(page, "Name", "Loop"); await ok(page);
+  for (const text of ["Add input", "Add output", "Add internal"]) await page.getByRole("button", { name: text }).click();
+  await cell(page, "Name of In1", "Level"); await cell(page, "Type of Level", "REAL"); await cell(page, "Name of Out1", "Valve"); await cell(page, "Type of Valve", "REAL"); await cell(page, "Name of Var1", "Control"); await cell(page, "Type of Control", "PID");
+  await page.getByLabel("Statements of Loop").fill("Control(SP := 2.0, PV := Level, K := 10.0, Low := 0.0, High := 100.0);\nValve := Control.Out;");
+  await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+  await page.getByRole("button", { name: "Run it in a controller" }).click(); await ok(page); await page.getByRole("button", { name: "Make tags for Loop_1" }).click();
+  await page.getByRole("tab", { name: "4 Studies and results" }).click(); await page.getByRole("button", { name: "New study" }).click(); await cell(page, "Simulated time", "T#1s"); await ok(page); await page.getByRole("button", { name: "Run Study 1" }).click();
+  const first = page.getByRole("region", { name: "Result of Study 1" }); await expect(first.getByText("the whole time simulated").first()).toBeVisible(); await first.getByRole("button", { name: "Table of changes" }).click();
+  await expect(first.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: /^\d+Valve/ })).toHaveText([/20$/]); // 10 times the error of 2
+
+  const copy = resolve(import.meta.dirname, "../../.e2e-projects/plc_control");
+  cpSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_control"), copy, { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
+  await open(page, "plc_control", "4 Studies and results"); await page.getByRole("button", { name: "Run The supply pressure drops" }).click();
+  await expect(page.getByRole("region", { name: "Result of The supply pressure drops" }).getByText("the whole time simulated").first()).toBeVisible(); await shot(page, "15-control");
+  await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: /^OneLoop program/ }).click();
+  await page.getByLabel("Study to walk through").selectOption({ label: "The supply pressure drops" }); await page.getByRole("button", { name: "Start", exact: true }).click();
+  const where = page.getByRole("status", { name: "Position" }); await expect(where).toContainText("Before the first scan");
+  await page.getByRole("button", { name: "Step into" }).click(); await page.getByRole("button", { name: "Step over" }).click(); await page.getByRole("button", { name: "Step over" }).click(); await expect(where).toContainText("of OneLoop");
+  await page.getByRole("button", { name: "Step into" }).click(); await expect(where).toContainText("of PID, in OneLoop_1"); await shot(page, "15-inside");
+  expect(seen).toEqual([]);
+});

@@ -25,6 +25,7 @@ from . import values as T
 from .errors import PlcError
 from .ir import Machine, build_subset, load_ir
 from .ir.machine import shown
+from .library.control import changed
 from .process import MotorStarter
 from .scan import MAX_SCANS
 from .st import build_project, locate
@@ -138,7 +139,7 @@ def check_document(document):
     if any(d.severity == "error" for d in found):
         return found
     builds = {}
-    found = check_model(document["model"], builds)
+    found = check_model(document["model"], builds) + changed(document["model"])
     for study in document["studies"]:
         found += [d for d in _prepare(document["model"], study, builds).diagnostics if d not in found]
     return found

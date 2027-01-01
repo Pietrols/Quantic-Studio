@@ -17,6 +17,7 @@ from qe_core.automation import available_profiles, load_profile, migrate_plc_mod
 from qe_core.plc_contracts import validate_plc_events, validate_plc_request
 from qe_core.results import ResultStore
 from qe_plc.debug import debug
+from qe_plc.library import control
 from qe_plc.run import (
     ENGINE,
     check_document,
@@ -201,6 +202,11 @@ def register(api, store, jobs, lock):
         except WorkerError as exc:
             raise fail(exc.status, exc.code, exc.message, identifier, "execution", "automation_study") from exc
         return {"run_id": job.id, "input_hash": job.envelope["input_hash"]}
+
+    @api.get("/automation/library")
+    def library():
+        """Function blocks that can be put into a project, as program units."""
+        return {"libraries": [control.load()]}
 
     @api.get("/automation/profiles")
     def profiles():

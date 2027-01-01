@@ -1,12 +1,12 @@
 /** The dialogs of the PLC part, one for each kind of element. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { Modal } from "../dialogs/Modal";
 import { bench } from "../store";
 import { ChannelDialog, ModuleDialog } from "./Channels";
 import { Check, Parsed, Pick, Text, Whole, having } from "./Fields";
 import { newRung, numbering, versioned } from "./ladder";
-import { SECTIONS, duration, followLinks, freshId, freshName, inResource, keptRows, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, runAs, runsOf, targetsOf, taskOf, typeText, valueText, type AutomationDoc, type Controller, type Cost, type Restart, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
+import { SECTIONS, addBlock, duration, followLinks, freshId, freshName, inResource, keptRows, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, runAs, runsOf, targetsOf, taskOf, typeText, valueText, type AutomationDoc, type Controller, type Cost, type Restart, type DataType, type Instance, type Library, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
 import { RowDialog, useOpen } from "./RowDialog";
 import { plc, usePlc } from "./store";
 
@@ -36,6 +36,7 @@ export function PlcDialogs() {
     case "study": return <StudyDialog key={key} row={doc.studies.find((s) => s.id === d.id)} />;
     case "model": return <RowDialog key={key} title="The whole PLC model" isNew={false} initial={{ id: "model", ...doc }} draft={({ id: _, ...row }) => row as AutomationDoc} />;
     case "import": return <ImportDialog key={key} />;
+    case "library": return <LibraryDialog key={key} />;
   }
 }
 const heading = (row: { id: string; name?: string } | undefined, what: string, name?: string) => (row ? `${what}: ${name ?? row.name ?? row.id}` : `New ${what.toLowerCase()}`);
@@ -170,6 +171,21 @@ function StudyDialog({ row }: { row: Study | undefined }) {
 }
 
 /** Files of the first PLC workspace, or a model or document of this one. The kind is read from the content, not from the name. */
+/** The blocks of the service. They are Structured Text, so adding one is adding a program unit. */
+function LibraryDialog() {
+  const { doc } = usePlc(), [all, setAll] = useState<Library[] | null>(null), [error, setError] = useState(""), close = () => plc.set({ dialog: null }), open = useOpen();
+  useEffect(() => { api.automation.library().then((r) => { if (open.current) setAll(r.libraries); }, (e: Error) => { if (open.current) setError(e.message); }); }, [open]);
+  const add = (library: Library, name: string) => {
+    const next = addBlock(plc.doc, library, name);
+    if (next instanceof Error) { setError(next.message); return; }
+    plc.edit(next); plc.set({ dialog: null, tab: "programs", unitId: library.program_units.find((u) => u.name === name)!.id });
+    bench.say("info", `${name} of the library ${library.library_id} ${library.version} added. Declare a variable of the type ${name} in your program to use it`);
+  };
+  return <Modal wide title="Add from the library" onClose={close} actions={<button onClick={close}>Close</button>}>
+    <p className="note">A block comes into your project as Structured Text that you can read, test and walk through. Your project keeps its copy, whatever later versions do.</p>
+    {all?.map((l) => <table key={l.library_id} aria-label={`Library ${l.library_id} ${l.version}`}><thead><tr><th>Block</th><th>What it does</th><th>Library</th><th /></tr></thead><tbody>{l.blocks.map((b) => { const here = doc.model.program_units.some((u) => u.id === l.program_units.find((x) => x.name === b.name)?.id); return <tr key={b.name}><td>{b.name}</td><td>{b.about}</td><td>{l.library_id} {l.version}</td><td>{here ? "in this project" : <button onClick={() => add(l, b.name)}>Add {b.name}</button>}</td></tr>; })}</tbody></table>)}
+    {!all && !error && <p>Loading</p>}{error && <p role="alert" className="error">Error: {error}</p>}</Modal>;
+}
 function ImportDialog() {
   const [files, setFiles] = useState<File[]>([]), [error, setError] = useState(""), [busy, setBusy] = useState(false), close = () => plc.set({ dialog: null }), open = useOpen();
   const go = async () => {

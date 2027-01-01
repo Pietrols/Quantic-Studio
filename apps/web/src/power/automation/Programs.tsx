@@ -15,7 +15,7 @@ const KIND = { program: "program", function_block: "function block", function: "
 export function Programs() {
   const { state, doc, unit } = usePlc(), m = doc.model;
   const errors = (u: Unit) => state.problems.filter((d) => d.severity === "error" && placeOf(doc, d)?.unit === u.id).length;
-  return <div className="programs"><aside aria-label="Program units"><button onClick={() => plc.open({ kind: "unit" })}>New program</button><ul>{m.program_units.map((u) => <li key={u.id}><button className={u.id === unit?.id ? "current" : ""} aria-current={u.id === unit?.id} onClick={() => plc.set({ unitId: u.id })}>{u.name}<small>{KIND[u.kind]}{isLadder(u) ? ", ladder" : ""}</small>{errors(u) > 0 && <span className="count error">{errors(u)}</span>}</button></li>)}</ul></aside>
+  return <div className="programs"><aside aria-label="Program units"><button onClick={() => plc.open({ kind: "unit" })}>New program</button><button onClick={() => plc.open({ kind: "library" })}>Add from the library</button><ul>{m.program_units.map((u) => <li key={u.id}><button className={u.id === unit?.id ? "current" : ""} aria-current={u.id === unit?.id} onClick={() => plc.set({ unitId: u.id })}>{u.name}<small>{KIND[u.kind]}{isLadder(u) ? ", ladder" : ""}</small>{errors(u) > 0 && <span className="count error">{errors(u)}</span>}</button></li>)}</ul></aside>
     {unit ? <Editor key={unit.id} unit={unit} /> : <div className="empty"><p>No program yet. A program has variables, and statements in Structured Text or rungs in ladder.</p><button className="primary" onClick={() => plc.open({ kind: "unit" })}>New program</button></div>}</div>;
 }
 function Editor({ unit }: { unit: Unit }) {

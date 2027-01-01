@@ -7,7 +7,7 @@ import { findElement } from "./ladder";
 import { EMPTY_AUTOMATION, inputKey, places, type AutomationDoc, type Model, type Profile } from "./model";
 
 export type Tab = "controllers" | "programs" | "types" | "studies";
-export type PlcDialog = { kind: "controller" | "task" | "tag" | "instance" | "process" | "unit" | "variable" | "type" | "study" | "module" | "channel" | "model" | "import"; id?: string; parent?: string; unit?: string };
+export type PlcDialog = { kind: "controller" | "task" | "tag" | "instance" | "process" | "unit" | "variable" | "type" | "study" | "module" | "channel" | "model" | "import" | "library"; id?: string; parent?: string; unit?: string };
 export type PlcResult = Record<string, any>;
 export type PlcRun = { envelope: Envelope; result: PlcResult | null; freshness: "current" | "stale" };
 export type Listed = { envelope: Envelope; freshness: string };

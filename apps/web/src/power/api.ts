@@ -1,7 +1,7 @@
 import type { Network, Row } from "./model";
 import type { Diagrams } from "./diagram/layout";
 import type { Answer, Question } from "./automation/debugger";
-import type { AutomationDoc, Model as PlcModel, Profile, Study as PlcStudy } from "./automation/model";
+import type { AutomationDoc, Library as BlockLibrary, Model as PlcModel, Profile, Study as PlcStudy } from "./automation/model";
 import type { Drawing, Item, Sketch, SolarDoc, SolarFile } from "./solar/model";
 
 export type LibraryType = { group: string; source: string; note: string; type: { id: string; name: string } & Record<string, unknown> };
@@ -92,6 +92,7 @@ const plcAt = (project: string, study?: string, run?: string) => `/projects/${p(
 export type PlcExport = "pdf" | "markdown" | "csv" | "json";
 const automation = {
   profiles: () => call<{ profiles: Profile[] }>("/automation/profiles"),
+  library: () => call<{ libraries: BlockLibrary[] }>("/automation/library"),
   check: (name: string, data: unknown) => call<{ diagnostics: Diagnostic[] }>(`${plcAt(name)}/check`, "POST", { data }),
   debug: (name: string, question: Question) => call<Answer>(`${plcAt(name)}/debug`, "POST", question),
   import: (name: string, data: unknown, request?: unknown, events?: unknown) => call<{ model: PlcModel; studies: PlcStudy[]; diagnostics: Diagnostic[] }>(`${plcAt(name)}/import`, "POST", { data, request, events }),

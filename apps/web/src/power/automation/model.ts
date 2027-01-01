@@ -279,6 +279,13 @@ export function inputKey(doc: AutomationDoc, studyId: string): string | null {
   return JSON.stringify([m.data_types, m.program_units, controllers, m.processes, what]);
 }
 
+/** Blocks that the service offers. A project gets a copy of their units. */
+export type Library = { library_id: string; version: string; blocks: { name: string; about: string; types: string[]; units: string[] }[]; data_types: DataType[]; program_units: Unit[] };
+/** Puts a block into the project, with the types and units that it needs and the project does not have yet. */
+export function addBlock(doc: AutomationDoc, library: Library, name: string): AutomationDoc | Error {
+  const block = library.blocks.find((b) => b.name === name)!, here = allIds(doc.model), missing = <T extends { id: string; name: string }>(rows: T[], names: string[]) => rows.filter((r) => names.includes(r.name) && !here.has(r.id));
+  return merge(doc, { ...EMPTY_AUTOMATION.model, data_types: missing(library.data_types, block.types), program_units: missing(library.program_units, block.units) }, []);
+}
 /** Adds an imported model to a project that may hold others already. */
 export function merge(doc: AutomationDoc, model: Model, studies: Study[]): AutomationDoc | Error {
   const here = allIds(doc.model), clash = [...allIds(model)].find((id) => here.has(id));

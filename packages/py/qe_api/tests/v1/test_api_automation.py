@@ -345,6 +345,13 @@ def test_a_debug_session_walks_a_draft_and_leaves_the_project_alone(client, tmp_
     assert client.get(BASE).json() == before
 
 
+def test_the_library_gives_whole_units_that_a_project_can_take(client):
+    (library,) = client.get("/api/v1/automation/library").json()["libraries"]
+    assert (library["library_id"], library["version"], [b["name"] for b in library["blocks"]]) == ("quantic-control", "1.0.0", ["PID", "RATIO"])
+    pid = next(u for u in library["program_units"] if u["name"] == "PID")
+    assert pid["kind"] == "function_block" and pid["body"]["text"].startswith("// PID controller") and library["data_types"][0]["values"] == ["Backward", "Tustin", "Forward"]
+
+
 def test_the_profiles_tell_an_editor_what_it_can_offer(client):
     offers = {p["profile_id"]: p["symbols"] for p in client.get("/api/v1/automation/profiles").json()["profiles"]}
     assert offers["quantic-st-1.0"]["blocks"]["CTU"]["inputs"] == {"CU": "BOOL", "R": "BOOL", "PV": "INT"}
