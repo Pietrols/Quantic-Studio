@@ -1987,6 +1987,36 @@ Acceptance:
 Learning note: `docs/learning/analog-signals-and-quality.md`, explaining raw numbers, two point scaling, live zero, filters and what they cost, deadband, stale values, and what a program should do with a bad value.
 Change record: none
 
+### WP-5.41 Control library: PID and ratio
+
+Status: [ ] Not started
+Lane: E and U (Claude, lane B)
+Depends on: WP-5.07, WP-5.11, WP-5.14
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
+
+Two function blocks, `PID` and `RATIO`, written in Structured Text and shipped as the library `quantic-control` 1.0.0. A user puts a block into the project and sees its statements, so nothing about the control law is hidden, the debugger goes inside it, and a stored project keeps the version that it has. Neither the contract nor the language profile changes.
+
+1. PID in the standard form with setpoint weight and filtered derivative of the measured value. The user chooses the discrete form: backward difference, Tustin or forward difference. The block measures the time between its calls itself, so a period that is typed in twice cannot be wrong.
+2. Output limits, anti-windup by back-calculation with a tracking time, a tracking input for an outer loop, manual and automatic without a bump, parameter changes without a bump, direct and reverse action.
+3. A bad measured value holds the output, and the return of a good one gives no kick. Settings that make no sense are named by an output and hold the output too. No tuning value has a default.
+4. Ratio station with limits and the same rule for a bad value. Cascade: two PID blocks, shown in the example, with the rules for the outer loop.
+5. Library in the API and a page that adds a block to the project. The check says when a block with the identity of the library was changed.
+6. An example with a tank as a program of its own: setpoint step, disturbance, manual, lost measurement, and a cascade.
+
+Acceptance:
+
+- All three discrete forms agree with the difference equation in the polynomial form of the literature, written separately, for random signals and parameters.
+- Hand-computed steps on an integrating process, and the closed solution of the continuous loop: the error falls with the period as the order of the method says.
+- Saturation: the recovery time with and without anti-windup, and the integral at the limit against its stationary value.
+- Manual to automatic, automatic to manual, a change of each parameter, bad value and back: no jump of the output beyond the change that the signals themselves give.
+- Uneven times between calls, two calls in one scan, an interrupted task, a restart and a checkpoint.
+- Refused or named: limits the wrong way round, negative times and gains, a forward difference that is not stable.
+- A browser journey adds the PID to a project, runs the example and walks into the block.
+- Review by ChatGPT: no open P0 or P1 finding on the head commit.
+
+Learning note: `docs/learning/pid-in-a-controller.md`, explaining what each part does, how a differential equation becomes a statement, windup, bumpless transfer, the cost of a slow task, and why nobody can give you safe tuning values.
+Change record: none
+
 ---
 
 ## 16. Phase 4: solar plants
