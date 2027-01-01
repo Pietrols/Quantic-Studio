@@ -1881,7 +1881,7 @@ Change record: none
 
 ### WP-5.49 Contract Change CC-25: ladder programs and analog channels
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 8e133f7 | 2027-01-01
 Lane: D (Claude, lane B), runs alone on `contracts/automation/`
 Depends on: WP-5.13
 Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
