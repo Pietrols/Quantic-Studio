@@ -602,7 +602,7 @@ export interface ProtectionCommandV1 {
      */
     seconds: number;
     /**
-     * It also has to survive when one of the devices that open first fails, or all of them
+     * It also has to survive when one of the devices that open first fails
      */
     with_backup?: boolean;
   }[];
@@ -1345,7 +1345,7 @@ export const protectionCommandV1Schema = {
           },
           "with_backup": {
             "type": "boolean",
-            "description": "It also has to survive when one of the devices that open first fails, or all of them"
+            "description": "It also has to survive when one of the devices that open first fails"
           }
         },
         "required": [

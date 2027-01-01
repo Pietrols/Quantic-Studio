@@ -198,7 +198,7 @@ def _opened(devices, trips):
 
 
 def _worst(cases):
-    """For every thermal limit the largest heat of some failures. None, a heat without an end, is larger than all."""
+    """For every thermal limit the largest heat of all single failures. None, a heat without an end, is larger than all."""
     return [None if None in found else max(found) for found in zip(*cases, strict=True)] if cases else []
 
 
@@ -213,13 +213,12 @@ def operate(model, command, fault, grid_ids, devices):
     # A differential zone is asked for faults inside it only, and then every end of it belongs to the answer.
     must, bare = nearest(place, [d for d in devices if not d.get("zone") or inside(d["zone"], fault)])
     must |= {d["id"] for d in devices if d.get("zone") and inside(d["zone"], fault)}
-    failed, heats = frozenset(), []
+    failed, planned, backup = frozenset(), [], []  # heat as planned, and with one failure each
     for order in range(ORDERS):
         trips, cleared, steps = run(place, devices, failed)
-        if order < 2:  # as planned, and with all first devices failed
-            heats.append([heat(place, limit, devices, trips, cleared, steps) for limit in limits])
         fresh = {name: trip for name, trip in trips.items() if name not in failed}
         if order == 0:
+            planned = [heat(place, limit, devices, trips, cleared, steps) for limit in limits]
             found["cleared"] = cleared
             found["live"] = cleared is not None and place.at(_opened(devices, trips))[2]
         if not fresh:
@@ -230,7 +229,7 @@ def operate(model, command, fault, grid_ids, devices):
     for name in {min(group[n]) if group[n] <= set(first) else n: None for n in first}:
         done = first[name][2]
         trips, cleared, steps = run(place, devices, frozenset(group[name]))
-        heats.append([heat(place, limit, devices, trips, cleared, steps) for limit in limits])
+        backup.append([heat(place, limit, devices, trips, cleared, steps) for limit in limits])
         behind = {n: t for n, t in trips.items() if n not in first and n not in must}  # only these switch off more than needed
         if cleared is None and found["cleared"] is not None:
             found["alone"].append(name)
@@ -238,7 +237,7 @@ def operate(model, command, fault, grid_ids, devices):
             seconds = done - next(d for d in devices if d["id"] == name)["breaker_s"]  # a fuse is finished when it has cleared
             follower = min(behind, key=lambda n: behind[n][1])
             found["margins"].append((name, follower, behind[follower][1] - seconds))
-    found["heat"] = [heats[0], _worst(heats[1:])] if heats[1:] else heats
+    found["heat"] = list(zip(limits, planned, _worst(backup) or [None] * len(limits), strict=True))
     if found["cleared"] is None:
         verdict = "not_cleared"
     elif set(first) - must:

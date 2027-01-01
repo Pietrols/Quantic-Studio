@@ -261,12 +261,12 @@ a melting point of 400 A and 2 s, and passes the one with 600 A and 2 s.
 Look at the small currents too. The line of a fuse gets steep there and can cross the thermal limit: a fuse protects against short circuits, not against
 overload. For that you need another device, often on the low voltage side.
 
-**When a device fails.** "It survives" is worth little if it only holds as long as every fuse works. So the study also lets the first devices fail, one after the other and
-all of them, and takes the worst heat:
+**When a device fails.** "It survives" is worth little if it only holds as long as every fuse works. So the study also lets each of the first devices fail, one
+at a time, and takes the worst heat:
 
     I2t = (current until the first breakers open)^2 x that time + (current after that)^2 x time of the backup
 
-One failure can be worse than two. Two parallel cables feed a fault and one relay fails: the healthy cable opens, and now the other one carries everything. A
+One failure can even be worse than two. Two parallel cables feed a fault and one relay fails: the healthy cable opens, and now the other one carries everything. A
 small transformer behind large cables is the classic victim. A fault at its low voltage side is load current for the cables, so their relays wait for seconds or for
 ever. If the limit has "also if a first device fails", that is a violation. Otherwise the study says it in a message.
 
