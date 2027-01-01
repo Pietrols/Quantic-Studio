@@ -1435,6 +1435,78 @@ Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
+### WP-3.67 A timeout test that does not depend on the speed of the machine
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: none
+Owned paths: `tests/integration/test_phase2_routing.py`, `docs/learning/worker-timeouts.md`
+
+Approved by Peter on 1 January 2027. `test_worker_timeout_kills_and_releases_slot` gives Python 0.05 s to start and answer. On a busy machine that is not enough, and a good commit turns red.
+
+1. Only the part that must run into the limit keeps the short limit. The part that must succeed gets a generous one.
+
+Acceptance:
+
+- `uv run pytest tests/integration/test_phase2_routing.py` passes 20 times in a row while every processor core is busy.
+- The test still fails when the runner does not release its slot after a timeout.
+
+Learning note: `docs/learning/worker-timeouts.md`
+
+Change record:
+
+### WP-3.68 Fuses and breakers from data sheet points
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.66
+Owned paths: `contracts/studies/protection-command.schema.json`, `contracts/studies/study-result.schema.json`, `docs/contracts/proposals/cc-33-curves-from-points.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `packages/py/qe_report/src/qe_report/native/**`, `packages/py/qe_report/tests/**`, `apps/web/src/power/diagram/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/App.tsx`, `apps/web/src/power/store.ts`, `apps/web/src/power/theme/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_v1/**`, `docs/learning/protection-and-arc-flash.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. Half of a plant is protected by fuses and moulded case breakers. Their curves are drawings in a data sheet, not formulas.
+
+Contract Change CC-33, additions only.
+
+1. A phase or earth element may have a curve of points (current in A, time in s) typed from a data sheet, with straight lines between them on logarithmic scales. No device data comes with the program.
+2. A device may have a second line of points for the end of clearing: melting and total clearing of a fuse, or the two edges of the band of a breaker. Then the device acts at the first line, the current stops at the second, and grading compares the slow edge of the near device with the fast edge of the far one.
+3. What must not trip: load points and lines that the protection has to let pass, such as the start of a motor (current and seconds) or the inrush of a transformer. The study checks every device against the ones given for its element and shows them in the chart.
+4. Dialog, chart, tables and reports show the same.
+
+Limits, stated in every result: let-through energy of current-limiting fuses below the shortest time in the data is not known; ambient temperature and preloading are left out.
+
+Acceptance:
+
+- Interpolation equals a hand calculation; at a point it gives the point; below the smallest current the device does not act.
+- A fuse behind a relay and a relay behind a fuse give the hand-worked margins, with the band on the right side.
+- A points curve sampled from a formula curve gives the same times and the same order of tripping as the formula.
+- A device that would trip during the start of a motor is named, one that lets it pass is not.
+- Browser journey: type a fuse, see the band in the chart, see that it saves the cable.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
+### WP-3.69 A complete protection scheme, worked step by step
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.68
+Owned paths: `examples/power_protected/**`, `packages/py/qe_power/tests/native/protection/test_worked_example.py`, `docs/learning/protection-worked-example.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. An example project that opens in the program, and the reasons behind every setting in it.
+
+1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and an earth relay at T3, thermal limits, and currents that must pass.
+2. A learning note that derives each setting by hand, shows a first design that fails and why, and names what the scheme still cannot do.
+
+Acceptance:
+
+- 17 places with four fault types are cleared by the right devices, with the needed margin, at the highest and lowest fault level, and with T1 out of service.
+- Every number in the note that the program can calculate is checked by the test.
+- The failures that the note describes happen in the program as well.
+
+Learning note: `docs/learning/protection-worked-example.md`
+
+Change record:
+
 ## 12. Carried over from plan v1
 
 Kept so their branches stay valid. Parked until Peter reopens them.
@@ -1724,7 +1796,7 @@ Change record: none
 
 ### WP-5.11 Several tasks on one controller
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit e2540c5 | 2026-12-31
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.08, WP-5.09
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
@@ -1752,7 +1824,7 @@ Change record: none
 
 ### WP-5.12 Execution limits: deadlines, budget, watchdog and event queue
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 0eba589 | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.11
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/research/automation/capability-register.md`
@@ -1780,7 +1852,7 @@ Change record: none
 
 ### WP-5.13 Restart and retained values
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 4041c1f | 2027-01-01
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.11, WP-5.12
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/specs/controller-restart.md`, `docs/specs/controller-limits.md`, `docs/specs/controller-tasks.md`, `docs/specs/controller-runtime.md`, `docs/research/automation/capability-register.md`
@@ -2459,4 +2531,30 @@ Acceptance:
 - The same stage drawn with the keyboard alone in an end-to-end test.
 
 Learning note: `docs/learning/circuit/schematic-editor.md`
+Change record: none
+
+### WP-6.26 Virtual instruments
+
+Status: [ ] Not started
+Lane: C (Claude), automatic review by ChatGPT
+Depends on: WP-6.08, WP-6.24, WP-6.25
+Owned paths: `packages/py/qe_circuit/**`, `packages/py/qe_api/**`, `packages/py/qe_cli/**`, `tests/integration/circuit/**`, `examples/circuit_filter/**`, `apps/web/src/power/circuits/**`, `apps/web/tests/power/circuits/**`, `apps/web/e2e/power/instruments.spec.ts`, `apps/web/playwright.config.ts`, `apps/web/src/power/App.tsx`, `apps/web/src/power/api.ts`, `apps/web/src/power/shell/Dialogs.tsx`, `docs/api/v1.md`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/sources/entries/**`
+
+Instruments that are parts of the drawing: placed, joined and read like those on a bench, with the load that a real one puts on the circuit.
+
+1. Voltmeter and ammeter with inner resistance and capacitance, oscilloscope with up to four channels, signal generator with output resistance, power meter, Bode plotter.
+2. Loading is part of the calculation and can be switched off for each instrument, so that both answers can be compared. Usual values carry their source.
+3. Two ways to measure: at rest, and over a run. Over a run: mean, effective value, frequency and peak to peak over the last whole periods, so that the beginning does not count; the power meter also gives active power, apparent power and power factor.
+4. Bode plotter: size and phase of the answer over frequency, with the corner frequencies.
+5. Readings stand beside the instrument on the sheet, and on a page with all instruments. They are marked as old as soon as the circuit changes.
+
+Acceptance:
+
+- A voltmeter of 10 megohm on a divider of two resistors of 10 megohm reads a third and not a half of the voltage; without loading it reads the half.
+- Power, power factor and frequency of a resistor with a coil at 50 Hz equal the closed formulas, whatever the beginning of the run was.
+- The corner frequency of a low pass equals 1 / (2 pi R C), and with the load of the plotter the value of the loaded circuit.
+- An instrument without a circuit, or a study that does not suit the circuit, is refused with the name of the element.
+- Browser and terminal give the same readings; end-to-end test with keys alone.
+
+Learning note: `docs/learning/circuit/virtual-instruments.md`
 Change record: none

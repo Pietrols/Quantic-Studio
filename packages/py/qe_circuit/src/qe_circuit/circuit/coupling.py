@@ -86,7 +86,7 @@ class ControlledVoltage(TwoTerminal):
     P = {}
     inputs = ("u",)
     branches = ("i",)
-    conducts = fixes = (("p", "n"),)
+    conducts = follows = (("p", "n"),)
 
     def stamp(self, m):
         m.branch("i", "p", "n")

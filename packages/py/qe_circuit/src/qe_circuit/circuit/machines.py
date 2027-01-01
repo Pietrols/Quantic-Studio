@@ -69,13 +69,13 @@ def sin(x):
 class Inertia(Part):
     type, title, equation = "inertia", "Inertia", "J dw/dt = sum of torques"
     terminals = SHAFT
-    P = {"inertia": P(unit="kg*m**2", above=0), "initial_speed": P(0.0, "rad/s")}
+    P = {"inertia": P(unit="kg*m**2", above=0), "initial_speed": P(math.nan, "rad/s", help="At the start of a run that begins from given values. Without a value: 0, or what the rest of the shaft gives")}
 
     def stamp(self, m):
         m.capacitance("shaft", "ground", self.p["inertia"])
 
     def begin_voltages(self):
-        return [("shaft", "ground", self.p["initial_speed"])]
+        return [("shaft", "ground", self.p["initial_speed"], "initial_speed")]
 
 
 @register
