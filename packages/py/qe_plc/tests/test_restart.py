@@ -126,6 +126,15 @@ def test_off_in_the_middle_of_a_run_the_run_gives_nothing():
     assert go(m, off(ask(60, {"Main": 10}), (30, "warm")))[1]["X"][:5] == [[0, 0], [10, 1], [30, 2], [30, 0], [40, 3]]
 
 
+def test_a_cut_run_leaves_kept_blocks_and_arrays_as_they_were():
+    unit = program("Cnt", "C(CU := NOT Last, PV := 9); Last := NOT Last; L[1] := L[1] + 1; Out := C.CV;", Out_Out="INT", C="CTU", Last="BOOL", L={"array": [{"low": 1, "high": 2}], "of": "INT"})
+    m = cpu({"Main": (20, 1, ["Cnt"])}, [keep(unit, "C", "Last", "L")], {"Out": "INT"}, {"Cnt/Out": "Out"})
+    # Runs of 10 ms. Edges of CU in the runs of 0, 40, 80 ms. The run of 40 ms is cut at 45 ms, so its edge and its addition do not count.
+    result, *_ = go(m, off(ask(46, {"Main": 10}), (45, "warm", 50)))
+    kept = values(result)
+    assert kept["Cnt.C"]["block"]["CV"] == 1 and kept["Cnt.Last"] is False and kept["Cnt.L"] == [2, 0]
+
+
 def test_off_with_interrupted_tasks_and_a_full_queue():
     m = cpu({"Slow": (100, 9, ["Both"]), "Hit": ("Go", 1, ["Tick"])}, [keep(BOTH, "A"), keep(TICK, "N")], {"Go": "BOOL", "Hits": "INT"}, {"Tick/N": "Hits"})
     study = watch(ask(200, {"Slow": 50, "Hit": 10}, pulses(20, 23, 26, 29, 90)), Hit={"queue": 5})
