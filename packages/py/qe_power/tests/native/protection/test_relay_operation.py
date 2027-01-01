@@ -232,6 +232,21 @@ def test_faults_need_no_data_of_motors_and_pairs_do():
     assert refused is None and "MISSING_FAULT_DATA" in [n.code for n in notes]
 
 
+@pytest.mark.parametrize("how", ["terminal", "grid"])
+@pytest.mark.parametrize("line", ["bc", "cd"])
+def test_a_fault_on_a_line_that_the_calculation_leaves_out_is_refused(how, line):
+    """c is out of service, or in another grid. Both lines at c are left out, so neither half of them may carry a fault."""
+    network, chosen = radial(3), None
+    c = next(t for t in network["terminals"] if t["id"] == "c")
+    if how == "terminal":
+        c["out_of_service"] = True
+    else:
+        network["grids"].append(copy.deepcopy(network["grids"][0]) | {"id": "other", "name": "other"})
+        chosen, c["grid_id"] = [network["grids"][0]["id"]], "other"
+    result, notes = run_plant_study(network, command([relay("R", "ab", "from")], [fault(line, 50)]), grid_ids=chosen)
+    assert result is None and any("left out of this study" in n.message for n in notes)
+
+
 @pytest.mark.parametrize("how", ["terminal", "grid", "both"])
 def test_a_way_that_the_calculation_leaves_out_is_no_way(how):
     """A bypass a-x-c over a dead terminal or another grid, and a source behind it. The relay at bc clears the fault at c alone."""

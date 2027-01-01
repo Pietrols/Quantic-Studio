@@ -10,9 +10,7 @@
 A relay belongs to order 1 when it trips in this run, to order 2 when it trips after all of order 1 failed, and so on.
 """
 
-from qe_power.native.core.network import _select
-
-from .anywhere import TINY, FaultPlace, amperes
+from .anywhere import TINY, FaultPlace, active_rows, amperes
 from .curves import operating_time
 
 LONGEST = 1000.0  # seconds; a relay that needs longer does not protect anything
@@ -79,8 +77,7 @@ def nearest(place, devices):
     for d in devices:  # several relays may trip the same breaker
         at.setdefault((place.row(d["element_id"], d["side"])[1]["id"], d["side"]), set()).add(d["id"])
     # The same selection as the calculation: nothing in other grids, and nothing that touches a terminal out of service.
-    grids = {g["id"] for g in model["grids"]} if place.grid_ids is None else set(place.grid_ids)
-    joined, feeding, active = {}, {}, _select(model, grids)[1]
+    joined, feeding, active = {}, {}, active_rows(model, place.grid_ids)
     for kind, sides in JOINING.items():
         for row in active[kind]:
             if row.get("closed", True):
