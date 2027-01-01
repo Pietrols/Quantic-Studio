@@ -103,6 +103,9 @@ export interface StudyResultV1 {
     fault_ka: number | null;
     cleared_s: number | null;
     trips: {
+      /**
+       * Relay, or differential zone; a zone has one row per end
+       */
       device_id: string;
       element_id: string;
       side: string;
@@ -113,7 +116,7 @@ export interface StudyResultV1 {
       /**
        * Element of the relay that trips
        */
-      stage: "phase" | "earth" | "zone_1" | "zone_2" | "zone_3" | "zone_4" | "zone_5";
+      stage: "phase" | "earth" | "zone_1" | "zone_2" | "zone_3" | "zone_4" | "zone_5" | "differential";
       relay_s: number;
       open_s: number;
       /**
@@ -121,5 +124,9 @@ export interface StudyResultV1 {
        */
       nearest: boolean;
     }[];
+    /**
+     * Winding of the transformer that the fault is at
+     */
+    side?: ("hv" | "lv" | "tv") | null;
   }[];
 }

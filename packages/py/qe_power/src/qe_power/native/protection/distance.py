@@ -23,9 +23,10 @@ import numpy as np
 
 from qe_power.native.fault import PHASES
 
+from .direction import SILENT, in_front
+
 LOOPS = {"ab": (1, -1, 0), "bc": (0, 1, -1), "ca": (-1, 0, 1), "a-earth": (1, 0, 0), "b-earth": (0, 1, 0), "c-earth": (0, 0, 1)}
 EDGE = 1e-9  # a point on the circle belongs to the zone
-SILENT = 1e-6  # kA; without current there is nothing to measure
 
 
 def loops(current, voltage, before, element):
@@ -33,7 +34,7 @@ def loops(current, voltage, before, element):
     k0 = cmath.rect(element["k0_magnitude"], math.radians(element["k0_degree"]))
     i, v = PHASES @ current, PHASES @ voltage
     healthy, replica = PHASES @ np.array([0, before, 0]), cmath.exp(1j * math.radians(element["line_angle_degree"]))
-    unequal = None if abs(current[2]) <= SILENT else bool((voltage[2] * np.conj(current[2] * replica)).real < 0)
+    unequal = in_front(current, voltage, element["line_angle_degree"])
     found = {}
     for name, share in LOOPS.items():
         weight = np.array(share)

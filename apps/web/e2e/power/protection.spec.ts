@@ -117,3 +117,49 @@ test("a distance relay from the data of its line: zone 1, zone 2 and the R-X dia
   expect([saved.curve, saved.pickup_a, saved.earth]).toEqual([null, null, null]);
   expect(saved.distance.zones.map((z: any) => [z.direction, z.time_s])).toEqual([["forward", 0], ["forward", 0.4]]);
 });
+
+test("a differential zone trips for the fault inside and not for the one outside; direction keeps the healthy cable", async ({ page }) => {
+  await open(page, project);
+  const dialog = page.getByRole("dialog"), tools = page.getByRole("complementary", { name: "Drawing tools" }), end = (side: string) => page.getByRole("button", { name: new RegExp(`^Zone T1 diff at T1 ${side}`) });
+  await tools.getByRole("button", { name: "Differential zone", exact: true }).click();
+  await symbol(page, "T1").locator(".hit").click();
+  for (const [label, value] of [[/^Name/, "T1 diff"], [/^Smallest difference/, "40"], [/^First slope/, "30"], [/^Second slope from bias/, "350"], [/^Second slope \(%\)/, "100"], [/^Time \(s\)/, "0.03"], [/^Breaker/, "0.06"]] as const) await dialog.getByLabel(label).fill(value);
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(end("HV")).toBeVisible(); await expect(end("LV")).toBeVisible();
+
+  await tools.getByRole("button", { name: "Fault", exact: true }).click();
+  const box = (await symbol(page, "T1").locator(".hit").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 2); // the LV end
+  await expect(dialog.getByLabel(/^Side/)).toHaveValue("lv");
+  await dialog.getByLabel(/^Name/).fill("In T1");
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(end("HV")).toHaveAccessibleName(/trips 1st after 0\.030 s, breaker open$/, { timeout: 30000 });
+  await expect(end("LV")).toHaveAccessibleName(/trips 1st after 0\.030 s, breaker open$/);
+  await page.getByRole("button", { name: "Fault Mill" }).click();
+  await expect(end("HV")).toHaveAccessibleName(/does not trip$/);
+
+  // The far end of the healthy cable F2 sees a fault on F1 as well. Without direction it opens too.
+  const far = { name: "R F2 far", amps: "400", time: "0.05" };
+  await tools.getByRole("button", { name: "Relay", exact: true }).click();
+  const cable = (await symbol(page, "F2").locator(".hit").boundingBox())!;
+  await page.mouse.click(cable.x + cable.width / 2, cable.y + cable.height - 2);
+  await expect(dialog.getByLabel(/^Side/)).toHaveValue("to");
+  await dialog.getByLabel(/^Name/).fill(far.name); await dialog.getByLabel(/^Curve/).selectOption("iec_standard_inverse");
+  await dialog.getByLabel(/^Setting \(A\)/).fill(far.amps); await dialog.getByLabel(/^Time setting/).fill(far.time); await dialog.getByLabel(/^Breaker/).fill("0.06");
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await page.getByRole("button", { name: "Fault Cable F1" }).dblclick();
+  await dialog.getByLabel(/^Fault type/).selectOption("three_phase");
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(relay(page, "R F2 far")).toHaveAccessibleName(/trips 1st/, { timeout: 30000 });
+  await relay(page, "R F2 far").dblclick();
+  await dialog.getByRole("checkbox", { name: "Acts in one direction only, phase" }).check();
+  await dialog.getByLabel("Characteristic angle (degree), phase direction").fill("45");
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await page.getByRole("button", { name: "Fault Cable F1" }).dblclick();
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(relay(page, "R F2 far")).not.toHaveAccessibleName(/trips 1st/, { timeout: 30000 });
+  await expect(relay(page, "R F2 far")).toHaveAccessibleName(/trips|does not trip/);
+
+  await page.getByRole("tab", { name: "Results" }).click();
+  await expect(page.getByRole("table", { name: "What the differential zones measure" })).toContainText("T1 diff");
+});

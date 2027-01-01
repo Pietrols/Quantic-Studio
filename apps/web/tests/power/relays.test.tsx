@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_AUTOMATION } from "../../src/power/automation/model";
 import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
@@ -9,9 +9,10 @@ import type { Network } from "../../src/power/model";
 import { Chart, type ChartData } from "../../src/power/plant/Chart";
 import { relayConflicts, SCHEMAS } from "../../src/power/plant/commands";
 import { fromLine, lineData } from "../../src/power/plant/Distance";
-import { newFault, newRelay, PartDialog } from "../../src/power/plant/PartDialog";
+import { PlantDialog } from "../../src/power/plant/PlantDialog";
+import { newFault, newRelay, newZone, PartDialog } from "../../src/power/plant/PartDialog";
 import { steps, view } from "../../src/power/plant/Plane";
-import { along, faultMarks, ordinal, relayMarks, sideAt, type Fault, type Operation, type Relay } from "../../src/power/plant/relays";
+import { along, faultMarks, ordinal, relayMarks, sideAt, zoneEnds, type Differential, type Fault, type Operation, type Relay } from "../../src/power/plant/relays";
 import { EMPTY_SOLAR } from "../../src/power/solar/model";
 import { bench, inputKey } from "../../src/power/store";
 
@@ -226,5 +227,57 @@ describe("the R-X diagram", () => {
     expect(Math.abs(Number(names[0]!.getAttribute("y")) - Number(names[1]!.getAttribute("y")))).toBeGreaterThanOrEqual(14);
     expect(screen.getByText(/^Outside this view: far away/).textContent).toContain("together 150.000 ohm at 53.1 degree");
     expect(container.querySelectorAll("polyline")).toHaveLength(1);
+  });
+});
+
+describe("direction, differential zones and winding faults", () => {
+  const set = (name: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } }), press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const zone = (element_id: string, id = "z"): Differential => ({ id, name: id, element_id, pickup_a: 50, slope_1_percent: 30, corner_a: 400, slope_2_percent: 100, time_s: 0.03, breaker_s: 0.06 });
+  const ends = (element: string) => zoneEnds([zone(element)], drawing.symbols, routes).map((e) => `${e.element_id} ${e.side}`).sort();
+  it("a zone has an end at every breaker around what it protects", () => {
+    expect(ends("T1")).toEqual(["T1 hv", "T1 lv"]);
+    expect(ends("F1")).toEqual(["F1 from", "F1 to"]);
+    expect(ends("main-A").filter((e) => !e.startsWith("bus-coupler"))).toEqual(["F1 from", "F3 from", "T1 lv"]);
+  });
+  it("a fault at a winding stands between the symbol and the busbar of that side", () => {
+    const sym = of("T1"), y = (side: "hv" | "lv") => faultMarks([{ ...fault("T1", null), side }], drawing.symbols, routes)[0]!.at.y;
+    expect(y("hv")).toBeLessThan(sym.y); expect(y("lv")).toBeGreaterThan(sym.y);
+  });
+  it("the zone dialog asks for every setting and guesses none", () => {
+    start([]);
+    render(<PartDialog part={newZone("T1")} />);
+    set(/^Smallest difference/, "40"); set(/^First slope/, "30"); set(/^Second slope from bias/, "200"); set(/^Second slope \(%\)/, "100"); set(/^Time \(s\)/, "0.03"); set(/^Breaker/, "0.06");
+    expect((screen.getByRole("button", { name: "OK" }) as HTMLButtonElement).disabled).toBe(true); // the margin of a new study
+    set(/^Needed margin/, "0.3"); press("OK");
+    expect(bench.command("protection")).toMatchObject({ devices: [], differentials: [{ id: "zone-1", element_id: "T1", pickup_a: 40, slope_2_percent: 100 }] });
+    cleanup();
+    render(<PartDialog part={newFault("T1", false, "lv")} />);
+    expect((screen.getByLabelText(/^Side/) as HTMLSelectElement).value).toBe("lv");
+    press("OK");
+    expect((bench.command("protection") as any).faults[0]).toMatchObject({ element_id: "T1", side: "lv", position_percent: null });
+  });
+  it("direction is asked for in the phase and the earth element", () => {
+    render(<PartDialog part={{ kind: "relay", isNew: false, row: command.devices[1] }} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Acts in one direction only, phase" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Acts in one direction only, earth" }));
+    expect((screen.getByRole("button", { name: "OK" }) as HTMLButtonElement).disabled).toBe(true);
+    set("Characteristic angle (degree), phase direction", "45"); set("Characteristic angle (degree), earth direction", "0"); set("Compared with, earth direction", "residual_voltage"); set("Looks, earth direction", "reverse");
+    press("OK");
+    expect((bench.command("protection") as any).devices[1]).toMatchObject({ direction: { looks: "forward", angle_degree: 45 }, earth: { direction: { looks: "reverse", angle_degree: 0, polarised_by: "residual_voltage" } } });
+  });
+  it("every end of a zone says that it opened, its name is written once", () => {
+    start([{ ...command, differentials: [zone("T1", "T1 diff")] }]);
+    render(<Diagram />);
+    const trip = (side: "hv" | "lv") => ({ device_id: "T1 diff", element_id: "T1", side, order: 1, stage: "differential", relay_s: 0.03, open_s: 0.09, nearest: true });
+    act(() => bench.set({ shown: { envelope: { study_case_id: "normal", command_id: "grading", valid_result: true } as any, result: { study: "protection", relay_operations: [{ fault_id: "x", name: "x", element_id: "T1", side: "lv", position_percent: null, fault_type: "three_phase", verdict: "selective", fault_ka: 9, cleared_s: 0.09, trips: [trip("hv"), trip("lv")] }] }, key: inputKey(bench.state.doc!, "normal", "grading") } as any }));
+    for (const side of ["HV", "LV"]) expect(screen.getByRole("button", { name: `Zone T1 diff at T1 ${side}, trips 1st after 0.030 s, breaker open` })).toBeTruthy();
+  });
+  it("a thermal limit is a row of the study dialog", () => {
+    render(<PlantDialog study="protection" />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Thermal limits" })).getByRole("button", { name: "Add" }));
+    expect([...(screen.getByLabelText("Element, Thermal limits 1") as HTMLSelectElement).options].map((o) => o.value)).toContain("F1");
+    set("Element, Thermal limits 1", "F1"); set("Side, Thermal limits 1", "from"); set("Carries (kA), Thermal limits 1", "20"); set("for (s), Thermal limits 1", "1");
+    press("OK");
+    expect((bench.command("protection") as any).withstands).toEqual([{ element_id: "F1", side: "from", ka: 20, seconds: 1 }]);
   });
 });

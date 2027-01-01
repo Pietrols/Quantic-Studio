@@ -1,0 +1,18 @@
+id: alstom-2011-directional-differential-2027-01-01
+title: "Network Protection and Automation Guide: directional and differential protection"
+edition: May 2011
+authors:
+  - Alstom Grid
+publisher: Alstom Grid
+year: 2011
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: >-
+  Section 9.14.2, printed pages 9-12 and 9-13, 90 degree connection and its characteristic angles (45 and 60 degree lag here); sections 9.17.2 and
+  9.17.3, printed page 9-18, residual and negative-sequence voltage and the usual angles; section 13.3.3, printed page 13-7, difference and
+  bias current; section 17.5.1, printed page 17-4, second slope; section 16.19.3.2, printed page 16-23, slope against the range of a tap changer.
+  Read in the text of the guide on 2027-01-01.
+used_in: packages/py/qe_power/src/qe_power/native/protection/direction.py and differential.py, apps/web/src/power/plant/Direction.tsx
+purpose: WP-3.66 directional and differential protection
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2027-01-01-Claude-WP-3.66-completed.md

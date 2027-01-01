@@ -439,7 +439,8 @@
               "properties": {
                 "device_id": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Relay, or differential zone; a zone has one row per end"
                 },
                 "element_id": {
                   "type": "string",
@@ -462,7 +463,8 @@
                     "zone_2",
                     "zone_3",
                     "zone_4",
-                    "zone_5"
+                    "zone_5",
+                    "differential"
                   ],
                   "description": "Element of the relay that trips"
                 },
@@ -490,6 +492,21 @@
                 "nearest"
               ]
             }
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hv",
+                  "lv",
+                  "tv"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Winding of the transformer that the fault is at"
           }
         },
         "required": [
