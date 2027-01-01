@@ -43,6 +43,10 @@ buck-boost   Vin D = Vo (1 - D)                     Vo = Vin D / (1 - D), upside
 It assumes that the current never stops. At light load it does: `Vo / Vin = D^2 / (D^2 + 2 L f I / Vin)`, and the voltage climbs. The **averaged** model knows only means. It is
 twenty to fifty times cheaper and right for designing a controller, but it cannot see the current stop, so it compares the mean with half the ripple and warns you.
 
+**Why the hottest moment counts.** A switch that burns 43 W for 30 percent of the time burns 13 W on average. The chip is small and heats within microseconds, so during each pulse it runs ahead of the
+mean: with a fast stage of 1 K/W by up to `1 * (43 - 13) = 30` K. A heat sink chosen from the mean alone would let the chip pass its limit in every pulse, while the report says it is safe. So the program
+follows each stage, `T + tau dT/dt = R P`, and sizes the sink for the peak.
+
 **Three phases.** With sines the largest phase voltage is half the direct voltage. Only the voltages between phases matter to a motor. So shift all three by the same amount, away from the limit:
 15 % more voltage for nothing. That is all that space vectors do.
 

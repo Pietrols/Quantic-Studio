@@ -12,8 +12,8 @@ from qe_circuit.base import P, register, show
 from .parts import TwoTerminal
 
 ON = {"on_resistance": P(1e-3, "ohm", low=0), "off_conductance": P(1e-9, "siemens", above=0, help="Leakage; it settles how a blocked voltage divides")}
-ENERGY = {"on_energy": P([[0.0, 0.0]], kind="matrix", help="Rows [current, energy in J] for switching on at the reference voltage"),
-          "off_energy": P([[0.0, 0.0]], kind="matrix", help="The same for switching off"),
+ENERGY = {"on_energy": P([], kind="matrix", help="Rows [current, energy in J] for switching on at the reference voltage. Left out: unknown, and the losses say so; [[0, 0]]: none"),
+          "off_energy": P([], kind="matrix", help="The same for switching off"),
           "reference_voltage": P(1.0, "volt", above=0, help="Voltage at which the energies were measured; they follow the voltage in proportion"),
           "resistance_rise": P(0.0, "1/kelvin", help="Rise of the on resistance per kelvin above 25 degrees Celsius, as a share")}
 OFF, CLOSED, DIODE = 0, 1, 2
@@ -135,7 +135,7 @@ class TransistorSwitch(Switching):
     type, title, equation = "transistor_switch", "Transistor with diode", "from p to n while the gate is above 0.5; from n to p through its diode"
     fidelity = "ideal transistor with an ideal diode against it: both change in no time"
     P = {"forward_voltage": P(0.0, "volt", low=0), **ON, "diode_voltage": P(0.0, "volt", low=0), "diode_resistance": P(1e-3, "ohm", low=0), **ENERGY,
-         "recovery_energy": P([[0.0, 0.0]], kind="matrix", help="Rows [current, energy in J] for the end of conduction of the diode")}
+         "recovery_energy": P([], kind="matrix", help="Rows [current, energy in J] for the end of conduction of the diode")}
     modes = ("open", "transistor", "diode")
     inputs = ("gate",)
 

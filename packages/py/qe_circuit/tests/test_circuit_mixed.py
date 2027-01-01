@@ -215,6 +215,37 @@ def test_faults_of_switches_are_named():
     assert studies.operating_point(wrong)["diagnostics"][0]["code"] == "SWITCHED_MODEL"
 
 
+@pytest.mark.parametrize("meter", [[], [("ammeter", "p", "n", {})], [("current_sensor", "p", "n", {})], [("current_sensor", "n", "p", {})], [("ccvs", "cp", "cn", {"transresistance": 1})], [("cccs", "cp", "cn", {"gain": 1})],
+                                   [("ammeter", "p", "n", {}), ("current_sensor", "p", "n", {})]])
+@pytest.mark.parametrize("source", ["voltage_source", "controlled_voltage", "vcvs", "ccvs"])
+def test_shoot_through_is_found_behind_every_meter_and_source(meter, source):
+    """Whatever measures the current of a bridge has no voltage of its own, so it does not hide that both switches short the supply."""
+    parts, nodes, line = [part("one", "constant", value=1), part("S1", "ideal_switch"), part("S2", "ideal_switch"), R("R", 1), G], ["S1.n S2.p R.p"], [("one", "S1.gate S2.gate")]
+    if source == "voltage_source":
+        parts.append(part("E", source, dc=100))
+    elif source == "controlled_voltage":
+        parts += [part("E", source), part("u", "constant", value=100)]
+        line.append(("u", "E.u"))
+    elif source == "vcvs":
+        parts += [part("E", source, gain=100), part("c", "voltage_source", dc=1)]
+        nodes.append("c.p E.cp")
+    else:
+        parts += [part("E", source, transresistance=100), part("c", "current_source", dc=1)]
+        nodes.append("c.n E.cp")
+    low = "E.n S2.n R.n g.t" + (" c.n E.cn" if source == "vcvs" else " c.p E.cn" if source == "ccvs" else "")
+    here = "E.p"
+    for k, (kind, a, b, fields) in enumerate(meter):
+        parts.append(part(f"M{k}", kind, **fields))
+        nodes.append(f"{here} M{k}.{a}")
+        here = f"M{k}.{b}"
+        if kind in ("ccvs", "cccs"):                  # its output feeds a resistor
+            parts.append(R(f"RM{k}", 1))
+            nodes.append(f"M{k}.p RM{k}.p")
+            low += f" M{k}.n RM{k}.n"
+    d = fault(mixed(parts, line, [*nodes, f"{here} S1.p", low]), code="SHORTED_SOURCE")
+    assert " s S1, S2 are" in d["message"] and d["element_ref"]["element_id"] == "main/E"
+
+
 def test_transistor_with_its_diode_carries_both_directions():
     """An LC swing through a transistor that is off after its first half: the way back goes through the diode, then all rests."""
     m = mixed([part("p", "step", time=1e-4, before=1, after=0), C("C", 1e-6, initial=10), part("Q", "transistor_switch"), L("L", 1e-3), G], [("p", "Q.gate")], ["C.p Q.p", "Q.n L.p", "C.n L.n g.t"], "C.v L.i", stop_s=4e-4, relative_tolerance=1e-6)
@@ -260,3 +291,75 @@ def test_recorded_currents_of_a_switched_circuit_add_up_to_zero(method):
     assert np.count_nonzero(np.diff(t) == 0) >= 15
     size = max(abs(coil).max(), abs(s).max())
     assert abs(coil - c - r).max() < 1e-6 * size and abs(s + d - coil).max() < 1e-6 * size
+
+
+@pytest.mark.parametrize("volts, leak", [(2e3, 1e-9), (1e5, 1e-9), (10.0, 1e-4), (-2e3, 1e-9)])
+@pytest.mark.parametrize("coil", [None, 0.0, 1e-3])
+def test_the_leakage_of_a_blocking_part_is_no_interrupted_coil(volts, leak, coil):
+    """A diode that blocks a supply leaks Goff V, also with a coil in series. Nothing was opened, so there is nothing to report."""
+    parts, nodes = [V(dc=volts), part("D", "ideal_diode", off_conductance=leak), R("R", 10), G], ["V.n R.n g.t"]
+    a, b = ("n", "p") if volts > 0 else ("p", "n")
+    if coil is None:
+        nodes += [f"V.p D.{a}", f"D.{b} R.p"]
+    else:
+        parts.append(L("L", coil or 1e-9))
+        nodes += [f"V.p D.{a}", f"D.{b} L.p", "L.n R.p"]
+    for start in ("rest", "given"):
+        t, (v, i), _ = run_mixed(mixed(parts, [], nodes, "D.v D.i", stop_s=1e-3), start=start)
+        want = -abs(volts) * leak / (1 + 10 * leak)
+        assert t[-1] == 1e-3 and i[-1] == pytest.approx(want, rel=1e-6) and v[-1] == pytest.approx(want / leak, rel=1e-6)
+
+
+def test_two_open_switches_share_a_high_voltage_beside_a_coil_at_rest():
+    """A step-up converter at 3 kV before its first pulse: the leakage of switch and diode passes the node of the coil, and the coil has no current."""
+    m = mixed([part("p", "pulse", period=1e-4, duty=0.5, delay=5e-5), V(dc=3e3), L("L", 1e-2), part("S", "ideal_switch"), part("D", "ideal_diode"), C("C", 1e-6, initial=6e3), R("R", 1e5), G],
+              [("p", "S.gate")], ["V.p L.p", "L.n S.p D.p", "D.n C.p R.p", "V.n S.n C.n R.n g.t"], "L.i C.v", stop_s=3e-4)
+    t, (i, v), _ = run_mixed(m, start="given")
+    assert t[-1] == 3e-4 and i.max() == pytest.approx(3e3 / 1e-2 * 5e-5, rel=1e-2)
+
+
+def test_a_coil_without_a_way_out_is_still_named():
+    """At the start and later, with and without a source, and when two switches in parallel open together."""
+    started = mixed([V(dc=10), part("S", "ideal_switch"), L("L", 0.1, initial=1.0), R("R", 5), G], [("p", "S.gate")], ["V.p S.p", "S.n L.p", "L.n R.p", "V.n R.n g.t"])
+    started["systems"][0]["elements"].insert(0, {"id": "p", "type": "constant", "parameters": {"value": 0}})
+    assert "S opens" in fault(started, code="INTERRUPTED_CURRENT", start="given")["message"]
+    alone = mixed([part("p", "step", time=1e-3, before=1, after=0), part("S", "ideal_switch"), L("L", 0.1, initial=1.0), R("R", 5), G], [("p", "S.gate")], ["S.n L.p", "L.n R.p", "S.p R.n g.t"], stop_s=1e-2)
+    assert "S opens" in fault(alone, code="INTERRUPTED_CURRENT", start="given")["message"]
+    two = mixed([part("p", "step", time=0.5, before=1, after=0), V(dc=1e3), part("S1", "ideal_switch"), part("S2", "ideal_switch"), L("L", 0.1), R("R", 5), G], [("p", "S1.gate S2.gate")], ["V.p S1.p S2.p", "S1.n S2.n L.p", "L.n R.p", "V.n R.n g.t"], stop_s=1)
+    assert "opens" in fault(two, code="INTERRUPTED_CURRENT")["message"]
+
+
+def test_signals_of_sensors_carry_their_units():
+    m = mixed([V(dc=10), part("M", "dc_machine", resistance=1, inductance=1e-3, constant=0.1), part("J", "inertia", inertia=0.01), part("i", "current_sensor"), part("v", "voltage_sensor"), part("w", "speed_sensor"), part("a", "angle_sensor"), G],
+              [], ["V.p i.p v.p", "i.n M.p", "V.n M.n v.n g.t"], "i.out v.out w.out a.out", shafts=["M.shaft J.shaft w.shaft a.shaft"], stop_s=0.01)
+    assert [p.unit for p in studies.Bench(m, mixed=True).probes] == ["A", "V", "rad/s", "rad"]
+    from qe_circuit.base import REGISTRY
+    from qe_circuit.circuit.coupling import Sensor
+    assert all(set(k.output_units) == set(k.outputs) for k in REGISTRY.values() if isinstance(k, type) and issubclass(k, Sensor))
+
+
+@pytest.mark.parametrize("first, second", [("V1", "V2"), ("V2", "V1")])
+def test_a_harmless_ring_hides_no_short(first, second):
+    """Two sources, each with a closed switch across it, one of them at 0 V. The order in the file plays no part."""
+    volts = {"V1": 0, "V2": 10}
+    m = mixed([part("one", "constant", value=1), *(V(k, dc=volts[k]) for k in (first, second)), part("S1", "ideal_switch"), part("S2", "ideal_switch"), G], [("one", "S1.gate S2.gate")], ["V1.p S1.p", "V2.p S2.p", "V1.n S1.n V2.n S2.n g.t"])
+    d = fault(m, code="SHORTED_SOURCE")
+    assert d["element_ref"]["element_id"] == "main/V2" and " S2 are" in d["message"]
+
+
+@pytest.mark.parametrize("order", [("D", "S"), ("S", "D")])
+@pytest.mark.parametrize("ron", [0, 1e-3])
+def test_a_diode_beside_a_switch_hides_no_short(order, ron):
+    """A diode that the source drives backwards is no short. The closed switch beside it is, whichever comes first."""
+    kinds = {"D": ("ideal_diode", ["V.n", "V.p"]), "S": ("ideal_switch", ["V.p", "V.n"])}
+    m = mixed([part("p", "step", time=0.5, before=0, after=1), V(dc=10), *(part(k, kinds[k][0], on_resistance=ron) for k in order), G], [("p", "S.gate")], ["V.p S.p D.n", "V.n S.n D.p g.t"], "S.i", stop_s=1)
+    d = fault(m, code="SHORTED_SOURCE")
+    assert "0.5 s S are" in d["message"]
+
+
+def test_diodes_of_a_second_source_still_take_over_at_once():
+    """Without any resistance a diode must block in the instant in which a switch closes, also where another source has a harmless ring."""
+    m = mixed([part("p", "pulse", period=1e-5, duty=0.5), part("one", "constant", value=1), V("V0", dc=0), part("S0", "ideal_switch", on_resistance=1e-3), V(dc=24), part("S", "ideal_switch", on_resistance=0), part("D", "ideal_diode", on_resistance=0), L("L", 1e-4, initial=6), R("R", 2), G],
+              [("p", "S.gate"), ("one", "S0.gate")], ["V0.p S0.p", "V.p S.p", "S.n D.n L.p", "L.n R.p", "V0.n S0.n V.n D.p R.n g.t"], "L.i", stop_s=2e-4)
+    t, (i,), _ = run_mixed(m, start="given")
+    assert mean(t, i, 1e-4, 2e-4) == pytest.approx(6, rel=1e-2)

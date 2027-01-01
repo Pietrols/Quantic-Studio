@@ -154,6 +154,24 @@ def test_rectifiers(kind, phases, angle):
     assert v[-1] == pytest.approx(want, rel=1e-6)
 
 
+@pytest.mark.parametrize("kind, phases", [("thyristor_bridge", 1), ("thyristor_bridge_three_phase", 3)])
+@pytest.mark.parametrize("degrees", [0, 60, 119, 121, 150, 170])
+def test_a_bridge_fires_at_every_angle(kind, phases, degrees):
+    """Above 90 degrees the bridge gives power back: a battery drives the current and the mean voltage is negative."""
+    peak = 325 if phases == 1 else 325 * math.sqrt(3)
+    want = (2 if phases == 1 else 3) / math.pi * peak * math.cos(math.radians(degrees))
+    m = rectifier(kind, phases, fields={"angle": math.radians(degrees), "Ron": 1e-5}, inductance=0.2, load=10.0, stop_s=0.2, relative_tolerance=1e-5)
+    main = m["systems"][0]
+    main["elements"].append({"id": "E", "type": "voltage_source", "parameters": {"dc": 100 - want}})          # with 10 ohm: 10 A at every angle
+    node = next(n for n in main["nodes"] if {"element": "R", "port": "n"} in n["terminals"])
+    node["terminals"].remove({"element": "R", "port": "n"})
+    node["terminals"].append({"element": "E", "port": "p"})
+    main["nodes"].append({"id": "battery", "kind": "electrical", "terminals": [{"element": "R", "port": "n"}, {"element": "E", "port": "n"}]})
+    m["record"] = [{"element": "R", "port": "i", "label": "i"}]
+    t, (i,), _ = run_mixed(m, start="given")
+    assert i[t > 0.18].min() > 0 and mean(t, i, 0.18, 0.2) == pytest.approx(10, abs=0.1)
+
+
 def test_overlap_of_the_three_phase_bridge():
     """Coils of 2 mH in the supply: the mean falls by 6 f L I, which the averaged bridge holds as a resistance."""
     m = rectifier("diode_bridge_three_phase", 3, fields={"Ron": 1e-5}, load=10.0, inductance=0.2, stop_s=0.2, relative_tolerance=1e-5)
@@ -208,3 +226,25 @@ def test_losses_and_converters_from_the_command_line(tmp_path, capsys):
     assert main([*call, "--window", "1e-3", "1.2e-3", "--out", str(tmp_path / "b")]) == 0
     out = capsys.readouterr()
     assert "X/S: total = " in out.out and "sink: largest" in out.out and "NO_ENERGY_TABLE" in out.err
+
+
+@pytest.mark.parametrize("carrier", ["triangle", "sawtooth"])
+@pytest.mark.parametrize("begin", [0.0, 0.25e-4, 0.5e-4, 0.75e-4])
+@pytest.mark.parametrize("a, b, c", [(1, 0, -1), (-1, 1, 0), (1.5, -2, 0.5), (0, 0, 0)])
+def test_gates_are_right_from_the_first_instant(carrier, begin, a, b, c):
+    """Of each pair exactly one gate is on, also where a reference is at its limit or meets the carrier just at the start. The share of time follows the duty."""
+    signals = [part(k, "constant", value=v) for k, v in zip("abc", (a, b, c), strict=True)]
+    m = mixed([*signals, part("m", "pwm_three_phase", frequency=1e4, carrier=carrier), V(dc=1), part("R", "resistor", resistance=1), G], [(k, f"m.{k}") for k in "abc"], ["V.p R.p", "V.n R.n g.t"],
+              " ".join(f"m.{k}_{e}" for k in "abc" for e in ("up", "low")), start_s=begin, stop_s=begin + 2e-4)
+    t, y, _ = run_mixed(m)
+    assert all((y[2 * k] + y[2 * k + 1] == 1).all() for k in range(3))
+    for k, v in enumerate((a, b, c)):
+        assert np.trapezoid(y[2 * k], t) / 2e-4 == pytest.approx(min(max((1 + v) / 2, 0), 1), abs=1e-6)
+
+
+@pytest.mark.parametrize("carrier, begin, first", [("sawtooth", 0.5e-4, 0), ("triangle", 0.25e-4, 1), ("triangle", 0.75e-4, 0)])
+def test_a_duty_that_meets_the_carrier_at_the_start(carrier, begin, first):
+    m = mixed([part("d", "constant", value=0.5), part("m", "pwm", frequency=1e4, carrier=carrier), V(dc=1), part("R", "resistor", resistance=1), G], [("d", "m.duty")], ["V.p R.p", "V.n R.n g.t"], "m.gate m.inverse", start_s=begin, stop_s=begin + 1e-4)
+    t, (gate, inverse), _ = run_mixed(m)
+    soon = t > begin + 1e-12               # the instant itself is known to the rounding of the time only
+    assert gate[soon][0] == first and (gate + inverse == 1).all() and np.trapezoid(gate, t) / 1e-4 == pytest.approx(0.5, abs=1e-6)

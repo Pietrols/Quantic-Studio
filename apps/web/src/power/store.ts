@@ -1,4 +1,5 @@
 /** Workbench state. Documents are immutable values, so undo restores model, diagram and result state together. */
+import type { Part } from "./plant/PartDialog";
 import { useSyncExternalStore } from "react";
 import { api, ApiError, follow, type Diagnostic, type Documents, type Envelope, type Kind, type Method, type RunEvent, type StoredRun } from "./api";
 import { autoLayout, makeSymbol, placeFor, snap, withConnections, type Diagram, type Sym } from "./diagram/layout";
@@ -17,7 +18,7 @@ export type DialogState =
   | { kind: "imported"; project: string; report: Diagnostic[] }
   | { kind: "conflict"; which: Kind }
   | { kind: "library"; group?: string }
-  | { kind: "plant"; study: PlantStudy }
+  | { kind: "plant"; study: PlantStudy; /** one relay or fault, opened from the drawing */ part?: Part }
   | { kind: "update"; network: Network; diff: { element_id: string; field: string; before: unknown; after: unknown }[]; not_stored: string[] };
 export type Running = { id: string; command: string; state: string; done: number; total: number; text: string; cancelling: boolean };
 export type View = "diagram" | "data" | "results" | "solar" | "automation" | "circuits";
@@ -29,12 +30,13 @@ type State = {
   view: View; dataClass: string; tool: string | null; picked: string[]; dialog: DialogState | null;
   running: Running | null; shown: Shown | null; runs: { envelope: Envelope; freshness: string }[];
   messages: Message[]; problems: Diagnostic[]; saving: boolean; focus: { id: string; tick: number } | null;
+  /** the fault whose order of tripping the drawing shows */ faultId: string | null;
 };
 const KINDS: Kind[] = ["network", "diagrams", "studies", "solar", "automation", "circuits"];
 const EMPTY: State = {
   projects: [], methods: [], online: true, project: null, doc: null, saved: null, etags: { network: "", diagrams: "", studies: "", solar: "", automation: "", circuits: "" }, past: [], future: [], selection: [],
   caseId: "", diagramId: "", view: "diagram", dataClass: "terminals", tool: null, picked: [], dialog: null, running: null, shown: null, runs: [], messages: [], problems: [],
-  saving: false, focus: null,
+  saving: false, focus: null, faultId: null,
 };
 /** Dialogs that say nothing about the open project. One that the user opened while a project was still loading stays open. */
 const FREE = new Set<string>(["newproject", "import", "shortcuts", "boxes"]);
@@ -422,7 +424,7 @@ export class Workbench {
     }
     for (const d of run.envelope.diagnostics) this.say(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info", describe(d), d.element_ref?.element_id ?? null);
     this.say(run.envelope.valid_result ? "info" : run.envelope.lifecycle === "cancelled" ? "warning" : "error", `${run.envelope.command_id}: ${outcome(run.envelope)}`);
-    if (this.state.caseId === caseId) this.set({ shown: { ...run, key }, ...(run.result && ("contingencies" in run.result || "study" in run.result) ? { view: "results" as const } : {}) });
+    if (this.state.caseId === caseId) this.set({ shown: { ...run, key }, ...(run.result && ("contingencies" in run.result || "study" in run.result) && !(run.result.relay_operations?.length && this.state.view === "diagram") ? { view: "results" as const } : {}) });
     await this.refreshRuns();
   }
   async cancel() {
