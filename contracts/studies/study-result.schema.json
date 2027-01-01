@@ -252,6 +252,10 @@
                   "items": {
                     "type": "number"
                   }
+                },
+                "points": {
+                  "type": "boolean",
+                  "description": "Single points instead of a line"
                 }
               },
               "required": [
@@ -260,6 +264,10 @@
                 "y"
               ]
             }
+          },
+          "equal": {
+            "type": "boolean",
+            "description": "Both axes have the same scale, as in an R-X diagram"
           }
         },
         "required": [
@@ -356,6 +364,163 @@
         "engine_version",
         "input_hash_sha256"
       ]
+    },
+    "relay_operations": {
+      "type": "array",
+      "description": "Protection study only: what the relays do for each fault",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fault_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "element_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fault_type": {
+            "enum": [
+              "three_phase",
+              "phase_to_phase",
+              "phase_to_earth",
+              "two_phase_to_earth"
+            ]
+          },
+          "verdict": {
+            "enum": [
+              "selective",
+              "margin_short",
+              "not_selective",
+              "not_cleared",
+              "no_current"
+            ]
+          },
+          "fault_ka": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cleared_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trips": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "device_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Relay, or differential zone; a zone has one row per end"
+                },
+                "element_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "side": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "order": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "1 opens for this fault, 2 opens when the relays of order 1 fail, and so on"
+                },
+                "stage": {
+                  "enum": [
+                    "phase",
+                    "earth",
+                    "zone_1",
+                    "zone_2",
+                    "zone_3",
+                    "zone_4",
+                    "zone_5",
+                    "differential"
+                  ],
+                  "description": "Element of the relay that trips"
+                },
+                "relay_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "open_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "nearest": {
+                  "type": "boolean",
+                  "description": "No other relay stands between this one and the fault"
+                }
+              },
+              "required": [
+                "device_id",
+                "element_id",
+                "side",
+                "order",
+                "stage",
+                "relay_s",
+                "open_s",
+                "nearest"
+              ]
+            }
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hv",
+                  "lv",
+                  "tv"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Winding of the transformer that the fault is at"
+          }
+        },
+        "required": [
+          "fault_id",
+          "name",
+          "element_id",
+          "position_percent",
+          "fault_type",
+          "verdict",
+          "fault_ka",
+          "cleared_s",
+          "trips"
+        ]
+      }
     }
   },
   "required": [

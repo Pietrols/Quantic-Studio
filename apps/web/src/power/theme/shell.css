@@ -93,6 +93,19 @@ kbd { font: inherit; color: var(--muted); }
 .result rect { fill: var(--canvas); fill-opacity: .9; stroke: var(--line); stroke-width: .5; }
 .result text { font: 10px var(--mono); }
 .result.stale text { fill: var(--idle); text-decoration: line-through; }
+.relay, .fault { cursor: pointer; fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.relay:focus, .fault:focus { outline: none; }
+.relay circle, .relay rect { fill: var(--canvas); }
+.relay text { stroke: none; fill: var(--text); font: 700 11px var(--font); }
+.relay.trips circle, .relay.trips rect { stroke: var(--accent); stroke-width: 2; }
+.relay.first circle, .relay.first rect { fill: var(--accent); }
+.relay.first path { stroke: var(--canvas); stroke-width: 2.4; }
+.relay.wrong circle, .relay.wrong rect { fill: var(--error); stroke: var(--error); stroke-dasharray: 3 2; }
+.fault { stroke: var(--error); stroke-width: 2.4; stroke-linejoin: round; }
+.fault .hit { fill: transparent; stroke: none; }
+.fault.shown path { stroke-width: 4; }
+.relay:focus-visible circle, .relay:focus-visible rect, .fault:focus-visible .hit { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 4 2; }
+.tools h3 { font-size: 12px; margin: 10px 0 2px; }
 .marquee { fill: var(--accent-soft); fill-opacity: .4; stroke: var(--accent); stroke-dasharray: 4 3; }
 .handle { fill: var(--accent); cursor: ew-resize; }
 .mark-exceeded { color: var(--error); font-weight: 700; }
@@ -184,6 +197,8 @@ textarea { width: 100%; }
 .chart .rule { stroke: var(--tab); stroke-width: 1; }
 .chart .cross { stroke: var(--strong-line); stroke-width: 1; }
 .chart .mark { stroke: var(--canvas); stroke-width: 2; }
+.chart .spot path { fill: none; stroke: var(--error); stroke-width: 2.4; }
+.chart .spot text { fill: var(--text); paint-order: stroke; stroke: var(--canvas); stroke-width: 3; }
 .chart .reading { margin: 2px 0 4px; min-height: 1.3em; color: var(--muted); }
 .chart details .scroll { display: flex; gap: 18px; overflow: auto; max-height: 240px; }
 .fact { display: contents; }

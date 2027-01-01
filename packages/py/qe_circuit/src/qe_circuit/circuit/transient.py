@@ -13,15 +13,13 @@ comes from the third difference of Q. It is turned into volts and amperes with t
 """
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
 from qe_circuit.engine import enough_steps, run_length
 from qe_circuit.errors import CircuitError
 
 from .solve import NotFound, factor, newton, operating_point
-from .start import agree, choose, hold
+from .start import SHUNT, agree, choose, hold
 
 STEP_LIMIT = 5_000_000
 LONGEST = 1e30            # s; the error of a step needs the third power of its length
@@ -57,6 +55,9 @@ class Transient:
         # Tolerances: volts for voltages, amperes a thousandth of that.
         self.floor = np.full(n, self.atol * 1e-3)
         self.floor[: system.voltages] = self.atol
+        for k, (kind, _) in enumerate(system.unknowns):
+            if kind in "xs":
+                self.floor[k] = self.atol
         self.peak = np.zeros(n)
 
     # ---- one instant -----------------------------------------------------------------------------------------------------------
@@ -67,13 +68,14 @@ class Transient:
     def solve(self, t, a0, past, z, used, after=False):
         """Q1' = a0 Q1 + past. Returns (z, used, Q1, LU)."""
         s = self.system
+        s.time = t
         constant = s.driven(t, after) + past
         if s.linear:
-            lu = self.cache.get(a0)
+            lu = self.cache.get((s.mode, a0))
             if lu is None:
-                if len(self.cache) > 20:
+                if len(self.cache) > 200:
                     self.cache.clear()
-                lu = self.cache[a0] = factor(s, (s.G + a0 * s.C)[: s.size, : s.size])
+                lu = self.cache[s.mode, a0] = factor(s, (s.G + a0 * s.C)[: s.size, : s.size])
             x = lu.solve(-constant[: s.size])
             self.turns += 1
             z = np.append(x, 0.0)
@@ -93,41 +95,46 @@ class Transient:
 
     def slope_of_charge(self, z, used, t, after):
         s = self.system
+        s.time = t
         i = s.load(z, used)[0] if not s.linear else 0.0
         return -(s.G @ z + i + s.driven(t, after))
+
+    still = False               # whether the first instant is a point of rest, where nothing changes
 
     def begin(self):
         s = self.system
         if not self.given_start:
+            self.still = True
             s.check_structure()
-            z, used, self.how = operating_point(s, t=self.start, after=False)
+            z, used, self.how = operating_point(s, t=self.start, after=False, given=self._held(lambda p: p.resting()))
         else:
             z, used = self._given()
             self.how = "from given values"
         return z, used
 
     def _given(self):
-        """Voltages of capacitors and currents of coils hold as asked (0 where nothing is given); all else follows."""
+        """Voltages of capacitors, currents of coils and other states hold as asked (0 where nothing is given); all else follows."""
         s = self.system
         s.check_structure(given_start=True)
-        n = s.size
-        g, b = s.G.copy(), s.driven(self.start, False)
-        for part in s.parts:
-            index = s.index[part.path]
-            for branch, field in (("i", "initial"),) if part.type == "inductor" else (("i1", "initial_1"), ("i2", "initial_2")) if part.type == "coupled_inductors" else ():
-                k, want = index[branch], part.p[field]
-                g[k, :] = 0.0
-                g[k, k] = 1.0
-                b[k] = 0.0 if math.isnan(want) else -want
-        held, following = choose(s)
-        wide, g, b = hold(s, g, b, held)
+        n, given = s.size, self._held(lambda p: p.begin())
+        s.time = self.start
+        held, following = choose(s, given)
+        wide, g, b = hold(s, s.G, s.driven(self.start, False), held)
         try:
-            z, used, *_ = newton(wide, np.zeros(wide.size + 1), g, b, shunt=1e-12)
+            z, used, *_ = newton(wide, wide.first_guess(), g, b, shunt=SHUNT, given=given)
         except NotFound as exc:
             raise CircuitError("NO_START", f"No start was found from the given values; the search moved most at {wide.name(exc.worst)}", wide.unknowns[exc.worst][1], "initial", "nodes") from None
         z = np.append(z[:n], 0.0)
-        agree(s, z, following)
+        agree(z, following)
         return z, used
+
+    def _held(self, ask):
+        """{row: value} of the states that have a value at the start: those of the parts and all states of signals."""
+        s = self.system
+        out = {s.index[p.path][k]: v for p in s.parts for k, v in ask(p).items()}
+        if s.signals:
+            out |= dict(zip(s.signals.x_rows.tolist(), s.signals.state.x.tolist(), strict=True))
+        return out
 
     # ---- the run -----------------------------------------------------------------------------------------------------------------------
 
@@ -138,10 +145,12 @@ class Transient:
         self.z, self.t = z, t
         q = s.load(z, used)[1] if not s.linear else None
         charge, self.pins = self.charge(z, q), np.array(s.pins)
-        self.slope = self._slope_at(t, z, used, False) if self.given_start else np.zeros(s.size + len(self.pins))
+        self.slope = self._slope_at(t, z, used, False) if not self.still else np.zeros(s.size + len(self.pins))
         self.emit(t, z[:-1], self.slope)
-        self._after_jump(t, z, used, charge)
-        history = [(t, charge, z, self.pins)]
+        self.held = z                    # the unknowns that `charge` belongs to: just after a jump z has already moved a little
+        z, used, charge, _ = self._arrive(t, z, used, charge)
+        self.z = z
+        history = [(t, charge, self.held, self.pins)]
         fresh, h = True, self.h_max if self.fixed else min(self.h_max, 1e-3 * (self.stop - self.start))
         rate = np.zeros(s.size + 1)
         swing = None
@@ -154,17 +163,14 @@ class Transient:
             end = min(t + h, corner)
             if corner - end < 0.05 * h:
                 end = corner
+            found, error, worst = None, 100.0, 0
             try:
-                if fresh and self.smooth_start:
-                    found = self._start_step(t, end, z, used, charge)
-                else:
-                    found = self._step(t, end, z, used, charge, rate, history, fresh)
-            except NotFound as exc:
-                found = None
-                error = 100.0
-                worst = exc.worst
-            else:
+                found = self._start_step(t, end, z, used, charge) if fresh and self.smooth_start else self._step(t, end, z, used, charge, rate, history, fresh)
                 error = found[-1]
+                if error <= 1 or self.fixed:
+                    end, found, event = self._watch(t, end, z, used, charge, rate, history, fresh, found)       # may look at shorter steps, and these may fail as well
+            except NotFound as exc:
+                found, error, worst = None, 100.0, exc.worst
             if error > 1 and not (self.fixed and found):
                 self.rejected += 1
                 h = (end - t) * max(0.1, min(0.5, 0.9 * error ** (-1 / (2 if fresh else 3))))
@@ -175,7 +181,7 @@ class Transient:
                 continue
             before, self.behind = rate, (t, z)
             points, (z, used, charge, rate) = found[0], found[1]
-            self.slope, self.pins = points[-1][2], found[2][-1][3]
+            self.slope, self.pins, self.held = points[-1][2], found[2][-1][3], z
             for at, zi, slope in points:
                 self.emit(at, zi[:-1], slope)
                 self.steps += 1
@@ -187,20 +193,39 @@ class Transient:
             if not self.fixed:
                 grow = 0.9 * max(error, 1e-6) ** (-1 / (2 if was_fresh else 3))
                 h = min(self.h_max, taken * min(grow, 2.0)) if grow > 1.25 or grow < 1 else min(self.h_max, taken)
-            if t == corner and t < self.stop:
+            if t == corner or event:
+                z, used, charge, jumped = self._arrive(t, z, used, charge)
+                self.z = z
+            else:
+                self._pass(t, z)
+                jumped = False
+            if jumped and t < self.stop:
                 # The jump itself: capacitor voltages and coil currents stay, everything else may change at once.
-                fresh, history = True, [(t, charge, z, self.pins)]
+                fresh, history = True, [(t, charge, self.held, self.pins)]
                 if not self.fixed:
                     h = min(h, 0.01 * (self._corner(t) - t))
                 self.restarts += 1
                 swing = None
-                self._after_jump(t, z, used, charge)
             elif self.method == "trapezoidal" and self.smooth_start and not self.fixed:
                 swing = self._ringing(before, rate, swing)
                 if swing is not None and swing[1] >= 4:
-                    fresh, history, swing = True, [(t, charge, z, self.pins)], None
+                    fresh, history, swing = True, [(t, charge, self.held, self.pins)], None
                     self.restarts += 1
         return "complete"
+
+    # What a model with signals or switches does in between (mixed.py):
+
+    def _watch(self, t, end, z, used, charge, rate, history, fresh, found):
+        """Shortens an accepted step to the first event inside it. Returns (end, step, whether an event is there)."""
+        return end, found, False
+
+    def _arrive(self, t, z, used, charge):
+        """The instant of a corner or event. Returns (z, used, charge, whether anything jumped)."""
+        self._after_jump(t, z, used, charge)
+        return z, used, charge, True
+
+    def _pass(self, t, z):
+        """An instant without a corner."""
 
     def _corner(self, t):
         out = self.stop
@@ -224,6 +249,7 @@ class Transient:
 
     def _instant(self, t, h, z, used, charge):
         s = self.system
+        s.time = t
         constant = s.driven(t, True) - charge / h
         z, used, *_ = newton(s, z, s.G + s.C / h, constant, charge=1 / h, used=used, turns=60)
         return z, used
@@ -245,7 +271,7 @@ class Transient:
         z1, u1, q1, _ = self.solve(end, a, -a * qm, zm, um)
         p1 = np.array(self.system.pins)
         error = self._error(z1[:-1] - whole[:-1], z1)
-        points = [(mid, zm, self._change(a, zm, z, pm, self.pins)), (end, z1, self._change(a, z1, zm, p1, pm))]
+        points = [(mid, zm, self._change(a, zm, self.held, pm, self.pins)), (end, z1, self._change(a, z1, zm, p1, pm))]
         return points, (z1, u1, q1, a * (q1 - qm)), [(mid, qm, zm, pm), (end, q1, z1, p1)], error
 
     def _step(self, t, end, z, used, charge, rate, history, fresh):
@@ -257,7 +283,7 @@ class Transient:
             older, k = history[-2][1], (end - t) / (t - history[-2][0])
             a0 = (1 + 2 * k) / (1 + k) / h
             past = -(1 + k) / h * charge + k * k / (1 + k) / h * older
-            before = self._change(k * k / (1 + k) / h, history[-2][2], z, history[-2][3], self.pins)
+            before = self._change(k * k / (1 + k) / h, history[-2][2], self.held, history[-2][3], self.pins)
         else:
             if fresh:
                 rate = self.slope_of_charge(z, used, t, True) if self.method == "trapezoidal" else rate
@@ -268,7 +294,7 @@ class Transient:
         z1, used1, q1, lu = self.solve(end, a0, past, guess, used)
         new_rate = a0 * q1 + past
         p1 = np.array(s.pins)
-        slope = self._change(a0, z1, z, p1, self.pins) + before        # the same formula as for the charges
+        slope = self._change(a0, z1, self.held, p1, self.pins) + before        # the same formula as for the charges
         error = 0.0
         if len(history) >= 3 and not self.fixed:
             # Third divided difference of Q: a sixth of its third derivative.
