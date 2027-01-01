@@ -121,6 +121,7 @@ CASES = [
     (lambda p: rung(p, 1).update(id="r-1"), ("DUPLICATE_ID", "rungs", "r-1", "id")),
     # sizes: 200 elements and 16 groups are allowed
     (lambda p: rung(p, 3).update(condition={"series": [contact(f"x{i}") for i in range(200)]}), ("RUNG_LIMIT", "rungs", "r-4", "condition")),
+    (lambda p: rung(p, 3).update(condition={"series": [{"series": []} for _ in range(200)]}), ("RUNG_LIMIT", "rungs", "r-4", "condition")),
     (lambda p: rung(p, 3).update(condition=deep(17)), ("RUNG_LIMIT", "rungs", "r-4", "condition")),
     (lambda p: p["program_units"][1]["body"].update(rungs=[{**rung(p, 3), "id": f"n{i}"} for i in range(2001)]),
      ("SCHEMA_INVALID", "program_units", "p-ladder", "body.rungs")),
@@ -133,6 +134,8 @@ CASES = [
     (lambda p: analog(p)["scaling"].update(unit="mm"), ("CHANNEL_UNIT", "channels", "ch2", "scaling.unit")),
     (lambda p: analog(p)["scaling"].pop("unit"), ("CHANNEL_UNIT", "channels", "ch2", "scaling.unit")),
     (lambda p: tags(p)[2].update(type="INT"), ("CHANNEL_TYPE", "channels", "ch2", "scaling")),
+    (lambda p: tags(p)[2].update(type="INT"), ("CHANNEL_TYPE", "channels", "ch2", "filter_ms")),
+    (lambda p: tags(p)[2].update(type="WORD"), ("CHANNEL_TYPE", "channels", "ch2", "deadband")),
     (lambda p: analog(p).update(limits={"answer": "last"}), ("CHANNEL_RANGE", "channels", "ch2", "limits")),
     (lambda p: analog(p)["limits"].update(over=-500), ("CHANNEL_RANGE", "channels", "ch2", "limits.over")),
     (lambda p: analog(p)["limits"].update(answer="value"), ("CHANNEL_RANGE", "channels", "ch2", "limits.value")),

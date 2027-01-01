@@ -452,6 +452,9 @@ def _analog(channel, tags, owners, types, errors):
             if scaling.get("unit") != tag.get("unit"):
                 issue("CHANNEL_UNIT", "scaling.unit", f"The scaling has {scaling.get('unit', 'no unit')}, tag {tag['name']} has "
                       f"{tag.get('unit', 'no unit')}. Both must say the same")
+    for part in ("filter_ms", "deadband"):  # a filtered value has decimals, and a word of bits has no small change
+        if part in channel and tag and types.base(tag["type"]) not in (("REAL", "LREAL") if part == "filter_ms" else NUMERIC):
+            issue("CHANNEL_TYPE", part, f"Tag {tag['name']} must be " + ("REAL or LREAL" if part == "filter_ms" else "a number"))
     if limits:
         if "under" not in limits and "over" not in limits:
             issue("CHANNEL_RANGE", "limits", "Give a lower limit, an upper limit or both")

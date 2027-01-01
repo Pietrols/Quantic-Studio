@@ -54,7 +54,7 @@ not given is not checked.
 | --- | --- | --- |
 | `scaling` | `raw_low`, `raw_high`, `low`, `high`, optional `unit` | the line through two points that the user enters; it may fall. The tag is REAL or LREAL and has the same unit |
 | `limits` | `under`, `over`, `answer`, `value` | a raw value below `under` or above `over` is bad. The tag then gets the `last` good value, the `low` or `high` end of the scaling, or `value` |
-| `filter_ms` | | time constant of a first order filter |
+| `filter_ms` | | time constant of a first order filter. The tag is REAL or LREAL |
 | `deadband` | | a smaller change, in engineering units, is not passed on |
 | `stale_after_ms` | | without a new raw value for this long the value is bad |
 | `quality_tag_id` | | a BOOL tag of its own that is TRUE while the value is good |
@@ -81,4 +81,4 @@ Each names the element type, the element ID and the field. The document is never
 | `NOT_REPRESENTABLE` | the project uses more than CC-6 can hold |
 
 Limits (our choice): 65536 elements in one type, types nested 32 deep, bodies of 65536 characters, 2000 rungs in a
-program, 200 elements in a rung, 16 groups of series and parallel inside each other.
+program, 200 elements and 200 groups in a rung, 16 groups of series and parallel inside each other.
