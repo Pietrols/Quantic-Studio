@@ -4,7 +4,7 @@ import type { Diagnostic } from "../api";
 import { bench } from "../store";
 import { walker, type Frame } from "./debugger";
 import { cell } from "./Fields";
-import type { Unit } from "./model";
+import { textOf, type Unit } from "./model";
 import { byLine, complete, indentAfter, tokens, NO_SYMBOLS, type Offer, type Symbols, type Token } from "./st";
 import { plc, usePlc } from "./store";
 
@@ -30,7 +30,7 @@ export function besideOf(frame: Frame | undefined): Map<number, string> {
 
 export function Code({ unit, problems, symbols = NO_SYMBOLS, onChange }: { unit: Unit; problems: Diagnostic[]; symbols?: Symbols; onChange: (text: string) => void }) {
   const { state: { mark, debug }, doc } = usePlc(), area = useRef<HTMLTextAreaElement>(null), gutter = useRef<HTMLDivElement>(null), paint = useRef<HTMLPreElement>(null), id = useId();
-  const text = unit.body.text, lines = useMemo(() => text.split("\n"), [text]), rows = useMemo(() => (lines.length > MOST_LINES ? null : byLine(text, tokens(text, symbols))), [text, symbols]);
+  const text = textOf(unit), lines = useMemo(() => text.split("\n"), [text]), rows = useMemo(() => (lines.length > MOST_LINES ? null : byLine(text, tokens(text, symbols))), [text, symbols]);
   const [offer, setOffer] = useState<{ from: number; offers: Offer[]; at: number; above: boolean; left: number; top: number } | null>(null), caret = useRef<number | null>(null);
   const bad = new Map<number, { message: string; column: number }>();
   for (const d of problems) { const [part, line, column] = (d.element_ref?.field ?? "").split(":"); if (part === "body" && line && !bad.has(Number(line))) bad.set(Number(line), { message: d.message, column: Number(column) || 1 }); }
@@ -56,7 +56,7 @@ export function Code({ unit, problems, symbols = NO_SYMBOLS, onChange }: { unit:
   const follow = () => { const box = area.current!; if (gutter.current) gutter.current.scrollTop = box.scrollTop; if (paint.current) paint.current.style.transform = `translate(${-box.scrollLeft}px, ${-box.scrollTop}px)`; };
   useLayoutEffect(follow);
   const ask = (value: string, at: number, asked = false) => {
-    const found = complete(value, at, { ...unit, body: { ...unit.body, text: value } }, doc.model, symbols, asked), box = area.current!;
+    const found = complete(value, at, { ...unit, body: { language: "st", text: value } }, doc.model, symbols, asked), box = area.current!;
     if (!found) { setOffer(null); return; }
     const start = value.lastIndexOf("\n", found.from - 1) + 1, row = value.slice(0, found.from).split("\n").length - 1, y = row * LINE - box.scrollTop + 6;
     const column = [...value.slice(start, found.from)].reduce((n, c) => (c === "\t" ? n + 4 - (n % 4) : n + 1), 0);

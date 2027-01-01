@@ -1,4 +1,4 @@
-"""Validation of the CC-22 automation project, diagram and capability profile."""
+"""Validation of the automation project (CC-22, CC-25), diagram and capability profile."""
 from __future__ import annotations
 
 import json
@@ -12,6 +12,7 @@ from qe_core.plc_contracts import LANGUAGE, RESERVED
 from qe_core.units import _REGISTRY
 from qe_core.validation import contract_root, diagnostic
 
+from .ladder import check_rungs, elements
 from .profiles import available_profiles, load_profile
 from .types import (
     BITS,
@@ -23,7 +24,8 @@ from .types import (
     elementary_fault,
 )
 
-VERSIONS = {"project": ("1.0.0",), "diagram": ("1.0.0",), "capability-profile": ("1.0.0",)}
+VERSIONS = {"project": ("1.0.0", "1.1.0"), "diagram": ("1.0.0",), "capability-profile": ("1.0.0",)}
+ANALOG = ("scaling", "limits", "filter_ms", "deadband", "stale_after_ms", "quality_tag_id")
 SECTIONS = {
     "program": {"input", "output", "in_out", "internal", "temporary", "external"},
     "function_block": {"input", "output", "in_out", "internal", "temporary", "external"},
@@ -55,8 +57,23 @@ def _where(doc, path, name):
             break
         if isinstance(node, dict) and isinstance(node.get("id"), str):
             group = [p for p in path[: position + 1] if isinstance(p, str)]
-            kind, identifier, start = group[-1] if group else name, node["id"], position + 1
+            # An element of a rung lies in groups of groups; all of them are elements to the reader.
+            kind = "elements" if "rungs" in group and group[-1] != "rungs" else group[-1] if group else name
+            identifier, start = node["id"], position + 1
     return kind, identifier, ".".join(str(p) for p in path[start:]) or "$"
+
+
+def _nearest(error):
+    """When a value fits none of several forms, the mistake inside the form that it follows furthest, if there is one."""
+    while error.validator == "oneOf" and error.context:
+        forms = {}
+        for inner in error.context:
+            forms.setdefault(inner.schema_path[0], []).append(inner)
+        best = max(forms.values(), key=lambda found: (min(len(e.path) for e in found), -len(found)))
+        if min(len(e.path) for e in best) == 0:
+            return error
+        error = best[0]
+    return error
 
 
 def _structure(doc, name):
@@ -78,6 +95,8 @@ def _structure(doc, name):
         elif isinstance(node, list):
             stack.extend(((*path, i), v) for i, v in enumerate(node))
     for error in _validator(contract_root(), name).iter_errors(doc):
+        if "body" in error.path:
+            error = _nearest(error)
         path = list(error.absolute_path)
         if error.validator == "required":
             path.append(next(k for k in error.validator_value if k not in error.instance))
@@ -248,6 +267,10 @@ def _identified(doc):
         if isinstance(node, dict):
             if kind != "project":
                 yield kind, node
+            if kind == "program_units" and "rungs" in node["body"]:
+                for rung in node["body"]["rungs"]:
+                    yield "rungs", rung
+                    yield from (("elements", element) for element in elements(rung))
             for key, child in node.items():
                 if isinstance(child, list):
                     stack.extend((key, item) for item in reversed(child) if isinstance(item, dict) and "id" in item)
@@ -314,6 +337,8 @@ def _data_types(doc, types, errors):
 def _program_units(doc, types, errors):
     good = True
     for unit in doc["program_units"]:
+        if unit["body"]["language"] == "ld":
+            errors.extend(check_rungs(unit))
         if (unit["kind"] == "function") != ("return_type" in unit):
             errors.append(diagnostic("RETURN_TYPE", "A function needs a return type; other program units have none",
                                      "program_units", unit["id"], "return_type"))
@@ -345,6 +370,7 @@ def _program_units(doc, types, errors):
 
 def _controllers(doc, index, types, errors):
     owners = {}
+    checked = []
     for controller in doc["controllers"]:
         key = controller["profile"]["profile_id"], controller["profile"]["version"]
         profile = load_profile(*key)
@@ -376,6 +402,7 @@ def _controllers(doc, index, types, errors):
                 _instance(instance, tags, tasks, index, types, profile, writers, errors)
         for module in controller["io_modules"]:
             for channel in module["channels"]:
+                checked.append((channel, local))
                 if channel["tag_id"] is None:
                     continue
                 def issue(code, message, channel=channel):
@@ -390,6 +417,61 @@ def _controllers(doc, index, types, errors):
                 if tag["id"] in owners:
                     issue("DUPLICATE_LINK", f"Tag {tag['name']} already belongs to channel {owners[tag['id']]}")
                 owners.setdefault(tag["id"], channel["id"])
+    for channel, local in checked:  # after all tags have their channel
+        _analog(channel, local, owners, types, errors)
+
+
+def _analog(channel, tags, owners, types, errors):
+    """The parts of CC-25 that say how the raw number of an analog channel becomes a value."""
+    def issue(code, field, message):
+        errors.append(diagnostic(code, message, "channels", channel["id"], field))
+
+    given = [part for part in ANALOG if part in channel]
+    if channel["signal"] != "analog":
+        for part in given:
+            issue("CHANNEL_PART", part, "Only an analog channel has this")
+        return
+    if channel["direction"] != "input":
+        for part in given:
+            if part != "scaling":
+                issue("CHANNEL_PART", part, "Only an input has this. An analog output has a scaling only")
+    tag, scaling, limits = tags.get(channel["tag_id"]), channel.get("scaling"), channel.get("limits")
+    if scaling:
+        if scaling["raw_low"] == scaling["raw_high"]:
+            issue("CHANNEL_RANGE", "scaling.raw_high", "The two raw values must differ, or the line through them is not defined")
+        if scaling["low"] == scaling["high"]:
+            issue("CHANNEL_RANGE", "scaling.high", "The two values must differ")
+        if "unit" in scaling and not _unit_known(scaling["unit"]):
+            issue("UNKNOWN_UNIT", "scaling.unit", f"Unit {scaling['unit']} is not known")
+        if tag and types.base(tag["type"]) not in ("REAL", "LREAL"):
+            issue("CHANNEL_TYPE", "scaling", f"A scaled value has decimals, so tag {tag['name']} must be REAL or LREAL")
+        elif tag:
+            for end in ("low", "high"):
+                if fault := types.fault(scaling[end], tag["type"]):
+                    issue("CHANNEL_RANGE", f"scaling.{end}", f"The {end} value " + fault)
+            if scaling.get("unit") != tag.get("unit"):
+                issue("CHANNEL_UNIT", "scaling.unit", f"The scaling has {scaling.get('unit', 'no unit')}, tag {tag['name']} has "
+                      f"{tag.get('unit', 'no unit')}. Both must say the same")
+    if limits:
+        if "under" not in limits and "over" not in limits:
+            issue("CHANNEL_RANGE", "limits", "Give a lower limit, an upper limit or both")
+        if "under" in limits and "over" in limits and limits["under"] >= limits["over"]:
+            issue("CHANNEL_RANGE", "limits.over", "The upper limit must be above the lower one")
+        if (limits["answer"] == "value") != ("value" in limits):
+            issue("CHANNEL_RANGE", "limits.value", "The answer value, and only that, needs a value")
+        elif "value" in limits and tag and (fault := types.fault(limits["value"], tag["type"])):
+            issue("CHANNEL_RANGE", "limits.value", "The value " + fault)
+        if limits["answer"] in ("low", "high") and not scaling:
+            issue("CHANNEL_RANGE", "limits.answer", f"The answer {limits['answer']} is an end of the scaling, and this channel has none")
+    if "quality_tag_id" in channel:
+        quality = tags.get(channel["quality_tag_id"])
+        if quality is None:
+            issue("MISSING_LINK", "quality_tag_id", "The channel must name a tag of this controller")
+        elif types.base(quality["type"]) != "BOOL":
+            issue("CHANNEL_TYPE", "quality_tag_id", f"Tag {quality['name']} must be BOOL")
+        elif quality["id"] in owners:
+            issue("DUPLICATE_LINK", "quality_tag_id", f"Tag {quality['name']} already belongs to channel {owners[quality['id']]}")
+        owners.setdefault(channel["quality_tag_id"], channel["id"])
 
 
 def _instance(instance, tags, tasks, index, types, profile, writers, errors):
@@ -492,11 +574,27 @@ def _plant(doc, index, types, errors):
                                      "processes", process["id"], "wiring"))
 
 
+def newer_part(doc):
+    """The first part that version 1.0.0 does not have: (kind, ID, field), or None."""
+    for unit in doc["program_units"]:
+        if unit["body"]["language"] == "ld":
+            return "program_units", unit["id"], "body"
+    for controller in doc["controllers"]:
+        for module in controller["io_modules"]:
+            for channel in module["channels"]:
+                if part := next((p for p in ANALOG if p in channel), None):
+                    return "channels", channel["id"], part
+    return None
+
+
 def validate_project(doc):
     """Diagnostics of an automation project; empty when it is valid. The document is not changed."""
     errors = _structure(doc, "project")
     if errors:
         return errors
+    if doc["schema_version"] == "1.0.0" and (part := newer_part(doc)):
+        kind, identifier, field = part
+        return [diagnostic("SCHEMA_VERSION", "This needs schema_version 1.1.0", kind, identifier, field)]
     index = {}
     for kind, row in _identified(doc):
         if row["id"] in index:
