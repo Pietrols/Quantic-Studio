@@ -130,3 +130,37 @@ def test_all_tasks_of_a_cpu_through_the_api_and_the_command_line(tmp_path, capsy
     here, report, _ = run("without-times")
     assert here["result"]["stopped"]["code"] == "EVENT_LOOP" and here["result"]["reached_ms"] == 990 and not here["envelope"]["valid_result"]
     assert "stopped, the schedule could not go on" in report and "stopped the controller at 990 ms" in report
+
+
+def test_restarts_and_kept_values_through_the_api_and_the_command_line(tmp_path, capsys):
+    root, folder, out = tmp_path / "root", tmp_path / "copy", tmp_path / "out"
+    root.mkdir()
+    folder.mkdir()
+    client = TestClient(create_app(root), base_url="http://127.0.0.1")
+    client.post("/api/v1/projects", json={"name": "plant", "frequency_hz": 50})
+    data, etag = json.loads((EXAMPLE.parents[1] / "plc_restart/automation.json").read_text(encoding="utf-8")), ""
+
+    def run(study):
+        nonlocal etag
+        etag = client.put(f"{BASE}/documents/automation", json={"etag": etag, "data": data}).json()["etag"]
+        run_id = client.post(f"{BASE}/automation/runs", json={"study_id": study, "etag": etag}).json()["run_id"]
+        assert '"finished"' in client.get(f"{BASE}/runs/{run_id}/events").text
+        path = f"{BASE}/automation/studies/{study}/runs/{run_id}"
+        again = client.post(f"{path}/replay").json()["run_id"]
+        assert '"finished"' in client.get(f"{BASE}/runs/{again}/events").text and client.get(f"{BASE}/automation/replay/{again}").json()["result"]["same"]
+        shutil.copy(root / "plant/automation.json", folder)
+        assert qe(["automation", "run", str(folder), "--study", study, "--out", str(out)]) == 0
+        here, there = ResultStore(root / "plant").get(f"automation.{study}", run_id, None), json.loads((out / "results.json").read_text(encoding="utf-8"))
+        assert there["result"] == here["result"] and there["envelope"]["input_hash"] == here["envelope"]["input_hash"]
+        return here["result"], client.get(f"{path}/export?format=markdown").text
+
+    first, report = run("warm")
+    assert "| 1050 | 1450 | warm | running | 0 | 4 | none |" in report and "PumpControl_1.Total" in report.replace("\\_", "_")
+    # The kept values of this run are the start of another study in the same document.
+    data["studies"].append({**{k: v for k, v in data["studies"][0].items() if k != "restarts"}, "id": "next", "events": [], "memory": first["memory"]})
+    second, report = run("next")
+    assert {s["name"]: s["last"] for s in second["signals"]}["PumpStarts"] == 2 and second["memory"]["source"].endswith("until 3000 ms")
+    # A damaged document of kept values is refused when it is saved.
+    data["studies"][-1]["memory"] = {**first["memory"], "memory_version": "9.0.0"}
+    refused = client.put(f"{BASE}/documents/automation", json={"etag": etag, "data": data})
+    assert refused.status_code == 422 and [d["code"] for d in refused.json()["diagnostics"]] == ["MEMORY_VERSION"]

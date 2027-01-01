@@ -16,7 +16,6 @@ from qe_core.automation import (
     validate_project,
     validate_study_row,
 )
-from qe_core.automation.types import SAFE_INTEGER
 from qe_core.plc_contracts import LANGUAGE as SUBSET
 from qe_core.studies import canonical_input_hash
 from qe_core.validation import Diagnostic, Outcome, diagnostic
@@ -29,6 +28,7 @@ from .process import MotorStarter
 from .scan import MAX_SCANS
 from .st import build_project, locate
 from .study import compose
+from .values import portable
 
 ENGINE = "qe_plc.ir"
 PORTS = ("overload_event", "overload_reset")
@@ -228,15 +228,6 @@ def _prepare(model, study, builds):
 def input_hash(run) -> str:
     """Identity of a calculation: program, events, period, length, processes and engine. Names and drawings are not part of it."""
     return canonical_input_hash({"engine": ENGINE, "run": run})
-
-
-def portable(value):
-    """JSON value that a browser reads without loss: a larger whole number becomes a decimal string."""
-    if isinstance(value, dict):
-        return {k: portable(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [portable(v) for v in value]
-    return str(value) if type(value) is int and abs(value) > SAFE_INTEGER else value
 
 
 class _Signals:

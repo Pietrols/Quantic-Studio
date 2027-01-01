@@ -69,3 +69,23 @@ def test_the_example_with_limits_loses_pieces_or_stops_or_keeps_them_late():
     main, metal = result["limits"]["tasks"]
     assert result["status"] == "complete" and signals["MetalCount"][-1] == [270, 4] and (metal["lost"], metal["most_queued"]) == (0, 2)
     assert (main["missed"], main["margin_ms"], main["longest_elapsed_ms"]) == (1, -30, 80) and "DEADLINE_MISSED" in found
+
+
+def test_the_example_with_a_restart_keeps_its_totals_and_not_its_command():
+    document = json.loads((PROJECT.parents[1] / "plc_restart/automation.json").read_text(encoding="utf-8"))
+    assert check_document(document) == []
+
+    def look(k):
+        result, trace, found = run_study(document["model"], document["studies"][k])
+        return result, {s["name"]: s["changes"] for s in trace["signals"]}, [d.code for d in found]
+
+    # Closed from 200 to 1050 ms: the runs 300 to 1000 ms see it, 8 times 0.02. Closed again from 2050 ms: 2150 to 2950 ms, 9 times 0.02.
+    result, signals, found = look(0)
+    assert signals["PumpRunning"] == [[0, False], [200, True], [1050, False], [2050, True]] and found == [] and signals["PumpStarts"] == [[0, 0], [300, 1], [2150, 2]]
+    assert [round(signals[n][-1][1], 6) for n in ("TotalWater", "WaterSinceStart")] == [0.34, 0.18] and round(next(v for t, v in reversed(signals["TotalWater"]) if t <= 1050), 6) == 0.16
+    result, signals, found = look(1)
+    assert [round(signals[n][-1][1], 6) for n in ("TotalWater", "WaterSinceStart")] == [0.18, 0.18] and signals["PumpStarts"][-1] == [2150, 1]
+    # The command is kept too: the pump starts when the power is back.
+    next(v for v in document["model"]["program_units"][0]["variables"] if v["name"] == "Run")["retain"] = True
+    result, signals, found = look(0)
+    assert signals["PumpRunning"][-1] == [1450, True] and result["restarts"][0]["motors"] == ["pump-motor"] and found == ["MOTOR_RESTARTS"]

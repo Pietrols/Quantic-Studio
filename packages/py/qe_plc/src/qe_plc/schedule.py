@@ -11,12 +11,18 @@ where it was interrupted. A rising edge of a trigger tag, from 1 or 2, releases 
 
 A study can ask for limits (docs/specs/controller-limits.md). An event task then keeps releases that come while it runs in a queue of a
 stated length, and a run that has not ended when its watchdog time is over stops the controller at that moment, after 1.
+
+A study can also switch the controller off and on (docs/specs/controller-restart.md): off comes after 1, on comes after 2. While it is off, values from
+outside reach the tags and start nothing.
 """
 from __future__ import annotations
+
+import math
 
 from . import values as T
 from .errors import PlcError
 from .ir import Machine
+from .memory import count, keep, read, recall
 from .process import MotorStarter
 
 PORTS = ("overload_event", "overload_reset")
@@ -45,6 +51,7 @@ class Job:
         self.key = (task.priority, release, task.number)
         self.left = self.cost = self.executed = 0
         self.segments, self.writes, self.programs, self.reads, self.fault, self.report = [], [], [], {}, None, None
+        self.before = None  # the kept values from before this run, when the study can need them
         self.told: set = set()  # shared values whose change during this run was already remarked
 
 
@@ -77,6 +84,27 @@ class Cpu:
         self.starters = [(p, MotorStarter(**p["initial"]), dict.fromkeys(PORTS, False)) for p in run["processes"]]
         self.outside = {p["id"]: held for p, _, held in self.starters}
         self.running, self.waiting = None, []
+        # Restarts. The controller is on when `wake` is None; math.inf means that it stopped and waits for its next restart.
+        self.restarts, self.wake, self.mode, self.saved = list(run.get("restarts", ())), None, None, None
+        self.remembers = "restarts" in run or "memory" in run
+        self.clock = 0  # the clock of the timers minus the time of the study: it stands while the controller does not run
+        self.written = {tag for p in run["programs"] for _, tag in p["writes"]}
+        self.rows = {tag["id"]: tag for tag in run["tags"]}
+        self.asleep_since = None
+        self.remarks = []
+        if run.get("memory"):  # it starts as after a warm restart: what another run kept, where it still fits
+            rows, tags = {p["instance_id"]: p["values"] for p in run["memory"]["programs"]}, {t["id"]: t for t in run["memory"]["tags"]}
+            for program, machine, _ in machines:
+                self.remarks += [(program["id"], *remark) for remark in recall(machine, rows.pop(program["id"], []), 0)]
+            self.remarks += [(None, "gone", name) for name in rows]
+            for tag in [t for t in self.rows if t in self.written and self.rows[t].get("retain")]:  # in the order of the run, never of a set
+                row, kind = tags.pop(tag, None), self.rows[tag]["type"]
+                if row is None:
+                    self.remarks.append((None, "new", tag))
+                else:
+                    self.tags[tag], found = read(row, kind, self.tags[tag], run["documents"][self.rows[tag]["document"]]["types"])
+                    self.remarks += [(tag, word, where) for word, where in found]
+            self.remarks += [(None, "gone", row["name"]) for row in tags.values()]
         self.at_once, self.program_runs = 0, 0
 
     # tags --------------------------------------------------------------------------------------
@@ -85,7 +113,7 @@ class Cpu:
         rising = tag in self.triggers and value is True and self.tags[tag] is False
         self.tags[tag] = value
         self.watch.put(tag, value)
-        if rising:
+        if rising and self.wake is None:
             for task in self.triggers[tag]:
                 self.release(task)
 
@@ -123,11 +151,13 @@ class Cpu:
             raise Halt(job, "RUN_LIMIT", f"More than {self.run['most_program_runs']} program runs, reached at {ms(self.now)} ms. Make the study shorter")
         job.start = self.now
         self.watch.start(job)
+        if self.remembers:
+            job.before = {p["id"]: keep(m) for p, m, _ in task.programs}
         job.reads = {tag: self.tags[tag] for tag in task.read}
         for program, machine, number in task.programs:
             image = {port: local.get(tag, self.tags[tag]) for port, tag in program["reads"]}
             try:
-                scan = machine.scan(image, self.now // NS)  # timers read the clock at the start of the task, in whole milliseconds
+                scan = machine.scan(image, (self.now + self.clock) // NS)  # timers read the clock at the start of the task, in whole milliseconds
             except PlcError as fault:
                 job.fault, job.executed = fault, job.executed + machine.executed
                 job.report = {"program": program["id"], "finished": [p["instance"] for p in job.programs], "steps": list(machine.tail),
@@ -183,53 +213,141 @@ class Cpu:
         started = [(j.start + j.task.watchdog, j.key, j) for j in ([self.running] if self.running else []) + self.waiting if j.start is not None and j.task.watchdog]
         return min(started, default=None, key=lambda e: e[:2])
 
+    # restart -----------------------------------------------------------------------------------
+    def memory(self):
+        """The kept values as of the last completed run of each task: (rows of each program, kept tags)."""
+        if self.saved:
+            return self.saved
+        active = [job for job in [self.running, *self.waiting] if job and job.before is not None]
+        rows = {p["id"]: keep(m) for task in self.tasks for p, m, _ in task.programs}
+        for job in active:
+            rows |= job.before
+        return rows, {tag: T.copy(self.tags[tag]) for tag in self.rows if tag in self.written and self.rows[tag].get("retain")}
+
+    def time(self):
+        """The clock of the timers in milliseconds."""
+        return ((self.now if self.asleep_since is None else self.asleep_since) + self.clock) // NS
+
+    def remember(self, rows, tags):
+        """Every program and written tag gets its start value, then what was kept."""
+        for task in self.tasks:
+            for program, machine, _ in task.programs:
+                machine.restart()
+                lost = recall(machine, rows[program["id"]], self.time()) if program["id"] in rows else []
+                if lost:  # the same program takes its own values back, so this is a mistake of the engine and no result
+                    raise RuntimeError(f"Kept values of {program['id']} did not come back: {lost[:3]}")
+        for tag in self.rows:
+            if tag in self.written:
+                self.put(tag, T.copy(tags.get(tag, self.rows[tag]["value"])))
+
+    def drop(self):
+        """All runs that have not ended are gone, and so are the releases that wait."""
+        gone = [job for job in [self.running, *self.waiting] if job] + [Job(task, release) for task in self.tasks for release in task.queue]
+        self.running, self.waiting = None, []
+        for task in self.tasks:
+            task.active, task.queue = None, []
+        return gone
+
+    def note_memory(self, halt):
+        """At a stop: the run that caused it has calculated, but nothing of it counts, so its values from before count."""
+        if self.remembers:
+            if halt.job.fault and halt.job is not self.running and halt.job not in self.waiting:
+                self.waiting.append(halt.job)
+            self.saved = self.memory()
+
+    def stop(self, halt):
+        """A fault or a watchdog. The tags stay as they are until the next restart."""
+        self.wake = math.inf
+        self.asleep_since = self.now if self.asleep_since is None else self.asleep_since
+        self.watch.stopped(halt, [job for job in self.drop() if job is not halt.job])
+
+    def switch_off(self, row):
+        """Runs end without a result, the contactors open, and every value that is not kept is gone."""
+        warm = row["mode"] == "warm"
+        rows, tags = self.memory() if warm else ({}, {})
+        self.watch.off(row, self.drop(), {p["id"]: s.contactor_closed for p, s, _ in self.starters}, sum(map(count, rows.values())) + len(tags))
+        self.asleep_since = self.now if self.asleep_since is None else self.asleep_since
+        self.wake, self.mode, self.saved = self.now + row["off_ms"] * NS, row["mode"], None
+        self.remember(rows, tags)
+        for process, starter, held in self.starters:
+            self.watch.moved(process["id"], starter.advance(False, **held)["after"])
+            self.feedback(process, starter)
+
+    def switch_on(self):
+        self.clock -= self.now - self.asleep_since
+        self.wake = self.asleep_since = None
+        self.due = [self.now if task.period else None for task in self.tasks]
+        self.watch.on()
+
     # time --------------------------------------------------------------------------------------
     def walk(self, until: int):
-        """Runs to the time `until`. Releases and events count before it, the end of a task counts at it as well."""
-        events, position = self.run["events"], 0
+        """Runs to the time `until`. Releases, events and restarts count before it, the end of a task counts at it as well."""
+        self.position, self.watched = 0, any(task.watchdog for task in self.tasks)
         for process, starter, _ in self.starters:  # how the motor starters stand when the CPU starts; this is no change, so it releases nothing
             for port, value in (("contactor_feedback", starter.contactor_closed), ("overload_ok", not starter.overload_tripped)):
                 if process[port] is not None:
                     self.tags[process[port]] = value
                     self.watch.put(process[port], value)
-        due, watched = [0 if task.period else None for task in self.tasks], any(task.watchdog for task in self.tasks)
-        while True:
-            times = [t for t in due if t is not None] + ([events[position][0] * NS] if position < len(events) else [])
-            at = min((t for t in times if t < until), default=until)
-            if self.running and self.now + self.running.left <= at:
-                at = self.now + self.running.left
-            limit = self.expiry() if watched else None
-            if limit and limit[0] < at:
-                at = limit[0]
-            if at > self.now:
-                self.at_once = 0
-                if self.running:
-                    job, spent = self.running, at - self.now
-                    job.left -= spent
-                    job.task.busy += spent
-                    if job.segments and job.segments[-1][1] == self.now:
-                        job.segments[-1][1] = at
-                    else:
-                        job.segments.append([self.now, at])
-                self.now = at
-                self.watch.time(at)
-            if self.running and self.running.left == 0:
-                self.finish(self.running)
-            if self.now >= until:
-                return
-            if watched and (limit := self.expiry()) and limit[0] <= self.now:  # a run that ends at this very moment was in time
-                raise Halt(limit[2], "WATCHDOG")
-            while position < len(events) and events[position][0] * NS <= self.now:
-                _, target, value = events[position]
-                position += 1
-                if target[0] == ".":
-                    process, port = target[1:].rsplit(".", 1)
-                    self.outside[process][port] = value
+        self.due = [0 if task.period else None for task in self.tasks]
+        going = True
+        while going:
+            try:
+                going = self.step(until)
+            except Halt as halt:
+                self.note_memory(halt)
+                if halt.code == "RUN_LIMIT" or not self.restarts:
+                    raise
+                self.stop(halt)
+
+    def step(self, until: int) -> bool:
+        """To the next moment at which something happens. False when the time is over."""
+        events, on = self.run["events"], self.wake is None
+        times = [t for t in self.due if t is not None] if on else [self.wake]
+        times += [events[self.position][0] * NS] if self.position < len(events) else []
+        times += [self.restarts[0]["time_ms"] * NS] if self.restarts else []
+        at = min((t for t in times if t < until), default=until)
+        if self.running and self.now + self.running.left <= at:
+            at = self.now + self.running.left
+        limit = self.expiry() if self.watched else None
+        if limit and limit[0] < at:
+            at = limit[0]
+        if at > self.now:
+            self.at_once = 0
+            if self.running:
+                job, spent = self.running, at - self.now
+                job.left -= spent
+                job.task.busy += spent
+                if job.segments and job.segments[-1][1] == self.now:
+                    job.segments[-1][1] = at
                 else:
-                    self.watch.outside(target, value)
-                    self.put(target, T.copy(value))
+                    job.segments.append([self.now, at])
+            self.now = at
+            self.watch.time(at)
+        if self.running and self.running.left == 0:
+            self.finish(self.running)
+        if self.now >= until:
+            return False
+        if self.watched and (limit := self.expiry()) and limit[0] <= self.now:  # a run that ends at this very moment was in time
+            raise Halt(limit[2], "WATCHDOG")
+        if self.restarts and self.restarts[0]["time_ms"] * NS <= self.now:
+            self.switch_off(self.restarts.pop(0))
+        while self.position < len(events) and events[self.position][0] * NS <= self.now:
+            _, target, value = events[self.position]
+            self.position += 1
+            if target[0] == ".":
+                process, port = target[1:].rsplit(".", 1)
+                self.outside[process][port] = value
+            else:
+                if self.wake is not None and target in self.triggers and value is True and self.tags[target] is False:
+                    self.watch.edge_while_off(target)
+                self.watch.outside(target, value)
+                self.put(target, T.copy(value))
+        if self.wake is not None and self.wake <= self.now:
+            self.switch_on()
+        if self.wake is None:
             for k, task in enumerate(self.tasks):
-                if due[k] is not None and due[k] <= self.now:
-                    due[k] += task.period
+                if self.due[k] is not None and self.due[k] <= self.now:
+                    self.due[k] += task.period
                     self.release(task)
             self.dispatch()
+        return True

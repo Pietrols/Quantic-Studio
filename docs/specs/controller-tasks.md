@@ -89,6 +89,8 @@ After a stop the result has `status: stopped` and `valid_result: false`.
 Kept are 2,000 lines of the schedule, about 16 MB of detailed runs and about 8 MB of changes. `listed_to_ms` says for each task when its first run
 that is missing in the list was released. Counts, load and worst times cover all runs.
 
+A study can also switch the controller off and on: [controller-restart.md](controller-restart.md).
+
 ## Not modelled
 
 - Several CPUs or cores, and communication between controllers.
