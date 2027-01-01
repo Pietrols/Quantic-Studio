@@ -78,6 +78,12 @@ def execute(payload):
     return {"result": result, "diagnostics": result["diagnostics"]}
 
 
+def inside(project, case):
+    """Refuses a folder of results that leads out of the project. Nothing in it may be listed, deleted, written or read before this."""
+    if case.parent.is_symlink() or case.is_symlink():
+        raise fail(422, "PROJECT_PATH", "Result folders must not be symlinks", project, "results")
+
+
 class CircuitJob(Job):
     study_type, engine, package = "circuit.v1", ENGINE, "qe-circuit"
     parts = 5  # a simulation may take ten minutes where a power study gets two
@@ -93,10 +99,12 @@ class CircuitJob(Job):
         name = self.payload["model"]["model_id"]
         return f"circuit.{name}", "transient", input_hash(self.payload["model"])
 
-    def open(self):
-        for folder in (self.case.parent, self.case):
-            if folder.is_symlink():
-                raise fail(422, "PROJECT_PATH", "Result folders must not be symlinks", self.project, "results")
+    def open(self, known):
+        """Makes the folder of this run, and removes those of runs that ended with the server: `known` tells whether a job still has them."""
+        inside(self.project, self.case)
+        for folder in self.case.glob(f"{PENDING}*"):
+            if not folder.is_symlink() and not known(folder.name.removeprefix(PENDING)):
+                shutil.rmtree(folder, ignore_errors=True)
         self.pending.mkdir(parents=True)
 
     def judge(self, envelope, answer):
@@ -190,6 +198,7 @@ def register(api, store, jobs, lock):
     def waves(project, identifier, run_id):
         run = stored(project, identifier, run_id)
         folder = store.folder(project) / "results" / f"circuit.{identifier}" / f"{run_id}.waves"
+        inside(project, folder.parent)
         if run["result"] is None or not run["result"]["waveforms"] or folder.is_symlink() or not folder.is_dir():
             raise fail(409, "NO_WAVEFORMS", "This run has no waveforms", run_id, "run_id", "run")
         return folder
@@ -201,11 +210,7 @@ def register(api, store, jobs, lock):
             raise fail(409, "WAVEFORM_FILE", str(exc), run_id, "signal", "run") from exc
 
     def begin(job, identifier):
-        # Folders of runs that ended with the server: no job knows them any more.
-        for folder in job.case.glob(f"{PENDING}*"):
-            if not folder.is_symlink() and jobs.get(job.project, folder.name.removeprefix(PENDING)) is None:
-                shutil.rmtree(folder, ignore_errors=True)
-        job.open()
+        job.open(lambda run_id: jobs.get(job.project, run_id) is not None)
         try:
             jobs.start(job)
         except WorkerError as exc:

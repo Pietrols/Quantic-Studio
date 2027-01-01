@@ -324,3 +324,25 @@ def test_reports_of_a_long_run_stay_far_below_the_limit_of_the_worker(monkeypatc
     circuits.execute({"model": {}, "folder": ".", "seconds": 1})
     lines = capsys.readouterr().err.splitlines()
     assert [json.loads(line[len(circuits.PROGRESS):])["done"] for line in lines] == list(range(101))
+
+
+@pytest.mark.parametrize("link", ["results", "case"])
+def test_a_linked_result_folder_is_refused_before_anything_outside_is_touched(client, tmp_path_factory, link):
+    """A link in the place of a result folder leads out of the project: nothing behind it is deleted, written or read."""
+    etag = save(client, document(SERVO))
+    run_id, _ = run(client, etag)
+    results, outside = client.root / "plant/results", tmp_path_factory.mktemp("outside")
+    name = f"circuit.{SERVO['model_id']}"
+    place = results if link == "results" else results / name
+    place.rename(outside / "moved")
+    place.symlink_to(outside / "moved", target_is_directory=True)
+    case = outside / "moved" / (name if link == "results" else "")
+    precious = case / ".pending-old/precious.txt"
+    precious.parent.mkdir()
+    precious.write_text("mine")
+    before = sorted(str(x) for x in outside.rglob("*"))
+    r = client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": etag})
+    assert r.status_code == 422 and codes(r) == ["PROJECT_PATH"]
+    assert client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/rows").status_code in (404, 409, 422)
+    assert client.post(f"{BASE}/circuits/{SERVO['model_id']}/runs/{run_id}/replay").status_code in (404, 409, 422)
+    assert precious.read_text() == "mine" and sorted(str(x) for x in outside.rglob("*")) == before
