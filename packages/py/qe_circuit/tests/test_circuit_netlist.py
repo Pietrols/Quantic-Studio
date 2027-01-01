@@ -439,3 +439,50 @@ def test_no_field_of_a_source_is_lost_without_a_note(kind, shape, field, value):
     back, notes = exported(kind, given)
     same = back[field] == value if isinstance(value, list) or value == math.inf else back[field] == pytest.approx(value, rel=1e-12)
     assert back["shape"] == shape and (same or any(field in text for _, text in notes)), f"{field} = {value} came back as {back[field]}, notes: {notes}"
+
+
+def rest_of(netlist):
+    """{label: value} at rest of an imported netlist; the model must pass the check of its form."""
+    r = studies.operating_point(netlist.model)
+    assert r["status"] == "complete", r["diagnostics"]
+    return {p["label"]: p["value"] for p in r["values"]["points"]}
+
+
+def test_names_that_differ_only_in_signs_stay_different():
+    n = read("t\nV1 a+ 0 1\nR1 a+ a/ 1000\nR2 a/ 0 1000\nR+1 a_ a+ 1k\nR/1 a_ 0 3k\n")
+    found = rest_of(n)
+    assert found["v(a_)"] == pytest.approx(0.75) and sorted(found.values())[-3:] == pytest.approx([0.5, 0.75, 1.0])          # a name that needs no change keeps it
+    assert len({e["id"].lower() for e in n.model["systems"][0]["elements"]}) == 6 and sum("is called" in t for _, t in n.notes) == 3
+
+
+def test_the_source_of_a_sweep_is_found_in_any_writing():
+    n = read("t\nVin+ 1 0 1\nVin- 2 0 1\nR1 1 2 1\nR2 2 0 1\n.dc VIN- 0 1 1\n")
+    target = n.studies[0]["target"]
+    assert target.rpartition(".")[0] == next(e["id"] for e in n.model["systems"][0]["elements"] if e["id"].startswith("Vin") and any(t["element"] == e["id"] for k in n.model["systems"][0]["nodes"] if k["id"] == "2" for t in k["terminals"]))
+    assert studies.dc_sweep(n.model, target, n.studies[0]["values"])["status"] == "complete"
+    with pytest.raises(CircuitError, match="no source VX"):
+        read("t\nV1 1 0 1\nR1 1 0 1\n.dc VX 0 1 1\n")
+
+
+def test_a_node_of_the_user_is_not_joined_with_an_inner_one():
+    """The reading of a current needs a node of its own inside. A node with the name it used to have is another one."""
+    found = rest_of(read("t\nV1 1 0 1\nR1 1 0 1\nF1 0 2 V1 1\nR2 2 0 1\nV9 v1-f1 0 7\nR9 v1-f1 0 1\n"))
+    assert found["v(1)"] == pytest.approx(1) and found["v(v1-f1)"] == pytest.approx(7) and abs(found["v(2)"]) == pytest.approx(1)
+
+
+def test_subcircuits_and_their_ports_keep_their_names_apart():
+    n = read("t\nV1 1 0 1\nX1 1 2 half+\nX2 1 3 half/\nR1 2 0 1meg\nR2 3 0 1meg\n.subckt half+ a+ a/\nR1 a+ a/ 1meg\n.ends\n.subckt half/ a+ a/\nR1 a+ a/ 3meg\n.ends\n")
+    found = rest_of(n)
+    assert found["v(2)"] == pytest.approx(0.5) and found["v(3)"] == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize("cards, part", [
+    (".subckt main 1\nR1 1 0 1\n.ends", "main"), (".subckt a 1\nR1 1 0 1\n.ends\n.subckt A 1\nR1 1 0 2\n.ends", "exists twice"), (".subckt a 1 1\nR1 1 0 1\n.ends", "twice"), (".subckt a 0 1\nR1 1 0 1\n.ends", "ground")])
+def test_names_that_cannot_be_kept_apart_are_refused(cards, part):
+    with pytest.raises(CircuitError) as e:
+        read("t\nV1 1 0 1\n" + cards + "\n")
+    assert part in e.value.message
+
+
+def test_a_part_called_ground_is_not_the_ground():
+    assert rest_of(read("t\nV1 1 0 1\nground 2 0 1 0 1\nR1 2 0 1\n"))["v(2)"] == pytest.approx(-1)

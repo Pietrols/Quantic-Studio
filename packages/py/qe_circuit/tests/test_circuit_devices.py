@@ -351,3 +351,16 @@ def test_channel_noise_is_that_of_the_charge_in_the_channel(vds):
     v = np.linspace(0, min(vds, 1.5), 20001)
     g = 1e-3 * (1.5 - v)
     assert densities(m, "M")["thermal, channel"] == pytest.approx(4 * 1.380649e-23 * 300.15 * np.trapezoid(g * g, v) / np.trapezoid(g, v), rel=1e-6, abs=0)
+
+
+@pytest.mark.parametrize("kind, fields, nodes", [
+    ("diode", {"series_resistance": 2.0}, ["V.p D.p", "V.n D.n g.t"]),
+    ("bjt", {"base_resistance": 5.0, "collector_resistance": 1.0, "emitter_resistance": 1.0}, ["V.p D.c", "V.n D.b D.e g.t"]),
+    ("mosfet", {"threshold": -1.0, "drain_resistance": 1.0, "source_resistance": 2.0}, ["V.p D.d", "V.n D.g D.s D.b g.t"])])
+def test_thermal_noise_follows_the_temperature_of_the_part(kind, fields, nodes):
+    """A part at twice the absolute temperature makes twice the noise in every resistance. The channel too, because K' does not move here."""
+    def at(offset):
+        return densities(circuit([V(dc=-1e-9 if kind != "mosfet" else 1e-9), ("D", kind, {**fields, "temperature_offset": offset}), G], nodes), "D")
+    cold, hot = at(0.0), at(300.15)
+    thermal = [k for k in cold if k.startswith("thermal")]
+    assert thermal and [hot[k] / cold[k] for k in thermal] == pytest.approx([2.0] * len(thermal), rel=1e-6)

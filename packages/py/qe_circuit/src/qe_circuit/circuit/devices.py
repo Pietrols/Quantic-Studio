@@ -79,6 +79,11 @@ class Device(Part):
     def prepare(self, temperature, vt, gmin):
         """Values at the temperature, computed once."""
 
+    @property
+    def kt(self):
+        """k T of the part itself, in joule: it may be warmer than the study."""
+        return Q * self.vt
+
     def load(self, v, old, gmin):
         raise NotImplementedError
 
@@ -181,7 +186,7 @@ class Diode(Device, TwoTerminal):
         i = self.law(now.v(*self.pins), 0.0)[0]          # the helping conductance makes no noise
         out = [(*self.pins, 2 * Q * abs(i), 0.0, "shot")]
         if self.inner:
-            out.append(("p", "a", 4 * now.kt * self.p["area"] / self.p["series_resistance"], 0.0, "thermal"))
+            out.append(("p", "a", 4 * self.kt * self.p["area"] / self.p["series_resistance"], 0.0, "thermal"))
         return out
 
     def explain(self, now):
@@ -317,7 +322,7 @@ class Bipolar(Device):
         ic, ib, *_ = self.law(*self.settled([now.v(k) for k in self.pins]), 0.0)
         c, b, e = self.pins
         out = [(c, e, 2 * Q * abs(ic), 0.0, "shot, collector"), (b, e, 2 * Q * abs(ib), 0.0, "shot, base")]
-        return out + [(t, i, 4 * now.kt * self.p["area"] / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
+        return out + [(t, i, 4 * self.kt * self.p["area"] / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
 
     def explain(self, now):
         r = self.readings(now)
@@ -453,10 +458,10 @@ class Mosfet(Device):
         eta = max(1 - vds / over, 0.0) if over else 0.0
         g0 = self.k * over
         d, _, s, b = self.pins
-        out = [(d, s, 4 * now.kt * g0 * 2 / 3 * (1 + eta + eta * eta) / (1 + eta), 0.0, "thermal, channel")]
+        out = [(d, s, 4 * self.kt * g0 * 2 / 3 * (1 + eta + eta * eta) / (1 + eta), 0.0, "thermal, channel")]
         # A body diode makes shot noise as every junction does; without current it adds nothing.
         out += [(b, end, 2 * Q * abs(junction(self.sign * now.v(b, end), self.isat, self.vt, 0.0)[0]), 0.0, f"shot, body to {name}") for end, name in ((s, "source"), (d, "drain"))]
-        return out + [(t, i, 4 * now.kt / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
+        return out + [(t, i, 4 * self.kt / r, 0.0, f"thermal, {t}") for t, i, r in self.series if r > 0]
 
     def explain(self, now):
         r = self.readings(now)
