@@ -232,6 +232,17 @@ def test_faults_need_no_data_of_motors_and_pairs_do():
     assert refused is None and "MISSING_FAULT_DATA" in [n.code for n in notes]
 
 
+@pytest.mark.parametrize("case,limit,feeds", [("max", 1.2, True), ("min", 1.2, False), ("max", 0, False)])
+def test_a_converter_is_a_source_only_when_it_feeds_the_fault(case, limit, feeds):
+    """A solar plant at the faulted busbar b. It is named as a source without a relay only when it gives fault current."""
+    network = radial(1)
+    network["static_generators"].append({"id": "pv", "name": "pv", "bus": {"terminal": "b"}, "sn_mva": 5, "p_mw": 3, "q_mvar": 0, "max_fault_current_pu": limit, "control": "pq"})
+    result, notes = run_plant_study(network, command([relay("R", "ab", "from")], [fault("b")], case=case))
+    assert result, [n.message for n in notes]
+    assert any("pv" in m for m in result["messages"]) == feeds
+    assert result["relay_operations"][0]["verdict"] == "selective"  # a converter that follows the grid stops when the relay has opened
+
+
 @pytest.mark.parametrize("how", ["terminal", "grid"])
 @pytest.mark.parametrize("line", ["bc", "cd"])
 def test_a_fault_on_a_line_that_the_calculation_leaves_out_is_refused(how, line):

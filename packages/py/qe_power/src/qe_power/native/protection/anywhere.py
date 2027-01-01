@@ -86,7 +86,7 @@ class FaultPlace:
         if fault["position_percent"] is not None:
             self._check_in_use()
             self.moved, self.terminal = _split(self.model, fault), PLACE
-        self.solved, self.notes = {}, []
+        self.solved, self.notes, self.feeding = {}, [], None
 
     def _check_in_use(self):
         """Half of a divided line would touch active terminals only, and take part although the whole line does not."""
@@ -136,6 +136,8 @@ class FaultPlace:
         if sources.diagnostics:
             raise StudyError(diagnostics=sources.diagnostics)
         net = FaultNetwork(shot, sources.value, unbalanced, zero_parts(model, shot, sources.value, case) if earth else ())
+        if self.feeding is None:  # a converter without fault current, or in the minimum case, feeds nothing
+            self.feeding = {(s.kind, s.id) for s in net.sources if s.z1 is not None or s.current_pu}
         node = shot.terminal_to_node[self.terminal]
         if node not in net.island_of:
             return 0.0, {}, False

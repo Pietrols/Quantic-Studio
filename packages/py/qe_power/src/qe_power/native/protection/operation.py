@@ -73,6 +73,7 @@ def nearest(place, devices):
     That one is often the right one, as a relay that looks into its line
     does not see a fault at the busbar beside it.
     """
+    place.at()  # tells which sources feed a fault at all
     model, at = place.model, {}
     for d in devices:  # several relays may trip the same breaker
         at.setdefault((place.row(d["element_id"], d["side"])[1]["id"], d["side"]), set()).add(d["id"])
@@ -85,7 +86,8 @@ def nearest(place, devices):
                     joined.setdefault(row[side]["terminal"], []).append((row["id"], side, [(s, row[s]["terminal"]) for s in sides if s != side]))
     for kind in SOURCES:
         for row in active[kind]:
-            feeding.setdefault(row["bus"]["terminal"], []).append(row["id"])
+            if (kind, row["id"]) in place.feeding:
+                feeding.setdefault(row["bus"]["terminal"], []).append(row["id"])
 
     def supplied(start, without):
         """Does a source stand behind this terminal, without going back into the zone or through the same element?"""
