@@ -263,7 +263,13 @@ def _messages(operations, devices):
         if o["bare"]:
             found.append(f"{name}: no relay stands between the fault and {', '.join(o['bare'])}")
         acted = {(devices[d]["element_id"], devices[d]["side"]) for d in (o["orders"][0] if o["orders"] else ())}
-        silent = sorted(_name(devices[d]) for d in o["nearest"] if (devices[d]["element_id"], devices[d]["side"]) not in acted)
+        # Either end of an element is enough, except on the one with the fault in it, where both ends feed it.
+        split, waiting = o["fault"]["element_id"] if o["fault"]["position_percent"] is not None or o["fault"].get("side") else None, {}
+        for d in sorted(o["nearest"], key=lambda d: devices[d]["name"]):
+            element, side = devices[d]["element_id"], devices[d]["side"]
+            if (element, side) not in acted and (element == split or not any(element == other for other, _ in acted)):
+                waiting.setdefault((element, side if element == split else None), []).append(_name(devices[d]))
+        silent = [" or ".join(names) for names in waiting.values()]
         # A source without any relay already explains why the fault goes on; which other relay should act then has no answer.
         if silent and not o["bare"] and o["verdict"] == "not_cleared":
             found.append(f"{name}: {', '.join(silent)} should open and does not")

@@ -71,6 +71,14 @@ def test_parallel_feeders_need_direction_at_the_far_end(kind, position):
     assert "ab2-b" in first(plain) and plain["verdict"] == "not_selective"
 
 
+def test_directional_far_ends_leave_a_fault_at_their_busbar_to_the_near_ends():
+    """They look into the lines, away from the fault. That both lines open is right, as both feed it."""
+    near = [relay(f"{line}-a", line, "from", 200, 0.1) for line in ("ab", "ab2")]
+    far = [relay(f"{line}-b", line, "to", 200, 0.05) | {"direction": WAY} for line in ("ab", "ab2")]
+    row, = solve(parallel(), near + far, [fault("b")])["relay_operations"]
+    assert row["verdict"] == "selective" and {t["device_id"] for t in row["trips"] if t["order"] == 1} == {"ab-a", "ab2-a"}
+
+
 def test_direction_in_300_random_networks():
     for seed in range(300):
         draw = random.Random(seed)
