@@ -309,3 +309,18 @@ def test_what_a_dead_server_left_is_cleared_by_the_next_run(client):
     (old / "waveforms.bin").write_bytes(b"half")
     run(client, etag)
     assert not old.exists()
+
+
+def test_reports_of_a_long_run_stay_far_below_the_limit_of_the_worker(monkeypatch, capsys):
+    """Five million steps report twenty thousand times. Only a new percentage is passed on, and none is left out or goes back."""
+    from qe_api.v1 import circuits
+
+    def long_run(*_, report, **__):
+        for k in range(20_000):
+            report(k / 19_999)
+        report(0.5)
+        return {"diagnostics": []}
+    monkeypatch.setattr(circuits, "run_circuit", long_run)
+    circuits.execute({"model": {}, "folder": ".", "seconds": 1})
+    lines = capsys.readouterr().err.splitlines()
+    assert [json.loads(line[len(circuits.PROGRESS):])["done"] for line in lines] == list(range(101))

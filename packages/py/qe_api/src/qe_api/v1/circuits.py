@@ -65,8 +65,14 @@ class Elements(Strict):
 
 def execute(payload):
     """Worker side. It writes the waveforms into the folder that the server made for this run, and nothing else."""
+    last = -1
+
     def report(part):
-        print(PROGRESS + json.dumps({"done": round(part * 100), "total": 100, "text": "simulated time"}), file=sys.stderr, flush=True)
+        """Passes a percentage on once. The engine reports every few hundred steps, and the server ends a worker that writes too much."""
+        nonlocal last
+        if (done := round(part * 100)) > last:
+            last = done
+            print(PROGRESS + json.dumps({"done": done, "total": 100, "text": "simulated time"}), file=sys.stderr, flush=True)
 
     result = run_circuit(payload["model"], payload["folder"], seconds=payload["seconds"], report=report)
     return {"result": result, "diagnostics": result["diagnostics"]}
