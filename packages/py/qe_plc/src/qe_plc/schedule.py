@@ -97,7 +97,7 @@ class Cpu:
             for program, machine, _ in machines:
                 self.remarks += [(program["id"], *remark) for remark in recall(machine, rows.pop(program["id"], []))]
             self.remarks += [(None, "gone", name) for name in rows]
-            for tag in [t for t in self.written if self.rows[t].get("retain")]:
+            for tag in [t for t in self.rows if t in self.written and self.rows[t].get("retain")]:  # in the order of the run, never of a set
                 row, kind = tags.pop(tag, None), self.rows[tag]["type"]
                 value = None if row is None or row["type"].upper() != T.text(kind).upper() else T.given(row["value"], kind, run["documents"][self.rows[tag]["document"]]["types"])
                 if value is None:
@@ -222,7 +222,7 @@ class Cpu:
         rows = {p["id"]: keep(m) for task in self.tasks for p, m, _ in task.programs}
         for job in active:
             rows |= job.before
-        return rows, {tag: T.copy(self.tags[tag]) for tag in self.written if self.rows[tag].get("retain")}
+        return rows, {tag: T.copy(self.tags[tag]) for tag in self.rows if tag in self.written and self.rows[tag].get("retain")}
 
     def remember(self, rows, tags):
         """Every program and written tag gets its start value, then what was kept."""
