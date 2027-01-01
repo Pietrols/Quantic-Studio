@@ -11,7 +11,7 @@
 A relay belongs to order 1 when it trips in this run, to order 2 when it trips after all of order 1 failed, and so on.
 """
 from .anywhere import TINY, FaultPlace, amperes
-from .curves import operating_time
+from .curves import arcing_time, operating_time
 from .differential import inside
 from .differential import trips as zone_trips
 from .direction import earth_current, phase_current
@@ -65,6 +65,13 @@ def times(place, device, opened):
     return found
 
 
+def _arc(place, device, stage, opened):
+    """Seconds between the fast and the slow edge of a curve of points, at the current that made it act."""
+    if stage not in ("phase", "earth"):
+        return 0.0
+    return arcing_time(device if stage == "phase" else device["earth"], seen(place, device, opened)[stage == "earth"])
+
+
 def run(place, devices, failed=frozenset()):
     """({device id: (stage, relay time, opening time)}, clearing time or None, [(seconds, breakers open meanwhile)]). failed: relays that do nothing."""
     share = {(d["id"], stage): 0.0 for d in devices for stage in _stages(d)}
@@ -94,7 +101,7 @@ def run(place, devices, failed=frozenset()):
         for remaining, (name, stage) in sorted(ahead):
             if remaining <= wait * (1 + 1e-12) and name not in trips:
                 device = next(d for d in devices if d["id"] == name)
-                trips[name] = stage, now, now + device["breaker_s"]
+                trips[name] = stage, now, now + _arc(place, device, stage, opened) + device["breaker_s"]
                 opening[name] = trips[name][2]
             elif needed[name, stage] > 0:
                 share[name, stage] += wait / needed[name, stage]
@@ -198,7 +205,7 @@ def operate(model, command, fault, grid_ids, devices):
         failed |= set(fresh)
     first = found["orders"][0] if found["orders"] else {}
     for name in {min(group[n]) if group[n] <= set(first) else n: None for n in first}:
-        seconds = first[name][1]
+        seconds = first[name][2] - next(d for d in devices if d["id"] == name)["breaker_s"]  # a fuse is finished when it has cleared
         trips, cleared, _ = run(place, devices, frozenset(group[name]))
         behind = {n: t for n, t in trips.items() if n not in first}
         if cleared is None and found["cleared"] is not None:

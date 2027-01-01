@@ -14,7 +14,7 @@ from qe_power.native.guard import below
 from qe_power.native.study import axis, chart, column, table
 
 from .anywhere import amperes, with_relay_switches
-from .curves import operating_time
+from .curves import operating_time, slowest_time, with_settings
 from .differential import ends_of, quantities, threshold
 from .distance import circle, shown
 from .operation import measure, operate
@@ -30,7 +30,7 @@ def _regions(primary, backup, through_primary, through_backup):
     """Shares of the fault current between which no device starts, stops or changes from its curve to its instantaneous element."""
     edges = {1.0}
     for device, through in ((primary, through_primary), (backup, through_backup)):
-        for setting in (device["pickup_a"], device["instantaneous_a"]):
+        for setting in (device["pickup_a"], device["instantaneous_a"], *((p["amperes"] for p in [*device["points"], *(device.get("clearing_points") or [])]) if device["curve"] == "points" else ())):
             if setting is not None and through > setting:
                 edges.add(setting / through)
     edges = sorted(edges)
@@ -47,7 +47,7 @@ def smallest_margin(primary, backup, through_primary, through_backup):
     worst = None
 
     def margin(share):
-        return operating_time(backup, share * through_backup) - operating_time(primary, share * through_primary)
+        return operating_time(backup, share * through_backup) - slowest_time(primary, share * through_primary)
 
     def consider(value, low, high):
         nonlocal worst
@@ -56,7 +56,7 @@ def smallest_margin(primary, backup, through_primary, through_backup):
 
     for low, high in _regions(primary, backup, through_primary, through_backup):
         middle = (low + high) / 2
-        first, second = operating_time(primary, middle * through_primary), operating_time(backup, middle * through_backup)
+        first, second = slowest_time(primary, middle * through_primary), operating_time(backup, middle * through_backup)
         if second is None:
             continue  # the backup does not see these faults, so it cannot trip first
         if first is None:
@@ -74,7 +74,7 @@ def smallest_margin(primary, backup, through_primary, through_backup):
         if 0 < k < POINTS - 1:
             best = minimize_scalar(margin, bounds=(shares[k - 1], shares[k + 1]), method="bounded", options={"xatol": 1e-12})
             consider(best.fun, best.x, best.x)
-    first, second = operating_time(primary, through_primary), operating_time(backup, through_backup)
+    first, second = slowest_time(primary, through_primary), operating_time(backup, through_backup)
     if second is not None:  # the calculated fault itself, where a setting may be met exactly
         consider(-np.inf if first is None else second - first, 1.0, 1.0)
     return worst
@@ -97,7 +97,45 @@ DIFFERENTIAL = ["Differential zones: current transformer errors, inrush and comp
 HEAT = ["Thermal limits: all heat stays in the conductor, which is true for short times and on the safe side for long ones"]
 
 
+POINTS_NOTE = ["Curves from points: straight lines on logarithmic scales between the points of the data sheet. Temperature and load before the fault are left out",
+               "Curves from points: a current-limiting fuse lets less heat through than its current and time say. Below the shortest time of the data this is not known, so the heat given here is on the safe side",
+               "Grading with a slow edge: the latest time of the near device against the earliest of the far one"]
+PASS = ["Currents that must pass: compared with the overcurrent elements of the same element, each point alone and without what flowed before. Distance elements are not checked"]
+
+
+def _passing(command, faults, model, violations):
+    """Does any overcurrent element trip for a current that is no fault?"""
+    rows = []
+    for load in command.get("must_pass", []):
+        level = faults.level({"id": load["name"], **load}, model)
+        for d in command["devices"]:
+            if d["element_id"] != load["element_id"] or d["curve"] is None:
+                continue
+            ratio = level / faults.level(d, model)  # the same power at the voltage of the device
+            for point in load["points"]:
+                acts = operating_time(d, point["amperes"] * ratio)
+                passes = acts is None or acts > point["seconds"]
+                rows.append((d["element_id"], [load["name"], d["name"], point["amperes"] * ratio, point["seconds"], acts, "yes" if passes else "no"]))
+                if not passes:
+                    violations.append({"element_id": d["element_id"], "kind": f"{d['name']} trips during {load['name']}", "value": acts, "limit": point["seconds"], "unit": "s"})
+    return [table("Currents that must pass", [column("Current"), column("Device"), column("At the device", "A", 0), column("Lasts", "s"), column("Device acts after", "s"), column("Passes")], rows,
+                  "A dash means that the device never acts at this current.")] if rows else []
+
+
+def _beyond(command, operations):
+    """Currents above the last point of a data sheet curve."""
+    found = []
+    for d in command["devices"]:
+        for stage, k in ((d, 0), (d.get("earth"), 1)):
+            if stage and stage["curve"] == "points":
+                most = max((amperes(o["through"].get((d["element_id"], d["side"]), np.zeros(3)))[k] for o in operations if o["verdict"] != "no_current"), default=0)
+                if most > stage["points"][-1]["amperes"] * (1 + 1e-9):
+                    found.append(f"{d['name']}: {most:.0f} A is beyond the last point of its curve, so its last time is used")
+    return found
+
+
 def protection_study(model, command, grid_ids, progress):
+    command = command | {"devices": [with_settings(d) for d in command["devices"]]}
     everyone = [*command["devices"], *(end for zone in command.get("differentials", []) for end in ends_of(model, zone))]
     model = with_relay_switches(model, everyone)
     faults, devices = ThroughFault(model, command, grid_ids), {d["id"]: d for d in everyone}
@@ -108,12 +146,12 @@ def protection_study(model, command, grid_ids, progress):
         for d in [d for d in command["devices"] if d["curve"] is not None]:
             amperes = solved[place][1].get((d["element_id"], d["side"]), 0.0) * 1000
             relay = operating_time(d, amperes)
-            times.append((d["element_id"], [d["name"], place, solved[place][0], amperes, amperes / d["pickup_a"], relay, None if relay is None else relay + d["breaker_s"]]))
+            times.append((d["element_id"], [d["name"], place, solved[place][0], amperes, amperes / d["pickup_a"], relay, None if relay is None else max(relay, slowest_time(d, amperes) or d["clearing_points"][0]["seconds"]) + d["breaker_s"]]))
         progress(k, len(places) + len(command.get("faults", [])), place)
     for pair in command["pairs"]:
         first, second = devices[pair["primary_id"]], devices[pair["backup_id"]]
         currents = [solved[pair["fault_terminal_id"]][1].get((d["element_id"], d["side"]), 0.0) * 1000 for d in (first, second)]
-        t1, t2 = operating_time(first, currents[0]), operating_time(second, currents[1])
+        t1, t2 = slowest_time(first, currents[0]), operating_time(second, currents[1])
         worst, needed, name = smallest_margin(first, second, *currents), command["margin_s"], f"{first['id']} / {second['id']}"
         if t1 is None or t2 is None:
             silent = first if t1 is None else second
@@ -132,24 +170,26 @@ def protection_study(model, command, grid_ids, progress):
         operations.append(operate(model, command, fault, grid_ids, everyone))
         notes += [n for n in operations[-1]["notes"] if n not in notes]
         progress(k, len(places) + len(command["faults"]), fault["name"])
+    passing = _passing(command, faults, model, violations)
     order = _operation_tables(command, devices, operations, violations) if operations else []
     return {
-        "method": "iec60255_ieee_curves", "limits_checked": bool(command["pairs"] or operations), "violations": violations,
-        **({"relay_operations": [_operation(o, devices) for o in operations], "messages": _messages(operations, devices)} if operations else {}),
-        "tables": [*order, *([
+        "method": "iec60255_ieee_curves", "limits_checked": bool(command["pairs"] or operations or passing), "violations": violations,
+        **({"relay_operations": [_operation(o, devices) for o in operations], "messages": [*_messages(operations, devices), *_beyond(command, operations)]} if operations else {}),
+        "tables": [*order, *passing, *([
             table("Grading", [column("Primary"), column("Backup"), column("Fault at"), column("Primary relay", "s"), column("Backup relay", "s"), column("Margin at the fault current", "s"),
                               column("Smallest margin", "s"), column("at primary current", "A", 0), column("Needed", "s"), column("Verdict")], grading,
                   "The smallest margin is searched over all fault levels up to the calculated one, separately between every two settings."),
             table("Operating times", [column("Device"), column("Fault at"), column("Fault current", "kA"), column("Through the device", "A", 0), column("Multiple of setting", "", 2),
                                       column("Relay time", "s"), column("With breaker", "s")], times, "A dash means that the device does not operate."),
-        ] if command["pairs"] or not operations else [])],
+        ] if command["pairs"] or not (operations or passing) else [])],
         "charts": [*([_curves(faults, model, command, solved)] if any(d["curve"] is not None for d in command["devices"]) else []), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else []), *_planes(model, command, operations)],
         "working": ["IEC curves: t = TMS k / ((I / Is)^p - 1)", "North American curves: t = TD / 7 (A / ((I / Is)^p - 1) + B)",
                     *(["Phase loop: Z = (Va - Vb) / (Ia - Ib)", "Earth loop: Z = Va / (Ia + k0 3 I0), k0 = (Z0 - Z1) / (3 Z1)", "Mho zone: |Z - R/2| <= |R|/2"] if any(d.get("distance") for d in command["devices"]) else []),
                     *(["Differential zone: difference = |sum of I|, bias = half the sum of |I|, for every phase"] if command.get("differentials") else []),
                     *(["Heat: sum of I^2 x time over the steps until the fault is cleared, against ka^2 x seconds"] if command.get("withstands") else [])], "assumptions": [*ASSUMPTIONS, *(OPERATION if operations else []), *(DISTANCE if any(d.get("distance") for d in command["devices"]) else []),
                         *(DIRECTION if any(d.get("direction") or (d.get("earth") or {}).get("direction") for d in command["devices"]) else []),
-                        *(DIFFERENTIAL if command.get("differentials") else []), *(HEAT if command.get("withstands") else [])],
+                        *(DIFFERENTIAL if command.get("differentials") else []), *(HEAT if command.get("withstands") else []),
+                        *(POINTS_NOTE if any("points" in (d["curve"], (d.get("earth") or {}).get("curve")) for d in command["devices"]) else []), *(PASS if command.get("must_pass") else [])],
     }, notes
 
 
@@ -277,7 +317,8 @@ def _curves(faults, model, command, solved, earth=False):
     """Every curve on one voltage, up to the largest current any device sees."""
     chosen = [d | d["earth"] for d in command["devices"] if d.get("earth")] if earth else [d for d in command["devices"] if d["curve"] is not None]
     limits = [] if earth else [{"id": f"limit {n}", "limit": w, **w} for n, w in enumerate(command.get("withstands", []))]
-    levels = {d["id"]: faults.level(d, model) for d in [*chosen, *limits]}
+    passing = [] if earth else [{"id": f"pass {n}", **load} for n, load in enumerate(command.get("must_pass", []))]
+    levels = {d["id"]: faults.level(d, model) for d in [*chosen, *limits, *passing]}
     reference = min(levels.values())
     series = []
     for d in chosen:
@@ -285,10 +326,19 @@ def _curves(faults, model, command, solved, earth=False):
         currents, fast = list(np.geomspace(1.05 * d["pickup_a"], largest, 120)), d["instantaneous_a"]
         if fast is not None and fast < largest:  # the step to the instantaneous element is upright
             currents = sorted([*currents, fast * (1 - 1e-9), fast])
+        if d["curve"] == "points":
+            edges = [d["points"], *([d["clearing_points"]] if d.get("clearing_points") else [])]
+            for name, edge in zip((d["name"], f"{d['name']}, cleared"), edges, strict=False):
+                line = [(p["amperes"], p["seconds"]) for p in edge] + ([(largest, edge[-1]["seconds"])] if largest > edge[-1]["amperes"] else [])
+                series.append((name, [i * levels[d["id"]] / reference for i, _ in line], [t for _, t in line]))
+            continue
         points = [(i, operating_time(d, i)) for i in currents]
         shown = [(i * levels[d["id"]] / reference, max(t, 0.01)) for i, t in points if t is not None and t <= 1000]
         series.append((d["name"], [i for i, _ in shown], [t for _, t in shown]))
     for w in limits:  # what the element can take: I2t is constant
         spans = np.geomspace(0.01, 100, 60)[::-1]
         series.append((f"Limit of {w['element_id']}", [float(1000 * w["ka"] * np.sqrt(w["seconds"] / t) * levels[w["id"]] / reference) for t in spans], [float(t) for t in spans]))
-    return chart("Time-current curves of the earth elements" if earth else "Time-current curves", axis(f"Current at {reference:g} kV", "A", True), axis("Relay time", "s", True), series)
+    drawn = chart("Time-current curves of the earth elements" if earth else "Time-current curves", axis(f"Current at {reference:g} kV", "A", True), axis("Relay time", "s", True), series)
+    for load in passing:
+        drawn["series"].append({"name": load["name"], "x": [p["amperes"] * levels[load["id"]] / reference for p in load["points"]], "y": [p["seconds"] for p in load["points"]], "points": True})
+    return drawn
