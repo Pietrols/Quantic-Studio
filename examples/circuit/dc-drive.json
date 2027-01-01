@@ -1,0 +1,414 @@
+{
+ "schema_version": "1.0.0",
+ "model_id": "dc-drive",
+ "name": "Speed control of a direct-current machine on a full bridge",
+ "root_system": "main",
+ "parameters": [],
+ "systems": [
+  {
+   "id": "main",
+   "elements": [
+    {
+     "id": "V",
+     "type": "voltage_source",
+     "parameters": {
+      "dc": 240
+     }
+    },
+    {
+     "id": "X",
+     "type": "subsystem",
+     "parameters": {
+      "f": 5000.0
+     },
+     "system": "bridge"
+    },
+    {
+     "id": "set",
+     "type": "step",
+     "parameters": {
+      "time": 0.02,
+      "before": 0,
+      "after": 100
+     }
+    },
+    {
+     "id": "controller",
+     "type": "pid",
+     "parameters": {
+      "gain": 0.05,
+      "integral_time": 0.1,
+      "lower": -1,
+      "upper": 1
+     }
+    },
+    {
+     "id": "speed",
+     "type": "speed_sensor",
+     "parameters": {}
+    },
+    {
+     "id": "M",
+     "type": "dc_machine",
+     "parameters": {
+      "resistance": 0.5,
+      "inductance": 0.005,
+      "constant": 1.2
+     }
+    },
+    {
+     "id": "J",
+     "type": "inertia",
+     "parameters": {
+      "inertia": 0.05
+     }
+    },
+    {
+     "id": "fan",
+     "type": "fan_load",
+     "parameters": {
+      "rated_torque": 20,
+      "rated_speed": 150
+     }
+    },
+    {
+     "id": "g",
+     "type": "ground",
+     "parameters": {}
+    }
+   ],
+   "lines": [
+    {
+     "id": "line0",
+     "from": {
+      "element": "set",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "controller",
+       "port": "setpoint"
+      }
+     ]
+    },
+    {
+     "id": "line1",
+     "from": {
+      "element": "speed",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "controller",
+       "port": "measurement"
+      }
+     ]
+    },
+    {
+     "id": "line2",
+     "from": {
+      "element": "controller",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "X",
+       "port": "reference"
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "n_0",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "V",
+       "port": "p"
+      },
+      {
+       "element": "X",
+       "port": "plus"
+      }
+     ]
+    },
+    {
+     "id": "n_1",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "V",
+       "port": "n"
+      },
+      {
+       "element": "X",
+       "port": "minus"
+      },
+      {
+       "element": "g",
+       "port": "t"
+      }
+     ]
+    },
+    {
+     "id": "n_2",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "X",
+       "port": "a"
+      },
+      {
+       "element": "M",
+       "port": "p"
+      }
+     ]
+    },
+    {
+     "id": "n_3",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "X",
+       "port": "b"
+      },
+      {
+       "element": "M",
+       "port": "n"
+      }
+     ]
+    },
+    {
+     "id": "n_4",
+     "kind": "rotational",
+     "terminals": [
+      {
+       "element": "M",
+       "port": "shaft"
+      },
+      {
+       "element": "J",
+       "port": "shaft"
+      },
+      {
+       "element": "fan",
+       "port": "shaft"
+      },
+      {
+       "element": "speed",
+       "port": "shaft"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bridge",
+   "parameters": [
+    {
+     "name": "f",
+     "value": 10000.0,
+     "unit": "hertz"
+    },
+    {
+     "name": "Ron",
+     "value": 0.001,
+     "unit": "ohm"
+    }
+   ],
+   "elements": [
+    {
+     "id": "reference",
+     "type": "inport",
+     "parameters": {}
+    },
+    {
+     "id": "plus",
+     "type": "connector",
+     "parameters": {}
+    },
+    {
+     "id": "minus",
+     "type": "connector",
+     "parameters": {}
+    },
+    {
+     "id": "a",
+     "type": "connector",
+     "parameters": {}
+    },
+    {
+     "id": "b",
+     "type": "connector",
+     "parameters": {}
+    },
+    {
+     "id": "leg_a",
+     "type": "averaged_leg",
+     "parameters": {}
+    },
+    {
+     "id": "leg_b",
+     "type": "averaged_leg",
+     "parameters": {}
+    },
+    {
+     "id": "duty_a",
+     "type": "function",
+     "parameters": {
+      "expression": "min(max((1 + u) / 2, 0), 1)"
+     }
+    },
+    {
+     "id": "duty_b",
+     "type": "function",
+     "parameters": {
+      "expression": "min(max((1 - u) / 2, 0), 1)"
+     }
+    }
+   ],
+   "lines": [
+    {
+     "id": "l1",
+     "from": {
+      "element": "reference",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "duty_a",
+       "port": "u"
+      }
+     ]
+    },
+    {
+     "id": "l2",
+     "from": {
+      "element": "duty_a",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "leg_a",
+       "port": "duty"
+      }
+     ]
+    },
+    {
+     "id": "l3",
+     "from": {
+      "element": "reference",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "duty_b",
+       "port": "u"
+      }
+     ]
+    },
+    {
+     "id": "l4",
+     "from": {
+      "element": "duty_b",
+      "port": "out"
+     },
+     "to": [
+      {
+       "element": "leg_b",
+       "port": "duty"
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "n1",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "a",
+       "port": "t"
+      },
+      {
+       "element": "leg_a",
+       "port": "out"
+      }
+     ]
+    },
+    {
+     "id": "n2",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "b",
+       "port": "t"
+      },
+      {
+       "element": "leg_b",
+       "port": "out"
+      }
+     ]
+    },
+    {
+     "id": "n3",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "plus",
+       "port": "t"
+      },
+      {
+       "element": "leg_a",
+       "port": "p"
+      },
+      {
+       "element": "leg_b",
+       "port": "p"
+      }
+     ]
+    },
+    {
+     "id": "n4",
+     "kind": "electrical",
+     "terminals": [
+      {
+       "element": "minus",
+       "port": "t"
+      },
+      {
+       "element": "leg_a",
+       "port": "n"
+      },
+      {
+       "element": "leg_b",
+       "port": "n"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "solver": {
+  "method": "trapezoidal",
+  "stop_s": 0.4
+ },
+ "record": [
+  {
+   "element": "J",
+   "port": "shaft",
+   "label": "J.shaft"
+  },
+  {
+   "element": "M",
+   "port": "i",
+   "label": "M.i"
+  },
+  {
+   "element": "controller",
+   "port": "out",
+   "label": "controller.out"
+  }
+ ]
+}
