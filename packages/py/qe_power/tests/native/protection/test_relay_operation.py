@@ -219,6 +219,27 @@ def test_either_end_of_the_last_line_is_right():
     assert blind["relay_operations"][0]["verdict"] == "not_cleared" and "f: far or near should open and does not" in blind["messages"]
 
 
+@pytest.mark.parametrize("how", ["terminal", "grid", "both"])
+def test_a_way_that_the_calculation_leaves_out_is_no_way(how):
+    """A bypass a-x-c over a dead terminal or another grid, and a source behind it. The relay at bc clears the fault at c alone."""
+    network = radial(2)
+    network["terminals"].append(copy.deepcopy(network["terminals"][0]) | {"id": "x", "name": "x"})
+    for name, start, end in (("ax", "a", "x"), ("xc", "x", "c")):
+        network["lines"].append(copy.deepcopy(network["lines"][0]) | {"id": name, "name": name, "from": {"terminal": start}, "to": {"terminal": end}})
+    network["external_grids"].append(copy.deepcopy(network["external_grids"][0]) | {"id": "far", "name": "far", "bus": {"terminal": "x"}})
+    main, chosen = network["terminals"][0]["grid_id"], None
+    if how != "grid":
+        network["terminals"][-1]["out_of_service"] = True
+    if how != "terminal":
+        network["grids"].append(copy.deepcopy(network["grids"][0]) | {"id": "other", "name": "other"})
+        network["terminals"][-1]["grid_id"], chosen = "other", [main]
+    result, notes = run_plant_study(network, command([relay("R", "bc", "from")], [fault("c")]), grid_ids=chosen)
+    assert result, [n.message for n in notes]
+    row, = result["relay_operations"]
+    assert row["verdict"] == "selective" and [(t["device_id"], t["nearest"]) for t in row["trips"]] == [("R", True)]
+    assert not any("no relay" in m for m in result["messages"])
+
+
 def test_verdicts_in_random_meshed_networks():
     """400 networks. Cleared means that no grid reaches the fault, and in a right order every element that is switched off is needed for that."""
     seen = set()

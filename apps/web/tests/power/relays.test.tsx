@@ -6,6 +6,7 @@ import { EMPTY_AUTOMATION } from "../../src/power/automation/model";
 import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
 import { Diagram } from "../../src/power/diagram/Diagram";
 import type { Network } from "../../src/power/model";
+import { SCHEMAS } from "../../src/power/plant/commands";
 import { newFault, newRelay, PartDialog } from "../../src/power/plant/PartDialog";
 import { along, faultMarks, ordinal, relayMarks, sideAt, type Fault, type Operation, type Relay } from "../../src/power/plant/relays";
 import { EMPTY_SOLAR } from "../../src/power/solar/model";
@@ -113,6 +114,16 @@ describe("the dialog of one relay or fault", () => {
     start([{ ...command, devices: command.devices.slice(0, 1), pairs: [] }]);
     render(<PartDialog part={{ kind: "relay", isNew: false, row: command.devices[0] }} />);
     expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("a relay that moves to another element stays a relay: no field of a fault, and the command still fits its schema", () => {
+    render(<PartDialog part={{ kind: "relay", isNew: false, row: command.devices[0] }} />);
+    const place = screen.getByLabelText(/^Measures the current of/) as HTMLSelectElement;
+    for (const element of ["T1", "F2"]) fireEvent.change(place, { target: { value: element } });
+    fireEvent.change(screen.getByLabelText(/^Side/), { target: { value: "from" } });
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    const stored = (bench.command("protection") as any).devices[0];
+    expect(stored).toMatchObject({ element_id: "F2", side: "from" });
+    expect(Object.keys(stored).filter((key) => !(key in (SCHEMAS.protection as any).properties.devices.items.properties))).toEqual([]);
   });
   it("changes the place of a fault between a line and a busbar", () => {
     render(<PartDialog part={{ kind: "fault", isNew: false, row: command.faults[0] }} />);

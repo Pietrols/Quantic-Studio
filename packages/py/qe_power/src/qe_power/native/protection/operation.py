@@ -9,6 +9,9 @@
 
 A relay belongs to order 1 when it trips in this run, to order 2 when it trips after all of order 1 failed, and so on.
 """
+
+from qe_power.native.core.network import _select
+
 from .anywhere import TINY, FaultPlace, amperes
 from .curves import operating_time
 
@@ -75,16 +78,17 @@ def nearest(place, devices):
     model, at = place.model, {}
     for d in devices:  # several relays may trip the same breaker
         at.setdefault((place.row(d["element_id"], d["side"])[1]["id"], d["side"]), set()).add(d["id"])
-    joined, feeding = {}, {}
+    # The same selection as the calculation: nothing in other grids, and nothing that touches a terminal out of service.
+    grids = {g["id"] for g in model["grids"]} if place.grid_ids is None else set(place.grid_ids)
+    joined, feeding, active = {}, {}, _select(model, grids)[1]
     for kind, sides in JOINING.items():
-        for row in model[kind]:
-            if not row.get("out_of_service") and row.get("closed", True):
+        for row in active[kind]:
+            if row.get("closed", True):
                 for side in sides:
                     joined.setdefault(row[side]["terminal"], []).append((row["id"], side, [(s, row[s]["terminal"]) for s in sides if s != side]))
     for kind in SOURCES:
-        for row in model[kind]:
-            if not row.get("out_of_service"):
-                feeding.setdefault(row["bus"]["terminal"], []).append(row["id"])
+        for row in active[kind]:
+            feeding.setdefault(row["bus"]["terminal"], []).append(row["id"])
 
     def supplied(start, without):
         """Does a source stand behind this terminal, without going back into the zone or through the same element?"""
