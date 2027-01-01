@@ -175,6 +175,7 @@ test("a fuse typed from a data sheet saves the cable, and the start of a motor h
   await dialog.getByLabel(/^Points/).fill("150, 1000; 400, 2; 1500, 0.02");
   await dialog.getByLabel(/^Slow edge/).fill("180, 1000; 400, 4; 1500, 0.05");
   await dialog.getByLabel(/^Breaker/).fill("0");
+  if (await dialog.getByLabel(/^Needed margin/).count()) await dialog.getByLabel(/^Needed margin/).fill("0.3"); // only the first relay of a project asks for it
   await dialog.getByRole("button", { name: "OK" }).click();
   await page.getByRole("button", { name: "Fault", exact: true }).click();
   await symbol(page, "lv-mcc").locator(".hit").click();

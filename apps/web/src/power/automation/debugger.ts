@@ -1,7 +1,7 @@
 /** A debug session of the PLC screens. The position lives in the last answer of the service; between two commands nothing runs. */
 import { api, ApiError, type Diagnostic } from "../api";
 import { bench } from "../store";
-import { inputKey, places, runsOf, type AutomationDoc, type Study, type Unit } from "./model";
+import { inputKey, places, runsOf, textOf, type AutomationDoc, type Study, type Unit } from "./model";
 import { moveLines } from "./st";
 import { plc } from "./store";
 
@@ -62,10 +62,10 @@ class Debugger {
   private put(change: Partial<Session>) { if (this.session) plc.set({ debug: { ...this.session, ...change } }); }
 
   // Breakpoints ---------------------------------------------------------------------------
-  breaks(unit: Unit): number[] { const found = plc.state.breaks[unit.id]; return found ? moveLines(found.text, unit.body.text, found.lines) : []; }
+  breaks(unit: Unit): number[] { const found = plc.state.breaks[unit.id]; return found ? moveLines(found.text, textOf(unit), found.lines) : []; }
   toggle(unit: Unit, line: number) {
     const lines = this.breaks(unit), next = lines.includes(line) ? lines.filter((l) => l !== line) : [...lines, line].sort((a, b) => a - b);
-    plc.set({ breaks: { ...plc.state.breaks, [unit.id]: { text: unit.body.text, lines: next } } });
+    plc.set({ breaks: { ...plc.state.breaks, [unit.id]: { text: textOf(unit), lines: next } } });
   }
   clearBreaks() { plc.set({ breaks: {} }); }
   get allBreaks() { return plc.doc.model.program_units.flatMap((u) => this.breaks(u).map((line) => ({ unit_id: u.id, line }))); }

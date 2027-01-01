@@ -473,8 +473,16 @@
                   "minimum": 0
                 },
                 "open_s": {
-                  "type": "number",
-                  "minimum": 0
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Time at which the current has stopped, or null when the data sheet curve does not assure it"
                 },
                 "nearest": {
                   "type": "boolean",

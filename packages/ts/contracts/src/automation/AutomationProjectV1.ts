@@ -113,6 +113,18 @@ export type Value = boolean | number | string | unknown[] | {};
  * Engineering unit of a numeric value, for example kPa, degC, m^3/h, %.
  */
 export type Unit = string;
+/**
+ * What lets power pass, from left to right.
+ */
+export type LadderNode = LadderSeries | LadderParallel | LadderContact | LadderComparison | LadderBlock;
+/**
+ * A short Structured Text expression, for example Start, Motor.Ready or Level + 5.0.
+ */
+export type Expression = string;
+/**
+ * Done from top to bottom after the condition of the rung.
+ */
+export type LadderOutput = LadderCoil | LadderCalculation;
 export type Task =
   | {
       id: Id;
@@ -135,10 +147,13 @@ export type Task =
     };
 
 /**
- * CC-22 automation project. Hardware, tasks and tags are kept apart from the programs, so one program can run in several places. Diagrams live in automation/diagram.
+ * CC-22 automation project, with the ladder programs and analog channels of CC-25. Hardware, tasks and tags are kept apart from the programs, so one program can run in several places. Diagrams live in automation/diagram.
  */
 export interface AutomationProjectV1 {
-  schema_version: "1.0.0";
+  /**
+   * 1.1.0 is needed when a program is written in ladder or a channel says how its raw number becomes a value.
+   */
+  schema_version: "1.0.0" | "1.1.0";
   project_id: Id;
   name: string;
   /**
@@ -178,10 +193,7 @@ export interface ProgramUnit {
   /**
    * Statements only: the declarations are the structured variables above. Graphical bodies arrive as minor versions of this contract, each with the package that can run them.
    */
-  body: {
-    language: "st";
-    text: string;
-  };
+  body: StructuredTextBody | LadderBody;
   return_type?: TypeRef;
   description?: string;
 }
@@ -195,6 +207,94 @@ export interface Variable {
   retain?: boolean;
   unit?: Unit;
   description?: string;
+}
+export interface StructuredTextBody {
+  language: "st";
+  text: string;
+}
+/**
+ * Since 1.1.0. Rungs run from top to bottom. The lists say the order of execution; no positions are stored.
+ */
+export interface LadderBody {
+  language: "ld";
+  /**
+   * @maxItems 2000
+   */
+  rungs: Rung[];
+}
+/**
+ * At most 200 elements, with series and parallel at most 16 deep.
+ */
+export interface Rung {
+  id: Id;
+  comment?: string;
+  condition: LadderNode;
+  /**
+   * @minItems 1
+   * @maxItems 200
+   */
+  outputs: [LadderOutput, ...LadderOutput[]];
+}
+/**
+ * All of them, from left to right. Empty: power always passes.
+ */
+export interface LadderSeries {
+  /**
+   * @maxItems 200
+   */
+  series: LadderNode[];
+}
+/**
+ * One of them is enough. They are looked at from top to bottom, and all of them are looked at.
+ */
+export interface LadderParallel {
+  /**
+   * @minItems 2
+   * @maxItems 200
+   */
+  parallel: [LadderNode, LadderNode, ...LadderNode[]];
+}
+/**
+ * An open contact passes power when its operand is TRUE, a closed one when it is FALSE.
+ */
+export interface LadderContact {
+  id: Id;
+  contact: "open" | "closed";
+  operand: Expression;
+}
+export interface LadderComparison {
+  id: Id;
+  compare: "=" | "<>" | "<" | "<=" | ">" | ">=";
+  left: Expression;
+  right: Expression;
+}
+/**
+ * A function block instance, called in every run. power_in names the input that takes the power, power_out the output that gives it on.
+ */
+export interface LadderBlock {
+  id: Id;
+  block: Expression;
+  power_in: Name;
+  power_out: Name;
+  arguments: {
+    [k: string]: Expression;
+  };
+}
+/**
+ * normal and negated write in every run. set and reset write only while the rung has power.
+ */
+export interface LadderCoil {
+  id: Id;
+  coil: "normal" | "negated" | "set" | "reset";
+  operand: Expression;
+}
+/**
+ * calculate := value, only while the rung has power.
+ */
+export interface LadderCalculation {
+  id: Id;
+  calculate: Expression;
+  value: Expression;
 }
 export interface Controller {
   id: Id;
@@ -350,12 +450,47 @@ export interface IoModule {
    */
   channels: Channel[];
 }
+/**
+ * quality_tag_id, since 1.1.0 and for analog inputs only, names a BOOL tag that is TRUE while the value is good.
+ */
 export interface Channel {
   id: Id;
   name: string;
   direction: "input" | "output";
   signal: "digital" | "analog";
   tag_id: Id | null;
+  /**
+   * Since 1.1.0, analog only. A straight line through two points that the user enters. It may fall.
+   */
+  scaling?: {
+    raw_low: number;
+    raw_high: number;
+    low: number;
+    high: number;
+    unit?: Unit;
+  };
+  /**
+   * Since 1.1.0, analog inputs only. A raw value below under or above over is bad, and the answer is what the tag gets then: its last good value, the low or the high end of the scaling, or a value. Without a limit that side is not checked.
+   */
+  limits?: {
+    under?: number;
+    over?: number;
+    answer: "last" | "low" | "high" | "value";
+    value?: number;
+  };
+  /**
+   * Since 1.1.0, analog inputs only. Time constant of a first order filter.
+   */
+  filter_ms?: number;
+  /**
+   * Since 1.1.0, analog inputs only. In engineering units: a smaller change is not passed on.
+   */
+  deadband?: number;
+  /**
+   * Since 1.1.0, analog inputs only. Without a new raw value for this long the value is bad.
+   */
+  stale_after_ms?: number;
+  quality_tag_id?: Id;
 }
 export interface Device {
   id: Id;
@@ -387,7 +522,7 @@ export const automationProjectV1Schema = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:quantic-studio:contracts:1.0.0:automation:project",
   "title": "AutomationProjectV1",
-  "description": "CC-22 automation project. Hardware, tasks and tags are kept apart from the programs, so one program can run in several places. Diagrams live in automation/diagram.",
+  "description": "CC-22 automation project, with the ladder programs and analog channels of CC-25. Hardware, tasks and tags are kept apart from the programs, so one program can run in several places. Diagrams live in automation/diagram.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -402,7 +537,11 @@ export const automationProjectV1Schema = {
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ],
+      "description": "1.1.0 is needed when a program is written in ladder or a channel says how its raw number becomes a value."
     },
     "project_id": {
       "$ref": "#/$defs/id"
@@ -826,21 +965,29 @@ export const automationProjectV1Schema = {
           }
         },
         "body": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "language",
-            "text"
-          ],
-          "properties": {
-            "language": {
-              "const": "st"
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "language",
+                "text"
+              ],
+              "properties": {
+                "language": {
+                  "const": "st"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 65536
+                }
+              },
+              "title": "StructuredTextBody"
             },
-            "text": {
-              "type": "string",
-              "maxLength": 65536
+            {
+              "$ref": "#/$defs/ladderBody"
             }
-          },
+          ],
           "description": "Statements only: the declarations are the structured variables above. Graphical bodies arrive as minor versions of this contract, each with the package that can run them."
         },
         "return_type": {
@@ -1061,8 +1208,84 @@ export const automationProjectV1Schema = {
               "type": "null"
             }
           ]
+        },
+        "scaling": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "raw_low",
+            "raw_high",
+            "low",
+            "high"
+          ],
+          "properties": {
+            "raw_low": {
+              "type": "number"
+            },
+            "raw_high": {
+              "type": "number"
+            },
+            "low": {
+              "type": "number"
+            },
+            "high": {
+              "type": "number"
+            },
+            "unit": {
+              "$ref": "#/$defs/unit"
+            }
+          },
+          "description": "Since 1.1.0, analog only. A straight line through two points that the user enters. It may fall."
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "answer"
+          ],
+          "properties": {
+            "under": {
+              "type": "number"
+            },
+            "over": {
+              "type": "number"
+            },
+            "answer": {
+              "enum": [
+                "last",
+                "low",
+                "high",
+                "value"
+              ]
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "description": "Since 1.1.0, analog inputs only. A raw value below under or above over is bad, and the answer is what the tag gets then: its last good value, the low or the high end of the scaling, or a value. Without a limit that side is not checked."
+        },
+        "filter_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000,
+          "description": "Since 1.1.0, analog inputs only. Time constant of a first order filter."
+        },
+        "deadband": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Since 1.1.0, analog inputs only. In engineering units: a smaller change is not passed on."
+        },
+        "stale_after_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000,
+          "description": "Since 1.1.0, analog inputs only. Without a new raw value for this long the value is bad."
+        },
+        "quality_tag_id": {
+          "$ref": "#/$defs/id"
         }
-      }
+      },
+      "description": "quality_tag_id, since 1.1.0 and for analog inputs only, names a BOOL tag that is TRUE while the value is good."
     },
     "ioModule": {
       "type": "object",
@@ -1225,6 +1448,254 @@ export const automationProjectV1Schema = {
           }
         }
       }
+    },
+    "ladderBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "rungs"
+      ],
+      "properties": {
+        "language": {
+          "const": "ld"
+        },
+        "rungs": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/rung"
+          }
+        }
+      },
+      "description": "Since 1.1.0. Rungs run from top to bottom. The lists say the order of execution; no positions are stored."
+    },
+    "expression": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "A short Structured Text expression, for example Start, Motor.Ready or Level + 5.0."
+    },
+    "rung": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "condition",
+        "outputs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "condition": {
+          "$ref": "#/$defs/ladderNode"
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ladderOutput"
+          }
+        }
+      },
+      "description": "At most 200 elements, with series and parallel at most 16 deep."
+    },
+    "ladderNode": {
+      "description": "What lets power pass, from left to right.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "series"
+          ],
+          "properties": {
+            "series": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "$ref": "#/$defs/ladderNode"
+              }
+            }
+          },
+          "title": "LadderSeries",
+          "description": "All of them, from left to right. Empty: power always passes."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "parallel"
+          ],
+          "properties": {
+            "parallel": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 200,
+              "items": {
+                "$ref": "#/$defs/ladderNode"
+              }
+            }
+          },
+          "title": "LadderParallel",
+          "description": "One of them is enough. They are looked at from top to bottom, and all of them are looked at."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "contact",
+            "operand"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "contact": {
+              "enum": [
+                "open",
+                "closed"
+              ]
+            },
+            "operand": {
+              "$ref": "#/$defs/expression"
+            }
+          },
+          "title": "LadderContact",
+          "description": "An open contact passes power when its operand is TRUE, a closed one when it is FALSE."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "compare",
+            "left",
+            "right"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "compare": {
+              "enum": [
+                "=",
+                "<>",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ]
+            },
+            "left": {
+              "$ref": "#/$defs/expression"
+            },
+            "right": {
+              "$ref": "#/$defs/expression"
+            }
+          },
+          "title": "LadderComparison"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "block",
+            "power_in",
+            "power_out",
+            "arguments"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "block": {
+              "$ref": "#/$defs/expression"
+            },
+            "power_in": {
+              "$ref": "#/$defs/name"
+            },
+            "power_out": {
+              "$ref": "#/$defs/name"
+            },
+            "arguments": {
+              "type": "object",
+              "maxProperties": 64,
+              "propertyNames": {
+                "$ref": "#/$defs/name"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "title": "LadderBlock",
+          "description": "A function block instance, called in every run. power_in names the input that takes the power, power_out the output that gives it on."
+        }
+      ]
+    },
+    "ladderOutput": {
+      "description": "Done from top to bottom after the condition of the rung.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "coil",
+            "operand"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "coil": {
+              "enum": [
+                "normal",
+                "negated",
+                "set",
+                "reset"
+              ]
+            },
+            "operand": {
+              "$ref": "#/$defs/expression"
+            }
+          },
+          "title": "LadderCoil",
+          "description": "normal and negated write in every run. set and reset write only while the rung has power."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "calculate",
+            "value"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "calculate": {
+              "$ref": "#/$defs/expression"
+            },
+            "value": {
+              "$ref": "#/$defs/expression"
+            }
+          },
+          "title": "LadderCalculation",
+          "description": "calculate := value, only while the rung has power."
+        }
+      ]
     }
   }
 } as const;

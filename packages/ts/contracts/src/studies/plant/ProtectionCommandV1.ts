@@ -576,6 +576,10 @@ export interface ProtectionCommandV1 {
      * Opening time of the breakers at all ends
      */
     breaker_s: number;
+    /**
+     * The relay blocks or restrains on the harmonics of an inrush. A statement about the relay, not calculated
+     */
+    inrush_restraint?: boolean;
   }[];
   /**
    * Thermal limits: I2t of a fault until it is cleared must stay below ka2 x seconds
@@ -597,6 +601,10 @@ export interface ProtectionCommandV1 {
      * for this long
      */
     seconds: number;
+    /**
+     * It also has to survive when one of the devices that open first fails
+     */
+    with_backup?: boolean;
   }[];
   /**
    * Currents that no overcurrent element of the same element may trip for
@@ -639,6 +647,18 @@ export interface ProtectionCommandV1 {
         seconds: number;
       }[]
     ];
+    /**
+     * Into the element at this side, or out of it. Not given: the check of a directional element stays open
+     */
+    flows?: ("in" | "out") | null;
+    /**
+     * Residual current 3 I0 that comes with it, primary A. Not given: the check of an earth element stays open
+     */
+    residual_a?: number | null;
+    /**
+     * What leaves at the other side: the same power, or nothing as in the inrush of a transformer. Not given: the check of a differential zone stays open
+     */
+    other_side?: ("same_power" | "nothing") | null;
   }[];
 }
 
@@ -1272,6 +1292,10 @@ export const protectionCommandV1Schema = {
             "type": "number",
             "minimum": 0,
             "description": "Opening time of the breakers at all ends"
+          },
+          "inrush_restraint": {
+            "type": "boolean",
+            "description": "The relay blocks or restrains on the harmonics of an inrush. A statement about the relay, not calculated"
           }
         },
         "required": [
@@ -1318,6 +1342,10 @@ export const protectionCommandV1Schema = {
             "type": "number",
             "exclusiveMinimum": 0,
             "description": "for this long"
+          },
+          "with_backup": {
+            "type": "boolean",
+            "description": "It also has to survive when one of the devices that open first fails"
           }
         },
         "required": [
@@ -1380,6 +1408,46 @@ export const protectionCommandV1Schema = {
               ]
             },
             "description": "Currents that flow this long without a fault, such as the start of a motor or the inrush of a transformer"
+          },
+          "flows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in",
+                  "out"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Into the element at this side, or out of it. Not given: the check of a directional element stays open"
+          },
+          "residual_a": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Residual current 3 I0 that comes with it, primary A. Not given: the check of an earth element stays open"
+          },
+          "other_side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "same_power",
+                  "nothing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What leaves at the other side: the same power, or nothing as in the inrush of a transformer. Not given: the check of a differential zone stays open"
           }
         },
         "required": [

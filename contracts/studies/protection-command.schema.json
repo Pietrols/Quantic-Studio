@@ -628,6 +628,10 @@
             "type": "number",
             "minimum": 0,
             "description": "Opening time of the breakers at all ends"
+          },
+          "inrush_restraint": {
+            "type": "boolean",
+            "description": "The relay blocks or restrains on the harmonics of an inrush. A statement about the relay, not calculated"
           }
         },
         "required": [
@@ -674,6 +678,10 @@
             "type": "number",
             "exclusiveMinimum": 0,
             "description": "for this long"
+          },
+          "with_backup": {
+            "type": "boolean",
+            "description": "It also has to survive when one of the devices that open first fails"
           }
         },
         "required": [
@@ -736,6 +744,46 @@
               ]
             },
             "description": "Currents that flow this long without a fault, such as the start of a motor or the inrush of a transformer"
+          },
+          "flows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in",
+                  "out"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Into the element at this side, or out of it. Not given: the check of a directional element stays open"
+          },
+          "residual_a": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Residual current 3 I0 that comes with it, primary A. Not given: the check of an earth element stays open"
+          },
+          "other_side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "same_power",
+                  "nothing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What leaves at the other side: the same power, or nothing as in the inrush of a transformer. Not given: the check of a differential zone stays open"
           }
         },
         "required": [

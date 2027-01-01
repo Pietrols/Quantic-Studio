@@ -100,28 +100,75 @@ HEAT = ["Thermal limits: all heat stays in the conductor, which is true for shor
 POINTS_NOTE = ["Curves from points: straight lines on logarithmic scales between the points of the data sheet. Temperature and load before the fault are left out",
                "Curves from points: a current-limiting fuse lets less heat through than its current and time say. Below the shortest time of the data this is not known, so the heat given here is on the safe side",
                "Grading with a slow edge: the latest time of the near device against the earliest of the far one"]
-PASS = ["Currents that must pass: compared with the overcurrent elements of the same element, each point alone and without what flowed before. Distance elements are not checked"]
+PASS = ["Currents that must pass: each point alone, without what flowed before. A directional element sees a load with a lag of 0 to 90 degrees in its direction of flow",
+        "Currents that must pass: whether a zone holds during an inrush rests on the statement that its relay has a harmonic restraint. The restraint is not calculated"]
 
 
 def _passing(command, faults, model, violations):
-    """Does any overcurrent element trip for a current that is no fault?"""
-    rows = []
+    """(tables, open checks): does anything of the same element trip for a current that is no fault? What the data cannot answer stays open."""
+    rows, unsure = [], {}
+
+    def judge(load, element, name, part, amperes, lasts, acts, answer, missing=None):
+        rows.append((element, [load["name"], name, part, amperes, lasts, acts, answer]))
+        if answer == "no":
+            violations.append({"element_id": element, "kind": f"{name} trips during {load['name']}", "value": acts, "limit": lasts, "unit": "s"})
+        if missing:
+            unsure.setdefault(f"Not verified: {name} during {load['name']}, {missing}", None)
+
     for load in command.get("must_pass", []):
         level = faults.level({"id": load["name"], **load}, model)
-        for d in command["devices"]:
-            if d["element_id"] != load["element_id"] or d["curve"] is None:
-                continue
-            ratio = level / faults.level(d, model)  # the same power at the voltage of the device
+        for d in [d for d in command["devices"] if d["element_id"] == load["element_id"]]:
+            ratio, same = level / faults.level(d, model), d["side"] == load["side"]  # the same power at the voltage of the device
+            if not same and load.get("other_side") == "nothing":
+                continue  # no current, nothing to judge
+            inward = None if load.get("flows") is None else (load["flows"] == "in") == same
+
+            def answer(stage, amperes, lasts):
+                """(seconds, answer, what is missing)"""
+                acts = operating_time(stage, amperes)
+                if acts is None or acts > lasts:
+                    return acts, "yes", None
+                if not stage.get("direction"):
+                    return acts, "no", None
+                if stage.get("curve_of") == "earth":
+                    return acts, "open", "the direction of its residual current is not known"
+                if inward is None:
+                    return acts, "open", "no direction of flow is given"
+                if stage["direction"]["angle_degree"] < 0:
+                    return acts, "open", "its characteristic angle is below 0 degrees"
+                return acts, "no" if inward == (stage["direction"]["looks"] == "forward") else "yes, flows the other way", None
+
             for point in load["points"]:
-                acts = operating_time(d, point["amperes"] * ratio)
-                passes = acts is None or acts > point["seconds"]
-                # A current without a fault flows one way only, and the command does not say which. A directional element is not accused on a guess.
-                answer = "yes" if passes else "only from the other side" if d.get("direction") else "no"
-                rows.append((d["element_id"], [load["name"], d["name"], point["amperes"] * ratio, point["seconds"], acts, answer]))
-                if answer == "no":
-                    violations.append({"element_id": d["element_id"], "kind": f"{d['name']} trips during {load['name']}", "value": acts, "limit": point["seconds"], "unit": "s"})
-    return [table("Currents that must pass", [column("Current"), column("Device"), column("At the device", "A", 0), column("Lasts", "s"), column("Device acts after", "s"), column("Passes")], rows,
-                  "A dash means that the device never acts at this current. Only from the other side: a directional relay stays as long as this current flows against its direction.")] if rows else []
+                if d["curve"] is not None:
+                    acts, text, missing = answer(d, point["amperes"] * ratio, point["seconds"])
+                    judge(load, d["element_id"], d["name"], "phase", point["amperes"] * ratio, point["seconds"], acts, text, missing)
+                if d.get("earth"):
+                    residual = load.get("residual_a")
+                    if residual is None or (residual > 0 and abs(ratio - 1) > 1e-9):
+                        judge(load, d["element_id"], d["name"], "earth", None, point["seconds"], None, "open", "no residual current is given" if residual is None else "its residual current at the other winding is not known")
+                    else:
+                        acts, text, missing = answer({**d["earth"], "curve_of": "earth"}, residual, point["seconds"])
+                        judge(load, d["element_id"], d["name"], "earth", residual, point["seconds"], acts, text, missing)
+                if d.get("distance"):
+                    judge(load, d["element_id"], d["name"], "distance", point["amperes"] * ratio, point["seconds"], None, "open", "the impedance of a load is not checked against the zones")
+        for zone in [zone for zone in command.get("differentials", []) if zone["element_id"] == load["element_id"]]:
+            reference = faults.level({"id": zone["id"], "element_id": zone["element_id"], "side": "hv" if load["side"] in ("hv", "lv", "tv") else "from"}, model)
+            for point in load["points"]:
+                amperes = point["amperes"] * level / reference
+                if load.get("other_side") is None:
+                    judge(load, zone["element_id"], zone["name"], "differential", amperes, point["seconds"], None, "open", "it is not said what leaves at the other side")
+                elif load["other_side"] == "same_power" or amperes <= threshold(zone, amperes / 2) or zone["time_s"] > point["seconds"]:
+                    judge(load, zone["element_id"], zone["name"], "differential", amperes, point["seconds"], None, "yes")
+                else:  # everything is difference, and half of it is bias
+                    judge(load, zone["element_id"], zone["name"], "differential", amperes, point["seconds"], zone["time_s"], "yes, by its restraint" if zone.get("inrush_restraint") else "no")
+    return [table("Currents that must pass", [column("Current"), column("Device"), column("Element of it"), column("At the device", "A", 0), column("Lasts", "s"), column("Would act after", "s"), column("Passes")], rows,
+                  "A dash means that it never acts at this current. Open: the command does not say enough, see the messages.")] if rows else [], list(unsure)
+
+
+def _gaps(operations, devices):
+    """Devices that act at a current for which nothing in their data says that it stops."""
+    return list(dict.fromkeys(f"Not verified: {o['fault']['name']}, {_name(devices[name])} acts, but its slow edge starts at a larger current, so nothing assures that it clears"
+                              for o in operations for trips in o["orders"] for name, (_, _, opened) in trips.items() if opened is None))
 
 
 def _beyond(command, operations):
@@ -150,7 +197,7 @@ def protection_study(model, command, grid_ids, progress):
         for d in [d for d in command["devices"] if d["curve"] is not None]:
             amperes = solved[place][1].get((d["element_id"], d["side"]), 0.0) * 1000
             relay = operating_time(d, amperes)
-            times.append((d["element_id"], [d["name"], place, solved[place][0], amperes, amperes / d["pickup_a"], relay, None if relay is None else max(relay, slowest_time(d, amperes) or d["clearing_points"][0]["seconds"]) + d["breaker_s"]]))
+            times.append((d["element_id"], [d["name"], place, solved[place][0], amperes, amperes / d["pickup_a"], relay, None if relay is None or (done := slowest_time(d, amperes)) is None else done + d["breaker_s"]]))
         progress(k, len(places) + len(command.get("faults", [])), place)
     for pair in command["pairs"]:
         first, second = devices[pair["primary_id"]], devices[pair["backup_id"]]
@@ -159,8 +206,9 @@ def protection_study(model, command, grid_ids, progress):
         worst, needed, name = smallest_margin(first, second, *currents), command["margin_s"], f"{first['id']} / {second['id']}"
         if t1 is None or t2 is None:
             silent = first if t1 is None else second
-            verdict = f"{silent['name']} does not operate"
-            violations.append({"element_id": silent["element_id"], "kind": f"does not operate: {name}", "value": None, "limit": needed, "unit": "s"})
+            gap = t1 is None and operating_time(first, currents[0]) is not None  # between both edges
+            verdict = f"{silent['name']} acts, but nothing assures that it clears" if gap else f"{silent['name']} does not operate"
+            violations.append({"element_id": silent["element_id"], "kind": f"{'clearing is not assured' if gap else 'does not operate'}: {name}", "value": None, "limit": needed, "unit": "s"})
         elif below(worst[0], needed):
             crossed = worst[0] == -np.inf
             verdict = f"backup alone operates from {worst[1]:.4g} to {worst[2]:.4g} A in the primary" if crossed else "margin too short"
@@ -174,17 +222,19 @@ def protection_study(model, command, grid_ids, progress):
         operations.append(operate(model, command, fault, grid_ids, everyone))
         notes += [n for n in operations[-1]["notes"] if n not in notes]
         progress(k, len(places) + len(command["faults"]), fault["name"])
-    passing = _passing(command, faults, model, violations)
+    passing, unsure = _passing(command, faults, model, violations)
+    unsure = [*_gaps(operations, devices), *unsure]
     order = _operation_tables(command, devices, operations, violations) if operations else []
     return {
-        "method": "iec60255_ieee_curves", "limits_checked": bool(command["pairs"] or operations or passing), "violations": violations,
-        **({"relay_operations": [_operation(o, devices) for o in operations], "messages": [*_messages(operations, devices), *_beyond(command, operations)]} if operations else {}),
+        "method": "iec60255_ieee_curves", "limits_checked": bool(command["pairs"] or operations or passing) and not unsure, "violations": violations,
+        **({"relay_operations": [_operation(o, devices) for o in operations], } if operations else {}),
+        "messages": [*unsure, *_messages(operations, devices), *_only_with_first(command, operations), *_beyond(command, operations)],
         "tables": [*order, *passing, *([
             table("Grading", [column("Primary"), column("Backup"), column("Fault at"), column("Primary relay", "s"), column("Backup relay", "s"), column("Margin at the fault current", "s"),
                               column("Smallest margin", "s"), column("at primary current", "A", 0), column("Needed", "s"), column("Verdict")], grading,
                   "The smallest margin is searched over all fault levels up to the calculated one, separately between every two settings."),
             table("Operating times", [column("Device"), column("Fault at"), column("Fault current", "kA"), column("Through the device", "A", 0), column("Multiple of setting", "", 2),
-                                      column("Relay time", "s"), column("With breaker", "s")], times, "A dash means that the device does not operate."),
+                                      column("Relay time", "s"), column("With breaker", "s")], times, "A dash means that the device does not operate, or in the last column that nothing assures its clearing."),
         ] if command["pairs"] or not (operations or passing) else [])],
         "charts": [*([_curves(faults, model, command, solved)] if command.get("withstands") or command.get("must_pass") or any(d["curve"] is not None for d in command["devices"]) else []), *([_curves(faults, model, command, {}, True)] if any(d.get("earth") for d in command["devices"]) else []), *_planes(model, command, operations)],
         "working": ["IEC curves: t = TMS k / ((I / Is)^p - 1)", "North American curves: t = TD / 7 (A / ((I / Is)^p - 1) + B)",
@@ -214,10 +264,11 @@ def _operation_tables(command, devices, operations, violations):
                 d = devices[name]
                 phase, earth = amperes(o["through"].get((d["element_id"], d["side"]), np.zeros(3)))
                 rows.append((d["element_id"], [fault["name"], str(number), _name(d), stage.replace("_", " "), earth if stage == "earth" else phase, relay, opened, "yes" if name in o["nearest"] else "no"]))
-        for limit, normal in zip(command.get("withstands", []), o["heat"][0] if o["heat"] else (), strict=False):
-            can = limit["ka"] ** 2 * limit["seconds"]
+        for limit, can, normal, backup in _heats(o):
             if normal is not None and normal > can:
                 violations.append({"element_id": limit["element_id"], "kind": f"{fault['name']}: heat in {limit['element_id']} until the fault is cleared", "value": normal, "limit": can, "unit": "kA2 s"})
+            if limit.get("with_backup") and not _survives(backup, can) and _survives(normal, can):
+                violations.append({"element_id": limit["element_id"], "kind": f"{fault['name']}: heat in {limit['element_id']} when a first device fails{' has no end' if backup is None else ''}", "value": backup, "limit": can, "unit": "kA2 s"})
         if o["verdict"] == "not_cleared":
             violations.append({"element_id": fault["element_id"], "kind": f"{fault['name']}: not cleared", "value": None, "limit": needed, "unit": "s"})
         for name in o["orders"][0] if o["orders"] else ():
@@ -253,14 +304,29 @@ def _zone_table(command, operations):
                   "At the start of the fault, in the phase that is closest to a trip. Currents of a transformer are taken to the HV side, without the zero sequence.")] if rows else []
 
 
+def _heats(operation):
+    """(limit, what it can take, heat as planned, heat when one of the first devices fails) in kA2 s. None: the current never stops."""
+    return [(limit, limit["ka"] ** 2 * limit["seconds"], planned, backup) for limit, planned, backup in operation["heat"]]
+
+
+def _survives(heat, can):
+    return heat is not None and heat <= can
+
+
 def _heat_table(command, operations):
     rows = []
     for o in operations:
-        for k, limit in enumerate(command.get("withstands", []) if o["heat"] else ()):
-            can, (normal, backup) = limit["ka"] ** 2 * limit["seconds"], ([h[k] for h in o["heat"]] + [None])[:2]
-            rows.append((limit["element_id"], [o["fault"]["name"], limit["element_id"], normal, backup, can, None if normal is None else 100 * normal / can, "not cleared" if normal is None else "yes" if normal <= can else "no"]))
-    return [table("Heat until the fault is cleared", [column("Fault"), column("Element"), column("I2t", "kA2 s"), column("If the first relays fail", "kA2 s"), column("Can take", "kA2 s"), column("Used", "%", 0), column("Survives")], rows,
-                  "The largest phase current, step by step while breakers open. A dash means that the fault is not cleared.")] if rows else []
+        for limit, can, normal, backup in _heats(o):
+            say = ["not cleared" if h is None else "yes" if h <= can else "no" for h in (normal, backup)]
+            rows.append((limit["element_id"], [o["fault"]["name"], limit["element_id"], normal, backup, can, None if normal is None else 100 * normal / can, *say]))
+    return [table("Heat until the fault is cleared", [column("Fault"), column("Element"), column("I2t", "kA2 s"), column("If a first device fails", "kA2 s"), column("Can take", "kA2 s"), column("Used", "%", 0), column("Survives"), column("Survives a failure")], rows,
+                  "The largest phase current, step by step while breakers open. A dash means that the current never stops. The failure: one of the devices that open first, the one that is worst for the element. All ends of a zone fail together.")] if rows else []
+
+
+def _only_with_first(command, operations):
+    """Elements that the command does not ask to survive a failure, and that would not."""
+    return [f"{o['fault']['name']}: {limit['element_id']} survives only if every device that opens first works" for o in operations for limit, can, normal, backup in _heats(o)
+            if not limit.get("with_backup") and _survives(normal, can) and backup is not None and backup > can]
 
 
 def _seen(device, operation):
@@ -301,7 +367,7 @@ def _planes(model, command, operations):
 def _operation(o, devices):
     fault = o["fault"]
     return {"fault_id": fault["id"], **({"side": fault["side"]} if fault.get("side") else {}), **{k: fault[k] for k in ("name", "element_id", "position_percent", "fault_type")}, "verdict": o["verdict"], "fault_ka": o["ka"], "cleared_s": o["cleared"],
-            "trips": [{"device_id": devices[name]["zone"]["id"] if devices[name].get("zone") else name, "element_id": devices[name]["element_id"], "side": devices[name]["side"], "order": number, "stage": stage, "relay_s": float(relay), "open_s": float(opened), "nearest": name in o["nearest"]}
+            "trips": [{"device_id": devices[name]["zone"]["id"] if devices[name].get("zone") else name, "element_id": devices[name]["element_id"], "side": devices[name]["side"], "order": number, "stage": stage, "relay_s": float(relay), "open_s": None if opened is None else float(opened), "nearest": name in o["nearest"]}
                       for number, trips in enumerate(o["orders"], 1) for name, (stage, relay, opened) in sorted(trips.items(), key=lambda item: item[1][1])]}
 
 

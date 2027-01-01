@@ -14,7 +14,7 @@ from qe_core.plc_contracts import LANGUAGE, validate_plc_model
 from qe_core.validation import Outcome, diagnostic
 
 from .profiles import load_profile
-from .project import validate_project
+from .project import newer_part, validate_project
 
 PROFILE = {"profile_id": LANGUAGE, "version": "0.1.0"}
 KEYS = ("type", "initial", "description")
@@ -86,6 +86,8 @@ def to_plc_model(project) -> Outcome:
     def refuse(kind, identifier, field, message):
         return Outcome(diagnostics=[diagnostic("NOT_REPRESENTABLE", message, kind, identifier, field)])
 
+    if part := newer_part(project):
+        return refuse(*part, "CC-6 has no ladder programs and no analog channels")
     pid = project["project_id"]
     for kind, rows, most in (("controllers", project["controllers"], 1), ("program_units", project["program_units"], 1),
                              ("processes", project["processes"], 1), ("data_types", project["data_types"], 0)):
