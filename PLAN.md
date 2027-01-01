@@ -1501,7 +1501,7 @@ Approved by Peter on 1 January 2027 as part of the work on protection. An exampl
 Acceptance:
 
 - A table written by hand, not taken from the program, says for each of 17 places and four fault types which devices open first. The program agrees at the highest and lowest fault level, and with T1 out of service.
-- The needed margin holds behind them, and every element with a thermal limit also survives when the first devices fail. Exceptions are listed one by one in the test and in the note.
+- The needed margin holds behind them, and every element with a thermal limit also survives when any one of the first devices fails. Exceptions are listed one by one in the test and in the note.
 - Every number in the note that the program can calculate is checked by the test.
 - The failures that the note describes happen in the program as well.
 
@@ -1520,7 +1520,7 @@ Found by ChatGPT in the review of PR 130: a small transformer survives a fault a
 
 Contract Change CC-34, an addition only.
 
-1. A thermal limit may ask that the element also survives when the devices that open first all fail. Then that heat is judged like the other one, and an element that nothing protects any more is a violation too.
+1. A thermal limit may ask that the element also survives when any one of the devices that open first fails. Then that heat is judged like the other one, and an element that nothing protects any more is a violation too.
 2. Without that wish the study still says in its messages which element would not survive.
 3. Dialog, table and report show both answers apart.
 
