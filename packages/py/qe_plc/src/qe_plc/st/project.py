@@ -5,11 +5,13 @@ from types import SimpleNamespace
 
 from qe_core import Diagnostic
 from qe_core.automation import fingerprint, load_profile, validate_project
-from qe_core.automation.project import newer_part
+from qe_core.automation.ladder import elements
+from qe_core.automation.project import newer_parts
 from qe_core.validation import Outcome, diagnostic
 
 from ..errors import PlcError
 from .build import LANGUAGE, assemble
+from .ladder import compile_rungs, missing
 from .parser import Node, Parser
 
 HERE = [1, 1, 1, 1]  # a declaration is data and has no place in a text
@@ -45,29 +47,53 @@ def _declared(row):
 def _unit(row):
     variables = [Node("variable", HERE, name=v["name"], key=v["name"].upper(), section=v["section"], type=_type(v["type"]),
                       initial=_initial(v), constant=v.get("constant", False), retain=v.get("retain", False)) for v in row["variables"]]
+    remarks = ()
     try:
-        if row["body"]["language"] != "st":
-            raise PlcError("LANGUAGE", "Ladder programs can be stored, but not run yet", 1, 1)
-        body = Parser(row["body"]["text"]).body()
+        if row["body"]["language"] == "ld":
+            body, temporaries, remarks = compile_rungs(row["body"]["rungs"])
+            variables += temporaries
+        else:
+            body = Parser(row["body"]["text"]).body()
     except PlcError as error:
         error.unit = row["name"].upper()
         raise
-    return Node(row["kind"], HERE, name=row["name"], key=row["name"].upper(), variables=variables, body=body,
+    return Node(row["kind"], HERE, name=row["name"], key=row["name"].upper(), variables=variables, body=body, remarks=remarks,
                 result=_type(row["return_type"]) if "return_type" in row else None)
 
 
 def locate(error: PlcError, project) -> Diagnostic:
     """The diagnostic of a build error or a fault, with the ID of its program unit and the place in its body."""
     unit = next((u for u in project["program_units"] if u["name"].upper() == getattr(error, "unit", None)), None)
+    if unit and unit["body"]["language"] == "ld" and (found := _element(unit, error)):
+        return diagnostic(error.code, f"rung {error.line}, element {error.column}: {error.message}", "elements", found, "$")
     kind, identifier = ("program_units", unit["id"]) if unit else ("project", project["project_id"])
     return diagnostic(error.code, f"line {error.line}, column {error.column}: {error.message}", kind, identifier,
                       f"body:{error.line}:{error.column}")
+
+
+def _element(unit, error):
+    """The ID of the ladder element at a place."""
+    rungs = unit["body"]["rungs"]
+    rows = list(elements(rungs[error.line - 1])) if 0 < error.line <= len(rungs) else []
+    return rows[error.column - 1]["id"] if 0 < error.column <= len(rows) else None
+
+
+def _unfinished(unit, project):
+    """All the places that are not filled in yet, and not only the first one."""
+    for rung, element, text in missing(unit):
+        error = PlcError("INCOMPLETE", text, rung, element)
+        error.unit = unit["name"].upper()
+        yield locate(error, project)
 
 
 def _warning(row, project):
     error = PlcError(row["code"], row["message"], *row["span"][:2])
     error.unit = row["unit"]
     found = locate(error, project)
+    if row["code"] == "BLOCK_NOT_CALLED" and found.element_ref["element_type"] == "elements":  # it belongs to a declaration, which is at no rung
+        unit = next(u for u in project["program_units"] if u["name"].upper() == row["unit"])
+        name = row["message"].split(" ", 1)[0]
+        found = diagnostic(row["code"], row["message"], "variables", next(v["id"] for v in unit["variables"] if v["name"] == name), "name")
     return Diagnostic(found.code, found.message, found.element_ref, "warning")
 
 
@@ -82,8 +108,10 @@ def build_project(project, instance_id) -> Outcome:
     controller, instance = found
     if controller["profile"]["profile_id"] != LANGUAGE:
         return Outcome(diagnostics=[diagnostic("PROFILE_LANGUAGE", f"This front end builds {LANGUAGE} only", "controllers", controller["id"], "profile")])
-    if (part := newer_part(project)) and part[0] == "channels":
+    if part := next((p for p in newer_parts(project) if p[0] == "channels"), None):
         return Outcome(diagnostics=[diagnostic("CHANNEL_PART", "This part of an analog channel can be stored, but no run uses it yet", *part)])
+    if empty := [d for u in project["program_units"] if u["body"]["language"] == "ld" for d in _unfinished(u, project)]:
+        return Outcome(diagnostics=empty)
     try:
         units = [_unit(u) for u in project["program_units"]]
         program = units[next(k for k, u in enumerate(project["program_units"]) if u["id"] == instance["unit_id"])]
