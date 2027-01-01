@@ -95,6 +95,14 @@ def test_currents_that_must_pass():
     assert mark["points"] and len(mark["x"]) == 2
 
 
+def test_a_directional_relay_is_not_accused_on_a_guess():
+    """A far relay looks back into its cable. The load flows against it, but the command does not say so."""
+    far = relay("far", "F3", "to") | {"curve": "definite_time", "pickup_a": 600, "time_setting": 0.35, "direction": {"looks": "forward", "angle_degree": 45}}
+    asked = command([far], []) | {"must_pass": [{"name": "start", "element_id": "F3", "side": "from", "points": line((700, 6), (500, 60))}]}
+    result, _ = run_plant_study(PLANT, asked)
+    assert [r["cells"][-1] for r in result["tables"][0]["rows"]] == ["only from the other side", "yes"] and result["violations"] == []
+
+
 def test_band_in_the_chart_and_a_note_beyond_the_data():
     result = solve(radial(), [fuse("F", "ab", "from")], [fault("ab", 5)])
     assert [s["name"] for s in result["charts"][0]["series"]] == ["F", "F, cleared"]

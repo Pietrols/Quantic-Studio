@@ -115,11 +115,13 @@ def _passing(command, faults, model, violations):
             for point in load["points"]:
                 acts = operating_time(d, point["amperes"] * ratio)
                 passes = acts is None or acts > point["seconds"]
-                rows.append((d["element_id"], [load["name"], d["name"], point["amperes"] * ratio, point["seconds"], acts, "yes" if passes else "no"]))
-                if not passes:
+                # A current without a fault flows one way only, and the command does not say which. A directional element is not accused on a guess.
+                answer = "yes" if passes else "only from the other side" if d.get("direction") else "no"
+                rows.append((d["element_id"], [load["name"], d["name"], point["amperes"] * ratio, point["seconds"], acts, answer]))
+                if answer == "no":
                     violations.append({"element_id": d["element_id"], "kind": f"{d['name']} trips during {load['name']}", "value": acts, "limit": point["seconds"], "unit": "s"})
     return [table("Currents that must pass", [column("Current"), column("Device"), column("At the device", "A", 0), column("Lasts", "s"), column("Device acts after", "s"), column("Passes")], rows,
-                  "A dash means that the device never acts at this current.")] if rows else []
+                  "A dash means that the device never acts at this current. Only from the other side: a directional relay stays as long as this current flows against its direction.")] if rows else []
 
 
 def _beyond(command, operations):
