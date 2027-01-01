@@ -13,7 +13,7 @@ from qe_circuit.engine import EVENT_LIMIT, enough_steps
 from qe_circuit.errors import CircuitError
 
 from .parts import Controlled
-from .solve import NotFound, newton, operating_point
+from .solve import Factor, NotFound, newton, operating_point, truly_singular
 from .system import short
 from .transient import Transient
 
@@ -93,37 +93,103 @@ class Mixed(Transient):
     # ---- agreement at one instant ------------------------------------------------------------------------------------------------
 
     def begin(self):
+        self.unsettled = []             # names of the states of signals that have no rest and keep their initial value
         if self.given_start:
             z, used = self._given()
             self.how = "from given values"
             return z, used
-        s, first = self.system, (self.signals.state if self.signals else None, self.system.mode)
-        try:
-            return self._rest()
-        except CircuitError as exc:
-            if not self.may_begin_given or exc.code != "NO_REST":
-                raise
-        # A converter with its modulator never rests. All starts again as if nothing had been tried.
-        if self.signals:
-            self.signals.state, self.signals.slopes = first[0], None
-        self.on = [False] * len(self.gates)
-        for part in s.switching:
-            part.gate_on = False
-        s.set_mode(first[1])
-        z, used = self._given()
+        first = self.signals.state if self.signals else None, self.system.mode
+        ways = (self._balance, self._at_initial) if self.signals and self.signals.n else (self._at_initial,)
+        for way in ways:
+            try:
+                return self._rest(way)
+            except CircuitError as exc:
+                if way == self._at_initial and not (self.may_begin_given and exc.code == "NO_REST"):
+                    raise
+            # All starts again as if nothing had been tried.
+            if self.signals:
+                self.signals.state, self.signals.slopes = first[0], None
+            self.on = [False] * len(self.gates)
+            for part in self.system.switching:
+                part.gate_on = False
+            self.system.set_mode(first[1])
+            self.unsettled = []
+        z, used = self._given()         # a converter with its modulator never rests
+        self.still = False
         self.how = "from given values, because the circuit has no point of rest"
         return z, used
 
-    def _rest(self):
+    def _rest(self, way):
         s = self.system
         s.check_structure()
         z = used = None
-        for turn in range(TURNS):
-            z, used, self.how = operating_point(s, t=self.start, after=False, z=z, used=used, given=self._held(lambda p: p.resting()))
+        waiting = set()
+        for turn in range(TURNS if way == self._at_initial else 40):
+            z, used, self.how = way(z, used, waiting)
             if not self._agree(z, frozenset(), turn, ()):
                 self._check_short(z)
+                self.unsettled = [s.unknowns[k][1] for k in sorted(waiting)]
+                self.still = not waiting
                 return z, used
         raise CircuitError("NO_REST", "The circuit has no point of rest: its switches or controllers change for ever. Begin from given values instead (start 'given').", "solver", "start", "solver")
+
+    def _at_initial(self, z, used, waiting):
+        """Rest of the circuit while all states of signals keep their initial values."""
+        waiting |= set(self.signals.x_rows.tolist()) if self.signals else set()
+        return operating_point(self.system, t=self.start, after=False, z=z, used=used, given=self._held(lambda p: p.resting()))
+
+    def _balance(self, z, used, waiting):
+        """Rest of circuit and signals together: no state changes, so the input of an integrator is zero.
+
+        Some states have no such place: a meter that adds up for ever, or an integrator in no loop. Nothing in the equations determines them,
+        which shows as a direction in which all equations stay as they are. The state that moves most along it keeps its initial value
+        (`waiting`), until the rest has one answer.
+        """
+        s = self.system
+        if z is None:
+            z, used, _ = operating_point(s, t=self.start, after=False, given=self._held(lambda p: p.resting()))
+        s.time = self.start
+        constant, parts = s.driven(self.start, False), self._resting_parts()
+        initial = dict(zip(self.signals.x_rows.tolist(), self.signals.engine.initial(self.start).x.tolist(), strict=True))
+        while True:
+            given = parts | {k: initial[k] for k in waiting}
+            self._find_waiting(z, used, given, waiting, initial)
+            given |= {k: initial[k] for k in waiting}
+            try:
+                z, used, *_ = newton(s, z, s.G, constant, used=used, turns=60, given=given)
+            except NotFound:
+                raise CircuitError("NO_REST", "Circuit and controllers have no common point of rest", "solver", "start", "solver") from None
+            before = len(waiting)
+            self._find_waiting(z, used, given, waiting, initial)
+            if len(waiting) == before:
+                return z, used, "at the common rest of circuit and signals"
+
+    def _resting_parts(self):
+        s = self.system
+        return {s.index[p.path][k]: v for p in s.parts for k, v in p.resting().items()}
+
+    def _find_waiting(self, z, used, given, waiting, initial):
+        s, n = self.system, self.system.size
+        a = (s.G + s.load(z, used)[2])[:n, :n]
+        rows = sorted(given)
+        a[rows] = 0.0
+        a[rows, rows] = 1.0
+
+        def undetermined():
+            try:
+                return Factor(a).weak and truly_singular(a)
+            except np.linalg.LinAlgError:
+                return True
+        while undetermined():
+            scale = np.abs(a).max(axis=1, keepdims=True)
+            along = np.abs(np.linalg.svd(a / np.where(scale > 0, scale, 1.0))[2][-1])
+            free = [k for k in initial if k not in waiting]
+            k = max(free, key=lambda k: along[k], default=None)
+            if k is None or along[k] < 1e-6:
+                raise s.explain_singular(a)           # the circuit itself is at fault
+            waiting.add(k)
+            a[k] = 0.0
+            a[k, k] = 1.0
 
     def _tolerances(self, z):
         v = np.abs(z[: self.system.voltages]).max(initial=0.0)

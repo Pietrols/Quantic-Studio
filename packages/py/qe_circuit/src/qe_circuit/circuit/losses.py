@@ -323,9 +323,10 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         working.append({"title": f"mean loss, {show(begin)} to {show(end)} s", "element": part.path, "equation": "P = Vf mean(i) + Ron mean(i^2) + (sum Eon + sum Eoff + sum Erec) / T",
                         "substituted": f"{show(float(fixed[k]))} + {show(float(ohmic[k]))} + ({show(total[part.path]['on'])} + {show(total[part.path]['off'])} + {show(total[part.path]['recovery'])}) J / {show(span)} s",
                         "result": f"{show(rows[-1]['total_w'])} W"})
+    moved = float(np.abs(meter.energy).sum()) / 2 / span         # what goes from one part to another; without a source the stores give it
     added = float(switching.sum())
     balance = {"given_w": given, "taken_w": kinds["taken"], "stored_w": kinds["stored"], "conduction_w": kinds["conduction"], "unexplained_w": rest, "switching_w": added,
-               "efficiency": kinds["taken"] / (given + added) if given + added > 0 else None}
+               "efficiency": kinds["taken"] / (given + added) if given > 1e-9 * moved else None}
     working.append({"title": "balance", "equation": "given = taken + stored + conduction", "substituted": f"{show(given)} = {show(kinds['taken'])} + {show(kinds['stored'])} + {show(kinds['conduction'])} W",
                     "result": f"{show(rest)} W are left over, by the length of the steps"})
     if missing:
@@ -335,7 +336,6 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
                       "severity": "warning", "element_ref": {"element_type": "element", "element_id": first, "field": next(iter(missing[first]))}})
     if abs(kinds["stored"]) > 0.02 * abs(given):
         notes.append({"code": "NOT_SETTLED", "message": f"Coils and capacitors take {show(kinds['stored'])} W in this window, so it is not a steady state. Efficiency and temperatures need a later window of whole periods", "severity": "warning", "element_ref": None})
-    moved = float(np.abs(meter.energy).sum()) / 2 / span         # what goes from one part to another; without a source the stores give it
     if abs(rest) > 1e-2 * moved:
         notes.append({"code": "BALANCE", "message": f"{abs(rest) / moved:.2%} of the power is not accounted for; use a smaller tolerance", "severity": "warning", "element_ref": None})
     values = {"window_s": [begin, end], "switches": rows, "balance": balance}

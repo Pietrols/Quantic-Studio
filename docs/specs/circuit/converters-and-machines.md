@@ -15,7 +15,10 @@ Only the slopes of `f` and `g` are found by small changes. They are kept while t
 Order at one instant: samples that are due take their inputs, blocks with modes settle, gates follow, switches choose their modes, all with charges and fluxes held. This is repeated
 until nothing changes. Then both the values before and after are recorded.
 
-`start="auto"` begins at rest. A converter with a modulator has no rest; the run then begins from the initial values of the parts, and an `info` says so.
+`start="auto"` begins at rest: coils and capacitors carry what they carry for ever, and no state of a signal changes, so the input of an integrator is zero and a closed loop starts at its equilibrium.
+Initial values do not count then. A state that nothing determines, such as a meter that adds up for ever or an integrator in no loop, keeps its initial value and is named (`STATE_WITHOUT_REST`, an
+`info`). If circuit and signals have no common rest, all signals keep their initial values and the circuit alone rests. A converter with a modulator has no rest at all; the run then begins from the
+initial values of the parts, and an `info` says so. To see a loop start up, ask for `start="given"`.
 
 ## 2. Ideal switches (6.30)
 

@@ -487,6 +487,9 @@ def transient(model, folder, *, temperature=27.0, start="auto", progress=None, n
             notes.append({"code": "RUN_STOPPED", "message": f"The run stopped at t = {run.t:.9g} s of {run.stop:.9g} s", "severity": "warning", "element_ref": None})
         if "because" in (getattr(run, "how", None) or ""):
             notes.append({"code": "GIVEN_START", "message": "The switches never come to rest, so the run began from the initial values of the parts, 0 where none is given", "severity": "info", "element_ref": None})
+        elif getattr(run, "unsettled", None):
+            names = ", ".join(sorted({short(k).rpartition(".")[0] for k in run.unsettled})[:8])
+            notes.append({"code": "STATE_WITHOUT_REST", "message": f"The run began at rest, but these signals have no rest of their own and began from their initial value: {names}", "severity": "info", "element_ref": None})
         working = b.explain(last["z"], last["rate"], last["t"], f"t = {show(last['t'], 9)} s", False)
         notes += b.remarks(last["z"], last["rate"], last["t"], False)
     except CircuitError as exc:

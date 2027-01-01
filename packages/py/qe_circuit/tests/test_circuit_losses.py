@@ -155,6 +155,11 @@ def test_a_circuit_without_a_source_has_a_balance_too():
     assert r["status"] == "complete" and b["given_w"] == 0 and b["efficiency"] is None
     assert b["stored_w"] == pytest.approx(-left, rel=1e-2) and b["conduction_w"] == pytest.approx(left / 10, rel=1e-2)
     assert [d["code"] for d in r["diagnostics"] if d["code"] == "BALANCE"] == ([] if abs(b["unexplained_w"]) <= 1e-2 * left else ["BALANCE"])
+    lossy = study(discharge(on_energy=[[0, 0]], off_energy=[[0, 1e-6], [1, 1e-6]], reference_voltage=1.0), 0, 3e-5)          # energies of switching are no supply
+    assert lossy["values"]["balance"]["efficiency"] is None
+    never = mixed([V(dc=0), *[(e["id"], e["type"], e["parameters"]) for e in discharge()["systems"][0]["elements"]]], [], ["V.p C.p D.p", "D.n R.p", "V.n C.n R.n g.t"], "C.v", stop_s=1e-5)
+    never["systems"][0]["elements"][1]["parameters"].pop("initial")
+    assert study(never, 0, 1e-5)["values"]["balance"]["efficiency"] is None
     rough = discharge()
     rough["solver"] |= {"relative_tolerance": 0.3, "absolute_tolerance": 1.0}
     r = study(rough, 0, 2e-5)          # a poor run gets a share of the energy that moved, whatever it is
