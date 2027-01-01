@@ -58,6 +58,12 @@ describe("places on the drawing", () => {
     expect(at.y).toBe(of("mill").y);
     expect(Math.min(...ends.map((x) => Math.abs(x - at.x)))).toBeGreaterThan(10);
   });
+  it("two faults at one place stand side by side", () => {
+    for (const place of [["F1", 50], ["mill", null]] as const) {
+      const [a, b, c] = faultMarks([fault(...place), { ...fault(...place), id: "g", fault_type: "phase_to_earth" }, { ...fault(...place), id: "h" }], drawing.symbols, routes);
+      expect([b!.at.x - a!.at.x, c!.at.x - b!.at.x, b!.at.y - a!.at.y]).toEqual([20, 20, 0]);
+    }
+  });
   it("the clicked end decides the side", () => {
     const sym = of("F1"), wires = routes.get(sym.id)!;
     expect([sideAt({ x: sym.x, y: sym.y - 20 }, wires), sideAt({ x: sym.x, y: sym.y + 20 }, wires)]).toEqual(["from", "to"]);

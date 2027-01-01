@@ -55,6 +55,16 @@ export function zoneEnds(zones: Differential[], symbols: Sym[], routes: Map<stri
 
 /** A fault on a line stands on the drawn way from its from end to its to end; one at a busbar where no wire leaves it. */
 export function faultMarks(faults: Fault[], symbols: Sym[], routes: Map<string, Wire[]>): Mark<Fault>[] {
+  const marks: Mark<Fault>[] = [];
+  // Several faults at one place stand side by side, or only the last of them could be clicked.
+  for (const mark of placesOf(faults, symbols, routes)) {
+    const at = { ...mark.at };
+    while (marks.some((m) => Math.abs(m.at.x - at.x) < 20 && Math.abs(m.at.y - at.y) < 24)) at.x += 20;
+    marks.push({ row: mark.row, at });
+  }
+  return marks;
+}
+function placesOf(faults: Fault[], symbols: Sym[], routes: Map<string, Wire[]>): Mark<Fault>[] {
   return faults.flatMap((row) => symbols.filter((s) => s.element_id === row.element_id).map((sym) => {
     if (row.position_percent !== null) {
       const wires = routes.get(sym.id) ?? [], from = wires.find((w) => w.side === "from"), to = wires.find((w) => w.side === "to");
