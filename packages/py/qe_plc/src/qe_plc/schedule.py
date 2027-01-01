@@ -22,7 +22,7 @@ import math
 from . import values as T
 from .errors import PlcError
 from .ir import Machine
-from .memory import keep, recall
+from .memory import count, keep, recall
 from .process import MotorStarter
 
 PORTS = ("overload_event", "overload_reset")
@@ -259,7 +259,7 @@ class Cpu:
         """Runs end without a result, the contactors open, and every value that is not kept is gone."""
         warm = row["mode"] == "warm"
         rows, tags = self.memory() if warm else ({}, {})
-        self.watch.off(row, self.drop(), {p["id"]: s.contactor_closed for p, s, _ in self.starters}, sum(map(len, rows.values())) + len(tags))
+        self.watch.off(row, self.drop(), {p["id"]: s.contactor_closed for p, s, _ in self.starters}, sum(map(count, rows.values())) + len(tags))
         self.asleep_since = self.now if self.asleep_since is None else self.asleep_since
         self.wake, self.mode, self.saved = self.now + row["off_ms"] * NS, row["mode"], None
         self.remember(rows, tags)

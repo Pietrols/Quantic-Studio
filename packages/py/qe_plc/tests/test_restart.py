@@ -28,7 +28,7 @@ def codes(found):
 def values(result):
     """{path: value} of the kept values at the end, tags with their name."""
     found = {row["name"]: row["value"] for row in result["memory"]["tags"]}
-    return found | {f"{p['instance_id'][2:]}.{row['path']}": row.get("value", row.get("state")) for p in result["memory"]["programs"] for row in p["values"]}
+    return found | {f"{p['instance_id'][2:]}.{row['path']}": row.get("value", row.get("state")) for p in result["memory"]["programs"] for row in p["values"] if len(row) > 2}
 
 
 BOTH = program("Both", "A := A + 1; B := B + 1; OutA := A; OutB := B;", Out_OutA="INT", Out_OutB="INT", A="INT", B="INT")
@@ -276,6 +276,27 @@ def test_a_changed_program_takes_what_still_fits():
     # A in other capitals is the same name. The structure keeps X and gets the start value of its new field.
     assert signals["Out"] == [[0, 5]] and values(result)["P.S"] == {"X": 2.0, "Z": 9.0} and values(result)["P.D"] == 1.5 and values(result)["P.C"] == 0.0
     assert [(d.code, d.message.split(" has ")[0].split("value of ")[-1].split(" does")[0]) for d in found if d.code.startswith("KEPT")] == [("KEPT_NEW", "P_1.Bee"), ("KEPT_TYPE", "P_1.C"), ("KEPT_TYPE", "P_1.T1"), ("KEPT_NEW", "P_1.Fresh"), ("KEPT_GONE", "P_1.B")]
+
+
+def test_another_function_block_takes_nothing_from_the_one_before_it():
+    def block(name):
+        return {"id": name, "name": name, "kind": "function_block", "variables": [{"id": f"{name}-n", "name": "N", "section": "internal", "type": "INT"}, {"id": f"{name}-q", "name": "Q", "section": "output", "type": "INT"}], "body": {"language": "st", "text": "N := N + 1; Q := N;"}}
+
+    def plant(kind, *kept, **more):
+        unit = keep(program("P", "B(); Out := B.Q;", Out_Out="INT", B=kind, **more), *kept)
+        return cpu({"Main": (10, 1, ["P"])}, [unit, block("Old"), block("New")], {"Out": "INT"}, {"P/Out": "Out"})
+    memory = go(plant("Old", "B"), off(ask(30)))[0]["memory"]
+    assert [row for row in memory["programs"][0]["values"]] == [{"path": "B", "type": "Old"}, {"path": "B.N", "type": "INT", "value": 3}, {"path": "B.Q", "type": "INT", "value": 3}]
+    begin = lambda m, kept=memory: (lambda r: (r[1]["Out"][-1][1], [(d.code, d.message.split("P_1.")[1].split(" ")[0]) for d in r[2] if d.code.startswith("KEPT")]))(go(m, off(ask(10), memory=kept)))  # noqa: E731
+    assert begin(plant("Old", "B")) == (4, [])
+    # The same names in another block mean something else: it starts from 0, and one message names the block.
+    assert begin(plant("New", "B")) == (1, [("KEPT_TYPE", "B")])
+    # Without the row of the block nobody knows what its values belonged to. A library block in its place, and a block that is not kept any more.
+    bare = {**memory, "programs": [{**memory["programs"][0], "values": memory["programs"][0]["values"][1:]}]}
+    assert begin(plant("Old", "B"), bare) == (1, [("KEPT_NEW", "B")])
+    other = keep(program("P", "B(IN := TRUE, PT := T#1s);", Out_Out="INT", B="TON"), "B")
+    assert begin(cpu({"Main": (10, 1, ["P"])}, [other], {"Out": "INT"}, {"P/Out": "Out"})) == (0, [("KEPT_TYPE", "B")])
+    assert begin(plant("Old")) == (1, [("KEPT_GONE", "B")])
 
 
 def test_kept_tags_and_running_programs_that_are_gone():

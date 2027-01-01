@@ -68,6 +68,8 @@ When a contactor was closed before the controller was switched off and closes ag
 ```
 
 - `path` names the place in the running program: `Hours`, `Pump1.Hours`, `Pumps[2].Hours`. Names count without capitals.
+- A function block of the project with kept values inside has a row with only its `path` and `type`, before the rows inside it. When the block has another type
+  now, or its row is missing, nothing inside it is taken, also not under equal names.
 - `clock_ms` is the clock of the timers: the time the controller has run.
 - Exactly this form and version `1.0.0` is read. Another version is refused with `MEMORY_VERSION`, any other form with `SCHEMA_INVALID`.
   At most 4,000,000 characters.

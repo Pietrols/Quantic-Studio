@@ -127,8 +127,8 @@ def _memory(kept, issue):
         seen.add(row["instance_id"])
         paths = set()
         for k, value in enumerate(row["values"]):
-            if not isinstance(value, dict) or set(value) not in ({"path", "type", "value"}, {"path", "type", "state"}) or not text(value["path"]) or not text(value["type"]) or value["path"].upper() in paths:
-                return [issue("SCHEMA_INVALID", f"memory.programs.{i}.values.{k}", "A kept value has path, type and value or state, once for each path")]
+            if not isinstance(value, dict) or set(value) not in ({"path", "type"}, {"path", "type", "value"}, {"path", "type", "state"}) or not text(value["path"]) or not text(value["type"]) or value["path"].upper() in paths:
+                return [issue("SCHEMA_INVALID", f"memory.programs.{i}.values.{k}", "A kept value has path, type and value or state, once for each path. A function block has path and type")]
             paths.add(value["path"].upper())
     return []
 

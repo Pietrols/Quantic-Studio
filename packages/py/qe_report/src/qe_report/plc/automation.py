@@ -95,7 +95,7 @@ def _restarts(r):
         lines += ["", "A warm restart keeps the values marked retain, a cold restart keeps nothing. While the controller is off the contactors are open.", ""]
     rows = [(t["name"], t["type"], t["value"]) for t in r["memory"]["tags"]]
     called = {p["instance_id"]: p["instance_name"] for p in r["programs"]}
-    rows += [(f"{called[p['instance_id']]}.{v['path']}", v["type"], v.get("value", v.get("state", {}).get("block"))) for p in r["memory"]["programs"] for v in p["values"]]
+    rows += [(f"{called[p['instance_id']]}.{v['path']}", v["type"], v.get("value", v.get("state", {}).get("block"))) for p in r["memory"]["programs"] for v in p["values"] if len(v) > 2]
     lines += ["## Values that a warm restart would keep at the end", ""]
     if not rows:
         return [*lines, "Nothing is marked retain.", ""]

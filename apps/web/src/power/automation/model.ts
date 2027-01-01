@@ -232,9 +232,9 @@ export function runAs(study: Study, model: Model, choice: string): Study {
   const turned = events.map((e) => (whole && owner && e.port === undefined && open.has(e.target_id) ? { time_ms: e.time_ms, target_id: owner, port: e.target_id, value: e.value } : !whole && e.port !== undefined && e.target_id === id ? { time_ms: e.time_ms, target_id: e.port, value: e.value } : e));
   return { ...rest, ...(choice.startsWith("r|") ? { kind: "resource", resource_id: id, ...(study.resource_id === id ? { costs: costs ?? [], ...(limits ? { limits } : {}), ...(restarts ? { restarts } : {}), ...(memory ? { memory } : {}) } : { costs: [], limits: [], restarts: [] }) } : whole ? { kind: "controller", task_id: id } : { kind: "scan", instance_id: id }), events: turned } as Study;
 }
-/** Kept values as rows for people: name, type and value. Of a timer or counter its own state counts. */
+/** Kept values as rows for people: name, type and value. Of a timer or counter its own state counts. The row of a function block only names its type. */
 export function keptRows(kept: Kept, nameOf: (instance: string) => string): { name: string; type: string; value: unknown }[] {
-  return [...kept.tags.map((t) => ({ name: t.name, type: t.type, value: t.value })), ...kept.programs.flatMap((p) => p.values.map((v) => ({ name: `${nameOf(p.instance_id)}.${v.path}`, type: v.type, value: v.state ? v.state.block : v.value })))];
+  return [...kept.tags.map((t) => ({ name: t.name, type: t.type, value: t.value })), ...kept.programs.flatMap((p) => p.values.filter((v) => "value" in v || v.state).map((v) => ({ name: `${nameOf(p.instance_id)}.${v.path}`, type: v.type, value: v.state ? v.state.block : v.value })))];
 }
 /** The running program one place earlier or later among the programs of its task. The order of the list is the order of the calls. */
 export function moveInstance(resource: Resource, id: string, by: -1 | 1): Resource {
