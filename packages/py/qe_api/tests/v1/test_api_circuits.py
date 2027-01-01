@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from qe_api.app import create_app
+from qe_api.runner import WorkerError
 from qe_circuit.base import REGISTRY
 from qe_circuit.project import run_circuit
 from qe_circuit.study import transient
@@ -229,6 +230,27 @@ def test_a_cancelled_run_leaves_nothing_that_looks_like_a_result(client):
     got = client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{started['run_id']}").json()
     assert got["result"] is None and got["waveforms"] is None
     assert codes(client.get(f"{BASE}/circuits/{SERVO['model_id']}/runs/{started['run_id']}/rows")) == ["NO_WAVEFORMS"]
+    every_address_answers(client, SERVO["model_id"], started["run_id"])
+
+
+def every_address_answers(client, circuit, run_id):
+    """A run without a result: each address that reads it says what is missing and names the run."""
+    address = f"{BASE}/circuits/{circuit}/runs/{run_id}"
+    for end, code in (("model", "NO_MODEL"), ("rows", "NO_WAVEFORMS"), ("view?signal=x", "NO_WAVEFORMS"), ("csv", "NO_WAVEFORMS")):
+        r = client.get(f"{address}/{end}")
+        assert r.status_code == 409 and codes(r) == [code] and run_id in r.text, end
+    assert codes(client.post(f"{address}/replay")) == ["NO_WAVEFORMS"]
+
+
+def test_a_run_whose_worker_died_answers_at_every_address(client, monkeypatch):
+    etag = save(client, document(SERVO))
+
+    def die(*_, **__):
+        raise WorkerError("WORKER_FAILED", "The worker stopped", 500)
+    monkeypatch.setattr(type(client.app.state.v1_jobs.runner), "run", die)
+    started = client.post(f"{BASE}/circuits/runs", json={"circuit_id": SERVO["model_id"], "etag": etag}).json()
+    assert follow(client, started["run_id"])[-1]["envelope"]["lifecycle"] == "failed"
+    every_address_answers(client, SERVO["model_id"], started["run_id"])
 
 
 def test_a_run_that_breaks_off_keeps_its_waveforms_but_is_not_valid(client):

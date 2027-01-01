@@ -267,7 +267,10 @@ def register(api, store, jobs, lock):
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/model")
     def model_of(project: str, identifier: str, run_id: str):
         """The model that this run calculated, as it was then."""
-        return {"model": stored(project, identifier, run_id)["trace"]["input"]["model"]}
+        trace = stored(project, identifier, run_id)["trace"]
+        if not (isinstance(trace, dict) and "input" in trace):
+            raise fail(409, "NO_MODEL", "This run was cancelled or its worker stopped, so no model was stored with it", run_id, "run_id", "run")
+        return {"model": trace["input"]["model"]}
 
     @api.get("/projects/{project}/circuits/{identifier}/runs/{run_id}/view")
     def look(project: str, identifier: str, run_id: str, signal: list[str] = Query(), points: int = 1000, start_s: float | None = None, stop_s: float | None = None):
