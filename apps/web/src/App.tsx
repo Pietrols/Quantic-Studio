@@ -28,7 +28,6 @@ import {
 import { GraphCanvas } from "./GraphCanvas";
 import { Symbol } from "./Symbol";
 import { PVWorkspace } from "./workspaces/pv";
-import { PLCWorkspace } from "./workspaces/plc";
 const emptyTemplates: Record<Collection, Record<string, unknown>> = {
   buses: { bus_id: "", vn_kv: null, bus_type: "pq" },
   lines: {
@@ -115,7 +114,7 @@ const SUITES = [
   { prefix: "power", name: "Power systems", planned: false,
     view: "POWER WORKSPACE / SINGLE-LINE MODEL", scope: "Power systems | Balanced static studies" },
   { prefix: "automation", name: "Industrial automation", planned: false,
-    view: "AUTOMATION WORKSPACE / PLC PROGRAM", scope: "Industrial automation | Simulated scans only" },
+    view: "STORED PLC MODEL", scope: "Industrial automation | In the power workbench" },
   { prefix: "circuit", name: "Electronics & control", planned: true,
     view: "CIRCUIT MODEL", scope: "Electronics and control | Planned" },
   { prefix: "pv", name: "Solar PV", planned: false,
@@ -410,7 +409,7 @@ export function App() {
     : [];
   const activeSuite = model ? model.model_type.split(".")[0] : "power";
   const current = SUITES.find((suite) => suite.prefix === activeSuite);
-  const suiteView = activeSuite === "pv" || activeSuite === "automation";
+  const suiteView = activeSuite === "pv";
   return (
     <div className="app-shell">
       <aside className="rail">
@@ -623,16 +622,21 @@ export function App() {
             ) : model?.model_type === "pv.site" && model.data.schema_version === "0.1.0" && info ? (
               <PVWorkspace key={`${path}:${modelId}`} projectPath={path} project={info}
                 model={model} studyId={studyId} reportFormat={format} />
-            ) : model?.model_type === "automation.plc" && model.data.schema_version === "0.1.0" && info ? (
-              <PLCWorkspace key={`${path}:${modelId}`} projectPath={path} project={info}
-                model={model} studyId={studyId} reportFormat={format} />
             ) : model ? (
               <div className="foreign-model">
                 <h2>Stored model</h2>
-                <p>
-                  {model.model_type} is retained in this project. Its editor and
-                  engine are planned.
-                </p>
+                {model.model_type === "automation.plc" ? (
+                  <p>
+                    PLC programs are edited and run in the <a href="/">power workbench</a> now. Open a project there, choose
+                    PLC, Import a PLC model, and take the model file of this project ({info?.models.find((m) => m.model_id === modelId)?.file ?? "see its manifest"}),
+                    with its study and event files if you want them. The files here stay as they are, and `qe study` still runs them.
+                  </p>
+                ) : (
+                  <p>
+                    {model.model_type} is retained in this project. Its editor and
+                    engine are planned.
+                  </p>
+                )}
                 <pre>{JSON.stringify(model.data, null, 2)}</pre>
               </div>
             ) : (
