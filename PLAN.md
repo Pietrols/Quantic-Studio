@@ -1992,7 +1992,7 @@ Change record: none
 Status: [ ] Not started
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.07, WP-5.11, WP-5.14
-Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
+Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/control-library-1.0.md`, `docs/research/automation/capability-register.md`
 
 Two function blocks, `PID` and `RATIO`, written in Structured Text and shipped as the library `quantic-control` 1.0.0. A user puts a block into the project and sees its statements, so nothing about the control law is hidden, the debugger goes inside it, and a stored project keeps the version that it has. Neither the contract nor the language profile changes.
 
