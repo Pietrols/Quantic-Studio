@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 
+from qe_core.automation.study import MOST_MEMORY
 from qe_core.validation import Outcome
 
 from . import memory as M
@@ -373,11 +374,12 @@ def _stop_row(halt, names, number, time_ms):
 
 
 def _memory(cpu, run, about, labels):
-    """The kept values at the end as a document that another study can begin with (docs/specs/controller-restart.md)."""
+    """The kept values at the end as a document that another study can begin with (docs/specs/controller-restart.md), or None when they are too many for one."""
     rows, tags = cpu.memory()
-    return R.portable({"memory_version": M.VERSION, "source": f"{about['study_name'][:150]}, until {ms(cpu.now)} ms",
+    kept = R.portable({"memory_version": M.VERSION, "source": f"{about['study_name'][:150]}, until {ms(cpu.now)} ms",
                        "tags": [{"id": t["id"], "name": labels[t["id"]], **M.write(tags[t["id"]], t["type"], run["documents"][t["document"]]["types"])} for t in run["tags"] if t["id"] in tags],
                        "programs": [{"instance_id": p["id"], "values": M.rebase(rows[p["id"]], cpu.time())} for p in run["programs"] if rows[p["id"]]]})
+    return kept if len(json.dumps(kept)) <= MOST_MEMORY else None
 
 
 def simulate_resource(prepared, progress=None):
@@ -398,6 +400,9 @@ def simulate_resource(prepared, progress=None):
         if job not in watch.gone:
             watch.judge(job, cpu.now)
     reached, notes, stopped, fault = ms(cpu.now), watch.notes(cpu.tasks), None, None
+    memory = _memory(cpu, run, about, watch.labels) if cpu.remembers else None
+    if cpu.remembers and memory is None:
+        notes.append({"code": "KEPT_TOO_MANY", "severity": "warning", "field": "restarts", "message": f"The kept values at the end are more than the {MOST_MEMORY:,} characters of a document, so no other study can begin with them. Restarts inside a study keep them all"})
     if halt:
         job = halt.job
         stopped = {"scan": watch.numbers, "time_ms": reached, "task": job.task.id, "started_ms": None if job.start is None else ms(job.start), "code": halt.code}
@@ -425,7 +430,7 @@ def simulate_resource(prepared, progress=None):
         "result_version": "1.0.0", **{k: v for k, v in about.items() if k not in ("task_names", "triggers")}, "engine": R.ENGINE, "ir_version": next(iter(run["documents"].values()))["ir_version"],
         "duration_ms": run["duration_ms"], "status": "stopped" if halt else "complete", "scans": watch.numbers, "reached_ms": reached,
         "tasks": tasks, "load_percent": round(100 * busy / cpu.now, 4) if cpu.now else 0.0, "schedule": {"rows": watch.rows, "listed_to_ms": min(watch.listed_to.values(), default=None)}, "unfinished": sum(job.end is None for job in left if job not in watch.gone),
-        **limits, **({"restarts": watch.offs, "stops": [R.portable(row) for row in watch.stops], "memory": _memory(cpu, run, about, watch.labels)} if cpu.remembers else {}),
+        **limits, **({"restarts": watch.offs, "stops": [R.portable(row) for row in watch.stops], "memory": memory} if cpu.remembers else {}),
         "signals": [{k: v for k, v in row.items() if k != "changes"} | {"first": row["changes"][0][1]} for row in rows],
         "work": [{"instance_id": p["id"], "most_statements": w["most"], "at_scan": w["scan"], "limit": run["documents"][p["document"]]["step_limit"]} for p, w in zip(run["programs"], watch.work)],
         "last_scan": watch.last, "stopped": stopped, "notes": notes, "processes": [{"id": p["id"], "coil": watch.labels[p["coil"]], "task": p["task"]} for p in run["processes"]],

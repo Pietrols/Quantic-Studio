@@ -93,6 +93,8 @@ def _restarts(r):
         lines += ["## Restarts", "", "| Off (ms) | On again (ms) | Kind | Before it | Runs cut or waiting | Values kept | Contactors that closed again in the first run |", "|---|---|---|---|---|---|---|"]
         lines += [f"| {o['time_ms']} | {'not in this study' if o['on_ms'] is None else o['on_ms']} | {o['mode']} | {o['was']} | {o['dropped']} | {o['kept']} | {_cell(', '.join(o['motors']) or 'none')} |" for o in r["restarts"]]
         lines += ["", "A warm restart keeps the values marked retain, a cold restart keeps nothing. While the controller is off the contactors are open.", ""]
+    if r["memory"] is None:
+        return [*lines, "## Values that a warm restart would keep at the end", "", "They are too many for a document.", ""]
     rows = [(t["name"], t["type"], t["value"]) for t in r["memory"]["tags"]]
     called = {p["instance_id"]: p["instance_name"] for p in r["programs"]}
     rows += [(f"{called[p['instance_id']]}.{v['path']}", v["type"], v.get("value", v.get("state", {}).get("block"))) for p in r["memory"]["programs"] for v in p["values"] if len(v) > 2]

@@ -77,7 +77,7 @@ When a contactor was closed before the controller was switched off and closes ag
   nothing, because the elapsed time of a timer ends at its `PT`. A start after the end is refused for that timer with `KEPT_TYPE`.
 - Whole numbers beyond 9007199254740991 are decimal strings, as everywhere in a project.
 - Exactly this form and version `1.0.0` is read. Another version is refused with `MEMORY_VERSION`, any other form with `SCHEMA_INVALID`.
-  At most 4,000,000 characters.
+  At most 4,000,000 characters. When a run keeps more, its `memory` is empty and the result says `KEPT_TOO_MANY`; restarts inside the study still keep all.
 
 A changed program takes what still fits. This is the only migration, and every place that did not fit is named:
 
@@ -99,7 +99,7 @@ variables by their path.
 | `RETAIN_SHORT` | warning | a kept tag is written by a program from a variable that is not kept, so the kept value lasts only until the first run ends |
 | `MOTOR_RESTARTS` | warning | see above |
 | `EVENT_WHILE_OFF` | warning | an edge that would have started a task came while the controller did not run |
-| `KEPT_NEW`, `KEPT_GONE`, `KEPT_TYPE` | warning | see above |
+| `KEPT_NEW`, `KEPT_GONE`, `KEPT_TYPE`, `KEPT_TOO_MANY` | warning | see above |
 
 ## Not modelled
 

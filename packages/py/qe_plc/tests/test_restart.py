@@ -434,3 +434,32 @@ def test_studies_can_follow_each_other_without_an_end():
     # A timer cannot have been started after the end of the run that kept it.
     _, signals, found, _ = go(m, off(ask(40), memory=started(first["memory"], 1)))
     assert codes(found) == ["KEPT_TYPE"] and signals["Et"][0] == [0, 0]
+
+
+def test_the_deepest_types_and_the_longest_names_make_a_document_that_can_be_read():
+    # Structures in arrays in structures, as deep as the language allows, and function blocks with names of 64 letters inside each other.
+    name, part = (lambda k: f"B{k:02d}".ljust(64, "x")), (lambda k: f"V{k:02d}".ljust(64, "x"))
+    types = [{"id": f"s{k}", "name": f"S{k}", "kind": "structure", "fields": [{"name": "V", "type": "INT"}, *([{"name": "N", "type": {"array": [{"low": 1, "high": 1}], "of": f"S{k + 1}"}}] if k < 14 else [])]} for k in range(15)]
+    plain = [{"id": f"t{k}", "name": f"T{k}", "kind": "structure", "fields": [{"name": "N", "type": f"T{k + 1}" if k < 29 else "INT"}]} for k in range(30)]
+    blocks = [{"id": f"b{k}", "name": name(k), "kind": "function_block", "variables": [{"id": f"b{k}-v", "name": "V", "section": "internal", "type": "INT"}, *([{"id": f"b{k}-n", "name": part(k), "section": "internal", "type": name(k + 1)}] if k < 29 else [])],
+               "body": {"language": "st", "text": "V := V + 1;" + (f" {part(k)}();" if k < 29 else "")}} for k in range(30)]
+    unit = keep(program("P", "S.V := S.V + 1; F();", S="S0", F=name(0), Deep="T0"), "S", "F", "Deep")
+    m = {**cpu({"Main": (10, 1, ["P"])}, [unit, *blocks]), "data_types": [*types, *plain]}
+    first, *_ = go(m, off(ask(30)))
+    study = json.loads(json.dumps(off(ask(10), memory=first["memory"])))
+    assert validate_study_row(study) == [] and max(len(r["path"]) for r in first["memory"]["programs"][0]["values"]) == 1 + 29 * 65 + 2
+    result, _, found, _ = go(m, study)
+    kept = {r["path"]: r.get("value") for r in result["memory"]["programs"][0]["values"]}
+    assert kept["S"]["V"] == 4 and kept[".".join(["F", *(part(k) for k in range(29)), "V"])] == 4 and not [d for d in found if d.code.startswith("KEPT")]
+
+
+def test_more_kept_values_than_a_document_holds_are_said_and_still_kept_inside_the_study():
+    unit = program("P", "L1[1] := L1[1] + 1; Out := L1[1];", Out_Out="LINT", **{f"L{k}": {"array": [{"low": 1, "high": 60000}], "of": "LREAL" if k > 1 else "LINT"} for k in range(1, 6)})
+    for v in unit["variables"][1:]:
+        v["retain"] = True
+        if v["name"] != "L1":
+            v["initial"] = [0.1234567890123456] * 60000
+    unit["variables"][1]["initial"] = [str(2**62)] * 60000
+    m = cpu({"Main": (10, 1, ["P"])}, [unit], {"Out": "LINT"}, {"P/Out": "Out"})
+    result, signals, found, _ = go(m, off(ask(30), (15, "warm")))
+    assert result["memory"] is None and codes(found) == ["KEPT_TOO_MANY"] and signals["Out"][-1][1] in (2**62 + 4, str(2**62 + 4)) and result["status"] == "complete"

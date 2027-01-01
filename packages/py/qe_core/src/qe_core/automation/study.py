@@ -12,6 +12,7 @@ import re
 from qe_core.validation import diagnostic
 
 from .project import validate_project
+from .types import MAX_TYPE_NESTING
 
 VERSION = "1.0.0"
 KINDS = ("scan", "controller", "resource")  # one program alone, all programs of a task, or all tasks of a controller CPU
@@ -24,7 +25,9 @@ COST = {"task_id", "run_us", "statement_ns"}
 LIMITS = {"deadline_ms": (1, 10**6), "budget_us": (1, 60_000_000), "queue": (0, 100)}  # of a task; each one can be left out
 LONGEST_RUN_US, LONGEST_STATEMENT_NS = 60_000_000, 1_000_000  # one minute for a run, one millisecond for a statement
 EVENT = {"time_ms", "target_id", "value"}
-MEMORY_VERSION, MOST_MEMORY = "1.0.0", 4_000_000  # kept values of a controller, see docs/specs/controller-restart.md
+# Kept values of a controller, see docs/specs/controller-restart.md. Every document that the engine writes must pass here: a level of a type is an array
+# of structures at most, which is three levels of its shape, and a path goes through as many blocks as types can be nested, each with a name and an index.
+MEMORY_VERSION, MOST_MEMORY, KEPT_DEPTH, KEPT_TEXT = "1.0.0", 4_000_000, 3 * MAX_TYPE_NESTING + 16, 10_000
 
 
 def empty_document():
@@ -37,12 +40,12 @@ def _whole(value, low, high):
     return type(value) is int and low <= value <= high
 
 
-def _plain(value):
+def _plain(value, deepest=32):
     """JSON without infinite numbers and not nested without end."""
     stack = [(value, 0)]
     while stack:
         item, depth = stack.pop()
-        if depth > 32 or isinstance(item, float) and not math.isfinite(item):
+        if depth > deepest or isinstance(item, float) and not math.isfinite(item):
             return False
         stack += [(v, depth + 1) for v in (item.values() if isinstance(item, dict) else item if isinstance(item, list) else ())]
     return True
@@ -102,8 +105,8 @@ def _restarts(rows, issue):
 
 def _memory(kept, issue):
     """The form of kept values. Whether each one fits the program is found when the study runs, because the program may have changed."""
-    def text(value, most=500):
-        return isinstance(value, str) and len(value) <= most
+    def text(value):
+        return isinstance(value, str) and len(value) <= KEPT_TEXT
 
     if not isinstance(kept, dict) or set(kept) != {"memory_version", "source", "tags", "programs"}:
         return [issue("SCHEMA_INVALID", "memory", "Kept values have memory_version, source, tags and programs")]
@@ -111,7 +114,7 @@ def _memory(kept, issue):
         return [issue("MEMORY_VERSION", "memory.memory_version", f"Kept values of version {str(kept['memory_version'])[:40]} cannot be read; known: {MEMORY_VERSION}")]
     if not text(kept["source"]):
         return [issue("SCHEMA_INVALID", "memory", "source is a text")]
-    if not isinstance(kept["tags"], list) or not isinstance(kept["programs"], list) or not _plain(kept):
+    if not isinstance(kept["tags"], list) or not isinstance(kept["programs"], list) or not _plain(kept, KEPT_DEPTH):
         return [issue("SCHEMA_INVALID", "memory", "tags and programs are lists of plain values")]
     if len(json.dumps(kept)) > MOST_MEMORY:
         return [issue("SCHEMA_INVALID", "memory", f"At most {MOST_MEMORY} characters")]
