@@ -678,6 +678,10 @@
             "type": "number",
             "exclusiveMinimum": 0,
             "description": "for this long"
+          },
+          "with_backup": {
+            "type": "boolean",
+            "description": "It also has to survive when one of the devices that open first fails"
           }
         },
         "required": [
