@@ -1,0 +1,943 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "schema_version": "1.1.0",
+    "project_id": "plc-motor",
+    "name": "Motor starter",
+    "data_types": [],
+    "program_units": [
+      {
+        "id": "motor-ladder",
+        "name": "MotorLadder",
+        "kind": "program",
+        "description": "Motor starter as rungs",
+        "variables": [
+          {
+            "id": "ml-start",
+            "name": "Start",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Start button, TRUE while pressed"
+          },
+          {
+            "id": "ml-stopok",
+            "name": "StopOk",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Stop button with a normally closed contact: FALSE while pressed, and when its wire breaks"
+          },
+          {
+            "id": "ml-reset",
+            "name": "Reset",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Reset button, TRUE while pressed"
+          },
+          {
+            "id": "ml-overloadok",
+            "name": "OverloadOk",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Overload relay, FALSE after a trip"
+          },
+          {
+            "id": "ml-feedback",
+            "name": "Feedback",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Auxiliary contact of the contactor"
+          },
+          {
+            "id": "ml-coil",
+            "name": "Coil",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Contactor coil"
+          },
+          {
+            "id": "ml-running",
+            "name": "Running",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Lamp: the contactor is closed"
+          },
+          {
+            "id": "ml-fault",
+            "name": "Fault",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Lamp: tripped"
+          },
+          {
+            "id": "ml-tripped",
+            "name": "Tripped",
+            "section": "internal",
+            "type": "BOOL",
+            "description": "Keeps a trip until somebody resets it, also without power",
+            "retain": true
+          },
+          {
+            "id": "ml-released",
+            "name": "Released",
+            "section": "internal",
+            "type": "BOOL",
+            "description": "The start button was seen released in the scan before"
+          },
+          {
+            "id": "ml-answer",
+            "name": "Answer",
+            "section": "internal",
+            "type": "TON"
+          }
+        ],
+        "body": {
+          "language": "ld",
+          "rungs": [
+            {
+              "id": "rung-1",
+              "comment": "Reset, but not while the overload relay is still tripped",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-1",
+                    "contact": "open",
+                    "operand": "Reset"
+                  },
+                  {
+                    "id": "e-2",
+                    "contact": "open",
+                    "operand": "OverloadOk"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-3",
+                  "coil": "reset",
+                  "operand": "Tripped"
+                }
+              ]
+            },
+            {
+              "id": "rung-2",
+              "comment": "The overload relay trips",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-4",
+                    "contact": "closed",
+                    "operand": "OverloadOk"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-5",
+                  "coil": "set",
+                  "operand": "Tripped"
+                }
+              ]
+            },
+            {
+              "id": "rung-3",
+              "comment": "The contactor did not answer within 300 ms",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-6",
+                    "contact": "open",
+                    "operand": "Coil"
+                  },
+                  {
+                    "id": "e-7",
+                    "contact": "closed",
+                    "operand": "Feedback"
+                  },
+                  {
+                    "id": "e-8",
+                    "block": "Answer",
+                    "power_in": "IN",
+                    "power_out": "Q",
+                    "arguments": {
+                      "PT": "T#300ms"
+                    }
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-9",
+                  "coil": "set",
+                  "operand": "Tripped"
+                }
+              ]
+            },
+            {
+              "id": "rung-4",
+              "comment": "A new press starts; the coil holds itself until stop or trip",
+              "condition": {
+                "series": [
+                  {
+                    "parallel": [
+                      {
+                        "series": [
+                          {
+                            "id": "e-10",
+                            "contact": "open",
+                            "operand": "Start"
+                          },
+                          {
+                            "id": "e-11",
+                            "contact": "open",
+                            "operand": "Released"
+                          }
+                        ]
+                      },
+                      {
+                        "series": [
+                          {
+                            "id": "e-12",
+                            "contact": "open",
+                            "operand": "Coil"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "e-13",
+                    "contact": "open",
+                    "operand": "StopOk"
+                  },
+                  {
+                    "id": "e-14",
+                    "contact": "closed",
+                    "operand": "Tripped"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-15",
+                  "coil": "normal",
+                  "operand": "Coil"
+                }
+              ]
+            },
+            {
+              "id": "rung-5",
+              "comment": "Remember for the next scan that the button was released",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-16",
+                    "contact": "closed",
+                    "operand": "Start"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-17",
+                  "coil": "normal",
+                  "operand": "Released"
+                }
+              ]
+            },
+            {
+              "id": "rung-6",
+              "comment": "Lamp for running",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-18",
+                    "contact": "open",
+                    "operand": "Feedback"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-19",
+                  "coil": "normal",
+                  "operand": "Running"
+                }
+              ]
+            },
+            {
+              "id": "rung-7",
+              "comment": "Lamp for a trip",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-20",
+                    "contact": "open",
+                    "operand": "Tripped"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-21",
+                  "coil": "normal",
+                  "operand": "Fault"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "motor-text",
+        "name": "MotorText",
+        "kind": "program",
+        "description": "The same motor starter as statements",
+        "variables": [
+          {
+            "id": "mt-start",
+            "name": "Start",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Start button, TRUE while pressed"
+          },
+          {
+            "id": "mt-stopok",
+            "name": "StopOk",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Stop button with a normally closed contact: FALSE while pressed, and when its wire breaks"
+          },
+          {
+            "id": "mt-reset",
+            "name": "Reset",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Reset button, TRUE while pressed"
+          },
+          {
+            "id": "mt-overloadok",
+            "name": "OverloadOk",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Overload relay, FALSE after a trip"
+          },
+          {
+            "id": "mt-feedback",
+            "name": "Feedback",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Auxiliary contact of the contactor"
+          },
+          {
+            "id": "mt-coil",
+            "name": "Coil",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Contactor coil"
+          },
+          {
+            "id": "mt-running",
+            "name": "Running",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Lamp: the contactor is closed"
+          },
+          {
+            "id": "mt-fault",
+            "name": "Fault",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Lamp: tripped"
+          },
+          {
+            "id": "mt-tripped",
+            "name": "Tripped",
+            "section": "internal",
+            "type": "BOOL",
+            "description": "Keeps a trip until somebody resets it, also without power",
+            "retain": true
+          },
+          {
+            "id": "mt-released",
+            "name": "Released",
+            "section": "internal",
+            "type": "BOOL",
+            "description": "The start button was seen released in the scan before"
+          },
+          {
+            "id": "mt-answer",
+            "name": "Answer",
+            "section": "internal",
+            "type": "TON"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// The same program as MotorLadder\n// Reset first and the trips after it, so a trip always wins\nIF Reset AND OverloadOk THEN Tripped := FALSE; END_IF;\nIF NOT OverloadOk THEN Tripped := TRUE; END_IF;\nAnswer(IN := Coil AND NOT Feedback, PT := T#300ms);\nIF Answer.Q THEN Tripped := TRUE; END_IF;\n\n// A new press starts; the coil holds itself until stop or trip\nCoil := (Start AND Released OR Coil) AND StopOk AND NOT Tripped;\nReleased := NOT Start;\n\nRunning := Feedback;\nFault := Tripped;\n"
+        }
+      }
+    ],
+    "controllers": [
+      {
+        "id": "plc-1",
+        "name": "PLC 1",
+        "profile": {
+          "profile_id": "quantic-st-1.0",
+          "version": "1.0.0"
+        },
+        "io_modules": [],
+        "resources": [
+          {
+            "id": "cpu-1",
+            "name": "CPU",
+            "tags": [
+              {
+                "id": "tag-startbutton",
+                "name": "StartButton",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-stopbutton-ok",
+                "name": "StopButton_Ok",
+                "type": "BOOL",
+                "initial": true
+              },
+              {
+                "id": "tag-resetbutton",
+                "name": "ResetButton",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-overload-ladder",
+                "name": "Overload_Ladder",
+                "type": "BOOL",
+                "initial": true
+              },
+              {
+                "id": "tag-contactor-ladder",
+                "name": "Contactor_Ladder",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-coil-ladder",
+                "name": "Coil_Ladder",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-running-ladder",
+                "name": "Running_Ladder",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-fault-ladder",
+                "name": "Fault_Ladder",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-overload-text",
+                "name": "Overload_Text",
+                "type": "BOOL",
+                "initial": true
+              },
+              {
+                "id": "tag-contactor-text",
+                "name": "Contactor_Text",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-coil-text",
+                "name": "Coil_Text",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-running-text",
+                "name": "Running_Text",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-fault-text",
+                "name": "Fault_Text",
+                "type": "BOOL"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "task-main",
+                "name": "Main",
+                "kind": "cyclic",
+                "period_ms": 100,
+                "priority": 1
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "run-ladder",
+                "name": "Motor_1",
+                "unit_id": "motor-ladder",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "ml-start",
+                    "tag_id": "tag-startbutton"
+                  },
+                  {
+                    "variable_id": "ml-stopok",
+                    "tag_id": "tag-stopbutton-ok"
+                  },
+                  {
+                    "variable_id": "ml-reset",
+                    "tag_id": "tag-resetbutton"
+                  },
+                  {
+                    "variable_id": "ml-overloadok",
+                    "tag_id": "tag-overload-ladder"
+                  },
+                  {
+                    "variable_id": "ml-feedback",
+                    "tag_id": "tag-contactor-ladder"
+                  },
+                  {
+                    "variable_id": "ml-coil",
+                    "tag_id": "tag-coil-ladder"
+                  },
+                  {
+                    "variable_id": "ml-running",
+                    "tag_id": "tag-running-ladder"
+                  },
+                  {
+                    "variable_id": "ml-fault",
+                    "tag_id": "tag-fault-ladder"
+                  }
+                ]
+              },
+              {
+                "id": "run-text",
+                "name": "Motor_2",
+                "unit_id": "motor-text",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "mt-start",
+                    "tag_id": "tag-startbutton"
+                  },
+                  {
+                    "variable_id": "mt-stopok",
+                    "tag_id": "tag-stopbutton-ok"
+                  },
+                  {
+                    "variable_id": "mt-reset",
+                    "tag_id": "tag-resetbutton"
+                  },
+                  {
+                    "variable_id": "mt-overloadok",
+                    "tag_id": "tag-overload-text"
+                  },
+                  {
+                    "variable_id": "mt-feedback",
+                    "tag_id": "tag-contactor-text"
+                  },
+                  {
+                    "variable_id": "mt-coil",
+                    "tag_id": "tag-coil-text"
+                  },
+                  {
+                    "variable_id": "mt-running",
+                    "tag_id": "tag-running-text"
+                  },
+                  {
+                    "variable_id": "mt-fault",
+                    "tag_id": "tag-fault-text"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "devices": [],
+    "processes": [
+      {
+        "id": "starter-ladder",
+        "kind": "motor_starter",
+        "wiring": {
+          "coil": "tag-coil-ladder",
+          "contactor_feedback": "tag-contactor-ladder",
+          "overload_ok": "tag-overload-ladder"
+        },
+        "initial": {
+          "contactor_closed": false,
+          "overload_tripped": false
+        }
+      },
+      {
+        "id": "starter-text",
+        "kind": "motor_starter",
+        "wiring": {
+          "coil": "tag-coil-text",
+          "contactor_feedback": "tag-contactor-text",
+          "overload_ok": "tag-overload-text"
+        },
+        "initial": {
+          "contactor_closed": false,
+          "overload_tripped": false
+        }
+      }
+    ]
+  },
+  "studies": [
+    {
+      "id": "commissioning",
+      "name": "Commissioning sequence",
+      "kind": "controller",
+      "task_id": "task-main",
+      "duration_ms": 5000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 250,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 550,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 950,
+          "target_id": "tag-stopbutton-ok",
+          "value": false
+        },
+        {
+          "time_ms": 1250,
+          "target_id": "tag-stopbutton-ok",
+          "value": true
+        },
+        {
+          "time_ms": 1450,
+          "target_id": "tag-stopbutton-ok",
+          "value": false
+        },
+        {
+          "time_ms": 1450,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 1650,
+          "target_id": "tag-stopbutton-ok",
+          "value": true
+        },
+        {
+          "time_ms": 1750,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 1950,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 2050,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 2450,
+          "target_id": "starter-ladder",
+          "port": "overload_event",
+          "value": true
+        },
+        {
+          "time_ms": 2450,
+          "target_id": "starter-text",
+          "port": "overload_event",
+          "value": true
+        },
+        {
+          "time_ms": 2550,
+          "target_id": "starter-ladder",
+          "port": "overload_event",
+          "value": false
+        },
+        {
+          "time_ms": 2550,
+          "target_id": "starter-text",
+          "port": "overload_event",
+          "value": false
+        },
+        {
+          "time_ms": 2950,
+          "target_id": "starter-ladder",
+          "port": "overload_reset",
+          "value": true
+        },
+        {
+          "time_ms": 2950,
+          "target_id": "starter-text",
+          "port": "overload_reset",
+          "value": true
+        },
+        {
+          "time_ms": 3050,
+          "target_id": "starter-ladder",
+          "port": "overload_reset",
+          "value": false
+        },
+        {
+          "time_ms": 3050,
+          "target_id": "starter-text",
+          "port": "overload_reset",
+          "value": false
+        },
+        {
+          "time_ms": 3150,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 3250,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 3350,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 3450,
+          "target_id": "tag-resetbutton",
+          "value": true
+        },
+        {
+          "time_ms": 3550,
+          "target_id": "tag-resetbutton",
+          "value": false
+        },
+        {
+          "time_ms": 3650,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 3750,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 3850,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 4150,
+          "target_id": "starter-ladder",
+          "port": "overload_event",
+          "value": true
+        },
+        {
+          "time_ms": 4150,
+          "target_id": "starter-text",
+          "port": "overload_event",
+          "value": true
+        },
+        {
+          "time_ms": 4250,
+          "target_id": "starter-ladder",
+          "port": "overload_event",
+          "value": false
+        },
+        {
+          "time_ms": 4250,
+          "target_id": "starter-text",
+          "port": "overload_event",
+          "value": false
+        },
+        {
+          "time_ms": 4350,
+          "target_id": "tag-resetbutton",
+          "value": true
+        },
+        {
+          "time_ms": 4450,
+          "target_id": "starter-ladder",
+          "port": "overload_reset",
+          "value": true
+        },
+        {
+          "time_ms": 4450,
+          "target_id": "starter-text",
+          "port": "overload_reset",
+          "value": true
+        },
+        {
+          "time_ms": 4550,
+          "target_id": "starter-ladder",
+          "port": "overload_reset",
+          "value": false
+        },
+        {
+          "time_ms": 4550,
+          "target_id": "starter-text",
+          "port": "overload_reset",
+          "value": false
+        },
+        {
+          "time_ms": 4750,
+          "target_id": "tag-resetbutton",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "power-failures",
+      "name": "Power failures",
+      "kind": "resource",
+      "resource_id": "cpu-1",
+      "duration_ms": 6000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 250,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 550,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 1700,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 1800,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 2300,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 3200,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 3400,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 3500,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 3600,
+          "target_id": "starter-ladder",
+          "port": "overload_event",
+          "value": true
+        },
+        {
+          "time_ms": 3600,
+          "target_id": "starter-text",
+          "port": "overload_event",
+          "value": true
+        },
+        {
+          "time_ms": 3700,
+          "target_id": "starter-ladder",
+          "port": "overload_event",
+          "value": false
+        },
+        {
+          "time_ms": 3700,
+          "target_id": "starter-text",
+          "port": "overload_event",
+          "value": false
+        },
+        {
+          "time_ms": 3800,
+          "target_id": "starter-ladder",
+          "port": "overload_reset",
+          "value": true
+        },
+        {
+          "time_ms": 3800,
+          "target_id": "starter-text",
+          "port": "overload_reset",
+          "value": true
+        },
+        {
+          "time_ms": 3900,
+          "target_id": "starter-ladder",
+          "port": "overload_reset",
+          "value": false
+        },
+        {
+          "time_ms": 3900,
+          "target_id": "starter-text",
+          "port": "overload_reset",
+          "value": false
+        },
+        {
+          "time_ms": 4700,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 4800,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 4900,
+          "target_id": "tag-resetbutton",
+          "value": true
+        },
+        {
+          "time_ms": 5000,
+          "target_id": "tag-resetbutton",
+          "value": false
+        },
+        {
+          "time_ms": 5100,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 5200,
+          "target_id": "tag-startbutton",
+          "value": false
+        }
+      ],
+      "costs": [],
+      "limits": [],
+      "restarts": [
+        {
+          "time_ms": 1050,
+          "mode": "warm",
+          "off_ms": 400
+        },
+        {
+          "time_ms": 2650,
+          "mode": "cold",
+          "off_ms": 300
+        },
+        {
+          "time_ms": 4050,
+          "mode": "warm",
+          "off_ms": 200
+        }
+      ]
+    }
+  ]
+}

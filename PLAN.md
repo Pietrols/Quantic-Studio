@@ -1991,7 +1991,7 @@ Change record: none
 
 ### WP-5.10 Motor starter from an empty project, in both languages
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit dd99c27 | 2027-01-02
 Lane: E and U (Claude, lane B)
 Depends on: WP-5.09, WP-5.16
 Owned paths: `packages/py/qe_plc/**`, `packages/py/qe_report/src/qe_report/plc/**`, `packages/py/qe_report/tests/**`, `packages/py/qe_api/src/qe_api/v1/automation.py`, `packages/py/qe_api/tests/v1/test_api_automation.py`, `packages/py/qe_cli/src/qe_cli/automation/**`, `apps/web/src/power/automation/**`, `apps/web/src/power/api.ts`, `apps/web/tests/power/automation/**`, `apps/web/e2e/automation/**`, `apps/web/src/workspaces/plc/**`, `apps/web/src/workspaces/SuitePanel.tsx`, `apps/web/src/App.tsx`, `apps/web/src/power/App.tsx`, `apps/web/tests/plc/**`, `apps/web/tests/suite/**`, `apps/web/e2e/plc/**`, `apps/web/e2e/start.spec.ts`, `apps/web/e2e/workspace.spec.ts`, `examples/automation/**`, `tests/integration/automation/**`, `docs/api/v1.md`, `docs/specs/automation-studies.md`, `docs/research/automation/capability-register.md`
@@ -2013,7 +2013,7 @@ Acceptance:
 - Review by ChatGPT: no open P0 or P1 finding on the head commit.
 
 Learning note: `docs/learning/commissioning-a-motor-starter.md`, explaining the circuit, the sequence to test before anybody trusts a program, why it is written first, and what a simulation cannot prove about a real starter.
-Change record: none
+Change record: Status: [!] Changed design | due to the old PLC page also drawing the controller and its field devices on a canvas, while original was that the new pages do everything that it did, as it was better for showing the same links in tables now and leaving a drawing to the shared canvas of WP-5.39 | Claude | 2027-01-01
 
 ### WP-5.14 Analog channels with scaling and quality
 
