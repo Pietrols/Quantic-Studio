@@ -1,0 +1,16 @@
+id: alstom-2011-worked-protection-example-2027-01-01
+title: "Network Protection and Automation Guide: rules used in the worked protection example"
+edition: May 2011
+authors:
+  - Alstom Grid
+publisher: Alstom Grid
+year: 2011
+type: local-reference-verification
+location: Peter's private reference repository Pietrols/QE-References
+citation: >-
+  Section 9.14.3, directional relays at parallel feeders; section 16.2.8.2, a transformer carries its own through-fault current for 2 s;
+  section 16.19.3.2, slope against the range of a tap changer. Read in the text of the guide on 2027-01-01.
+used_in: docs/learning/protection-worked-example.md and examples/power_protected/scheme.json
+purpose: WP-3.69 worked protection example. The fuse, the inrush currents and the short-time current of the cables are assumptions of the example, not sourced values
+terms: Reference use only. No source text, tables, figures or worked examples are redistributed.
+evidence: docs/log/2027-01-01-Claude-WP-3.69-completed.md

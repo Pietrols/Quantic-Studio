@@ -1487,7 +1487,7 @@ Change record: 2027-01-01, review by ChatGPT. Between the two edges of a band a 
 
 ### WP-3.69 A complete protection scheme, worked step by step
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude (claude-opus-5-6) | commit 7e52bdf | 2027-01-01
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
 Depends on: WP-3.68, WP-3.70
 Owned paths: `examples/power_protected/**`, `packages/py/qe_power/tests/native/protection/test_worked_example.py`, `docs/learning/protection-worked-example.md`
