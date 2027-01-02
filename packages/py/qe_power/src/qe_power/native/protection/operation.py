@@ -187,14 +187,15 @@ def heat(place, limit, devices, trips, cleared, steps):
         through = place.at(opened)[1]
         return max((amperes(through[end])[0] / 1000 for end in ((limit["element_id"], side) for side in sides) if end in through), default=0.0)
 
-    if cleared is None and carries(_opened(devices, trips)) > TINY:
+    # A breaker still opening when the run stops has not opened yet (Codex, review of PR 135).
+    if cleared is None and carries(_opened(devices, trips, sum(seconds for seconds, _ in steps))) > TINY:
         return None
     return sum(seconds * carries(opened) ** 2 for seconds, opened in steps)
 
 
-def _opened(devices, trips):
-    """Every breaker that is open in the end."""
-    return frozenset((d["element_id"], d["side"]) for d in devices if d["id"] in trips and trips[d["id"]][2] is not None)
+def _opened(devices, trips, until=None):
+    """Every breaker that is open in the end, or by this time."""
+    return frozenset((d["element_id"], d["side"]) for d in devices if d["id"] in trips and trips[d["id"]][2] is not None and (until is None or trips[d["id"]][2] <= until + 1e-12))
 
 
 def _worst(cases):
