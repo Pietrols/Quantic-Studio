@@ -80,6 +80,7 @@ def smallest_margin(primary, backup, through_primary, through_backup):
     return worst
 
 
+WINDINGS = ("hv", "lv", "tv")
 VERDICTS = {"selective": "only the nearest relays open", "margin_short": "the next relay follows too soon", "not_selective": "a relay farther away opens",
             "not_cleared": "the fault is not cleared", "no_current": "no current"}
 KINDS = {"three_phase": "three-phase", "phase_to_phase": "phase to phase", "phase_to_earth": "phase to earth", "two_phase_to_earth": "two phases to earth"}
@@ -144,7 +145,9 @@ def _passing(command, faults, model, violations):
                     judge(load, d["element_id"], d["name"], "phase", point["amperes"] * ratio, point["seconds"], acts, text, missing)
                 if d.get("earth"):
                     residual = load.get("residual_a")
-                    if residual is None or (residual > 0 and abs(ratio - 1) > 1e-9):
+                    # The windings of a transformer need not pass on a residual current, whatever their voltages (Codex, review of PR 129).
+                    # A line or cable carries the same one at both ends.
+                    if residual is None or (residual > 0 and not same and d["side"] in WINDINGS):
                         judge(load, d["element_id"], d["name"], "earth", None, point["seconds"], None, "open", "no residual current is given" if residual is None else "its residual current at the other winding is not known")
                     else:
                         acts, text, missing = answer({**d["earth"], "curve_of": "earth"}, residual, point["seconds"])
@@ -380,7 +383,8 @@ def _messages(operations, devices):
 
 def _curves(faults, model, command, solved, earth=False):
     """Every curve on one voltage, up to the largest current any device sees."""
-    chosen = [d | d["earth"] for d in command["devices"] if d.get("earth")] if earth else [d for d in command["devices"] if d["curve"] is not None]
+    # The earth element is a device of its own: nothing of the phase settings, such as a slow edge, belongs to it (Codex, review of PR 129).
+    chosen = [{k: d[k] for k in ("id", "name", "element_id", "side")} | d["earth"] for d in command["devices"] if d.get("earth")] if earth else [d for d in command["devices"] if d["curve"] is not None]
     limits = [] if earth else [{"id": f"limit {n}", "limit": w, **w} for n, w in enumerate(command.get("withstands", []))]
     passing = [] if earth else [{"id": f"pass {n}", **load} for n, load in enumerate(command.get("must_pass", []))]
     levels = {d["id"]: faults.level(d, model) for d in [*chosen, *limits, *passing]}
