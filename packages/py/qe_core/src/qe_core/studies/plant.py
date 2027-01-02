@@ -1,4 +1,6 @@
 """Commands and the shared result of the plant studies (CC-9): schema first, then every name against the network."""
+import math
+
 from qe_core.validation import diagnostic, validate
 
 SCHEMAS = {"motor_starting": "motor-starting-command", "harmonic": "harmonic-command", "protection": "protection-command", "arc_flash": "arc-flash-command",
@@ -183,7 +185,15 @@ def _faults(faults, network, issue):
 
 
 def _zones(command, network, issue):
-    """Differential zones and thermal limits."""
+    """Differential zones, thermal limits and currents that must pass."""
+    sides = SIDES | {"switches": ("from", "to")}
+    everything = {row["id"]: kind for kind in sides for row in network[kind]}
+    for k, load in enumerate(command.get("must_pass", [])):
+        kind = everything.get(load["element_id"])
+        if kind is None:
+            issue("UNKNOWN_ELEMENT", f"{load['name']}: {load['element_id']} is no line, reactor, transformer, switch or source", f"must_pass.{k}.element_id")
+        elif load["side"] not in sides[kind]:
+            issue("UNKNOWN_SIDE", f"{load['name']}: {load['element_id']} has no side {load['side']}", f"must_pass.{k}.side")
     zones, kinds = command.get("differentials", []), {row["id"]: kind for kind in ("lines", "transformers_2w", "transformers_3w", "terminals") for row in network[kind]}
     names = [device["id"] for device in command["devices"]] + [zone["id"] for zone in zones]
     if len(set(names)) < len(names):
@@ -201,6 +211,47 @@ def _zones(command, network, issue):
             issue("UNKNOWN_SIDE", f"{limit['element_id']} has no side {limit['side']}; use {' or '.join(SIDES[kind])}", f"withstands.{k}.side")
 
 
+def _points(name, stage, path, issue):
+    """Does this element go wrong as a curve of points? True when nothing else about it can be checked."""
+    fast, slow = stage.get("points"), stage.get("clearing_points")
+    if stage["curve"] != "points":
+        if fast or slow:
+            issue("CURVE_POINTS", f"{name}: points belong to the curve type points", path + "points")
+        elif stage["curve"] is not None and "pickup_a" in stage and path.endswith("earth.") and (stage["pickup_a"] is None or stage["time_setting"] is None):
+            issue("OVERCURRENT", f"{name}: the earth element needs a setting and a time setting", path + "pickup_a")
+            return True
+        return bool(fast or slow)
+    if not fast:
+        issue("CURVE_POINTS", f"{name}: type at least two points of the curve", path + "points")
+        return True
+    if any(stage[key] is not None for key in ("pickup_a", "time_setting", "instantaneous_a")):
+        issue("CURVE_POINTS", f"{name}: the points already say when it acts, so the setting, time setting and instantaneous element stay empty", path + "pickup_a")
+        return True
+    for field, points in (("points", fast), ("clearing_points", slow or [])):
+        for a, b in zip(points, points[1:], strict=False):
+            if b["amperes"] <= a["amperes"] or b["seconds"] > a["seconds"]:
+                issue("CURVE_POINTS", f"{name}: from point to point the current must rise and the time must not", path + field)
+                return True
+    if slow and any(time_on(slow, a) is not None and time_on(slow, a) < time_on(fast, a) * (1 - 1e-9) for a in {p["amperes"] for p in [*fast, *slow]} if a >= fast[0]["amperes"]):
+        issue("CURVE_POINTS", f"{name}: the slow edge lies below the fast one", path + "clearing_points")
+        return True
+    if slow and slow[0]["amperes"] < fast[0]["amperes"]:
+        issue("CURVE_POINTS", f"{name}: the slow edge starts at a smaller current than the fast one", path + "clearing_points")
+        return True
+    return False
+
+
+def time_on(points, amperes):
+    """Time on a line of points, straight on logarithmic scales. None below the first point; above the last one its time goes on."""
+    if amperes < points[0]["amperes"]:
+        return None
+    for a, b in zip(points, points[1:], strict=False):
+        if amperes <= b["amperes"]:
+            share = math.log(amperes / a["amperes"]) / math.log(b["amperes"] / a["amperes"])
+            return a["seconds"] * (b["seconds"] / a["seconds"]) ** share
+    return points[-1]["seconds"]
+
+
 def _devices(command, network, issue, at_switches=False):
     """at_switches: the protection study also knows the current through a closed switch."""
     sides = SIDES | {"switches": ("from", "to")} if at_switches else SIDES
@@ -214,7 +265,10 @@ def _devices(command, network, issue, at_switches=False):
             issue("UNKNOWN_ELEMENT", f"{device['id']}: {device['element_id']} is no line, reactor, transformer or source", f"devices.{k}.element_id")
         elif device["side"] not in sides[kind]:
             issue("UNKNOWN_SIDE", f"{device['id']}: {device['element_id']} has no side {device['side']}; use {' or '.join(sides[kind])}", f"devices.{k}.side")
-        given = [device[key] is not None for key in ("curve", "pickup_a", "time_setting")]
+        broken = [_points(device["id"], stage, f"devices.{k}.{field}", issue) for stage, field in ((device, ""), (device.get("earth"), "earth.")) if stage]
+        if any(broken):
+            continue
+        given = [device["curve"] is not None] * 3 if device["curve"] == "points" else [device[key] is not None for key in ("curve", "pickup_a", "time_setting")]
         if any(given) and not all(given):
             issue("OVERCURRENT", f"{device['id']}: the overcurrent element needs a curve, a setting and a time setting", f"devices.{k}.curve")
             continue
@@ -224,7 +278,7 @@ def _devices(command, network, issue, at_switches=False):
         if device.get("direction") and not all(given):
             issue("DIRECTION", f"{device['id']}: a direction needs an overcurrent curve", f"devices.{k}.direction")
         for stage, field in ((device if all(given) else None, ""), (device.get("earth"), "earth.")):
-            if stage and stage["instantaneous_a"] is not None and stage["instantaneous_a"] < stage["pickup_a"]:
+            if stage and stage["instantaneous_a"] is not None and stage["pickup_a"] is not None and stage["instantaneous_a"] < stage["pickup_a"]:
                 issue("INSTANTANEOUS", f"{device['id']}: the instantaneous element is below the setting current", f"devices.{k}.{field}instantaneous_a")
 
 

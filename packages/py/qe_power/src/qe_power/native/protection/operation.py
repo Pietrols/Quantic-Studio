@@ -11,7 +11,7 @@
 A relay belongs to order 1 when it trips in this run, to order 2 when it trips after all of order 1 failed, and so on.
 """
 from .anywhere import TINY, WINDING, FaultPlace, active_rows, amperes
-from .curves import operating_time
+from .curves import arcing_time, operating_time
 from .differential import inside
 from .differential import trips as zone_trips
 from .direction import earth_current, phase_current
@@ -65,8 +65,15 @@ def times(place, device, opened):
     return found
 
 
+def _arc(place, device, stage, opened):
+    """Seconds between the fast and the slow edge of a curve of points, at the current that made it act. None when clearing is not assured."""
+    if stage not in ("phase", "earth"):
+        return 0.0
+    return arcing_time(device if stage == "phase" else device["earth"], seen(place, device, opened)[stage == "earth"])
+
+
 def run(place, devices, failed=frozenset()):
-    """({device id: (stage, relay time, opening time)}, clearing time or None, [(seconds, breakers open meanwhile)]). failed: relays that do nothing."""
+    """({device id: (stage, relay time, opening time or None when it is not assured)}, clearing time or None, [(seconds, breakers open meanwhile)]). failed: relays that do nothing."""
     share = {(d["id"], stage): 0.0 for d in devices for stage in _stages(d)}
     trips, opening, opened, now, cleared, steps = {}, {}, frozenset(), 0.0, None, []
     while True:
@@ -94,8 +101,10 @@ def run(place, devices, failed=frozenset()):
         for remaining, (name, stage) in sorted(ahead):
             if remaining <= wait * (1 + 1e-12) and name not in trips:
                 device = next(d for d in devices if d["id"] == name)
-                trips[name] = stage, now, now + device["breaker_s"]
-                opening[name] = trips[name][2]
+                arc = _arc(place, device, stage, opened)
+                trips[name] = stage, now, None if arc is None else now + arc + device["breaker_s"]
+                if arc is not None:
+                    opening[name] = trips[name][2]
             elif needed[name, stage] > 0:
                 share[name, stage] += wait / needed[name, stage]
         done = [name for name, t in opening.items() if t <= now + 1e-12]
@@ -198,7 +207,7 @@ def operate(model, command, fault, grid_ids, devices):
         fresh = {name: trip for name, trip in trips.items() if name not in failed}
         if order == 0:
             found["cleared"] = cleared
-            end = frozenset((d["element_id"], d["side"]) for d in devices if d["id"] in trips)
+            end = frozenset((d["element_id"], d["side"]) for d in devices if d["id"] in trips and trips[d["id"]][2] is not None)
             found["live"] = cleared is not None and place.at(end)[2]
         if not fresh:
             break
@@ -206,12 +215,13 @@ def operate(model, command, fault, grid_ids, devices):
         failed |= set(fresh)
     first = found["orders"][0] if found["orders"] else {}
     for name in {min(group[n]) if group[n] <= set(first) else n: None for n in first}:
-        seconds = first[name][1]
+        done = first[name][2]
         trips, cleared, _ = run(place, devices, frozenset(group[name]))
         behind = {n: t for n, t in trips.items() if n not in first and n not in must}  # only these switch off more than needed
         if cleared is None and found["cleared"] is not None:
             found["alone"].append(name)
-        if behind:
+        if behind and done is not None:  # without an assured end there is no margin
+            seconds = done - next(d for d in devices if d["id"] == name)["breaker_s"]  # a fuse is finished when it has cleared
             follower = min(behind, key=lambda n: behind[n][1])
             found["margins"].append((name, follower, behind[follower][1] - seconds))
     if found["cleared"] is None:

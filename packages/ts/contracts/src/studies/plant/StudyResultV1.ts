@@ -118,7 +118,10 @@ export interface StudyResultV1 {
        */
       stage: "phase" | "earth" | "zone_1" | "zone_2" | "zone_3" | "zone_4" | "zone_5" | "differential";
       relay_s: number;
-      open_s: number;
+      /**
+       * Time at which the current has stopped, or null when the data sheet curve does not assure it
+       */
+      open_s: number | null;
       /**
        * No other relay stands between this one and the fault
        */

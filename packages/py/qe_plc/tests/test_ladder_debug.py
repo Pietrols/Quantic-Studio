@@ -89,3 +89,15 @@ def test_the_working_of_a_run_names_rung_and_element():
     steps = trace["scans"][1]["programs"][0]["steps"] if "programs" in trace["scans"][1] else trace["scans"][1]["steps"]
     rows = [(s["line"], s.get("target") or s.get("instance") or s["kind"], s.get("expression"), s.get("value")) for s in steps[:4]]
     assert found == [] and rows == [(1, "power 1:1", "Start", True), (1, "power 1:2", "Run", False), (1, "power 1:3", "NOT Stop", True), (1, "Run", "power", True)]
+
+
+def test_rungs_without_a_condition_still_show_power_and_place():
+    # Codex finding on PR 134: rungs that are all unconditional make no temporaries. The frame is still a ladder frame.
+    unit = ladder("P", [rung(series(), coil("Run"))], Out_Run="BOOL")
+    m = {**model([unit], {"P/Run": "Run"}, {"Run": "BOOL"}), "schema_version": "1.1.0"}
+    s = Session(m, study(300))
+    assert power(s) == []
+    s("into")
+    assert power(s) == [] and s.at[2:] == ("P", 1, 1)
+    s("scan")
+    assert power(s) == [] and s.tag("Run") is True
