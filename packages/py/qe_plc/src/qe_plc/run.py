@@ -16,6 +16,7 @@ from qe_core.automation import (
     validate_project,
     validate_study_row,
 )
+from qe_core.automation.project import ANALOG
 from qe_core.plc_contracts import LANGUAGE as SUBSET
 from qe_core.studies import canonical_input_hash
 from qe_core.validation import Diagnostic, Outcome, diagnostic
@@ -73,6 +74,10 @@ def _subset(model, unit):
 
 def build_instance(model, instance_id) -> Outcome:
     """IR of the program behind an instance, in the language of its controller. `model` is valid."""
+    # Programs of every profile come through here, so none of them runs as if a part of a channel were not there.
+    for channel in (c for controller in model["controllers"] for m in controller["io_modules"] for c in m["channels"]):
+        if part := next((p for p in ANALOG if p in channel), None):
+            return Outcome(diagnostics=[diagnostic("CHANNEL_PART", "This part of an analog channel can be stored, but no run uses it yet", "channels", channel["id"], part)])
     for controller in model["controllers"]:
         for resource in controller["resources"]:
             for instance in resource["program_instances"]:

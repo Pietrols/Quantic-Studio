@@ -1489,21 +1489,77 @@ Change record:
 
 Status: [ ] Not started
 Lane: Product owner (Claude), reviewed by ChatGPT and Codex
-Depends on: WP-3.68
+Depends on: WP-3.68, WP-3.70
 Owned paths: `examples/power_protected/**`, `packages/py/qe_power/tests/native/protection/test_worked_example.py`, `docs/learning/protection-worked-example.md`
 
 Approved by Peter on 1 January 2027 as part of the work on protection. An example project that opens in the program, and the reasons behind every setting in it.
 
-1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and an earth relay at T3, thermal limits, and currents that must pass.
+1. The plant of `examples/power_v1` with protection for every element: differential zones on transformers, cables and the main boards, time-graded backup, directional relays at the far ends, a fuse and a relay at T3, thermal limits, and currents that must pass.
 2. A learning note that derives each setting by hand, shows a first design that fails and why, and names what the scheme still cannot do.
+3. The start of the pump motor comes from the motor starting study, with one cable out and with T1 out, and passes every relay on its way.
 
 Acceptance:
 
-- 17 places with four fault types are cleared by the right devices, with the needed margin, at the highest and lowest fault level, and with T1 out of service.
+- A table written by hand, not taken from the program, says for each of 17 places and four fault types which devices open first. The program agrees at the highest and lowest fault level, and with T1 out of service.
+- The needed margin holds behind them, and every element with a thermal limit also survives when any one of the first devices fails. Exceptions are listed one by one in the test and in the note.
 - Every number in the note that the program can calculate is checked by the test.
 - The failures that the note describes happen in the program as well.
 
 Learning note: `docs/learning/protection-worked-example.md`
+
+Change record: 2027-01-01, review by ChatGPT of PR 130: start current from the motor study, expected devices by hand, heat with failed first devices.
+
+### WP-3.70 Heat when the first devices fail
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.68
+Owned paths: `contracts/studies/protection-command.schema.json`, `docs/contracts/proposals/cc-34-heat-with-backup.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `apps/web/src/power/plant/**`, `apps/web/tests/power/**`, `docs/learning/protection-and-arc-flash.md`
+
+Found by ChatGPT in the review of PR 130: a small transformer survives a fault at its low voltage side only as long as its fuse works. The study calculates the heat that the backup lets through and judges nothing about it.
+
+Contract Change CC-34, an addition only.
+
+1. A thermal limit may ask that the element also survives when any one of the devices that open first fails. Then that heat is judged like the other one, and an element that nothing protects any more is a violation too.
+2. Without that wish the study still says in its messages which element would not survive.
+3. Dialog, table and report show both answers apart.
+
+Acceptance:
+
+- Heat with a failed first relay equals a hand calculation: current squared times the time of the backup.
+- An element that survives only with its first device is named, and is a violation when the command asks for it.
+- A fault that nothing clears after the first failure is reported as not survived, never as a heat of zero.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
+
+Change record:
+
+### WP-3.71 A relay that opens another breaker
+
+Status: [ ] Not started
+Lane: Product owner (Claude), reviewed by ChatGPT and Codex
+Depends on: WP-3.69, WP-3.70
+Owned paths: `contracts/studies/protection-command.schema.json`, `docs/contracts/proposals/cc-35-relay-opens-another-breaker.md`, `packages/ts/contracts/**`, `packages/py/qe_core/src/qe_core/studies/**`, `packages/py/qe_core/tests/**`, `packages/py/qe_power/src/qe_power/native/protection/**`, `packages/py/qe_power/tests/native/protection/**`, `apps/web/src/power/plant/**`, `apps/web/src/power/diagram/**`, `apps/web/tests/power/**`, `apps/web/e2e/power/protection.spec.ts`, `examples/power_protected/**`, `docs/learning/protection-and-arc-flash.md`, `docs/learning/protection-worked-example.md`
+
+Approved by Peter on 1 January 2027 as part of the work on protection. The worked example shows the gap: an earth fault at a main board has no backup, because the earth current comes from the earthing transformer at the board and no incomer sees it. A real plant has a relay in the neutral of the earthing transformer that trips the incomer.
+
+Contract Change CC-35, an addition only.
+
+1. A relay may open breakers other than the one where it measures, one or several.
+2. An earth element may measure the residual current of an earthing transformer. Such a relay has no breaker of its own and has to name what it opens.
+3. The order of tripping, the nearest devices, the heat and the messages use the breakers that really open.
+4. The drawing and the dialog let you place such a relay and choose what it opens.
+5. The worked example gets these relays, and its known gap closes.
+
+Acceptance:
+
+- The relay in the neutral measures three times the zero-sequence current of the earthing transformer, by hand from the impedances.
+- After its trip the chosen breaker is open, and the currents equal those of the network without that branch.
+- A relay that opens its own breaker by name gives the same answer as one that does not say it.
+- In the worked example every one of the 68 and 60 faults is cleared with any one first device failed.
+- Browser journey: place a relay at an earthing transformer, choose the incomer, see it clear the fault when the zone is gone.
+
+Learning note: `docs/learning/protection-and-arc-flash.md`
 
 Change record:
 
@@ -1881,7 +1937,7 @@ Change record: none
 
 ### WP-5.49 Contract Change CC-25: ladder programs and analog channels
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit 8e133f7 | 2027-01-01
 Lane: D (Claude, lane B), runs alone on `contracts/automation/`
 Depends on: WP-5.13
 Owned paths: `contracts/automation/project.schema.json`, `packages/py/qe_core/src/qe_core/automation/**`, `packages/py/qe_core/tests/automation/**`, `packages/py/qe_plc/src/qe_plc/st/project.py`, `packages/py/qe_plc/src/qe_plc/run.py`, `packages/py/qe_plc/tests/test_ladder_contract.py`, `packages/ts/contracts/**`, `apps/web/src/power/automation/**`, `apps/web/tests/power/automation/**`, `tests/integration/automation/**`, `docs/contracts/automation-v1.md`, `docs/contracts/proposals/cc-25-ladder-and-analog-channels.md`
