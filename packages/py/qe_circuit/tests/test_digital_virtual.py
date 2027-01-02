@@ -131,6 +131,22 @@ def test_reading_the_display_back_moves_its_address(wide):
     assert got == [0, 65, 66] and lcd.address == 2 and not sim.reports
 
 
+def test_a_page_of_the_serial_memory_divides_its_256_bytes():
+    """Pages of a 24C02 are 8 bytes; a page that does not divide 256 would let the last page run past the end. It is refused by name, and the last
+    whole page wraps within itself."""
+    for page in (3, 7, 100):
+        with pytest.raises(CircuitError) as found:
+            make("serial_memory", "m", page=page)
+        assert found.value.field == "page"
+    for page in (1, 2, 8, 16, 64, 256):                 # two bytes from the last address: the second goes to the start of the last page
+        m = make("serial_memory", "m", page=page)
+        m.put, m.state, m.waiting, m.pointer = (lambda *_: None), "data", [], 255
+        for byte in (0xA5, 0x5A):
+            m.bits = [str(byte >> 7 - k & 1) for k in range(8)]
+            m.clocked(None)
+        assert [a for a, _ in m.waiting] == ([255] if page == 1 else [255, 256 - page]) and [b for _, b in m.waiting][-1] == 0x5A
+
+
 def test_a_display_that_is_not_given_its_time_loses_characters():
     say = [(0, 0x38, 100), (0, 0x0C, 150), (0, 0x01, 200), (1, 65, 300), (1, 66, 1800), (1, 67, 1820), (1, 68, 1850)]
     lines = bus(say)

@@ -561,6 +561,8 @@ class SerialMemory(Logic):
     def check(self):
         if len(self.p["content"]) > 256 or any(v != int(v) or not 0 <= v < 256 for v in self.p["content"]):
             self.fail("content", "needs at most 256 whole numbers below 256")
+        if 256 % self.p["page"]:                           # pages share the 256 bytes without a rest, so a write wraps inside its own page
+            self.fail("page", "must divide 256, as the pages of these parts do (1, 2, 4, 8, 16, 32, 64, 128 or 256 bytes)")
 
     def begin(self, sim):
         given = [int(v) for v in self.p["content"]]
