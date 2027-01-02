@@ -52,6 +52,8 @@ def test_one_failure_can_be_worse_than_two():
 def test_a_current_that_never_stops_is_no_heat_of_zero():
     (row,), wrong, _ = study(radial(1), [fixed("L", "ab", "from", 0.1)], [fault("b")], with_backup=True)
     assert row[1] is None and row[4:] == ["yes", "not cleared"] and wrong == [("f: heat in ab when a first device fails has no end", None)]
+    (row,), wrong, notes = study(radial(1), [fixed("L", "ab", "from", 0.1)], [fault("b")])  # not asked for: named, and no violation (Codex, review of PR 135)
+    assert row[4:] == ["yes", "not cleared"] and wrong == [] and "f: ab survives only if every device that opens first works" in notes
 
 
 def test_an_element_beside_a_fault_that_goes_on_carries_nothing():
