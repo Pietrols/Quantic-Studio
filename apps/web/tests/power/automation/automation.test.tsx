@@ -126,7 +126,7 @@ describe("the model", () => {
     const all = { ...bench.state.doc, automation: doc };
     bench.set({ project: "ladder", doc: all, saved: all, past: [], future: [], messages: [] }); plc.set({ unitId: "ladder", problems: [], debug: null });
     render(<Programs />);
-    expect(screen.getByText(/ladder diagram with 1 rung\./)).toBeTruthy();
+    expect(screen.getByLabelText("Rungs of Ladder")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: /Statements/ })).toBeNull();
     expect(plc.doc.model.program_units.at(-1)).toEqual(ladder);
   });
@@ -387,5 +387,57 @@ describe("all tasks of a CPU", () => {
     const doc = cpu(); vi.spyOn(plc, "doc", "get").mockReturnValue(doc);
     expect(walker.studies).toEqual([]); expect(walker.studyFor(doc.model.program_units[0])).toBeUndefined();
     expect(newStudy(doc)).toMatchObject({ kind: "resource", resource_id: "scale-cpu", costs: [], limits: [], restarts: [] }); expect(newStudy(example())).toMatchObject({ kind: "scan" });
+  });
+});
+
+describe("the ladder editor", () => {
+  const SYMBOLS = { words: [], functions: {}, conversions: [], blocks: { TON: { inputs: { IN: "BOOL", PT: "TIME" }, outputs: { Q: "BOOL", ET: "TIME" } }, CTUD: { inputs: { CU: "BOOL", CD: "BOOL", PV: "INT" }, outputs: { QU: "BOOL", QD: "BOOL", CV: "INT" } }, MEAN: { inputs: { X: "REAL" }, outputs: { Y: "REAL" } } } };
+  const contact = (id: string, operand: string) => ({ id, contact: "open" as const, operand });
+  const start = (problems: ReturnType<typeof problem>[] = []) => {
+    const doc = example(), unit: Unit = { id: "ladder", name: "Ladder", kind: "program", variables: [{ id: "va", name: "A", section: "input", type: "BOOL" }, { id: "vy", name: "Y", section: "output", type: "BOOL" }],
+      body: { language: "ld", rungs: [{ id: "r1", condition: { series: [contact("a", "A"), contact("b", "B"), contact("c", "?")] }, outputs: [{ id: "y", coil: "normal", operand: "Y" }] }] } };
+    doc.model.program_units.push(unit);
+    bench.set({ project: `l${Math.random()}`, doc: { automation: doc } as never, saved: { automation: doc } as never, past: [], future: [], messages: [] });
+    plc.set({ unitId: "ladder", problems: problems as never, debug: null, mark: null, profiles: [{ profile_id: "quantic-st-1.0", version: "1.0.0", types: [], library: { blocks: [] }, symbols: SYMBOLS }] });
+    render(<Programs />);
+  };
+  const body = () => plc.unit!.body as { rungs: { id: string; condition: { series: any[] }; outputs: any[] }[] }, texts = () => JSON.stringify(body().rungs[0]!.condition).replace(/"(id|contact|operand|series|parallel)":/g, "").replace(/"/g, "");
+  const box = (n: number, what = "operand") => screen.getByLabelText(`Rung 1, element ${n}, ${what}`) as HTMLInputElement;
+
+  it("takes a text that is still open before it adds a part, in one step each", () => {
+    start(); act(() => box(1).focus()); fireEvent.change(box(1), { target: { value: " New " } });
+    fireEvent.keyDown(box(1), { code: "KeyN", key: "n", altKey: true });
+    expect(body().rungs[0]!.condition.series.map((x) => x.operand)).toEqual(["New", "?", "B", "?"]); expect(body().rungs[0]!.condition.series[1].contact).toBe("closed");
+    expect(document.activeElement).toBe(box(2)); expect(plc.doc.model.schema_version).toBe("1.1.0");
+    act(() => bench.undo()); expect(body().rungs[0]!.condition.series.map((x) => x.operand)).toEqual(["New", "B", "?"]); act(() => bench.undo()); expect(body().rungs[0]!.condition.series[0].operand).toBe("A");
+  });
+  it("selects several parts with Shift, puts a branch around them and deletes them", () => {
+    start(); act(() => box(1).focus()); box(1).setSelectionRange(1, 1); fireEvent.keyDown(box(1), { key: "ArrowRight", shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Branch" })); expect(texts()).toBe("{[{[{[{a,open,A},{b,open,B}]},{[{e-1,open,?}]}]},{c,open,?}]}");
+    act(() => box(1).focus()); fireEvent.mouseDown(screen.getByRole("group", { name: "Rung 1, element 3: open contact" }), { shiftKey: true });
+    fireEvent.keyDown(box(1), { code: "Delete", key: "Delete", altKey: true }); expect(texts()).toBe("{[{c,open,?}]}");
+  });
+  it("declares a new block, connects its ports and offers a choice where several can carry the power", () => {
+    start(); act(() => box(2).focus()); const pick = screen.getByLabelText("Add a function block") as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.text)).not.toContain("MEAN"); // nothing in it can carry power
+    fireEvent.change(pick, { target: { value: "n|TON" } });
+    expect(body().rungs[0]!.condition.series[2]).toEqual({ id: "e-1", block: "TON1", power_in: "IN", power_out: "Q", arguments: {} }); expect(plc.unit!.variables.at(-1)).toMatchObject({ name: "TON1", type: "TON", section: "internal" });
+    const pt = box(3, "input PT"); fireEvent.change(pt, { target: { value: "T#1s" } }); fireEvent.blur(pt); expect(body().rungs[0]!.condition.series[2].arguments).toEqual({ PT: "T#1s" });
+    fireEvent.change(box(3, "input PT"), { target: { value: "" } }); fireEvent.blur(box(3, "input PT")); expect(body().rungs[0]!.condition.series[2].arguments).toEqual({});
+    fireEvent.change(screen.getByLabelText("Add a function block"), { target: { value: "n|CTUD" } }); const way = screen.getByLabelText("Rung 1, element 4, input for the power") as HTMLSelectElement;
+    expect([...way.options].map((o) => o.value)).toEqual(["CU", "CD"]); fireEvent.change(way, { target: { value: "CD" } }); expect(body().rungs[0]!.condition.series[3].power_in).toBe("CD");
+  });
+  it("marks the element of a message and leads to it", () => {
+    start([{ ...problem("elements", "b", "$", "rung 1, element 2: B is not declared"), code: "UNKNOWN_NAME" }]);
+    expect(screen.getByRole("group", { name: "Rung 1, element 2: open contact" }).className).toContain("wrong"); expect(screen.getByRole("group", { name: "Rung 1, element 2: open contact" }).title).toBe("B is not declared");
+    expect(box(3).getAttribute("aria-invalid")).toBe("true"); expect(box(1).getAttribute("aria-invalid")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: /B is not declared/ })); expect(document.activeElement).toBe(box(2));
+  });
+  it("moves, copies and deletes rungs, and begins again from none", () => {
+    start(); fireEvent.click(screen.getByRole("button", { name: "Copy rung 1" })); expect(body().rungs.length).toBe(2); expect(body().rungs[1]!.id).not.toBe("r1");
+    fireEvent.click(screen.getByRole("button", { name: "Move rung 1 down" })); expect(body().rungs[1]!.id).toBe("r1");
+    act(() => walker.toggle(plc.unit!, 2)); fireEvent.click(screen.getByRole("button", { name: "Move rung 2 up" })); fireEvent.click(screen.getByRole("button", { name: "New rung below rung 1" })); expect(body().rungs.length).toBe(3);
+    for (let k = 3; k > 0; k -= 1) fireEvent.click(screen.getByRole("button", { name: "Delete rung 1" }));
+    expect(body().rungs).toEqual([]); fireEvent.click(screen.getByRole("button", { name: "Coil" })); expect(body().rungs[0]!.outputs[0]).toMatchObject({ coil: "normal", operand: "?" });
   });
 });

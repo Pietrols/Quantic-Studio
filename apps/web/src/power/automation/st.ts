@@ -39,7 +39,7 @@ const unitNamed = (model: Model, name: string) => model.program_units.find((u) =
 const ports = (unit: Unit, ...sections: string[]): Member[] => unit.variables.filter((v) => sections.includes(v.section)).map((v) => ({ name: v.name, detail: typeText(v.type), type: v.type }));
 
 /** Inputs, outputs and in-outs of a block type or of a function, or null when the name is neither. */
-function interfaceOf(name: string, model: Model, symbols: Symbols): { inputs: Member[]; outputs: Member[]; shared: Member[] } | null {
+export function interfaceOf(name: string, model: Model, symbols: Symbols): { inputs: Member[]; outputs: Member[]; shared: Member[] } | null {
   const own = unitNamed(model, name), block = symbols.blocks[name.toUpperCase()], members = (rows: Record<string, string>) => Object.entries(rows).map(([n, t]) => ({ name: n, detail: t, type: t }));
   if (own && own.kind !== "program") return { inputs: ports(own, "input"), outputs: ports(own, "output"), shared: ports(own, "in_out") };
   return block ? { inputs: members(block.inputs), outputs: members(block.outputs), shared: [] } : null;

@@ -397,3 +397,69 @@ test("a warm and a cold restart, a motor that starts by itself, and a study that
   await result.getByRole("button", { name: "Table of changes" }).click(); await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "PumpStarts" })).toHaveText(["100PumpStartsoutput3", "1000PumpStartsoutput0"]);
   expect(seen).toEqual([]);
 });
+
+test("a motor starter as rungs, drawn with the keyboard from an empty project, run, and its power seen step by step", async ({ page }) => {
+  const seen = watch(page), keys = page.keyboard, element = (rung: number, n: number) => page.getByRole("group", { name: new RegExp(`^Rung ${rung}, element ${n}:`) });
+  rmSync(resolve(import.meta.dirname, "../../.e2e-projects/plc_rungs"), { recursive: true, force: true }); await create(page, "plc_rungs");
+  await page.getByRole("button", { name: "New controller" }).first().click(); await ok(page);
+  await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: "New program" }).first().click();
+  await cell(page, "Name", "Starter"); await page.getByLabel("Language").selectOption("ld"); await ok(page);
+  for (const _ of "1234") await page.getByRole("button", { name: "Add input" }).click();
+  for (const _ of "12") await page.getByRole("button", { name: "Add output" }).click();
+  for (const [from, to] of [["In1", "Start"], ["In2", "Stop"], ["In3", "OverloadOk"], ["In4", "Feedback"], ["Out1", "Run"], ["Out2", "Fault"]] as const) await cell(page, `Name of ${from}`, to);
+  await page.getByText(/^Variables \(6\)$/).click(); // closes the table, so that the rungs have room
+  await expect(page.getByText(/The operand is not filled in yet/).first()).toBeVisible();
+  // Rung 1: start, hold, stop and overload. Only keys from here on.
+  await page.getByLabel("Rung 1, element 1, operand").focus();
+  await keys.type("Start"); await keys.press("Alt+n"); await keys.type("Stop"); await keys.press("Alt+c"); await keys.type("OverloadOk"); await keys.press("Enter"); await keys.type("Run");
+  await keys.press("Home"); await keys.press("ArrowLeft"); await keys.press("Home"); await keys.press("ArrowLeft"); await keys.press("Home"); await keys.press("ArrowLeft"); // back to Start
+  await keys.press("Alt+b"); await keys.type("Run"); await keys.press("Tab");
+  await expect(element(1, 2)).toHaveAccessibleName("Rung 1, element 2: open contact"); await expect(page.getByLabel("Rung 1, element 2, operand")).toHaveValue("Run");
+  // Rung 2: the contactor has to answer in time.
+  await keys.press("Alt+r"); await keys.type("Run"); await keys.press("Alt+n"); await keys.type("Feedback"); await keys.press("Tab");
+  await page.getByLabel("Add a function block").selectOption({ label: "TON" });
+  await expect(page.getByLabel("Rung 2, element 3, function block")).toHaveValue("TON1"); await page.getByLabel("Rung 2, element 3, input PT").fill("T#300ms"); await keys.press("Enter"); await keys.press("Enter"); await keys.type("Fault"); await keys.press("Tab");
+  await page.getByRole("button", { name: "Rung 2, element 4, coil. Change to negated coil" }).click(); await page.getByRole("button", { name: "Rung 2, element 4, negated coil. Change to set coil" }).click();
+  await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible(); await shot(page, "12-ladder");
+  // A second coil with the same target is named, and its message leads to it.
+  await keys.press("Alt+r"); await keys.type("Stop"); await keys.press("Enter"); await keys.type("Run"); await keys.press("Tab");
+  await page.getByRole("button", { name: /Run is also written at rung 1 element 5/ }).click(); await expect(page.getByLabel("Rung 3, element 2, operand")).toBeFocused();
+  await page.getByRole("button", { name: "Delete rung 3" }).click(); await expect(page.getByRole("heading", { name: "No problems" })).toBeVisible();
+  await keys.press("Control+z"); await expect(page.getByRole("region", { name: "Rung 3" })).toBeVisible(); await keys.press("Control+y"); await expect(page.getByRole("region", { name: "Rung 3" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Run it in a controller" }).click(); await ok(page); await page.getByRole("button", { name: "Make tags for Starter_1" }).click();
+  await page.getByRole("tab", { name: "4 Studies and results" }).click(); await page.getByRole("button", { name: "New study" }).click(); await cell(page, "Simulated time", "T#1s");
+  for (const _ of "123") await page.getByRole("button", { name: "Add event" }).click();
+  for (const [k, time, tag, value] of [[1, "0", "OverloadOk", "TRUE"], [2, "150", "Start", "TRUE"], [3, "250", "Start", "FALSE"]] as const) { await page.getByLabel(`Time of event ${k}`).fill(time); await page.getByLabel(`Target of event ${k}`).selectOption({ label: tag }); await page.getByLabel(`Value of event ${k}`).selectOption({ label: value }); }
+  await ok(page); await page.getByRole("button", { name: "Run Study 1" }).click();
+  const result = page.getByRole("region", { name: "Result of Study 1" }); await expect(result.getByText("the whole time simulated").first()).toBeVisible(); await result.getByRole("button", { name: "Table of changes" }).click();
+  // Start counts in the scan at 200 ms. The timer begins there and has run 300 ms in the scan at 500 ms, whose outputs count from 600 ms.
+  await expect(result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: /Run|Fault/ })).toHaveText([/^300Run.*TRUE$/, /^600Fault.*TRUE$/]);
+
+  await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: "Breakpoint on rung 2" }).click();
+  const lit = page.locator(".ladder .symbol.lit"), where = page.getByRole("status", { name: "Position" });
+  await expect(where).toContainText("Before the first scan"); await expect(lit).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click(); await expect(where).toHaveText("Breakpoint before rung 2, element 1 of Starter, in Starter_1, scan 0 at 0 ms"); await expect(lit).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click(); await page.getByRole("button", { name: "Continue" }).click();
+  await expect(where).toHaveText("Breakpoint before rung 2, element 1 of Starter, in Starter_1, scan 2 at 200 ms"); await expect(lit).toHaveCount(4); // Start, Stop, OverloadOk and the coil
+  await keys.press("Escape"); await page.getByRole("button", { name: "Step into" }).click(); await expect(where).toContainText("before rung 2, element 2"); await expect(lit).toHaveCount(5); await expect(element(2, 2)).toHaveClass(/next/); await expect(element(1, 2)).toContainText("TRUE"); await shot(page, "12-ladder-power");
+  expect(seen).toEqual([]);
+});
+
+test("the example with one program in two languages: equal signals, a block drawn in ladder, and its own power inside", async ({ page }) => {
+  const seen = watch(page), copy = resolve(import.meta.dirname, "../../.e2e-projects/plc_ladder");
+  rmSync(copy, { recursive: true, force: true }); cpSync(resolve(import.meta.dirname, "../../../../examples/automation/plc_ladder"), copy, { recursive: true, filter: (path) => !/[\\/]results$/.test(path) });
+  await open(page, "plc_ladder", "4 Studies and results");
+  await page.getByRole("button", { name: "Run One starter in two languages" }).click();
+  const result = page.getByRole("region", { name: "Result of One starter in two languages" }); await expect(result.getByText("the whole time simulated").first()).toBeVisible(); await result.getByRole("button", { name: "Table of changes" }).click();
+  const times = async (name: string) => (await result.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: name }).allInnerTexts()).map((t) => t.replace(name, ""));
+  expect(await times("Coil_Ladder")).toEqual(await times("Coil_Text")); expect((await times("Coil_Ladder")).length).toBe(4); expect(await times("Fault_Ladder")).toEqual(await times("Fault_Text"));
+  await page.getByRole("tab", { name: "2 Programs" }).click(); await page.getByRole("button", { name: /^Sump program/ }).click(); await shot(page, "13-ladder-sump");
+  await page.getByLabel("Study to walk through").selectOption({ label: "The sump fills and empties" }); await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Position" })).toContainText("Before the first scan"); // the session shows its first program when it begins
+  await page.getByRole("button", { name: /^Flasher function/ }).click(); await page.getByRole("button", { name: "Breakpoint on rung 2" }).click(); await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("status", { name: "Position" })).toContainText("before rung 2, element 1 of Flasher, in Sump_1, scan 0"); await shot(page, "13-ladder-inside");
+  await page.getByRole("button", { name: "Step out" }).click(); await expect(page.getByRole("status", { name: "Position" })).toContainText("before rung 4, element 4 of Sump"); await expect(page.getByRole("region", { name: "Rungs of Sump" })).toBeVisible();
+  expect(seen).toEqual([]);
+});

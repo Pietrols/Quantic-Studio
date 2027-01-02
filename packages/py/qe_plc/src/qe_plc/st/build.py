@@ -449,6 +449,14 @@ class Expressions:
             fail(node, "TYPE_MISMATCH", f"{kind} has no negative values")
         return {"op": "neg", "span": node.span, "type": kind, "value": value}
 
+    def ex_contact(self, node, want):
+        """The operand of a ladder contact, or the power at a coil. Both are BOOL, and the message says so."""
+        value = self.value(node.operand)
+        kind = self.place(node.coil)["type"] if hasattr(node, "coil") else value["type"]
+        if kind != "BOOL":
+            fail(node, "TYPE_MISMATCH", f"A {'coil writes' if hasattr(node, 'coil') else 'contact needs'} BOOL, not {T.text(kind) if kind not in UNTYPED else 'a number'}")
+        return value
+
     def ex_binary(self, node, want):
         op = OPERATIONS[node.op]
         left, right = self.value(node.left, want), self.value(node.right, want)
@@ -610,6 +618,8 @@ class Expressions:
             pairs = [(a.name.value, a.way, a.value, a) for a in node.arguments]
         seen = set()
         for key, way, value, where in pairs:
+            if way is None:  # a ladder block names the port only
+                way = "=>" if key in outputs and key not in inputs else ":="
             if key in seen:
                 fail(where, "DUPLICATE_NAME", f"{key} is given twice")
             seen.add(key)
@@ -669,7 +679,8 @@ class Unit:
         return T.is_block(kind) or isinstance(kind, dict) and "array" in kind and T.is_block(kind["of"])
 
     def warnings(self):
-        """Function blocks that are never called, and inputs that no call gives. The program runs, but rarely as intended."""
+        """What the program may do, but rarely does as intended: blocks without a call, inputs that no call gives, remarks of the ladder."""
+        yield from getattr(self.row, "remarks", ())
         given, first = {}, {}
         for target, place, names in self.called:
             while target.kind != "name":

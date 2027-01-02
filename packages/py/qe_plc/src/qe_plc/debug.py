@@ -10,11 +10,14 @@ service keeps no session, and the same commands always give the same answers. No
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import re
 import time
 import zlib
 from bisect import bisect_right
+from collections import OrderedDict
+from threading import Lock
 from types import SimpleNamespace
 
 from qe_core.validation import Outcome
@@ -25,6 +28,7 @@ from .errors import PlcError
 from .ir.machine import DamagedState, Frame, LibraryBlock, SubsetBlock, shown
 from .ir.model import LIBRARIES
 from .runtime import PORTS, Controller, Stopped
+from .st.ladder import hidden, lit
 from .st.project import locate
 
 VERSION = "1.0.0"
@@ -34,6 +38,7 @@ MOST_STATEMENTS, MOST_SECONDS, MOST_CHANGES = 200_000, 1.0, 2000
 SLOWEST_CYCLE = 20.0  # s, for one cycle; the fault of an endless loop comes long before
 MOST_BREAKPOINTS, MOST_FORCED, MOST_WATCHED = 200, 100, 50
 STATE_BYTES = 64_000_000  # of an unpacked position
+MOST_PREPARED = 4  # sessions whose prepared run is kept in memory
 ROWS, VALUES = 500, 4000  # variables of one frame, and single values in one answer
 BLOCKS = (Frame, LibraryBlock, SubsetBlock)
 
@@ -91,7 +96,29 @@ class _Walk:
 
 
 # preparation -----------------------------------------------------------------------------------
+_ready = OrderedDict()  # the last prepared runs by their inputs: a session asks for the same one at every step
+_lock = Lock()
+
+
 def _prepared(model, study) -> Outcome:
+    """The prepared run of a session. Nothing in the walk changes it, so the next step can use it again."""
+    try:
+        key = hashlib.sha256(json.dumps([model, study], allow_nan=False).encode()).digest()
+    except (TypeError, ValueError, RecursionError):
+        return _prepare(model, study)  # no JSON; the check of the inputs says what is wrong
+    with _lock:
+        if key in _ready:
+            _ready.move_to_end(key)
+            return _ready[key]
+    found = _prepare(model, study)
+    with _lock:
+        _ready[key] = found
+        while len(_ready) > MOST_PREPARED:
+            _ready.popitem(last=False)
+    return found
+
+
+def _prepare(model, study) -> Outcome:
     """The run of the study in the form of a task. A program that runs alone becomes the only program of its task."""
     ready = R.prepare(model, study)
     if ready.value is not None and study["kind"] == "resource":
@@ -256,7 +283,7 @@ class _Shown:
             if self.left < 0:
                 return {"elements": len(value.values)}
             if isinstance(value, Frame):
-                return {value.code.rows[key]["name"]: self.value(v) for key, v in value.values.items()}
+                return {row["name"]: self.value(value.values[key]) for key, row in value.code.rows.items() if key in value.values and not hidden(row)}
             return {**(value.given if isinstance(value, LibraryBlock) else {}), **value.values}
         if isinstance(value, list) and value and isinstance(value[0], BLOCKS):
             return {"elements": len(value)} if len(value) > 64 or self.left < 0 else [self.value(v) for v in value]
@@ -267,7 +294,7 @@ class _Shown:
     def frame(self, frame, active):
         """The variables of a frame. An in-out variable belongs to the caller, so it has a value only while the call is open."""
         rows = []
-        for key, row in list(frame.code.rows.items())[:ROWS]:
+        for key, row in [item for item in frame.code.rows.items() if not hidden(item[1])][:ROWS]:
             item = {"name": row["name"], "section": row["section"], "type": T.text(row["type"])}
             if row["section"] != "in_out":
                 rows.append(item | {"value": self.value(frame.values[key])})
@@ -341,7 +368,7 @@ def _beside(machine, path):
     """What the statements of one frame gave in this scan: the last value of each statement, by line and then in the order in which they ran."""
     last = {}
     for step in [*machine.steps, *(machine.tail if machine.omitted else ())]:
-        if step.get("in", "") == path and step["kind"] != "function":
+        if step.get("in", "") == path and step["kind"] != "function" and not hidden({"name": step.get("target") or ""}):
             last.pop((step["line"], step["node"]), None)
             last[step["line"], step["node"]] = step
     return [{"line": line, "name": step.get("target") or step.get("instance"), "value": step["value"] if "value" in step else step.get("outputs")}
@@ -481,8 +508,14 @@ def _answer(model, study, ready, state, command, breakpoints, forces, watch):
 def _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all, held, total, nodes):
     run, about, seen = prepared["run"], prepared["about"], _Shown()
     ids = {u["name"].upper(): u["id"] for u in model["program_units"]}
+    rungs = {u["name"].upper() for u in model["program_units"] if u["body"]["language"] == "ld"}
     owner = {id(m): p for p, (_, m) in zip(about["programs"], controller.programs)}
     machine = pause.machine if pause else controller.programs[fault.number][1] if fault else None
+
+    def power(frame):
+        """Where a ladder program has power: the places [rung, element] that let it pass in the last run, or so far in this one."""
+        ladder = frame.code.unit["name"].upper() in rungs  # by the language of the unit: unconditional rungs make no temporaries
+        return {"power": lit(frame.code.rows, frame.values)} if ladder else {}
 
     def place(frame, node=None, span=None):
         span = node["span"] if node else span
@@ -491,11 +524,11 @@ def _report(model, prepared, controller, status, pause, fault, watch, trail, bou
     answer = {"debug_version": VERSION, "status": status, "scan": controller.cycles, "scans": total, "period_ms": run["period_ms"], "time_ms": controller.time_ms,
               "reason": pause.reason if pause else None, "place": None, "fault": None, "program": owner[id(machine)] | {"number": [m for _, m in controller.programs].index(machine) + 1} if machine else None}
     if machine:  # the open calls, the program first
-        frames = [{**place(frame, nodes.get(depth)), "path": owner[id(machine)]["instance_name"] + ("." + frame.path[:-1] if frame.path else ""), "variables": seen.frame(frame, True), "beside": _beside(machine, frame.path[:-1])}
+        frames = [{**place(frame, nodes.get(depth)), "path": owner[id(machine)]["instance_name"] + ("." + frame.path[:-1] if frame.path else ""), "variables": seen.frame(frame, True), "beside": _beside(machine, frame.path[:-1]), **power(frame)}
                   for depth, frame in enumerate(machine.stack, 1)]
         answer["statement"] = pause.count if pause else None
     else:  # between two scans: every program with its memory
-        frames = [{**place(m.frame), "path": owner[id(m)]["instance_name"], "variables": seen.frame(m.frame, False), "beside": _beside(m, "")} for _, m in controller.programs]
+        frames = [{**place(m.frame), "path": owner[id(m)]["instance_name"], "variables": seen.frame(m.frame, False), "beside": _beside(m, ""), **power(m.frame)} for _, m in controller.programs]
     if pause:
         answer["place"] = place(pause.frame, pause.node)
     if fault:

@@ -23,7 +23,9 @@ def _statement(step):
 
 
 def _working(rows, word="Scan"):
-    lines = [f"| {word} | Line | Statement | Expression or inputs | Result |", "|---|---|---|---|---|"]
+    rows = list(rows)
+    place = "Rung" if any(step.get("target", "").startswith("power ") for _, step, *_ in rows) else "Line"  # steps of a ladder program
+    lines = [f"| {word} | {place} | Statement | Expression or inputs | Result |", "|---|---|---|---|---|"]
     for scan, step, *program in rows:
         name, source, value = _statement(step)
         name = f"{program[0]}: {name}" if program and program[0] else name

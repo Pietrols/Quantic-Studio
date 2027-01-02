@@ -12,7 +12,7 @@ from qe_core.plc_contracts import LANGUAGE, RESERVED
 from qe_core.units import _REGISTRY
 from qe_core.validation import contract_root, diagnostic
 
-from .ladder import check_rungs, elements
+from .ladder import RUNS_RUNGS, check_rungs, elements
 from .profiles import available_profiles, load_profile
 from .types import (
     BITS,
@@ -522,7 +522,8 @@ def _unsupported(unit, types, profile, seen):
     if unit["kind"] not in profile["program_unit_kinds"]:
         yield "PROFILE_UNIT", f"Profile {profile['profile_id']} does not support a {unit['kind']} ({unit['name']})"
     allowed, blocks = set(profile["types"]), {b.upper() for b in profile["library"]["blocks"]}
-    if unit["body"]["language"] not in profile["languages"]:
+    language = unit["body"]["language"]
+    if language not in profile["languages"] and not (language == "ld" and profile["profile_id"] in RUNS_RUNGS):
         yield "PROFILE_LANGUAGE", f"Profile {profile['profile_id']} does not support this language"
     queue = [v["type"] for v in unit["variables"]] + ([unit["return_type"]] if "return_type" in unit else [])
     while queue:
@@ -577,17 +578,15 @@ def _plant(doc, index, types, errors):
                                      "processes", process["id"], "wiring"))
 
 
-def newer_part(doc):
-    """The first part that version 1.0.0 does not have: (kind, ID, field), or None."""
+def newer_parts(doc):
+    """Every part that version 1.0.0 does not have: (kind, ID, field)."""
     for unit in doc["program_units"]:
         if unit["body"]["language"] == "ld":
-            return "program_units", unit["id"], "body"
+            yield "program_units", unit["id"], "body"
     for controller in doc["controllers"]:
         for module in controller["io_modules"]:
             for channel in module["channels"]:
-                if part := next((p for p in ANALOG if p in channel), None):
-                    return "channels", channel["id"], part
-    return None
+                yield from (("channels", channel["id"], part) for part in ANALOG if part in channel)
 
 
 def validate_project(doc):
@@ -595,7 +594,7 @@ def validate_project(doc):
     errors = _structure(doc, "project")
     if errors:
         return errors
-    if doc["schema_version"] == "1.0.0" and (part := newer_part(doc)):
+    if doc["schema_version"] == "1.0.0" and (part := next(newer_parts(doc), None)):
         kind, identifier, field = part
         return [diagnostic("SCHEMA_VERSION", "This needs schema_version 1.1.0", kind, identifier, field)]
     index = {}

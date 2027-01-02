@@ -18,7 +18,7 @@ between two scans), and $H$ the overrides of the cycle before and of this cycle.
 - Nothing runs between two answers. The simulated time stands still for as long as you look.
 - The same command from the same position always gives the same answer.
 - "Back" is exact. It shows an earlier position again and undoes nothing.
-- The service keeps no session. The position travels as one packed text (`state`), because a browser would round large whole numbers.
+- The service keeps no session, only the prepared runs of the last four questions, to answer faster. The position travels as one packed text (`state`), because a browser would round large whole numbers.
 
 A damaged position, or one of another program, is refused with `DEBUG_POSITION`.
 
@@ -54,6 +54,7 @@ move with the text. They live in the browser until the project is closed and are
 
 - **Open calls** from the program down to the statement, each with its variables. Between two scans: every program with its memory.
 - **Beside the lines**: what each statement gave in this scan, the last value for a statement in a loop.
+- **Power**, in a ladder program: the elements that let power pass in the last scan, or so far in this one (`power`, a list of [rung, element]). Lines and columns are then rungs and elements ([ladder](plc-ladder.md)).
 - **Watch**: a tag, or `Program.Variable` with fields, blocks and indices behind it, such as `Tank_1.Delay.ET` or `Tank_1.Level[3]`.
 - **Timeline** of the watched single values since they are watched. The times are those of a study: what comes from outside (a tag that no program writes, an open input, the feedback of a motor starter, and a program input connected to one of them) counts from the start of the scan that reads it, everything else from the end of its scan. A program input that another program writes changes with the values of that program. Of two values at one moment the last one is shown.
 
