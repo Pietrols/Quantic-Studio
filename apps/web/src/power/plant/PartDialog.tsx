@@ -12,7 +12,12 @@ import { Input } from "./PlantDialog";
 export type Part = { kind: "relay" | "fault" | "zone"; row: Record<string, unknown>; isNew: boolean };
 const LIST = { relay: "devices", fault: "faults", zone: "differentials" } as const, WORD = { relay: "Relay", fault: "Fault", zone: "Differential zone" } as const;
 const ABOUT = { relay: "It measures at one end of the element and opens the breaker there.", fault: "The study works out which relay trips first, second and third.", zone: "It adds up the currents at all ends. What does not come out again flows into a fault inside, and then every end opens. Choose the slopes for the errors of your current transformers and the range of the tap changer." };
-const CURRENT = ["curve", "pickup_a", "time_setting", "instantaneous_a"];
+const CURRENT = ["curve", "pickup_a", "time_setting", "instantaneous_a", "points", "clearing_points"], DRAWN = ["points", "clearing_points"];
+/** The fields that belong to the chosen kind of curve. Only the instantaneous element and the slow edge may stay empty. */
+const curveFields = (properties: Record<string, Spec>, curve: unknown) => CURRENT.filter((k) => k in properties && (k === "curve" || DRAWN.includes(k) === (curve === "points"))).map((k) => [k, ["instantaneous_a", "clearing_points"].includes(k) ? properties[k] : inner(properties[k]!)] as [string, Spec]);
+/** Another kind of curve asks for other numbers; the old ones must not stay behind unseen. */
+const withCurve = (stage: Record<string, unknown>, curve: unknown) => { const drawn = curve === "points", was = stage.curve === "points"; const { points, clearing_points, ...rest } = stage;
+  return drawn === was ? { ...stage, curve } : drawn ? { ...rest, curve, pickup_a: null, time_setting: null, instantaneous_a: null, points: undefined, clearing_points: null } : { ...rest, curve, pickup_a: undefined, time_setting: undefined, instantaneous_a: null }; };
 const specOf = (kind: Part["kind"]) => SCHEMAS.protection.properties[LIST[kind]].items as Spec;
 const taken = () => new Set<string>(bench.state.doc!.studies.commands.map((c) => c.id));
 
@@ -41,8 +46,8 @@ export function PartDialog({ part }: { part: Part }) {
   const shown = fields.filter(([k, s]) => k !== "id" && (part.kind !== "relay" || !CURRENT.includes(k)) && inner(s).type !== "object" && (k !== "position_percent" || line) && (part.kind !== "fault" || k !== "side" || winding))
     .map(([k, s]) => [k, part.kind === "fault" && ["position_percent", "side"].includes(k) ? inner(s) : s] as [string, Spec]); // where they are asked for, they are needed
   // Without the element its fields are null, with it only the instantaneous setting may be empty.
-  const over = part.kind === "relay" && row.curve !== null, current = CURRENT.map((k) => [k, k === "instantaneous_a" ? spec.properties[k] : inner(spec.properties[k] ?? {})] as [string, Spec]);
-  const earthFields = Object.entries((spec.properties.earth ? inner(spec.properties.earth).properties : {}) as Record<string, Spec>).filter(([k]) => k !== "direction"), earthWay = spec.properties.earth && inner(spec.properties.earth).properties.direction;
+  const over = part.kind === "relay" && row.curve !== null, current = part.kind === "relay" ? curveFields(spec.properties, row.curve) : [];
+  const earthFields = spec.properties.earth ? curveFields(inner(spec.properties.earth).properties, earth?.curve) : [], earthWay = spec.properties.earth && inner(spec.properties.earth).properties.direction;
   const wrong = [
     ...shown.map(([k, s]) => problem(k, s, row[k])), ...(over ? current.map(([k, s]) => problem(k, s, row[k])) : []), ...distanceProblems(spec.properties.distance, row.distance), ...(over ? directionProblems(spec.properties.direction, row.direction) : []), ...(earth ? directionProblems(earthWay, earth.direction) : []), ...(earth ? earthFields.map(([k, s]) => problem(k, s, earth[k])) : []), asksMargin ? problem("margin_s", margin, command.margin_s) : "",
   ].filter(Boolean), clash = part.kind === "relay" ? relayConflicts(row as Row).map((text) => text[0]!.toUpperCase() + text.slice(1)) : [];
@@ -69,12 +74,12 @@ export function PartDialog({ part }: { part: Part }) {
       <div className="grid">{shown.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row}
         onChange={(v) => setRow((r) => ({ ...r, [k]: v, ...(k === "element_id" ? (part.kind === "fault" ? { position_percent: rowsOf(network, "lines").some((l) => l.id === v) ? r.position_percent ?? 50 : null } : { side: undefined }) : {}) }))} />)}</div>
       {part.kind === "relay" && <fieldset><legend>Overcurrent</legend>
-        <label className="check"><input type="checkbox" checked={over} onChange={(e) => setRow((r) => ({ ...r, ...Object.fromEntries(CURRENT.map((k) => [k, e.target.checked && k !== "instantaneous_a" ? undefined : null])), direction: null }))} /> Phase element, measures the largest phase current</label>
-        {over && <div className="grid">{current.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row} onChange={(v) => setRow((r) => ({ ...r, [k]: v }))} />)}</div>}
+        <label className="check"><input type="checkbox" checked={over} onChange={(e) => setRow((r) => ({ ...r, curve: e.target.checked ? undefined : null, pickup_a: e.target.checked ? undefined : null, time_setting: e.target.checked ? undefined : null, instantaneous_a: null, points: null, clearing_points: null, direction: null }))} /> Phase element, measures the largest phase current</label>
+        {over && <div className="grid">{current.map(([k, s]) => <Input key={k} name={k} spec={s} value={row[k]} network={network} command={command} row={row} onChange={(v) => setRow((r) => (k === "curve" ? withCurve(r, v) : { ...r, [k]: v }))} />)}</div>}
         {over && <Direction spec={spec.properties.direction} value={row.direction} what="phase" network={network} command={command} onChange={(direction) => setRow((r) => ({ ...r, direction }))} />}</fieldset>}
       {part.kind === "relay" && <fieldset><legend>Earth fault</legend>
-        <label className="check"><input type="checkbox" checked={!!earth} onChange={(e) => setRow((r) => ({ ...r, earth: e.target.checked ? { curve: r.curve ?? undefined, pickup_a: undefined, time_setting: undefined, instantaneous_a: null } : null }))} /> Earth element, measures the residual current 3 I0</label>
-        {earth && <div className="grid">{earthFields.map(([k, s]) => <Input key={k} name={k} shown="earth" spec={s} value={earth[k]} network={network} command={command} row={row} onChange={(v) => setRow((r) => ({ ...r, earth: { ...(r.earth as object), [k]: v } }))} />)}</div>}
+        <label className="check"><input type="checkbox" checked={!!earth} onChange={(e) => setRow((r) => ({ ...r, earth: e.target.checked ? { curve: r.curve === "points" ? undefined : r.curve ?? undefined, pickup_a: undefined, time_setting: undefined, instantaneous_a: null } : null }))} /> Earth element, measures the residual current 3 I0</label>
+        {earth && <div className="grid">{earthFields.map(([k, s]) => <Input key={k} name={k} shown="earth" spec={s} value={earth[k]} network={network} command={command} row={row} onChange={(v) => setRow((r) => ({ ...r, earth: k === "curve" ? withCurve(r.earth as Record<string, unknown>, v) : { ...(r.earth as object), [k]: v } }))} />)}</div>}
         {earth && <Direction spec={earthWay} value={earth.direction} what="earth" network={network} command={command} onChange={(direction) => setRow((r) => ({ ...r, earth: { ...(r.earth as object), direction } }))} />}</fieldset>}
       {part.kind === "relay" && <Distance spec={spec.properties.distance} value={row.distance} network={network} command={command} row={row as Row} onChange={(distance) => setRow((r) => ({ ...r, distance }))} />}
       {asksMargin && <div className="grid"><Input name="margin_s" spec={margin} value={command.margin_s} network={network} command={command} onChange={(v) => setCommand((c) => ({ ...c, margin_s: v }))} /></div>}

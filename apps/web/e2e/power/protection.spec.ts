@@ -163,3 +163,49 @@ test("a differential zone trips for the fault inside and not for the one outside
   await page.getByRole("tab", { name: "Results" }).click();
   await expect(page.getByRole("table", { name: "What the differential zones measure" })).toContainText("T1 diff");
 });
+
+test("a fuse typed from a data sheet saves the cable, and the start of a motor has to pass it", async ({ page }) => {
+  await open(page, project);
+  const dialog = page.getByRole("dialog"), protection = async () => { await page.getByRole("menuitem", { name: "Calculation" }).or(page.getByRole("button", { name: "Calculation" })).first().click(); await page.getByRole("menuitem", { name: /^Protection coordination/ }).click(); };
+  await page.getByRole("complementary", { name: "Drawing tools" }).getByRole("button", { name: "Relay", exact: true }).click();
+  const box = (await symbol(page, "T3").locator(".hit").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 2);
+  await dialog.getByLabel(/^Name/).fill("Fuse T3");
+  await dialog.getByLabel(/^Curve/).selectOption("points");
+  await dialog.getByLabel(/^Points/).fill("150, 1000; 400, 2; 1500, 0.02");
+  await dialog.getByLabel(/^Slow edge/).fill("180, 1000; 400, 4; 1500, 0.05");
+  await dialog.getByLabel(/^Breaker/).fill("0");
+  if (await dialog.getByLabel(/^Needed margin/).count()) await dialog.getByLabel(/^Needed margin/).fill("0.3"); // only the first relay of a project asks for it
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await page.getByRole("button", { name: "Fault", exact: true }).click();
+  await symbol(page, "lv-mcc").locator(".hit").click();
+  await dialog.getByLabel(/^Name/).fill("LV board");
+  await dialog.getByRole("button", { name: "OK" }).click();
+
+  await protection();
+  await dialog.getByRole("group", { name: "Thermal limits" }).getByRole("button", { name: "Add" }).click();
+  await dialog.getByLabel("Element, Thermal limits 1").selectOption("T3"); await dialog.getByLabel("Side, Thermal limits 1").selectOption("hv");
+  await dialog.getByLabel("Carries (kA), Thermal limits 1").fill("1.5"); await dialog.getByLabel("for (s), Thermal limits 1").fill("2");
+  await dialog.getByRole("group", { name: "Currents that must pass" }).getByRole("button", { name: "Add" }).click();
+  await dialog.getByLabel("Name, Currents that must pass 1").fill("Inrush"); await dialog.getByLabel("Flows through, Currents that must pass 1").selectOption("T3");
+  await dialog.getByLabel("Side, Currents that must pass 1").selectOption("hv"); await dialog.getByLabel(/^This current for this long/).fill("1000, 0.1");
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await expect(status(page)).toContainText("limits exceeded", { timeout: 30000 });
+  await page.getByRole("button", { name: "Fault LV board" }).click();
+  await expect(relay(page, "Fuse T3")).toHaveAccessibleName(/trips 1st after 0\.\d+ s, breaker open$/);
+
+  await page.getByRole("tab", { name: "Results" }).click();
+  const passing = page.getByRole("table", { name: "Currents that must pass" });
+  await expect(passing).toContainText("Inrush"); await expect(passing.getByRole("row", { name: /Inrush/ })).toContainText("no"); // 1000 A for 0.1 s melts this fuse
+  await expect(page.getByRole("table", { name: "Heat until the fault is cleared" }).getByRole("row", { name: /LV board/ })).toContainText("yes");
+  await expect(page.getByRole("img", { name: /^Time-current curves\..*Fuse T3, Fuse T3, cleared.*Inrush/ })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Single-line diagram" }).click();
+  await relay(page, "Fuse T3").dblclick(); // a larger fuse
+  await dialog.getByLabel(/^Points/).fill("200, 1000; 600, 2; 2500, 0.02"); await dialog.getByLabel(/^Slow edge/).fill("240, 1000; 600, 4; 2500, 0.05");
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await protection();
+  await dialog.getByRole("button", { name: "Execute" }).click();
+  await page.getByRole("tab", { name: "Results" }).click();
+  await expect(passing.getByRole("row", { name: /Inrush/ })).toContainText("yes", { timeout: 30000 });
+});
