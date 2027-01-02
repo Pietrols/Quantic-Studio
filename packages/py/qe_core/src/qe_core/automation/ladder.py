@@ -4,6 +4,7 @@ from __future__ import annotations
 from qe_core.validation import diagnostic
 
 MAX_ELEMENTS, MAX_DEPTH = 200, 16  # of one rung (our choice)
+RUNS_RUNGS = ("quantic-st-1.0",)  # profiles whose statements rungs are compiled to. A profile names its text languages only
 GROUPS = ("series", "parallel")
 
 

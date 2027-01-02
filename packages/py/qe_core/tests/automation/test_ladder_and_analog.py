@@ -172,10 +172,12 @@ def test_two_channels_cannot_share_a_quality_tag(new):
 
 
 def test_a_ladder_program_in_a_task_is_refused_by_its_profile(new):
-    """Until a package can run rungs, no controller promises it."""
+    """A profile whose statements rungs are not compiled to does not run them."""
     instance = new["controllers"][0]["resources"][0]["program_instances"][0]
     instance.update(unit_id="p-ladder", connections=[])
     assert found(new) == [("PROFILE_LANGUAGE", "program_instances", "i1", "unit_id")]
+    new["controllers"][0]["profile"]["profile_id"] = "quantic-st-1.0"
+    assert "PROFILE_LANGUAGE" not in {code for code, *_ in found(new)}
 
 
 def test_every_single_change_gives_an_answer(new):

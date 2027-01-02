@@ -164,3 +164,36 @@ def test_restarts_and_kept_values_through_the_api_and_the_command_line(tmp_path,
     data["studies"][-1]["memory"] = {**first["memory"], "memory_version": "9.0.0"}
     refused = client.put(f"{BASE}/documents/automation", json={"etag": etag, "data": data})
     assert refused.status_code == 422 and [d["code"] for d in refused.json()["diagnostics"]] == ["MEMORY_VERSION"]
+
+
+def test_a_ladder_program_through_the_api_and_the_command_line(tmp_path, capsys):
+    root, folder, out = tmp_path / "root", tmp_path / "copy", tmp_path / "out"
+    root.mkdir()
+    folder.mkdir()
+    client = TestClient(create_app(root), base_url="http://127.0.0.1")
+    client.post("/api/v1/projects", json={"name": "plant", "frequency_hz": 50})
+    data = json.loads((EXAMPLE.parents[1] / "plc_ladder/automation.json").read_text(encoding="utf-8"))
+    etag = client.put(f"{BASE}/documents/automation", json={"etag": "", "data": data}).json()["etag"]
+    run_id = client.post(f"{BASE}/automation/runs", json={"study_id": "sump-level", "etag": etag}).json()["run_id"]
+    assert '"finished"' in client.get(f"{BASE}/runs/{run_id}/events").text
+    path = f"{BASE}/automation/studies/sump-level/runs/{run_id}"
+    shutil.copy(root / "plant/automation.json", folder)
+    assert qe(["automation", "run", str(folder), "--study", "sump-level", "--out", str(out), "--report-format", "pdf"]) == 0
+    here, there = ResultStore(root / "plant").get("automation.sump-level", run_id, None), json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert there["result"] == here["result"] and there["envelope"]["input_hash"] == here["envelope"]["input_hash"]
+    again = client.post(f"{path}/replay").json()["run_id"]
+    assert '"finished"' in client.get(f"{BASE}/runs/{again}/events").text and client.get(f"{BASE}/automation/replay/{again}").json()["result"]["same"]
+    report = client.get(f"{path}/export?format=markdown").text
+    assert "| Rung | Statement |" in report and "| 1 | power 1:1 | Level > 2.5 |" in report
+    # A session shows power, and the same question gives the same answer whether its run was prepared before or not.
+    next(t for t in data["model"]["controllers"][0]["resources"][0]["tags"] if t["id"] == "tag-handswitch")["initial"] = True
+    ask = {"data": data, "study_id": "sump-level", "command": "start", "state": None, "breakpoints": [], "forces": [], "watch": []}
+    first = client.post(f"{BASE}/automation/debug", json=ask).json()
+    step = {**ask, "command": "scan", "state": first["state"]}
+    one, two = client.post(f"{BASE}/automation/debug", json=step).json(), client.post(f"{BASE}/automation/debug", json=step).json()
+    assert one == two and one["frames"][0]["power"] == [[1, 2], [3, 1], [3, 2]]  # by hand at 1.5 m: the pump starts and its edge counts
+    data["model"]["program_units"][0]["body"]["rungs"][1]["condition"]["series"][1]["operand"] = "?"
+    found = client.post(f"{BASE}/automation/check", json={"data": data}).json()["diagnostics"]
+    assert [(d["code"], d["element_ref"]["element_id"]) for d in found] == [("INCOMPLETE", data["model"]["program_units"][0]["body"]["rungs"][1]["condition"]["series"][1]["id"])]
+    (folder / "automation.json").write_text(json.dumps(data), encoding="utf-8")
+    assert qe(["automation", "check", str(folder)]) != 0 and "rung 2, element 2" in capsys.readouterr().err

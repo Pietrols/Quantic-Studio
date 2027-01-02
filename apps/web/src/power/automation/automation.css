@@ -106,3 +106,79 @@ p.scan-view { min-height: 260px; }
 .scan-view .columns { display: flex; flex-wrap: wrap; gap: 6px 40px; }
 .scan-view .pair { display: contents; }
 .program-part { border-top: 1px solid var(--line); padding: 4px 0 10px; }
+/* Ladder: every element has its text above, the wire at the same height, and the rest below. Power is thicker and darker, never only another colour. */
+.ladder { --wire: 40px; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--strong-line); background: var(--canvas); }
+.programs .alone:has(.ladder) { min-height: 340px; }
+.ladder .tools { flex: none; flex-wrap: wrap; padding: 4px 6px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.ladder .rungs { flex: 1; min-height: 0; overflow: auto; }
+.ladder .empty { padding: 16px; }
+.ladder .rung { display: grid; grid-template-columns: 52px minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+.ladder .rung.away .gutter { padding: 6px 8px; font: 13px/18px var(--mono); color: var(--muted); text-align: right; }
+.ladder .rung.here { background: var(--accent-soft); }
+.ladder .gutter { background: var(--panel); border-right: 1px solid var(--line); }
+.ladder .gutter button { width: 100%; padding: 6px 8px 6px 4px; border: 0; border-radius: 0; background: none; font: 13px/18px var(--mono); color: var(--muted); text-align: right; }
+.ladder .gutter button:hover { background: var(--tab); }
+.ladder .gutter button[aria-pressed=true] { color: var(--text); font-weight: 700; }
+.ladder .gutter i { float: left; font-style: normal; color: var(--error); }
+.ladder .sheet { min-width: 0; padding: 4px 8px 10px; }
+.ladder .head { display: flex; gap: 8px; align-items: start; }
+.ladder .head .box { flex: 1; min-width: 0; }
+.ladder .head .box input { width: 100%; border-color: transparent; background: none; font-style: italic; }
+.ladder .head .box input:hover, .ladder .head .box input:focus { border-color: var(--line); background: var(--canvas); }
+.ladder .head .buttons { white-space: nowrap; opacity: .55; }
+.ladder .rung:hover .head .buttons, .ladder .rung:focus-within .head .buttons { opacity: 1; }
+.ladder .head .buttons button { padding: 2px 6px; margin-left: 2px; }
+.ladder .diagram { display: flex; align-items: stretch; width: 100%; overflow-x: auto; padding: 2px 0 4px; }
+.ladder .rail { flex: none; align-self: stretch; width: 12px; min-height: 64px; padding: 0; border: 0; border-left: 3px solid var(--ink); border-radius: 0; background: linear-gradient(var(--strong-line), var(--strong-line)) 0 var(--wire) / 100% 1px no-repeat; }
+.ladder .rail.lit { background: linear-gradient(var(--accent), var(--accent)) 0 calc(var(--wire) - 1px) / 100% 3px no-repeat; }
+.ladder .rail.chosen { box-shadow: -3px 0 0 var(--accent); outline: 1px dashed var(--accent); }
+.ladder .rail.right { width: 0; }
+.ladder .wire { flex: 1; min-width: 6px; height: 1px; background: var(--strong-line); align-self: center; }
+.ladder .wire.fill { align-self: flex-start; margin-top: var(--wire); }
+.ladder .wire.lit { height: 3px; background: var(--accent); }
+.ladder .wire.fill.lit { margin-top: calc(var(--wire) - 1px); }
+.ladder .parallel { --in: var(--strong-line); --out: var(--strong-line); --thick-in: 1px; --thick-out: 1px; }
+.ladder .lit-in { --in: var(--accent); --thick-in: 3px; }
+.ladder .lit-out { --out: var(--accent); --thick-out: 3px; }
+.ladder .branch { position: relative; display: flex; align-items: stretch; padding: 0 9px; }
+.ladder .branch::before, .ladder .branch::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; background: var(--strong-line); }
+.ladder .branch::before { left: 0; }
+.ladder .branch::after { right: 0; }
+.ladder .branch:first-child::before, .ladder .branch:first-child::after { top: var(--wire); }
+.ladder .branch:last-child::before, .ladder .branch:last-child::after { bottom: auto; height: calc(var(--wire) + 1px); }
+.ladder .branch:only-child::before, .ladder .branch:only-child::after { display: none; }
+.ladder .branch:only-child { padding: 0; }
+.ladder .branch::before { width: var(--thick-in); background: var(--in); }
+.ladder .branch::after { width: var(--thick-out); background: var(--out); }
+.ladder .branch { background: linear-gradient(var(--in), var(--in)) 0 calc(var(--wire) + (1px - var(--thick-in)) / 2) / 9px var(--thick-in) no-repeat, linear-gradient(var(--out), var(--out)) 100% calc(var(--wire) + (1px - var(--thick-out)) / 2) / 9px var(--thick-out) no-repeat; }
+.ladder .outputs { flex: none; }
+.ladder .outputs > .branch::after { display: none; }
+.ladder .outputs > .branch { padding: 0 0 0 9px; justify-content: flex-end; background: linear-gradient(var(--in), var(--in)) 0 calc(var(--wire) + (1px - var(--thick-in)) / 2) / 9px var(--thick-in) no-repeat; }
+.ladder .outputs > .branch:only-child { padding: 0; }
+.ladder .outputs .element { flex: 1; }
+.ladder .element { flex: none; display: grid; grid-template-rows: 27px 26px auto; padding: 0 3px; border-radius: 3px; text-align: center; font-size: 12px; }
+.ladder .element input { height: 23px; padding: 1px 4px; font: 12px/18px var(--mono); text-align: center; border-color: transparent; background: none; }
+.ladder .element input:hover, .ladder .element input:focus { border-color: var(--strong-line); background: var(--canvas); }
+.ladder .element input[aria-invalid=true] { border: 1px dashed var(--error); background: var(--canvas); }
+.ladder .element.chosen { background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.ladder .element.wrong { box-shadow: 0 0 0 1px var(--error); background: var(--error-soft); }
+.ladder .element.check { box-shadow: 0 0 0 1px var(--warning); }
+.ladder .element.next, .ladder .element.fault { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ladder .element.call { outline: 2px dashed var(--idle); outline-offset: 2px; }
+.ladder .element.fault { outline-color: var(--error); }
+.ladder .element .wire-row { display: flex; align-items: center; margin: 0 -3px; }
+.ladder .symbol { display: flex; align-items: center; }
+.ladder .symbol button { height: 24px; min-width: 26px; padding: 0 4px; border: 0; border-radius: 0; background: none; font: 700 15px/20px var(--mono); color: var(--ink); }
+.ladder .symbol .contact { border-left: 3px solid var(--ink); border-right: 3px solid var(--ink); width: 18px; min-width: 18px; padding: 0; margin: 0 1px; }
+.ladder .symbol .coil { border-left: 3px solid var(--ink); border-right: 3px solid var(--ink); border-radius: 50%; width: 28px; }
+.ladder .symbol button:hover { background: var(--tab); }
+.ladder .symbol.lit button, .ladder .symbol.lit .op, .ladder .symbol.lit .becomes, .ladder .symbol.lit .box { background: var(--accent); color: var(--canvas); border-color: var(--accent); }
+.ladder .symbol .op, .ladder .symbol .becomes { height: 24px; padding: 0 4px; border: 2px solid var(--ink); font: 700 13px/18px var(--mono); }
+.ladder .symbol .box { display: flex; justify-content: space-between; gap: 18px; min-width: 110px; height: 26px; align-items: center; padding: 0 5px; border: 2px solid var(--ink); font: 12px/18px var(--mono); }
+.ladder .symbol .box select { height: 20px; padding: 0 2px; font: inherit; color: var(--text); }
+.ladder .symbol:has(> .box) { flex: 1; }
+.ladder .symbol > .box { flex: 1; }
+.ladder .pins { width: calc(100% - 6px); margin: 0 3px; border: 1px solid var(--ink); border-top: 0; }
+.ladder .pins th, .ladder .pins td { padding: 0 3px; border: 0; background: none; font: 11px/16px var(--mono); text-align: left; white-space: nowrap; }
+.ladder .pins input { height: 20px; text-align: left; border-color: var(--line); }
+.ladder .value { display: inline-block; margin: 2px 0; padding: 0 5px; border: 1px solid var(--line); background: var(--panel); font: 11px/15px var(--mono); }

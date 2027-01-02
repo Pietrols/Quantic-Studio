@@ -28,6 +28,8 @@ from .ir.machine import shown
 from .process import MotorStarter
 from .scan import MAX_SCANS
 from .st import build_project, locate
+from .st.build import LANGUAGE, VERSION
+from .st.project import build_units
 from .study import compose
 from .values import portable
 
@@ -83,7 +85,7 @@ def build_instance(model, instance_id) -> Outcome:
             for instance in resource["program_instances"]:
                 if instance["id"] == instance_id and controller["profile"]["profile_id"] == SUBSET:
                     return _subset(model, next(u for u in model["program_units"] if u["id"] == instance["unit_id"]))
-    return build_project(model, instance_id)
+    return build_project(model, instance_id, checked=True)
 
 
 def check_model(model, builds=None):
@@ -97,7 +99,15 @@ def check_model(model, builds=None):
             if key not in seen:
                 seen[key] = build_instance(model, instance["id"])
                 found += [d for d in seen[key].diagnostics if d not in found]
-    return found
+    return found if seen else found + _unused(model)
+
+
+def _unused(model):
+    """Messages of programs while nothing runs them yet, so that a user need not make a controller first to see a mistake."""
+    first = next((u for u in model["program_units"] if u["kind"] == "program"), None)
+    if first is None:
+        return []
+    return build_units(model, first["id"], load_profile(LANGUAGE, VERSION)).diagnostics
 
 
 def _processes(model, links, others, study):

@@ -1,0 +1,832 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "schema_version": "1.1.0",
+    "project_id": "plc-ladder",
+    "name": "Ladder and Structured Text",
+    "data_types": [],
+    "program_units": [
+      {
+        "id": "starter-ladder",
+        "name": "StarterLadder",
+        "kind": "program",
+        "description": "Motor starter as rungs",
+        "variables": [
+          {
+            "id": "sl-start",
+            "name": "Start",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Start button, pressed is TRUE"
+          },
+          {
+            "id": "sl-stop",
+            "name": "Stop",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Stop button, pressed is TRUE"
+          },
+          {
+            "id": "sl-overloadok",
+            "name": "OverloadOk",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Overload relay, healthy is TRUE"
+          },
+          {
+            "id": "sl-feedback",
+            "name": "Feedback",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Auxiliary contact of the contactor"
+          },
+          {
+            "id": "sl-coil",
+            "name": "Coil",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Contactor coil"
+          },
+          {
+            "id": "sl-fault",
+            "name": "Fault",
+            "section": "output",
+            "type": "BOOL",
+            "description": "The contactor did not close in time"
+          },
+          {
+            "id": "sl-watch",
+            "name": "Watch",
+            "section": "internal",
+            "type": "TON"
+          }
+        ],
+        "body": {
+          "language": "ld",
+          "rungs": [
+            {
+              "id": "rung-1",
+              "comment": "Start, and hold until stop, overload or fault",
+              "condition": {
+                "series": [
+                  {
+                    "parallel": [
+                      {
+                        "series": [
+                          {
+                            "id": "e-1",
+                            "contact": "open",
+                            "operand": "Start"
+                          }
+                        ]
+                      },
+                      {
+                        "series": [
+                          {
+                            "id": "e-2",
+                            "contact": "open",
+                            "operand": "Coil"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "e-3",
+                    "contact": "closed",
+                    "operand": "Stop"
+                  },
+                  {
+                    "id": "e-4",
+                    "contact": "open",
+                    "operand": "OverloadOk"
+                  },
+                  {
+                    "id": "e-5",
+                    "contact": "closed",
+                    "operand": "Fault"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-6",
+                  "coil": "normal",
+                  "operand": "Coil"
+                }
+              ]
+            },
+            {
+              "id": "rung-2",
+              "comment": "The contactor must answer within 200 ms",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-7",
+                    "contact": "open",
+                    "operand": "Coil"
+                  },
+                  {
+                    "id": "e-8",
+                    "contact": "closed",
+                    "operand": "Feedback"
+                  },
+                  {
+                    "id": "e-9",
+                    "block": "Watch",
+                    "power_in": "IN",
+                    "power_out": "Q",
+                    "arguments": {
+                      "PT": "T#200ms"
+                    }
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-10",
+                  "coil": "set",
+                  "operand": "Fault"
+                }
+              ]
+            },
+            {
+              "id": "rung-3",
+              "comment": "The stop button also takes the fault away",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-11",
+                    "contact": "open",
+                    "operand": "Stop"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-12",
+                  "coil": "reset",
+                  "operand": "Fault"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "starter-text",
+        "name": "StarterText",
+        "kind": "program",
+        "description": "The same motor starter as statements",
+        "variables": [
+          {
+            "id": "st-start",
+            "name": "Start",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Start button, pressed is TRUE"
+          },
+          {
+            "id": "st-stop",
+            "name": "Stop",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Stop button, pressed is TRUE"
+          },
+          {
+            "id": "st-overloadok",
+            "name": "OverloadOk",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Overload relay, healthy is TRUE"
+          },
+          {
+            "id": "st-feedback",
+            "name": "Feedback",
+            "section": "input",
+            "type": "BOOL",
+            "description": "Auxiliary contact of the contactor"
+          },
+          {
+            "id": "st-coil",
+            "name": "Coil",
+            "section": "output",
+            "type": "BOOL",
+            "description": "Contactor coil"
+          },
+          {
+            "id": "st-fault",
+            "name": "Fault",
+            "section": "output",
+            "type": "BOOL",
+            "description": "The contactor did not close in time"
+          },
+          {
+            "id": "st-watch",
+            "name": "Watch",
+            "section": "internal",
+            "type": "TON"
+          }
+        ],
+        "body": {
+          "language": "st",
+          "text": "// The same program as StarterLadder, statement by statement\nCoil := (Start OR Coil) AND NOT Stop AND OverloadOk AND NOT Fault;\nWatch(IN := Coil AND NOT Feedback, PT := T#200ms);\nIF Watch.Q THEN Fault := TRUE; END_IF;\nIF Stop THEN Fault := FALSE; END_IF;\n"
+        }
+      },
+      {
+        "id": "flasher",
+        "name": "Flasher",
+        "kind": "function_block",
+        "description": "Two timers that start each other",
+        "variables": [
+          {
+            "id": "fl-run",
+            "name": "Run",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "fl-half",
+            "name": "Half",
+            "section": "input",
+            "type": "TIME",
+            "initial": 500
+          },
+          {
+            "id": "fl-out",
+            "name": "Out",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "fl-count",
+            "name": "Count",
+            "section": "output",
+            "type": "INT"
+          },
+          {
+            "id": "fl-light",
+            "name": "Light",
+            "section": "internal",
+            "type": "TON"
+          },
+          {
+            "id": "fl-pause",
+            "name": "Pause",
+            "section": "internal",
+            "type": "TON"
+          }
+        ],
+        "body": {
+          "language": "ld",
+          "rungs": [
+            {
+              "id": "rung-4",
+              "comment": "On time ends the pause, pause ends the on time",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-13",
+                    "contact": "open",
+                    "operand": "Run"
+                  },
+                  {
+                    "id": "e-14",
+                    "contact": "closed",
+                    "operand": "Pause.Q"
+                  },
+                  {
+                    "id": "e-15",
+                    "block": "Light",
+                    "power_in": "IN",
+                    "power_out": "Q",
+                    "arguments": {
+                      "PT": "Half"
+                    }
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-16",
+                  "coil": "normal",
+                  "operand": "Out"
+                }
+              ]
+            },
+            {
+              "id": "rung-5",
+              "comment": "One more flash each time the pause is over",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-17",
+                    "contact": "open",
+                    "operand": "Out"
+                  },
+                  {
+                    "id": "e-18",
+                    "block": "Pause",
+                    "power_in": "IN",
+                    "power_out": "Q",
+                    "arguments": {
+                      "PT": "Half"
+                    }
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-19",
+                  "calculate": "Count",
+                  "value": "Count + 1"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "sump",
+        "name": "Sump",
+        "kind": "program",
+        "description": "A sump pump between two levels",
+        "variables": [
+          {
+            "id": "su-level",
+            "name": "Level",
+            "section": "input",
+            "type": "REAL",
+            "unit": "m"
+          },
+          {
+            "id": "su-hand",
+            "name": "Hand",
+            "section": "input",
+            "type": "BOOL"
+          },
+          {
+            "id": "su-pump",
+            "name": "Pump",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "su-lamp",
+            "name": "Lamp",
+            "section": "output",
+            "type": "BOOL"
+          },
+          {
+            "id": "su-starts",
+            "name": "Starts",
+            "section": "output",
+            "type": "INT"
+          },
+          {
+            "id": "su-edge",
+            "name": "Edge",
+            "section": "internal",
+            "type": "R_TRIG"
+          },
+          {
+            "id": "su-delay",
+            "name": "Delay",
+            "section": "internal",
+            "type": "TON"
+          },
+          {
+            "id": "su-flash",
+            "name": "Flash",
+            "section": "internal",
+            "type": "Flasher"
+          }
+        ],
+        "body": {
+          "language": "ld",
+          "rungs": [
+            {
+              "id": "rung-6",
+              "comment": "Pump on at a high level or by hand",
+              "condition": {
+                "series": [
+                  {
+                    "parallel": [
+                      {
+                        "series": [
+                          {
+                            "id": "e-20",
+                            "compare": ">",
+                            "left": "Level",
+                            "right": "2.5"
+                          }
+                        ]
+                      },
+                      {
+                        "series": [
+                          {
+                            "id": "e-21",
+                            "contact": "open",
+                            "operand": "Hand"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-22",
+                  "coil": "set",
+                  "operand": "Pump"
+                }
+              ]
+            },
+            {
+              "id": "rung-7",
+              "comment": "Pump off at a low level, unless it runs by hand",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-23",
+                    "compare": "<",
+                    "left": "Level",
+                    "right": "1.0"
+                  },
+                  {
+                    "id": "e-24",
+                    "contact": "closed",
+                    "operand": "Hand"
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-25",
+                  "coil": "reset",
+                  "operand": "Pump"
+                }
+              ]
+            },
+            {
+              "id": "rung-8",
+              "comment": "Count the starts",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-26",
+                    "contact": "open",
+                    "operand": "Pump"
+                  },
+                  {
+                    "id": "e-27",
+                    "block": "Edge",
+                    "power_in": "CLK",
+                    "power_out": "Q",
+                    "arguments": {}
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-28",
+                  "calculate": "Starts",
+                  "value": "Starts + 1"
+                }
+              ]
+            },
+            {
+              "id": "rung-9",
+              "comment": "High level for two seconds: the lamp flashes",
+              "condition": {
+                "series": [
+                  {
+                    "id": "e-29",
+                    "compare": ">=",
+                    "left": "Level",
+                    "right": "3.0"
+                  },
+                  {
+                    "id": "e-30",
+                    "block": "Delay",
+                    "power_in": "IN",
+                    "power_out": "Q",
+                    "arguments": {
+                      "PT": "T#2s"
+                    }
+                  },
+                  {
+                    "id": "e-31",
+                    "block": "Flash",
+                    "power_in": "Run",
+                    "power_out": "Out",
+                    "arguments": {
+                      "Half": "T#500ms"
+                    }
+                  }
+                ]
+              },
+              "outputs": [
+                {
+                  "id": "e-32",
+                  "coil": "normal",
+                  "operand": "Lamp"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "controllers": [
+      {
+        "id": "plc-1",
+        "name": "PLC 1",
+        "profile": {
+          "profile_id": "quantic-st-1.0",
+          "version": "1.0.0"
+        },
+        "io_modules": [],
+        "resources": [
+          {
+            "id": "cpu-1",
+            "name": "CPU",
+            "tags": [
+              {
+                "id": "tag-startbutton",
+                "name": "StartButton",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-stopbutton",
+                "name": "StopButton",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-overload-ok",
+                "name": "Overload_Ok",
+                "type": "BOOL",
+                "initial": true
+              },
+              {
+                "id": "tag-contactor",
+                "name": "Contactor",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-coil-ladder",
+                "name": "Coil_Ladder",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-fault-ladder",
+                "name": "Fault_Ladder",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-coil-text",
+                "name": "Coil_Text",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-fault-text",
+                "name": "Fault_Text",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-sumplevel",
+                "name": "SumpLevel",
+                "type": "REAL",
+                "unit": "m",
+                "initial": 1.5
+              },
+              {
+                "id": "tag-handswitch",
+                "name": "HandSwitch",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-sumppump",
+                "name": "SumpPump",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-highlamp",
+                "name": "HighLamp",
+                "type": "BOOL"
+              },
+              {
+                "id": "tag-pumpstarts",
+                "name": "PumpStarts",
+                "type": "INT"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "task-main",
+                "name": "Main",
+                "kind": "cyclic",
+                "period_ms": 50,
+                "priority": 1
+              }
+            ],
+            "program_instances": [
+              {
+                "id": "run-ladder",
+                "name": "Starter_1",
+                "unit_id": "starter-ladder",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "sl-start",
+                    "tag_id": "tag-startbutton"
+                  },
+                  {
+                    "variable_id": "sl-stop",
+                    "tag_id": "tag-stopbutton"
+                  },
+                  {
+                    "variable_id": "sl-overloadok",
+                    "tag_id": "tag-overload-ok"
+                  },
+                  {
+                    "variable_id": "sl-feedback",
+                    "tag_id": "tag-contactor"
+                  },
+                  {
+                    "variable_id": "sl-coil",
+                    "tag_id": "tag-coil-ladder"
+                  },
+                  {
+                    "variable_id": "sl-fault",
+                    "tag_id": "tag-fault-ladder"
+                  }
+                ]
+              },
+              {
+                "id": "run-text",
+                "name": "Starter_2",
+                "unit_id": "starter-text",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "st-start",
+                    "tag_id": "tag-startbutton"
+                  },
+                  {
+                    "variable_id": "st-stop",
+                    "tag_id": "tag-stopbutton"
+                  },
+                  {
+                    "variable_id": "st-overloadok",
+                    "tag_id": "tag-overload-ok"
+                  },
+                  {
+                    "variable_id": "st-feedback",
+                    "tag_id": "tag-contactor"
+                  },
+                  {
+                    "variable_id": "st-coil",
+                    "tag_id": "tag-coil-text"
+                  },
+                  {
+                    "variable_id": "st-fault",
+                    "tag_id": "tag-fault-text"
+                  }
+                ]
+              },
+              {
+                "id": "run-sump",
+                "name": "Sump_1",
+                "unit_id": "sump",
+                "task_id": "task-main",
+                "connections": [
+                  {
+                    "variable_id": "su-level",
+                    "tag_id": "tag-sumplevel"
+                  },
+                  {
+                    "variable_id": "su-hand",
+                    "tag_id": "tag-handswitch"
+                  },
+                  {
+                    "variable_id": "su-pump",
+                    "tag_id": "tag-sumppump"
+                  },
+                  {
+                    "variable_id": "su-lamp",
+                    "tag_id": "tag-highlamp"
+                  },
+                  {
+                    "variable_id": "su-starts",
+                    "tag_id": "tag-pumpstarts"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "devices": [],
+    "processes": []
+  },
+  "studies": [
+    {
+      "id": "both-languages",
+      "name": "One starter in two languages",
+      "kind": "controller",
+      "task_id": "task-main",
+      "duration_ms": 4000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 300,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 420,
+          "target_id": "tag-contactor",
+          "value": true
+        },
+        {
+          "time_ms": 600,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 1500,
+          "target_id": "tag-stopbutton",
+          "value": true
+        },
+        {
+          "time_ms": 1620,
+          "target_id": "tag-contactor",
+          "value": false
+        },
+        {
+          "time_ms": 1700,
+          "target_id": "tag-stopbutton",
+          "value": false
+        },
+        {
+          "time_ms": 2000,
+          "target_id": "tag-startbutton",
+          "value": true
+        },
+        {
+          "time_ms": 2100,
+          "target_id": "tag-startbutton",
+          "value": false
+        },
+        {
+          "time_ms": 3000,
+          "target_id": "tag-stopbutton",
+          "value": true
+        },
+        {
+          "time_ms": 3200,
+          "target_id": "tag-stopbutton",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "sump-level",
+      "name": "The sump fills and empties",
+      "kind": "scan",
+      "instance_id": "run-sump",
+      "duration_ms": 12000,
+      "detail_from_ms": 0,
+      "events": [
+        {
+          "time_ms": 1000,
+          "target_id": "tag-sumplevel",
+          "value": 2.75
+        },
+        {
+          "time_ms": 2000,
+          "target_id": "tag-sumplevel",
+          "value": 3.25
+        },
+        {
+          "time_ms": 7000,
+          "target_id": "tag-sumplevel",
+          "value": 1.75
+        },
+        {
+          "time_ms": 8500,
+          "target_id": "tag-sumplevel",
+          "value": 0.75
+        },
+        {
+          "time_ms": 10000,
+          "target_id": "tag-sumplevel",
+          "value": 2.625
+        }
+      ]
+    }
+  ]
+}

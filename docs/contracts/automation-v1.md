@@ -43,7 +43,8 @@ stay the same.
 
 Operands, targets and values are short Structured Text expressions. The order of the lists is the order of execution, and no
 position is stored. An edge is a block (`R_TRIG`, `F_TRIG`), so no contact has a hidden memory. There are no jumps, no labels and no
-master control. An installed profile decides which programs run; today none of them runs a ladder program (`PROFILE_LANGUAGE`).
+master control. A `?` stands for a place that is not
+filled in yet. How rungs run, and in which profiles: `docs/specs/plc-ladder.md`.
 
 ## Analog channels (1.1.0)
 
@@ -74,6 +75,7 @@ Each names the element type, the element ID and the field. The document is never
 | `UNKNOWN_TYPE`, `TYPE_STRUCTURE`, `ARRAY_BOUNDS`, `BLOCK_IN_TYPE`, `BLOCK_SECTION` | the type does not exist, contains itself or is too large |
 | `INITIAL_VALUE`, `CONSTANT`, `RETAIN`, `RETURN_TYPE`, `VARIABLE_SECTION` | the declaration is not allowed |
 | `UNKNOWN_UNIT`, `UNIT_ON_TYPE` | the unit is not known, or the type carries none |
+| `INCOMPLETE`, `DUPLICATE_OUTPUT` (warning) | a place of a rung is not filled in yet; an output is written twice |
 | `RUNG_LIMIT` | a rung has too many elements or too many groups inside each other |
 | `CHANNEL_PART`, `CHANNEL_RANGE`, `CHANNEL_UNIT` | a part does not belong to this channel, its numbers contradict each other, or its unit is not that of the tag |
 | `UNKNOWN_PROFILE`, `PROFILE_TYPE`, `PROFILE_UNIT`, `PROFILE_LANGUAGE` | the controller profile lacks what the program needs |

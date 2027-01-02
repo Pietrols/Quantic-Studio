@@ -4,6 +4,7 @@ import { api, ApiError } from "../api";
 import { Modal } from "../dialogs/Modal";
 import { bench } from "../store";
 import { Check, Parsed, Pick, Text, Whole, having } from "./Fields";
+import { newRung, numbering, versioned } from "./ladder";
 import { SECTIONS, duration, followLinks, freshId, freshName, inResource, keptRows, keyOf, merge, newController, parseName, parseType, parseValue, places, putIn, runAs, runsOf, targetsOf, taskOf, typeText, valueText, type AutomationDoc, type Controller, type Cost, type Restart, type DataType, type Instance, type Model, type Process, type Profile, type Study, type StudyEvent, type Tag, type Task, type TypeRef, type Unit, type Variable } from "./model";
 import { RowDialog, useOpen } from "./RowDialog";
 import { plc, usePlc } from "./store";
@@ -102,12 +103,13 @@ function ProcessDialog({ row }: { row: Process | undefined }) {
 }
 function UnitDialog({ row }: { row: Unit | undefined }) {
   const { state } = usePlc(), m = plc.doc.model;
-  return <RowDialog title={heading(row, "Program unit")} isNew={!row} initial={row ?? ({ id: freshId(m, "program"), name: freshName(m.program_units.map((u) => u.name), "Program"), kind: "program", variables: [], body: { language: "st", text: "" } } as Unit)} draft={(u) => withModel({ program_units: putIn(m.program_units, u) })} done={(u) => plc.set({ tab: "programs", unitId: u.id })}>{(u, set, error) => <>
+  return <RowDialog title={heading(row, "Program unit")} isNew={!row} initial={row ?? ({ id: freshId(m, "program"), name: freshName(m.program_units.map((u) => u.name), "Program"), kind: "program", variables: [], body: { language: "st", text: "" } } as Unit)} draft={(u) => ({ ...plc.doc, model: versioned({ ...m, program_units: putIn(m.program_units, u) }) })} done={(u) => plc.set({ tab: "programs", unitId: u.id })}>{(u, set, error) => <>
     <Text live label="Name" value={u.name} parse={parseName} error={error("name")} onChange={(name) => set({ ...u, name: name! })} />
     <Pick label="Kind" value={u.kind} error={error("kind")} options={[["program", "program: runs in a task"], ["function_block", "function block: keeps its values between calls"], ["function", "function: gives one value, keeps nothing"]]} onChange={(kind) => set(having({ ...u, kind: kind as Unit["kind"] }, "return_type", kind === "function" ? (u.return_type ?? "BOOL") : undefined))} />
+    {!row && <Pick label="Language" value={u.body.language} options={[["st", "Structured Text: statements"], ["ld", "Ladder: rungs with contacts and coils"]]} hint="It stays: a program is not turned into the other language" onChange={(language) => set({ ...u, body: language === "ld" ? { language, rungs: [newRung(numbering(m, "e"))] } : { language: "st", text: "" } })} />}
     {u.kind === "function" && <Parsed<TypeRef> live label="Gives a" value={u.return_type} show={typeText} parse={parseType} list={typeNames(m, profileOf(state.profiles, m), false)} error={error("return_type")} onChange={(return_type) => set({ ...u, return_type: return_type! })} />}
     <Text live optional label="Description" value={u.description} onChange={(v) => set(having(u, "description", words(v)))} />
-    <p className="note">Variables and program text are on the page Programs.</p></>}</RowDialog>;
+    <p className="note">Variables and statements or rungs are on the page Programs.</p></>}</RowDialog>;
 }
 function TypeDialog({ row }: { row: DataType | undefined }) {
   const { state } = usePlc(), m = plc.doc.model, names = typeNames(m, profileOf(state.profiles, m), false);
