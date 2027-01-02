@@ -6,6 +6,7 @@ import pytest
 from qe_core.studies.plant import time_on, validate_plant_command, validate_study_result
 from qe_power.native.protection.curves import operating_time
 from qe_power.native.study import run_plant_study
+from test_direction_and_zones import transformer_network
 from test_relay_operation import command, fault, radial, relay, solve
 
 PLANT = json.loads(Path("examples/power_v1/network.json").read_text())
@@ -224,3 +225,32 @@ def test_wrong_points_are_named(change, code):
 def test_wrong_places_of_a_passing_current_are_named():
     bad = [{"name": "M", "element_id": "nowhere", "side": "lv", "points": line((1, 1))}, {"name": "M", "element_id": "ab", "side": "lv", "points": line((1, 1))}]
     assert [d.code for d in validate_plant_command(command([relay("R", "ab", "from")], []) | {"must_pass": bad}, radial())] == ["UNKNOWN_ELEMENT", "UNKNOWN_SIDE"]
+
+
+def test_the_earth_chart_keeps_nothing_of_the_phase_element():
+    """A fuse with a slow edge and an earth element of points without one: the earth chart shows no slow edge (Codex, review of PR 129)."""
+    earth = {"curve": "points", "pickup_a": None, "time_setting": None, "instantaneous_a": None, "points": line((20, 1), (200, 0.1))}
+    charts = solve(radial(), [fuse("F", "ab", "from") | {"earth": earth}], [fault("ab", 50, "phase_to_earth")])["charts"]
+    phase, = [c for c in charts if c["title"] == "Time-current curves"]
+    ground, = [c for c in charts if c["title"] == "Time-current curves of the earth elements"]
+    assert [s["name"] for s in phase["series"]] == ["F", "F, cleared"]
+    assert [s["name"] for s in ground["series"]] == ["F"]
+    assert ground["series"][0]["x"][0] == pytest.approx(20)
+
+
+@pytest.mark.parametrize("side,answer", [("lv", "no"), ("hv", "open")])
+def test_a_residual_current_stays_at_its_winding_also_at_equal_voltages(side, answer):
+    """An 11/11 kV Dyn11 transformer: a residual current on the star side is not seen at the delta side, although the ratio is 1 (Codex, review of PR 129)."""
+    network = transformer_network("Dyn11")
+    network["terminals"][0]["nominal_kv"] = 11
+    network["types"]["transformer_2w"][0] |= {"vn_hv_kv": 11}
+    earth = relay("E", "T", side) | {"curve": None, "pickup_a": None, "time_setting": None, "earth": {"curve": "definite_time", "pickup_a": 20, "time_setting": 0.3, "instantaneous_a": None}}
+    asked = command([earth], []) | {"must_pass": [{"name": "start", "element_id": "T", "side": "lv", "points": line((100, 6)), "residual_a": 30}]}
+    result, notes = run_plant_study(network, asked)
+    assert result, [n.message for n in notes]
+    assert validate_study_result(result) == []
+    rows = [r["cells"] for t in result["tables"] if t["title"] == "Currents that must pass" for r in t["rows"]]
+    assert [r[-1] for r in rows] == [answer]
+    assert result["limits_checked"] == (answer != "open")
+    if answer == "open":
+        assert "Not verified: E during start, its residual current at the other winding is not known" in result["messages"]
