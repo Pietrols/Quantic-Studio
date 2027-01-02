@@ -47,16 +47,16 @@ def read_expected(text):
     """(signal names, [(time, {name: cell})]) of an expected sequence. An empty cell stays as above, `-` is not checked, `#` starts a remark line."""
     if len(text) > MOST_TEXT:
         raise TableError("The table is too large")
-    lines = [(n, line) for n, line in enumerate(text.lstrip("\ufeff").splitlines(), 1) if line.strip() and not line.lstrip().startswith("#")]
+    lines = _records(text.lstrip("\ufeff"))
     if not lines:
         raise TableError("The table is empty")
-    sign = ";" if ";" in lines[0][1] and "," not in lines[0][1] else ","  # some spreadsheets write semicolons
+    sign = ";" if ";" in lines[0][1][0] and "," not in lines[0][1][0] else ","  # some spreadsheets write semicolons
 
-    def cells(number, line):
+    def cells(number, record):
         try:
-            return [c.strip() for c in next(csv.reader([line], delimiter=sign, strict=True))]
-        except csv.Error as error:
-            raise TableError(f"Line {number} cannot be read: {error}") from None
+            return [c.strip() for c in next(csv.reader(record, delimiter=sign, strict=True))]
+        except (csv.Error, StopIteration) as error:
+            raise TableError(f"Line {number} cannot be read: {error or 'unexpected end of data'}") from None
     head = cells(*lines[0])
     if head[0] != TIME or len(head) < 2:
         raise TableError(f"Line {lines[0][0]}: the first column is {TIME}, and the others are names of signals")
@@ -82,6 +82,23 @@ def read_expected(text):
     if not rows:
         raise TableError("The table has no row with a time")
     return [h for h in head[1:] if h != NOTE], rows
+
+
+def _records(text):
+    """(first line, physical lines) of each record. A quoted cell may hold a line break, as the trace writes a STRING with one; a record
+    goes on while it has an odd number of quotes (CSV doubles a quote inside a cell). Empty and `#` lines count only between records."""
+    found, record, first = [], [], 0
+    for number, line in enumerate(text.splitlines(keepends=True), 1):
+        if not record and (not line.strip() or line.lstrip().startswith("#")):
+            continue
+        first = first if record else number
+        record.append(line)
+        if sum(part.count('"') for part in record) % 2 == 0:
+            found.append((first, record))
+            record = []
+    if record:  # a quote that is never closed
+        found.append((first, record))
+    return found
 
 
 def _same(cell, value):
@@ -133,4 +150,8 @@ def _first(signal, expected, end_ms):
             return f"{name}: the run keeps its changes only until {_number(last)} ms" if signal["kept_to_ms"] is not None else None
         if not _same(cell, actual):
             return f"{name} at {_number(time)} ms: expected {cell}, found {_text(actual)}"
+    # A value holds until the next one. Where it still holds after the last kept change, the rest of the run is not checked,
+    # so the table cannot be said to agree: only "-" before that time leaves it out.
+    if signal["kept_to_ms"] is not None and last < end_ms and (held := [c for t, c in expected if t <= last]) and held[-1] != SKIP:
+        return f"{name}: the run keeps its changes only until {_number(last)} ms"
     return None

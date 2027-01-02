@@ -102,6 +102,9 @@ An **expected sequence** has the same form and is written before the run. Only t
 | `-` | not checked from here on |
 | column `note`, line that starts with `#` | for the reader |
 
+A quoted cell may hold a line break, as the trace writes a STRING with one. A value that still holds after the last change the run kept (`kept_to_ms`) cannot be checked,
+so it is named as a difference; a `-` at or before that time leaves the rest out.
+
 Differences: a value at any time, also a change that the table does not have; a signal that the run does not have; a table that goes beyond the run. The first
 difference of each signal is named. Texts and enumeration values must be equal, BOOL is TRUE or FALSE, reals agree within a relative 1e-6, about the seven digits that REAL
 has (choice). Commas or semicolons separate cells. At most 100,000 rows (choice).

@@ -50,10 +50,26 @@ def test_each_signal_has_its_own_first_difference():
     assert compare(TRACE, "time_ms,Run,Start\n0,TRUE,FALSE\n200,FALSE,FALSE\n", 400) == ["Run at 0 ms: expected TRUE, found FALSE", "Start at 150 ms: expected FALSE, found TRUE"]
 
 
-def test_nothing_is_said_about_times_that_the_run_did_not_keep():
+def test_times_that_the_run_did_not_keep_are_never_said_to_agree():
+    # Codex finding on PR 137: a value that still holds after the last kept change was passed without being checked.
     trace = {"signals": [signal("X", (0, 1), (3, 2), kept=4)]}
-    assert compare(trace, "time_ms,X\n0,1\n3,2\n", 9) == []
+    assert compare(trace, "time_ms,X\n0,1\n3,2\n", 9) == ["X: the run keeps its changes only until 4 ms"]
     assert compare(trace, "time_ms,X\n0,1\n3,2\n8,3\n", 9) == ["X: the run keeps its changes only until 4 ms"]
+    assert compare({"signals": [signal("X", (0, False), kept=100)]}, "time_ms,X\n0,FALSE\n", 1000) == ["X: the run keeps its changes only until 100 ms"]
+    # "-" before the end of what was kept leaves the rest out, and a run kept to its end is checked to its end.
+    assert compare(trace, "time_ms,X\n0,1\n3,2\n4,-\n", 9) == []
+    assert compare(trace, "time_ms,X\n0,1\n3,-\n", 9) == []
+    assert compare(trace, "time_ms,X\n0,1\n3,2\n", 4) == []
+
+
+def test_a_text_with_a_line_break_goes_through_the_trace_and_back():
+    # Codex finding on PR 137: a STRING with a line break is one quoted cell over two lines, and the trace must read as a table again.
+    trace = {"signals": [signal("Text", (0, "one\ntwo"), (5, "# three")), signal("Run", (0, False), (5, True))]}
+    table = trace_table(trace)
+    assert table == 'time_ms,Text,Run\n0,"one\ntwo",FALSE\n5,# three,TRUE\n'
+    assert compare(trace, table, 5) == []
+    assert compare(trace, "# remark\n" + table.replace("one\ntwo", "one\n# two"), 5) == ["Text at 0 ms: expected one\n# two, found one\ntwo"]
+    assert read_expected('time_ms,Text\n0,"a\n\nb"\n\n# end\n')[1] == [(0.0, {"Text": "a\n\nb"})]
 
 
 @pytest.mark.parametrize("text,words", [
