@@ -160,7 +160,10 @@ class ATmega328P(Logic):
         self.sim.cancel(self.alarm)
         if level != "1":
             self.held = True
-            self.back_to(self.sim.now)
+            if self.fault is not None:                # a reset starts a program that stopped at a fault again; the faulty state is not run on
+                self.fault, self.stopped = None, False
+            else:
+                self.back_to(self.sim.now)
             self.chip.restart(2)
             self.show()
         elif self.held:

@@ -331,8 +331,11 @@ class Word(Clocked):
         what, reset = self.edge(sim, changed), self.level("reset")
         if reset == "1":
             self.state = 0
-        elif reset == "X" and self.state != 0:
-            self.state = None
+        elif reset == "X":                                # a reset would give 0, a free clock what it proposes: known only where both agree
+            proposed = self.state if what is None else self.next() if what in ("edge", "doubt") else None
+            if what == "doubt" and proposed != self.state:
+                proposed = None
+            self.state = 0 if self.state == 0 and proposed == 0 else None
         elif what == "edge":
             self.state = self.next()
         elif what == "broken" or (what == "doubt" and self.next() != self.state):

@@ -206,6 +206,16 @@ def test_counter_up_down_load_and_carry():
     assert words(rows, 2) == [3, 0, 1, 1, 1, 1, 1, 0, 0]
 
 
+def test_an_unknown_reset_keeps_a_zero_word_only_while_the_clock_would_keep_it():
+    """State 0 and reset X: a reset would hold 0, a free clock would count or load. Where the two differ the word is not known; where they agree it stays 0."""
+    _, rows = clocked("counter", {"reset": ([0], "X")}, until=30, bits=1, initial=0)
+    assert words(rows, 1) == [None, None]
+    _, rows = clocked("register", {"reset": ([0], "X"), "d0": ([0], "1")}, until=30, bits=1, initial=0)
+    assert words(rows, 1) == [None, None]
+    _, rows = clocked("register", {"reset": ([0], "X"), "d0": ([0], "0")}, until=30, bits=1, initial=0)
+    assert words(rows, 1) == [0, 0]                    # loading 0 gives 0 either way
+
+
 def test_shift_register_and_register():
     _, rows = clocked("shift_register", {"serial": ([0, 10, 20], "101")}, bits=4)
     assert ["".join(r[f"q{k}"] for k in range(4)) for r in rows[:5]] == ["1XXX", "01XX", "101X", "1101", "1110"]

@@ -515,3 +515,16 @@ def test_pin_changes_are_remembered_by_the_mask_of_the_pin():
         sim.run(MS // 50)
         sim.finish(MS // 50)
         assert next(p for p in sim.parts if p.path == "u").chip.m[0x0200] == seen
+
+
+def test_a_reset_starts_a_program_again_after_a_fault():
+    """SBIS PINB,0 jumps over a word that is no instruction, then loops. With PB0 low the program stops at that word; PB0 goes high and a reset
+    pulse at 100 us starts it again, and now it loops without a fault. One report of the fault, not one more at the reset."""
+    program = hex_lines([0x9B18, 0xFFFF, 0xCFFF])
+    parts = [("u", "atmega328p", {"program": program}), ("b", "logic_pattern", {"times": [0, 50e-6], "levels": "01"}), ("r", "logic_pattern", {"times": [0, 100e-6, 101e-6], "levels": "101"})]
+    sim, _ = net(parts, "b.out u.pb0", "r.out u.reset")
+    u = next(p for p in sim.parts if p.path == "u")
+    sim.run(20 * 10**6)
+    assert u.stopped and u.fault.code == "ILLEGAL_INSTRUCTION"
+    sim.run(300 * 10**6)
+    assert not u.stopped and u.fault is None and u.chip.pc == 2 and [r["code"] for r in sim.reports] == ["ILLEGAL_INSTRUCTION"]
