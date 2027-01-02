@@ -1,6 +1,6 @@
 /** Editing rungs as data (WP-5.16). */
 import { describe, expect, it } from "vitest";
-import { addOutput, branch, copyRung, elementsOf, findElement, flow, insert, moveRung, newRung, numbering, parts, removeElement, setElement, tidy, valueOf, versioned, type Node, type Part, type Rung } from "../../../src/power/automation/ladder";
+import { addOutput, branch, copyRung, elementsOf, findElement, flow, insert, moveRung, moveRungs, newRung, numbering, parts, removeElement, setElement, tidy, valueOf, versioned, type Node, type Part, type Rung } from "../../../src/power/automation/ladder";
 import { EMPTY_AUTOMATION, type Model } from "../../../src/power/automation/model";
 
 const c = (id: string): Part => ({ id, contact: "open", operand: id.toUpperCase() });
@@ -76,5 +76,16 @@ describe("power", () => {
     const rows = [{ name: "Start", value: true }, { name: "T1", value: { Q: false, ET: 20 } }];
     expect([valueOf("start", rows), valueOf(" T1 . et ", rows), valueOf("T1", rows), valueOf("NOT Start", rows), valueOf("?", rows), valueOf("Nobody", rows)]).toEqual([true, 20, undefined, undefined, undefined, undefined]);
     expect(parts(read("a(b|c)")).length).toBe(3);
+  });
+});
+
+describe("breakpoints on rungs", () => {
+  // Codex finding on PR 134: a mark must follow its rung when rungs change places, not stay at its number.
+  it("follows a rung that is moved, and is lost with a deleted rung", () => {
+    expect(moveRungs("r1\nr2", "r2\nr1", [1])).toEqual([2]);
+    expect(moveRungs("r1\nr2\nr3", "r3\nr1\nr2", [1, 3])).toEqual([1, 2]);
+    expect(moveRungs("r1\nr2\nr3", "r1\nr3", [2, 3])).toEqual([2]);
+    expect(moveRungs("r1\nr2", "r0\nr1\nr2", [2])).toEqual([3]);
+    expect(moveRungs("r1", "r1", [1])).toEqual([1]);
   });
 });

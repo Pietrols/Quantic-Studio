@@ -2,6 +2,7 @@
 import { api, ApiError, type Diagnostic } from "../api";
 import { bench } from "../store";
 import { inputKey, places, runsOf, textOf, type AutomationDoc, type Study, type Unit } from "./model";
+import { moveRungs } from "./ladder";
 import { moveLines } from "./st";
 import { plc } from "./store";
 
@@ -62,7 +63,7 @@ class Debugger {
   private put(change: Partial<Session>) { if (this.session) plc.set({ debug: { ...this.session, ...change } }); }
 
   // Breakpoints ---------------------------------------------------------------------------
-  breaks(unit: Unit): number[] { const found = plc.state.breaks[unit.id]; return found ? moveLines(found.text, textOf(unit), found.lines) : []; }
+  breaks(unit: Unit): number[] { const found = plc.state.breaks[unit.id]; return !found ? [] : (unit.body.language === "st" ? moveLines : moveRungs)(found.text, textOf(unit), found.lines); }
   toggle(unit: Unit, line: number) {
     const lines = this.breaks(unit), next = lines.includes(line) ? lines.filter((l) => l !== line) : [...lines, line].sort((a, b) => a - b);
     plc.set({ breaks: { ...plc.state.breaks, [unit.id]: { text: textOf(unit), lines: next } } });
