@@ -30,10 +30,9 @@ def hidden(row) -> bool:
 
 
 def lit(rows, values):
-    """The places [rung, element] whose element lets power pass, or None for a program without rungs."""
+    """The places [rung, element] whose element lets power pass. A ladder program whose rungs are all unconditional has no
+    temporaries and gives an empty list; whether a unit is a ladder program at all is told by its language, not by this list."""
     names = [key for key, row in rows.items() if hidden(row)]
-    if not names:
-        return None
     return [[int(n) for n in key[len(POWER):].split(":")] for key in names if values[key] and key[-1:].isdigit()]
 
 

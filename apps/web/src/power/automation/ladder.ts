@@ -155,3 +155,12 @@ export function valueOf(operand: string, variables: { name: string; value: unkno
   for (const key of rest) value = value && typeof value === "object" ? Object.entries(value).find(([k]) => k.toUpperCase() === key)?.[1] : undefined;
   return value !== null && typeof value === "object" ? undefined : value;
 }
+
+/** Rungs with a breakpoint after an edit. The lines of a ladder program are the IDs of its rungs, so a mark follows its rung by ID when
+ * rungs are moved, and is lost with a deleted rung. Lines of text can only keep what stands before or after a change. */
+export function moveRungs(before: string, after: string, lines: number[]): number[] {
+  if (before === after) return lines;
+  const was = before.split("\n"), now = after.split("\n");
+  const moved = lines.flatMap((line) => { const at = now.indexOf(was[line - 1] ?? ""); return at < 0 ? [] : [at + 1]; });
+  return [...new Set(moved)].sort((x, y) => x - y);
+}

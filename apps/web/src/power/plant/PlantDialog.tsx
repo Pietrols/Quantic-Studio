@@ -4,20 +4,21 @@ import { freshId, type Network, type Row } from "../model";
 import { bench, useBench, type PlantStudy } from "../store";
 import { storeCommand } from "../studycase/StudyDialogs";
 import { PartDialog } from "./PartDialog";
-import { applies, choice, conflicts, inner, label, newCommand, newRow, NOTES, optional, parseSpectrum, PLANT, problem, SCHEMAS, spectrumText, targets, topic, type Spec } from "./commands";
+import { applies, choice, conflicts, inner, label, newCommand, newRow, NOTES, isPoints, optional, parsePoints, parseSpectrum, PLANT, pointsText, problem, SCHEMAS, spectrumText, targets, topic, type Spec } from "./commands";
 
 type InputProps = { name: string; spec: Spec; value: unknown; onChange: (value: unknown) => void; network: Network; command: Row; row?: Record<string, unknown>; shown?: string; compact?: boolean };
 
 /** One value of a command. In a table the column head is the label, so the input carries its full name itself. */
 export function Input({ name, spec, value, onChange, network, command, row, shown, compact }: InputProps) {
   const id = useId(), s = inner(spec), numeric = s.type === "number" || s.type === "integer", list = targets(name, network, command, row);
-  const written = (v: unknown) => (name === "spectrum" ? spectrumText(v as any[]) : v == null ? "" : String(v));
+  const written = (v: unknown) => (name === "spectrum" ? spectrumText(v as any[]) : isPoints(name) ? pointsText(v as any[]) : v == null ? "" : String(v));
   const [text, setText] = useState(written(value)), [left, setLeft] = useState(false);
   const wrong = problem(name, spec, value), visible = wrong && (left || (text !== "" && wrong !== "Needed"));
   const common = { id, "aria-invalid": !!visible, "aria-label": compact || shown ? `${label(name, topic(command, row))}, ${shown}` : undefined, "aria-describedby": visible || (!compact && s.description) ? `${id}-help` : undefined, onBlur: () => setLeft(true) };
   const enter = (next: string) => {
     setText(next);
     if (name === "spectrum") onChange(parseSpectrum(next) ?? undefined);
+    else if (isPoints(name) && next.trim()) onChange(parsePoints(next) ?? undefined);
     else if (next.trim() === "") onChange(optional(spec) ? null : undefined);
     else onChange(numeric ? (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(next.trim()) ? Number(next) : NaN) : next);
   };
@@ -27,8 +28,8 @@ export function Input({ name, spec, value, onChange, network, command, row, show
   const options = s.enum && !list ? (s.enum as unknown[]).map((o) => [String(o), choice(String(o))] as [string, string]) : list;
   const pick = (text: string) => onChange(text === "" ? (optional(spec) ? null : undefined) : s.enum && !list ? (s.enum as unknown[]).find((o) => String(o) === text) : text);
   const field = options ? <select {...common} value={value == null ? "" : String(value)} onChange={(e) => pick(e.target.value)}><option value="">{optional(spec) ? "None" : "Choose"}</option>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-    : <input {...common} type="text" inputMode={numeric ? "decimal" : undefined} value={text} placeholder={name === "spectrum" ? "5, 20, 180; 7, 14, 0" : undefined} onChange={(e) => enter(e.target.value)} />;
-  const help = visible ? <small id={`${id}-help`} className="error">Error: {wrong}</small> : !compact && s.description ? <small id={`${id}-help`}>{s.description}{optional(spec) ? (name === "instantaneous_a" ? ". Empty: not used" : ". Empty: no limit") : ""}</small> : null;
+    : <input {...common} type="text" inputMode={numeric ? "decimal" : undefined} value={text} placeholder={name === "spectrum" ? "5, 20, 180; 7, 14, 0" : isPoints(name) ? "400, 100; 1000, 2; 4000, 0.02" : undefined} onChange={(e) => enter(e.target.value)} />;
+  const help = visible ? <small id={`${id}-help`} className="error">Error: {wrong}</small> : !compact && s.description ? <small id={`${id}-help`}>{s.description}{optional(spec) ? (name === "instantaneous_a" || isPoints(name) ? ". Empty: not used" : ". Empty: no limit") : ""}</small> : null;
   return compact ? <>{field}{help}</> : <div className="option"><label htmlFor={id}>{label(name, topic(command, row))}{optional(spec) ? "" : " *"}</label>{field}{help}</div>;
 }
 
