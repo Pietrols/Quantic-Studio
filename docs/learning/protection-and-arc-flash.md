@@ -222,6 +222,57 @@ sizes a cable: it must survive its backup. In the time-current chart the limit i
 Source: the same guide, sections 9.14.2 (printed pages 9-12 and 9-13), 9.17.2 and 9.17.3 (page 9-18), 13.3.3 (page 13-7), 16.19.3.2 (page 16-23) and
 17.5.1 (page 17-4).
 
+## Fuses and breakers from a data sheet
+
+A fuse has no formula. Its maker measures it and prints a line on logarithmic paper. You read points from the line, and the program joins them with
+straight lines on the same paper:
+
+    share = log(I / I1) / log(I2 / I1)          t = t1 x (t2 / t1)^share
+
+**A fuse has two lines.** At the first the element melts. Then an arc burns, and at the second the current has stopped. A moulded case breaker has a band for
+the same reason: no two are equal. Which line counts depends on the question:
+
+    does it act?                       the fast edge
+    when is the current gone?          the slow edge
+    near device against far device     slow edge of the near one against the fast edge of the far one
+
+A fuse that only *nearly* melts is damaged and will blow for no reason next month. So a far fuse must not even come close to its fast edge.
+
+**The trap between the two lines.** Both lines start somewhere. Take a fuse that melts from 400 A on and whose slow edge starts at 480 A. At 450 A the element
+melts, but the maker does not say that the arc goes out. So the program gives no clearing time, writes "not verified", and lets the fault go on until another
+device clears it. Never read the first time of the slow edge (130 s, say) as the answer: a missing promise is not a long time.
+
+**What must pass.** A transformer draws several times its rated current for a tenth of a second when it is switched on, a motor for some seconds when it starts.
+The device must not act for that. In the chart such a current is a cross. It has to lie to the left of and below every curve of its element.
+
+A size alone does not answer the question for every kind of relay:
+
+    directional element     which way does it flow?                  a load that flows the other way is never seen
+    earth element           how much residual current comes along?   a balanced load has none
+    differential zone       does it leave at the other side?         an inrush does not: difference = I, bias = I / 2
+    distance element        which impedance is that?                 not checked yet
+
+If the command does not say it, the check stays "open", and the study does not report that the limits are met. An open check is no mistake in the scheme and no proof
+of it either. It is a question to you.
+
+So every good curve runs through a corridor: above the crosses, below the thermal limit. In the example, 1000 A for 0.1 s blows the fuse with
+a melting point of 400 A and 2 s, and passes the one with 600 A and 2 s.
+
+Look at the small currents too. The line of a fuse gets steep there and can cross the thermal limit: a fuse protects against short circuits, not against
+overload. For that you need another device, often on the low voltage side.
+
+Left out: temperature, load before the fault, and the smaller heat that a current-limiting fuse lets through in its first half wave. Maker's data come from you; the
+program has none.
+
+| Check | Reference |
+| --- | --- |
+| time between two points | logarithmic mean by hand |
+| a fault current of 399, 401, 479 and 481 A through that fuse | silent; melts; melts; clears |
+| inrush of 1400 A, zone with 25 % slope | difference 1400 A against 0.25 x 700 = 175 A: trips, unless the relay has a harmonic restraint |
+| a formula curve sampled into 150 points | same times and same order of tripping as the formula |
+| fuse near and relay far, and the other way round | margins from the right edges, by hand |
+| start of a motor at 0.4 kV against a relay at 11 kV | current by the voltage ratio, by hand |
+
 # Part 2: arc flash
 
 ## The idea

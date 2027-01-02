@@ -7,11 +7,12 @@ import { autoLayout, barsOf, routesOf } from "../../src/power/diagram/layout";
 import { Diagram } from "../../src/power/diagram/Diagram";
 import type { Network } from "../../src/power/model";
 import { Chart, type ChartData } from "../../src/power/plant/Chart";
-import { relayConflicts, SCHEMAS } from "../../src/power/plant/commands";
+import { parsePoints, pointsText, relayConflicts, SCHEMAS } from "../../src/power/plant/commands";
 import { fromLine, lineData } from "../../src/power/plant/Distance";
 import { PlantDialog } from "../../src/power/plant/PlantDialog";
 import { newFault, newRelay, newZone, PartDialog } from "../../src/power/plant/PartDialog";
 import { steps, view } from "../../src/power/plant/Plane";
+import { StudyResults } from "../../src/power/plant/StudyResults";
 import { along, faultMarks, ordinal, relayMarks, sideAt, zoneEnds, type Differential, type Fault, type Operation, type Relay } from "../../src/power/plant/relays";
 import { EMPTY_SOLAR } from "../../src/power/solar/model";
 import { bench, inputKey } from "../../src/power/store";
@@ -58,6 +59,12 @@ describe("places on the drawing", () => {
     expect(at.y).toBe(of("mill").y);
     expect(Math.min(...ends.map((x) => Math.abs(x - at.x)))).toBeGreaterThan(10);
   });
+  it("two faults at one place stand side by side", () => {
+    for (const place of [["F1", 50], ["mill", null]] as const) {
+      const [a, b, c] = faultMarks([fault(...place), { ...fault(...place), id: "g", fault_type: "phase_to_earth" }, { ...fault(...place), id: "h" }], drawing.symbols, routes);
+      expect([b!.at.x - a!.at.x, c!.at.x - b!.at.x, b!.at.y - a!.at.y]).toEqual([20, 20, 0]);
+    }
+  });
   it("the clicked end decides the side", () => {
     const sym = of("F1"), wires = routes.get(sym.id)!;
     expect([sideAt({ x: sym.x, y: sym.y - 20 }, wires), sideAt({ x: sym.x, y: sym.y + 20 }, wires)]).toEqual(["from", "to"]);
@@ -80,6 +87,13 @@ describe("the order of tripping", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Fault LV board" }));
     expect(document.querySelector(".legend")!.textContent).toContain("mcc: only the nearest relays open");
     expect(screen.getByRole("button", { name: "Relay Pump feeder F3, trips 1st after 0.490 s, breaker open" })).toBeTruthy();
+  });
+  it("says when nothing assures that a fuse clears", () => {
+    render(<Diagram />);
+    const gap = operation("pumps", "not_cleared", true);
+    gap.cleared_s = null; gap.trips[0]!.open_s = null;
+    act(() => bench.set({ shown: { envelope: { study_case_id: "normal", command_id: "grading", valid_result: true } as any, result: { study: "protection", relay_operations: [gap] }, key: inputKey(bench.state.doc!, "normal", "grading") } as any }));
+    expect(screen.getByRole("button", { name: "Relay Pump feeder F3, trips 1st after 0.490 s, clearing not assured" })).toBeTruthy();
   });
   it("is not mixed with the relays of another protection study of the same case", () => {
     start([command, { ...command, id: "second" }]);
@@ -279,5 +293,60 @@ describe("direction, differential zones and winding faults", () => {
     set("Element, Thermal limits 1", "F1"); set("Side, Thermal limits 1", "from"); set("Carries (kA), Thermal limits 1", "20"); set("for (s), Thermal limits 1", "1");
     press("OK");
     expect((bench.command("protection") as any).withstands).toEqual([{ element_id: "F1", side: "from", ka: 20, seconds: 1 }]);
+  });
+});
+
+describe("curves from a data sheet", () => {
+  const set = (name: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } }), ok = () => screen.getByRole("button", { name: "OK" }) as HTMLButtonElement;
+  it("points are read with commas, tabs or line breaks, and nothing else is accepted", () => {
+    const rows = [{ amperes: 400, seconds: 100 }, { amperes: 1000, seconds: 2 }];
+    expect(parsePoints("400, 100; 1000, 2")).toEqual(rows);
+    expect(parsePoints("400\t100\n1000\t2\n")).toEqual(rows); // pasted from a spreadsheet
+    expect(pointsText(rows)).toBe("400, 100; 1000, 2");
+    for (const wrong of ["400", "400, x", "400, 100, 3", "0, 1", "-5, 1"]) expect(parsePoints(wrong), wrong).toBeNull();
+  });
+  it("a fuse has points in place of settings, and going back asks for the settings again", () => {
+    start([]);
+    render(<PartDialog part={newRelay("F1", "from")} />);
+    set(/^Breaker/, "0"); set(/^Needed margin/, "0.3"); set(/^Curve/, "points");
+    expect(screen.queryByLabelText(/^Setting \(A\)/)).toBeNull();
+    set(/^Points/, "400, 100; 300, 2");
+    expect(screen.getByText(/The current must rise/)).toBeTruthy();
+    set(/^Points/, "400, 100; 1000, 2; 4000, 0.02"); set(/^Slow edge/, "480, 130; 4000, 0.05");
+    fireEvent.click(ok());
+    expect((bench.command("protection") as any).devices[0]).toMatchObject({ curve: "points", pickup_a: null, time_setting: null, instantaneous_a: null, points: [{ amperes: 400, seconds: 100 }, { amperes: 1000 }, { seconds: 0.02 }], clearing_points: [{ amperes: 480 }, { seconds: 0.05 }] });
+    cleanup();
+    render(<PartDialog part={{ kind: "relay", isNew: false, row: (bench.command("protection") as any).devices[0] }} />);
+    set(/^Curve/, "iec_very_inverse");
+    expect(ok().disabled).toBe(true);
+    set(/^Setting \(A\)/, "200"); set(/^Time setting/, "0.1");
+    fireEvent.click(ok());
+    const stored = (bench.command("protection") as any).devices[0];
+    expect([stored.curve, "points" in stored, "clearing_points" in stored]).toEqual(["iec_very_inverse", false, false]);
+  });
+  it("an open check is never shown as kept, and a relay whose clearing is not assured says so", () => {
+    const base = { study: "protection", scenario_id: null, summary: [], violations: [], charts: [], tables: [], working: [], assumptions: [] } as unknown as StudyResultV1;
+    const { rerender } = render(<StudyResults result={{ ...base, limits_checked: false, messages: ["Not verified: R during start, no direction of flow is given"] }} />);
+    expect(screen.getByText(/Some checks stay open/)).toBeTruthy();
+    expect(screen.queryByText(/No limit was given/)).toBeNull(); expect(screen.queryByRole("table", { name: "Limits exceeded" })).toBeNull();
+    rerender(<StudyResults result={{ ...base, limits_checked: false, messages: [] }} />);
+    expect(screen.getByText(/No limit was given/)).toBeTruthy();
+  });
+  it("a current that must pass is a row of the study dialog and a cross in the chart", () => {
+    render(<PlantDialog study="protection" />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Currents that must pass" })).getByRole("button", { name: "Add" }));
+    set("Name, Currents that must pass 1", "Pump start"); set("Flows through, Currents that must pass 1", "T3"); set("Side, Currents that must pass 1", "lv"); set("This current for this long: A, s, Currents that must pass 1", "900, 5");
+    fireEvent.click(ok());
+    expect((bench.command("protection") as any).must_pass).toEqual([{ name: "Pump start", element_id: "T3", side: "lv", flows: null, residual_a: null, other_side: null, points: [{ amperes: 900, seconds: 5 }] }]);
+    cleanup();
+    render(<PlantDialog study="protection" />);
+    set("Direction, Currents that must pass 1", "out"); set("Residual (A), Currents that must pass 1", "0"); set("At the far end, Currents that must pass 1", "same_power");
+    fireEvent.click(ok());
+    expect((bench.command("protection") as any).must_pass[0]).toMatchObject({ flows: "out", residual_a: 0, other_side: "same_power" });
+    cleanup();
+    const axis = (label: string, unit: string) => ({ label, unit, log: true });
+    const { container } = render(<Chart data={{ title: "t", x: axis("Current", "A"), y: axis("Time", "s"), series: [{ name: "R", x: [100, 1000], y: [10, 1] }, { name: "Pump start", x: [150], y: [5], points: true }] }} />);
+    expect(container.querySelectorAll("polyline")).toHaveLength(1);
+    expect(container.querySelectorAll("path.single")).toHaveLength(2); // one in the chart, one beside its name
   });
 });

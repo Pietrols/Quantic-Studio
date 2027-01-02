@@ -39,14 +39,15 @@ export interface ProtectionCommandV1 {
           | "ieee_very_inverse"
           | "ieee_extremely_inverse"
           | "definite_time"
+          | "points"
         )
       | null;
     /**
-     * Setting current on the primary side, or null without the element
+     * Setting current on the primary side, or null without the element or with points
      */
     pickup_a: number | null;
     /**
-     * Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null without the element
+     * Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null without the element or with points
      */
     time_setting: number | null;
     /**
@@ -69,15 +70,16 @@ export interface ProtectionCommandV1 {
         | "ieee_moderately_inverse"
         | "ieee_very_inverse"
         | "ieee_extremely_inverse"
-        | "definite_time";
+        | "definite_time"
+        | "points";
       /**
-       * Setting for the residual current 3 I0, on the primary side
+       * Setting for the residual current 3 I0, on the primary side, or null with points
        */
-      pickup_a: number;
+      pickup_a: number | null;
       /**
-       * Time multiplier (IEC), time dial (IEEE), or seconds for definite time
+       * Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null with points
        */
-      time_setting: number;
+      time_setting: number | null;
       /**
        * Instantaneous element for 3 I0, or null
        */
@@ -99,6 +101,80 @@ export interface ProtectionCommandV1 {
          */
         polarised_by: "residual_voltage" | "negative_sequence";
       } | null;
+      /**
+       * Data sheet curve for the curve type points: current and time, from the smallest current up. For a fuse or a band this is the fast edge, or null
+       */
+      points?:
+        | [
+            {
+              /**
+               * Primary A
+               */
+              amperes: number;
+              /**
+               * Time
+               */
+              seconds: number;
+            },
+            {
+              /**
+               * Primary A
+               */
+              amperes: number;
+              /**
+               * Time
+               */
+              seconds: number;
+            },
+            ...{
+              /**
+               * Primary A
+               */
+              amperes: number;
+              /**
+               * Time
+               */
+              seconds: number;
+            }[]
+          ]
+        | null;
+      /**
+       * Slow edge of the same device: total clearing of a fuse, latest opening of a breaker, or null
+       */
+      clearing_points?:
+        | [
+            {
+              /**
+               * Primary A
+               */
+              amperes: number;
+              /**
+               * Time
+               */
+              seconds: number;
+            },
+            {
+              /**
+               * Primary A
+               */
+              amperes: number;
+              /**
+               * Time
+               */
+              seconds: number;
+            },
+            ...{
+              /**
+               * Primary A
+               */
+              amperes: number;
+              /**
+               * Time
+               */
+              seconds: number;
+            }[]
+          ]
+        | null;
     } | null;
     /**
      * Distance element with mho zones, or null
@@ -355,6 +431,80 @@ export interface ProtectionCommandV1 {
        */
       angle_degree: number;
     } | null;
+    /**
+     * Data sheet curve for the curve type points: current and time, from the smallest current up. For a fuse or a band this is the fast edge, or null
+     */
+    points?:
+      | [
+          {
+            /**
+             * Primary A
+             */
+            amperes: number;
+            /**
+             * Time
+             */
+            seconds: number;
+          },
+          {
+            /**
+             * Primary A
+             */
+            amperes: number;
+            /**
+             * Time
+             */
+            seconds: number;
+          },
+          ...{
+            /**
+             * Primary A
+             */
+            amperes: number;
+            /**
+             * Time
+             */
+            seconds: number;
+          }[]
+        ]
+      | null;
+    /**
+     * Slow edge of the same device: total clearing of a fuse, latest opening of a breaker, or null
+     */
+    clearing_points?:
+      | [
+          {
+            /**
+             * Primary A
+             */
+            amperes: number;
+            /**
+             * Time
+             */
+            seconds: number;
+          },
+          {
+            /**
+             * Primary A
+             */
+            amperes: number;
+            /**
+             * Time
+             */
+            seconds: number;
+          },
+          ...{
+            /**
+             * Primary A
+             */
+            amperes: number;
+            /**
+             * Time
+             */
+            seconds: number;
+          }[]
+        ]
+      | null;
   }[];
   pairs: {
     /**
@@ -426,6 +576,10 @@ export interface ProtectionCommandV1 {
      * Opening time of the breakers at all ends
      */
     breaker_s: number;
+    /**
+     * The relay blocks or restrains on the harmonics of an inrush. A statement about the relay, not calculated
+     */
+    inrush_restraint?: boolean;
   }[];
   /**
    * Thermal limits: I2t of a fault until it is cleared must stay below ka2 x seconds
@@ -447,6 +601,60 @@ export interface ProtectionCommandV1 {
      * for this long
      */
     seconds: number;
+  }[];
+  /**
+   * Currents that no overcurrent element of the same element may trip for
+   */
+  must_pass?: {
+    name: string;
+    /**
+     * Element that carries the current
+     */
+    element_id: string;
+    /**
+     * Side on which the current is given
+     */
+    side: "from" | "to" | "hv" | "lv" | "tv" | "bus";
+    /**
+     * Currents that flow this long without a fault, such as the start of a motor or the inrush of a transformer
+     *
+     * @minItems 1
+     * @maxItems 200
+     */
+    points: [
+      {
+        /**
+         * Primary A
+         */
+        amperes: number;
+        /**
+         * Time
+         */
+        seconds: number;
+      },
+      ...{
+        /**
+         * Primary A
+         */
+        amperes: number;
+        /**
+         * Time
+         */
+        seconds: number;
+      }[]
+    ];
+    /**
+     * Into the element at this side, or out of it. Not given: the check of a directional element stays open
+     */
+    flows?: ("in" | "out") | null;
+    /**
+     * Residual current 3 I0 that comes with it, primary A. Not given: the check of an earth element stays open
+     */
+    residual_a?: number | null;
+    /**
+     * What leaves at the other side: the same power, or nothing as in the inrush of a transformer. Not given: the check of a differential zone stays open
+     */
+    other_side?: ("same_power" | "nothing") | null;
   }[];
 }
 
@@ -521,7 +729,8 @@ export const protectionCommandV1Schema = {
                   "ieee_moderately_inverse",
                   "ieee_very_inverse",
                   "ieee_extremely_inverse",
-                  "definite_time"
+                  "definite_time",
+                  "points"
                 ]
               },
               {
@@ -540,7 +749,7 @@ export const protectionCommandV1Schema = {
                 "type": "null"
               }
             ],
-            "description": "Setting current on the primary side, or null without the element"
+            "description": "Setting current on the primary side, or null without the element or with points"
           },
           "time_setting": {
             "anyOf": [
@@ -552,7 +761,7 @@ export const protectionCommandV1Schema = {
                 "type": "null"
               }
             ],
-            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null without the element"
+            "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null without the element or with points"
           },
           "instantaneous_a": {
             "anyOf": [
@@ -586,18 +795,33 @@ export const protectionCommandV1Schema = {
                       "ieee_moderately_inverse",
                       "ieee_very_inverse",
                       "ieee_extremely_inverse",
-                      "definite_time"
+                      "definite_time",
+                      "points"
                     ]
                   },
                   "pickup_a": {
-                    "type": "number",
-                    "exclusiveMinimum": 0,
-                    "description": "Setting for the residual current 3 I0, on the primary side"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Setting for the residual current 3 I0, on the primary side, or null with points"
                   },
                   "time_setting": {
-                    "type": "number",
-                    "exclusiveMinimum": 0,
-                    "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Time multiplier (IEC), time dial (IEEE), or seconds for definite time, or null with points"
                   },
                   "instantaneous_a": {
                     "anyOf": [
@@ -649,6 +873,72 @@ export const protectionCommandV1Schema = {
                       }
                     ],
                     "description": "Direction in which the element acts, or null for both"
+                  },
+                  "points": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 200,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "amperes": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "Primary A"
+                            },
+                            "seconds": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "Time"
+                            }
+                          },
+                          "required": [
+                            "amperes",
+                            "seconds"
+                          ]
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Data sheet curve for the curve type points: current and time, from the smallest current up. For a fuse or a band this is the fast edge, or null"
+                  },
+                  "clearing_points": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 200,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "amperes": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "Primary A"
+                            },
+                            "seconds": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "Time"
+                            }
+                          },
+                          "required": [
+                            "amperes",
+                            "seconds"
+                          ]
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Slow edge of the same device: total clearing of a fuse, latest opening of a breaker, or null"
                   }
                 },
                 "required": [
@@ -764,6 +1054,72 @@ export const protectionCommandV1Schema = {
               }
             ],
             "description": "Direction in which the element acts, or null for both"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "amperes": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "Primary A"
+                    },
+                    "seconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "Time"
+                    }
+                  },
+                  "required": [
+                    "amperes",
+                    "seconds"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Data sheet curve for the curve type points: current and time, from the smallest current up. For a fuse or a band this is the fast edge, or null"
+          },
+          "clearing_points": {
+            "anyOf": [
+              {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "amperes": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "Primary A"
+                    },
+                    "seconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "Time"
+                    }
+                  },
+                  "required": [
+                    "amperes",
+                    "seconds"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Slow edge of the same device: total clearing of a fuse, latest opening of a breaker, or null"
           }
         },
         "required": [
@@ -932,6 +1288,10 @@ export const protectionCommandV1Schema = {
             "type": "number",
             "minimum": 0,
             "description": "Opening time of the breakers at all ends"
+          },
+          "inrush_restraint": {
+            "type": "boolean",
+            "description": "The relay blocks or restrains on the harmonics of an inrush. A statement about the relay, not calculated"
           }
         },
         "required": [
@@ -988,6 +1348,108 @@ export const protectionCommandV1Schema = {
         ]
       },
       "description": "Thermal limits: I2t of a fault until it is cleared must stay below ka2 x seconds"
+    },
+    "must_pass": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "element_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Element that carries the current"
+          },
+          "side": {
+            "enum": [
+              "from",
+              "to",
+              "hv",
+              "lv",
+              "tv",
+              "bus"
+            ],
+            "description": "Side on which the current is given"
+          },
+          "points": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "amperes": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Primary A"
+                },
+                "seconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Time"
+                }
+              },
+              "required": [
+                "amperes",
+                "seconds"
+              ]
+            },
+            "description": "Currents that flow this long without a fault, such as the start of a motor or the inrush of a transformer"
+          },
+          "flows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in",
+                  "out"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Into the element at this side, or out of it. Not given: the check of a directional element stays open"
+          },
+          "residual_a": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Residual current 3 I0 that comes with it, primary A. Not given: the check of an earth element stays open"
+          },
+          "other_side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "same_power",
+                  "nothing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What leaves at the other side: the same power, or nothing as in the inrush of a transformer. Not given: the check of a differential zone stays open"
+          }
+        },
+        "required": [
+          "name",
+          "element_id",
+          "side",
+          "points"
+        ]
+      },
+      "description": "Currents that no overcurrent element of the same element may trip for"
     }
   },
   "required": [

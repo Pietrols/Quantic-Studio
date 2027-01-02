@@ -509,13 +509,14 @@ def _answer(model, study, ready, state, command, breakpoints, forces, watch):
 def _report(model, prepared, controller, status, pause, fault, watch, trail, bound, look_all, held, total, nodes):
     run, about, seen = prepared["run"], prepared["about"], _Shown()
     ids = {u["name"].upper(): u["id"] for u in model["program_units"]}
+    rungs = {u["name"].upper() for u in model["program_units"] if u["body"]["language"] == "ld"}
     owner = {id(m): p for p, (_, m) in zip(about["programs"], controller.programs)}
     machine = pause.machine if pause else controller.programs[fault.number][1] if fault else None
 
     def power(frame):
         """Where a ladder program has power: the places [rung, element] that let it pass in the last run, or so far in this one."""
-        found = lit(frame.code.rows, frame.values)
-        return {} if found is None else {"power": found}
+        ladder = frame.code.unit["name"].upper() in rungs  # by the language of the unit: unconditional rungs make no temporaries
+        return {"power": lit(frame.code.rows, frame.values)} if ladder else {}
 
     def place(frame, node=None, span=None):
         span = node["span"] if node else span
