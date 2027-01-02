@@ -265,6 +265,16 @@ def test_a_digital_model_runs_from_the_public_study(tmp_path):
     assert r["values"]["logic"]["displays"]["p"][-1][1] == "0" and r["working"]
 
 
+def test_a_second_run_into_the_same_folder_keeps_the_first(tmp_path):
+    """The recording exists already: a result that names the folder, never an exception, and the first recording stays as it was."""
+    first = transient(counter_model(), tmp_path)
+    kept = {f.name: f.read_bytes() for f in tmp_path.iterdir() if f.is_file()}
+    again = transient(counter_model(), tmp_path)
+    assert first["status"] == "complete" and validate_result(again) == []
+    assert again["status"] == "failed" and [d["code"] for d in again["diagnostics"]] == ["RESULT_EXISTS"] and again["diagnostics"][0]["element_ref"]["field"] == "folder"
+    assert {f.name: f.read_bytes() for f in tmp_path.iterdir() if f.is_file()} == kept
+
+
 def test_no_damage_to_a_digital_model_ends_in_an_exception(tmp_path):
     for k, (path, bad, m) in enumerate(damaged(counter_model())):
         if k % 3 == 0:

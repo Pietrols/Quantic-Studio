@@ -220,3 +220,16 @@ def test_pieces_of_a_variable_may_be_numbers():
     assert look(0x9E, 1, 0x34, 0x93, 1, 0x51, 0x93, 1) == [("value", 0x34, 1), ("register", 1, 1)]
     ((_, value, _),) = look(0x09, 0xFE, 0x31, 0x25, 0x9F)                                         # -2 >> 1 without a sign, in 32 bits
     assert value == 0x7FFFFFFF
+
+
+def test_a_breakpoint_on_a_function_stays_inside_that_function():
+    """A function on one line of its own, [0x100, 0x106), and the next function at 0x106 on another line: the stop is at 0x100, never at 0x106."""
+    from types import SimpleNamespace
+    rows = [(0x100, "a.c", 5, True), (0x102, "a.c", 5, True), (0x104, "a.c", 5, True), (0x106, "a.c", 9, True), (0x108, "a.c", 10, True), (0x10C, None, 0, True)]
+    functions = [(0x100, 0x106, "one_line", None), (0x106, 0x10C, "next", None)]
+    debug = SimpleNamespace(rows=rows, functions=functions, line=lambda w: next(((f, n) for a, f, n, _ in reversed(rows) if a <= w), None))
+    d = object.__new__(Debugger)
+    d.debug, d.spots, d._stops = debug, {}, lambda _: None
+    assert d.break_at("one_line") == [(0x100, "a.c", 5)]
+    # A function with a body behind its first line still stops at the body, as before.
+    assert d.break_at("next") == [(0x108, "a.c", 10)]

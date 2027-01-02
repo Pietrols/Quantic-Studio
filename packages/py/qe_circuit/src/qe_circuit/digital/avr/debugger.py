@@ -281,8 +281,7 @@ class Debugger:
             if line.isdigit():
                 words = self.debug.addresses(file, int(line))[1]
         else:
-            words = [low for low, _, name, _ in self.debug.functions if name == place]
-            words = [self._body(w) for w in words]
+            words = [self._body(low, high) for low, high, name, _ in self.debug.functions if name == place]
         if not words or any(w % 2 or not 0 <= w < 2 * FLASH_WORDS for w in words):
             raise CircuitError("NO_SUCH_PLACE", f"There is no code at {place!r}" + ("" if self.debug else "; the program has no debug information, so give a byte address"), "debugger", "place", "debugger")
         for w in words:
@@ -290,9 +289,9 @@ class Debugger:
         self._stops(())
         return [(w, *((self.debug.line(w) if self.debug else None) or (None, None))) for w in words]
 
-    def _body(self, low):
-        """Behind what the compiler puts before the first line of a function."""
-        rows = [r for r in self.debug.rows if r[0] >= low and r[3]]
+    def _body(self, low, high):
+        """Behind what the compiler puts before the first line of a function, and never past its end: a function on one line stops at its entry."""
+        rows = [r for r in self.debug.rows if low <= r[0] < high and r[3]]
         return next((r[0] for r in rows[1:] if r[2] != rows[0][2] and r[1]), low) if rows else low
 
     def clear(self, place=None):

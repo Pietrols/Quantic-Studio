@@ -95,7 +95,10 @@ def transient(model, folder, ir, parts, *, progress=None, name="waveforms"):
     if not reader.items:
         raise CircuitError("NOTHING_RECORDED", "The model records nothing. Name the terminals to record.", ir["model_id"], "record", "model")
     folder.mkdir(parents=True, exist_ok=True)
-    writer = WaveformWriter(folder / name, [{"label": a, "source": b, "unit": "1"} for a, b, _ in reader.items])
+    try:
+        writer = WaveformWriter(folder / name, [{"label": a, "source": b, "unit": "1"} for a, b, _ in reader.items])
+    except FileExistsError as exc:                   # the same answer as the signal and circuit studies give
+        raise CircuitError("RESULT_EXISTS", f"{exc.filename} already holds a run; choose another folder or name", "study", "folder", "study") from None
     status, notes, rounds = "failed", [], 0
     started = False
     try:
