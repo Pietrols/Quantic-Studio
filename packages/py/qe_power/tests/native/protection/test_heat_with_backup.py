@@ -61,3 +61,12 @@ def test_an_element_beside_a_fault_that_goes_on_carries_nothing():
     network = radial(2, grids=("a", "c"))
     (row,), _, _ = study(network, [fixed("L", "ab", "from", 0.1)], [fault("c")])
     assert row[0] == pytest.approx((V / abs(GRID + 2 * LINE)) ** 2 * 0.16, rel=1e-6)
+
+
+def test_a_breaker_still_opening_when_the_run_stops_has_not_opened():
+    """A fuse melts after 1 s but clears only after 2000 s, beyond the longest time of the run. Its current goes on, so the heat has no end (Codex, review of PR 135)."""
+    points = [{"amperes": 1000, "seconds": 1}, {"amperes": 10000, "seconds": 1}]
+    fuse = relay("F", "ab", "from") | {"curve": "points", "pickup_a": None, "time_setting": None, "points": points,
+                                        "clearing_points": [p | {"seconds": 2000} for p in points], "breaker_s": 0}
+    (row,), _, _ = study(radial(1), [fuse], [fault("b")], ka=10, seconds=1)
+    assert row[0] is None and row[4] == "not cleared"
