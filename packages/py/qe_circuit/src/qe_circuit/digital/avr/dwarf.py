@@ -542,8 +542,9 @@ class Debug:
                     here += b.u({2: 1, 3: 2, 4: 4}[op]) * code
                 elif op == 0x01:
                     here = b.u(4)
-                elif op == 0x05:
-                    saved[b.leb()] = b.leb() * data
+                elif op == 0x05:                              # DW_CFA_offset_extended: the register comes first, then the offset
+                    register = b.leb()
+                    saved[register] = b.leb() * data
                 elif op == 0x0A:
                     stack.append((rule, dict(saved)))
                 elif op == 0x0B:

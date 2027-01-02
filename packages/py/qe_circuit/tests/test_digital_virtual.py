@@ -101,6 +101,36 @@ def test_character_display(wide):
     assert one(sim, "lcd").shown == "Quantic         \n    25 C        " and not sim.reports
 
 
+@pytest.mark.parametrize("wide", [True, False])
+def test_reading_the_display_back_moves_its_address(wide):
+    """Write AB, set the address to 0 and read twice: A then B, and the address stands at 2 (HD44780U data sheet, Table 6: a read of data moves
+    the address like a write). A read of the busy flag does not move it."""
+    say = [(0, 0x38 if wide else 0x28, 100), (0, 0x0C, 150), (0, 0x01, 200), (0, 0x06, 1800), (1, 65, 1900), (1, 66, 1950), (0, 0x80, 2000)]
+    lines = bus(say, wide)
+    if not wide:
+        first = bus([(0, 0x20, 20)])
+        lines = {n: [*first[n], *lines[n][1:]] for n in lines}
+    reads = [(2100, 0), (2200, 1), (2300, 1)]                  # busy flag, then two bytes of data
+    lines["rw"] = [(0, "0"), (2050, "1")]
+    for k in range(8):
+        lines[f"d{k}"].append((2050, "Z"))
+    starts = []
+    for t, rs in reads:
+        lines["rs"].append((t, str(rs)))
+        for half in (0,) if wide else (0, 10):
+            lines["e"] += [(t + half + 0.5, "1"), (t + half + 1.5, "0")]
+            starts.append((t + half + 1) * US)
+    names = [n for n in lines if wide or n not in ("d0", "d1", "d2", "d3")]
+    sim, _ = net([("lcd", "character_display", {}), *[pattern(f"i_{n}", *lines[n]) for n in names]], *[f"i_{n}.out lcd.{n}" for n in names])
+    lcd, seen = one(sim, "lcd"), []
+    for when in starts:
+        sim.run(when)
+        seen.append(sum(int(lcd.level(f"d{k}") == "1") << k for k in range(4, 8)) | (sum(int(lcd.level(f"d{k}") == "1") << k for k in range(4)) if wide else 0))
+    got = seen if wide else [seen[k] | seen[k + 1] >> 4 for k in range(0, len(seen), 2)]
+    sim.run(3 * MS)
+    assert got == [0, 65, 66] and lcd.address == 2 and not sim.reports
+
+
 def test_a_display_that_is_not_given_its_time_loses_characters():
     say = [(0, 0x38, 100), (0, 0x0C, 150), (0, 0x01, 200), (1, 65, 300), (1, 66, 1800), (1, 67, 1820), (1, 68, 1850)]
     lines = bus(say)

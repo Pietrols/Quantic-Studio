@@ -233,3 +233,13 @@ def test_a_breakpoint_on_a_function_stays_inside_that_function():
     assert d.break_at("one_line") == [(0x100, "a.c", 5)]
     # A function with a body behind its first line still stops at the body, as before.
     assert d.break_at("next") == [(0x108, "a.c", 10)]
+
+
+def test_a_saved_register_reads_the_same_in_both_forms_of_the_frame_rule():
+    """DW_CFA_offset_extended (0x05) carries the register first and the offset second, as DW_CFA_offset (0x80 + register) does; both say r28 at -3."""
+    from types import SimpleNamespace
+
+    from qe_circuit.digital.avr import dwarf
+    for text in (bytes([0x05, 0x1C, 0x03]), bytes([0x80 | 0x1C, 0x03])):
+        frames = [(0, 0x100, (1, -1, 36, b""), text)]
+        assert dwarf.Debug.rules(SimpleNamespace(frames=frames), 0x10) == ((32, 0), {28: -3}), text.hex()

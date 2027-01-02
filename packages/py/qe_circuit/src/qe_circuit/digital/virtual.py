@@ -258,7 +258,13 @@ class CharacterDisplay(Display):
             if reading:
                 for port in self.drives:
                     self.put(sim, port, "Z")
+                whole = self.wide or self.nibble                  # a byte is read once its second half has gone out on a 4 bit bus
                 self.nibble = not self.nibble and not self.wide
+                if whole and self.level("rs") == "1":           # Table 6: a read of data moves the address as a write does; the busy flag does not
+                    if self.to_glyphs:
+                        self.address = self.address + self.step & 63
+                    else:
+                        self.move(self.step)
                 return
             value = number(self.levels(lines("d", 8))) if self.wide else number(["0"] * 4 + self.levels([f"d{k}" for k in range(4, 8)]))
             if self.wide and value is None:
