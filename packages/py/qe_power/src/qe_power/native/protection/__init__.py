@@ -329,7 +329,7 @@ def _heat_table(command, operations):
 def _only_with_first(command, operations):
     """Elements that the command does not ask to survive a failure, and that would not."""
     return [f"{o['fault']['name']}: {limit['element_id']} survives only if every device that opens first works" for o in operations for limit, can, normal, backup in _heats(o)
-            if not limit.get("with_backup") and _survives(normal, can) and backup is not None and backup > can]
+            if not limit.get("with_backup") and _survives(normal, can) and not _survives(backup, can)]  # no end is the worst heat (Codex, review of PR 135)
 
 
 def _seen(device, operation):
