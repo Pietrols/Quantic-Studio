@@ -35,6 +35,11 @@ def table(part, name):
     return rows
 
 
+def is_power(part):
+    """Whether a part with modes is a switch of the power circuit and not a pin of the logic, which gives power like a source."""
+    return "on_energy" in part.p
+
+
 def read(rows, current):
     """Energy at a current: straight between the rows, along the last piece beyond them. Returns (energy, whether beyond)."""
     x, y, current = rows[:, 0], rows[:, 1], abs(current)
@@ -89,7 +94,7 @@ class Meter:
                 course[k] = vf * abs(i), r * i * i
             else:
                 p, n = s.index[part.path]["p"], s.index[part.path]["n"]
-                v0, v1, g = z0[p] - z0[n], z1[p] - z1[n], part.p["off_conductance"]
+                v0, v1, g = z0[p] - z0[n], z1[p] - z1[n], part.p.get("off_conductance", 0.0)
                 self.leak[k] += g * h / 3 * (v0 * v0 + v0 * v1 + v1 * v1)
                 course[k, 0] = g * np.array([v0, (v0 + v1) / 2, v1]) ** 2
             self.square[k] += h / 3 * (i0 * i0 + i0 * i1 + i1 * i1) if mode else 0.0
@@ -114,6 +119,8 @@ def switched(run, meter, tables):
         if names[c.before] == "diode":
             found.append(("recovery", "recovery_energy", c.i0, c.v1))
         for kind, name, current, voltage in found:
+            if name not in tables[c.path]:
+                continue                        # a push button or a pin has no field for it
             if tables[c.path][name] is None:
                 missing.setdefault(c.path, {})[name] = None
                 continue
@@ -289,9 +296,9 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
     begin, end = number(begin, "begin", -math.inf), number(end, "end", -math.inf)
     if not solver.get("start_s", 0.0) <= begin < end <= solver["stop_s"]:
         raise CircuitError("WINDOW", f"The window must lie inside the run, {solver.get('start_s', 0.0):g} to {solver['stop_s']:g} s, and end after its beginning", "study", "begin", "study")
-    if not s.switching:
+    if not any(is_power(p) for p in s.switching):
         raise CircuitError("NO_SWITCHES", "There is no ideal switch, diode, thyristor or transistor with modes in this circuit", b.ir["model_id"], "elements", "model")
-    names = {short(p.path): k for k, p in enumerate(s.switching)}
+    names = {short(p.path): k for k, p in enumerate(s.switching) if is_power(p)}
     unknown = [n for n in cooling or {} if n not in names]
     if unknown:
         raise CircuitError("MISSING_LINK", f"There is no switch {unknown[0]!r}; there are: {', '.join(names)}", "study", "cooling", "study")
@@ -308,11 +315,11 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
 
     fixed, ohmic, leak = meter.fixed / span, meter.ohmic / span, meter.leak / span
     switching = np.array([sum(total[p.path].values()) for p in s.switching]) / span
-    growth = ohmic * np.array([p.p["resistance_rise"] for p in s.switching])
+    growth = ohmic * np.array([p.p.get("resistance_rise", 0.0) for p in s.switching])
     rows, working = [], []
     kinds = {"given": 0.0, "taken": 0.0, "stored": 0.0, "conduction": 0.0, "open": 0.0}
     for part, energy in zip(s.parts, meter.energy, strict=True):
-        if part.modes:
+        if part.modes and is_power(part):
             kinds["conduction"] += energy / span
         elif part.type in STORES:
             kinds["stored"] += energy / span
@@ -330,7 +337,7 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
         loss, grow = (fixed + ohmic + leak + switching)[chosen], growth[chosen]
         ambient = number(ambient, "ambient", -273.15)
         swings = [swing(meter, single, s.switching[k].path, k, r) for k, r in zip(chosen, parts, strict=True)]
-        heat = np.array([s.switching[k].p["resistance_rise"] for k in chosen])
+        heat = np.array([s.switching[k].p.get("resistance_rise", 0.0) for k in chosen])
 
         def hottest(t):
             factors = 1 + heat * (t - REFERENCE)
@@ -360,6 +367,8 @@ def losses(model, begin, end, *, start="given", ambient=40.0, cooling=None, sink
             working.append({"title": "junction at rest", "element": s.switching[k].path, "equation": "T = Ta + P (Rjc + Rcs) + Rsa sum(P)", "substituted":
                             f"{show(ambient)} + {show(float(hot[j]))} * {show(float(own[j]))} + {show(used)} * {show(float(hot.sum()))}", "result": f"{show(float(t[j]))} degrees Celsius"})
     for k, part in enumerate(s.switching):
+        if not is_power(part):
+            continue
         e = {n: v / span for n, v in total[part.path].items()}
         rows.append({"element": short(part.path), "forward_w": float(fixed[k]), "resistance_w": float(ohmic[k]), "leakage_w": float(leak[k]), **{f"{n}_w": float(v) for n, v in e.items()},
                      "total_w": float(fixed[k] + ohmic[k] + leak[k] + switching[k]), "rms_a": math.sqrt(meter.square[k] / span), **warm.get(k, {})})

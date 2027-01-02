@@ -1,0 +1,33 @@
+id: digital-and-microcontroller-2026-12-31
+title: "Facts for logic levels, the ATmega328P, virtual parts and debug information"
+sources:
+  - citation: "Microchip, ATmega48A/PA/88A/PA/168A/PA/328/P data sheet, DS40002061B"
+    access: "Public PDF. Chapters 12, 14 to 24, 26, 28; table 32-2 (pin levels and pull-up); used for registers, modes, times and cycle counts."
+  - citation: "Microchip, AVR Instruction Set Manual, DS40002198"
+    access: "Public. Operations, flags and section 5, column AVRe, for cycles."
+  - citation: "avr-libc 2.0.0, headers iom328p.h and util/twi.h (modified BSD licence)"
+    access: "Register addresses and status codes. The compiled test programs contain its start code."
+  - citation: "avr8js 0.21.2, MIT licence"
+    access: "Run in a separate environment to make packages/py/qe_circuit/tests/data/avr8js-reference.json. Not a dependency, no code taken."
+  - citation: "avr-gcc 7.3.0 and binutils (GPL)"
+    access: "Separate programs, run by hand to compile the test programs and the example. Not linked, imported or shipped."
+  - citation: "DWARF Debugging Information Format, versions 2 to 5, dwarfstd.org"
+    access: "Public standard. Codes of tags, attributes, forms, line programs, locations and frames."
+  - citation: "IEEE 1164, names and resolution rule of the nine logic levels"
+    access: "The rule only, as commonly published; the text of the standard was not used."
+  - citation: "Hitachi, HD44780U data sheet, ADE-207-272, table 6"
+    access: "Public PDF. Instructions of the character display and their times at 270 kHz."
+  - citation: "Atmel, AT24C01A/02/04/08A/16A data sheet, doc0976"
+    access: "Public PDF. Size, pages of 8 bytes, write time 5 ms, address 1010."
+  - citation: "HC-SR04 user manual (several sellers)"
+    access: "Public. Trigger of 10 us, 8 periods of 40 kHz, 2 cm to 4 m."
+  - citation: "NOAA, NASA and United States Air Force, U.S. Standard Atmosphere, 1976, NOAA-S/T 76-1562, NASA-TM-X-74335, apps.dtic.mil/sti/pdfs/ADA035728.pdf"
+    access: "Public domain. Speed of sound: section 1.3.10, equation (50), page 18. Ratio of specific heats 1.40 and gas constant 8314.32 N m/(kmol K): table 2, page 2. Molar mass 28.9644 kg/kmol: section 1.2.4. Checked against 340.294 m/s at sea level, table 10. Read on 2027-01-01."
+  - citation: "Microchip, online data sheet of the family ATmega48PB/88PB/168PB, onlinedocs.microchip.com"
+    access: "Public. Sections 16.9.2 (WDE follows WDRF), 25.6.3 and 25.6.5 (TXC, switching the transmitter off), 29.4 with table 29-1 (times of a conversion, divider, free running). Same modules as in the ATmega328P. Read on 2027-01-01."
+  - citation: "Microchip, Developer Help, AVR ADC Noise Reduction Mode"
+    access: "Public. Entering this sleep mode starts a conversion. Read on 2027-01-01."
+accessed: 2026-12-31
+purpose: WP-6.95 digital circuits and microcontroller
+terms: Facts cited, no text, figures or example data copied. All test and example firmware is written here.
+evidence: packages/py/qe_circuit/tests/test_digital.py, test_digital_pins.py, test_digital_virtual.py, test_avr_core.py, test_avr_chip.py, test_avr_debugger.py

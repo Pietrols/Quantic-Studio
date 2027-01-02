@@ -2518,7 +2518,7 @@ Change record: none
 
 ### WP-6.95 Delivery of batch 5: digital circuits and microcontroller
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), automatic review by ChatGPT
 Depends on: WP-6.91, WP-6.93
 Owned paths: `packages/py/qe_circuit/**`, `docs/specs/circuit/**`, `docs/learning/circuit/**`, `docs/benchmarks/circuit/**`, `docs/research/circuit/**`, `examples/circuit/**`, `tests/integration/circuit/**`, `docs/plan/PHASE-6-CIRCUITS-CONTROL.md`, `PLAN.md` (section 17 only)
@@ -2532,7 +2532,7 @@ Change record: none
 
 ### WP-6.35 Event-driven logic simulator
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.02
 Owned paths: those of WP-6.95
@@ -2544,7 +2544,7 @@ Change record: none
 
 ### WP-6.36 Logic library
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.35
 Owned paths: those of WP-6.95
@@ -2556,7 +2556,7 @@ Change record: none
 
 ### WP-6.37 Mixed coupling
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.24, WP-6.35
 Owned paths: those of WP-6.95
@@ -2568,7 +2568,7 @@ Change record: none
 
 ### WP-6.39 ATmega328P core
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.35
 Owned paths: those of WP-6.95
@@ -2580,7 +2580,7 @@ Change record: none
 
 ### WP-6.40 Microcontroller peripherals
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.37, WP-6.39
 Owned paths: those of WP-6.95
@@ -2592,7 +2592,7 @@ Change record: none
 
 ### WP-6.41 Virtual parts
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.36, WP-6.40
 Owned paths: those of WP-6.95
@@ -2604,7 +2604,7 @@ Change record: none
 
 ### WP-6.42 Debugger engine
 
-Status: [ ] Not started
+Status: [x] Done | implemented by Claude | commit bfb335b | 2026-12-31
 Lane: E (Claude), in WP-6.95
 Depends on: WP-6.39
 Owned paths: those of WP-6.95

@@ -18,6 +18,7 @@ from .system import short
 from .transient import Transient
 
 TURNS = 300
+PS = 1e-12          # the digital side counts in picoseconds
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,10 @@ class Mixed(Transient):
         self.gates = [s.index[p.path]["gate"] if "gate" in p.inputs else None for p in s.switching]
         self.on = [False] * len(self.gates)
         self.hits, self.wide = {}, None
+        self.logic = system.logic
+        self.took = [(p, s.index[p.path]["p"], s.index[p.path]["n"]) if p.modes else (p, s.index[p.path]["in"], s.size) for p in s.takers]
+        self.volts = np.array([bool(getattr(p, "by_voltage", False)) for p in s.switching], dtype=bool)
+        self.digital = 0
         self.wired = np.array([k for k in range(s.voltages) if s.unknowns[k][1] not in s.turning], dtype=int)         # voltages, without the speeds of shafts
         if e:
             if not self.fixed:
@@ -78,6 +83,8 @@ class Mixed(Transient):
 
     def _corner(self, t):
         out = super()._corner(t)
+        if self.logic and (at := self.logic.next_time()) is not None and t < at * PS < out:
+            out = at * PS
         if self.engine:
             for r, k in self.hits.items():
                 at = self._hit(r, k)
@@ -109,6 +116,8 @@ class Mixed(Transient):
             # All starts again as if nothing had been tried.
             if self.signals:
                 self.signals.state, self.signals.slopes = first[0], None
+            if self.logic:
+                self.logic.restart()
             self.on = [False] * len(self.gates)
             for part in self.system.switching:
                 part.gate_on = False
@@ -196,17 +205,46 @@ class Mixed(Transient):
         i = np.abs(z[self.i]).max(initial=0.0) if len(self.i) else 0.0
         return 1e-9 * max(v, self.peak[: self.system.voltages].max(initial=0.0), 1e-3), 1e-9 * max(i, self.peak[self.i].max(initial=0.0) if len(self.i) else 0.0, 1e-3)
 
+    def _levels(self, z):
+        """Lets the logic read its pins and puts its new levels on them. Returns whether the circuit has to follow."""
+        logic, s = self.logic, self.system
+        before = logic.moves
+        if not logic.settled:
+            logic.settle()
+        read = []
+        for part, p, n in self.took:
+            part.volts = float(z[p] - z[n])
+            read.append((part.node, part.reads(part.volts)))
+        logic.read(read)
+        changed = False
+        for part in s.givers:
+            # A pin must not drive what it reads from the circuit itself. A signal takes the level as all others see it, also one that came from a pin.
+            level = "Z" if part.node is None else part.node.driven if part.modes else part.node.value
+            if level != part.given:
+                part.drive(level, s.time)
+                changed = True
+                if level in "XUW" and part.modes and not part.told and logic.started:
+                    part.told = True
+                    logic.report("UNKNOWN_AT_PIN", "An unknown level reaches the circuit; half of the supply is used for it", part.path, "d")
+        if not changed and not logic.started:
+            logic.awaken()
+            changed = True
+        self.digital += logic.moves - before
+        return changed
+
     def _agree(self, z, due, turn, forced):
         """Brings signals, gates and switch modes in line with the unknowns z. Returns whether anything changed."""
         s, changed = self.system, False
+        if self.logic:
+            changed = self._levels(z)
         self.wide = None
         if self.signals:
             old = self.signals.state
             self.engine.reading = z[self.signals.y_rows].tolist()
             new, self.wide = self.engine.settle(replace(old, t=s.time, x=z[self.signals.x_rows].copy()), due)
             self.signals.state = new
-            changed = new.d is not old.d or not np.array_equal(new.x, z[self.signals.x_rows]) or (bool(due) and turn == 0)
-            if changed:
+            changed |= new.d is not old.d or not np.array_equal(new.x, z[self.signals.x_rows]) or (bool(due) and turn == 0)
+            if new.d is not old.d or bool(due):
                 self.signals.slopes = None
         for k, row in enumerate(self.gates):
             if row is not None and (z[row] > 0.5) != self.on[k]:
@@ -216,7 +254,7 @@ class Mixed(Transient):
             return changed
         v, i = (z[self.p] - z[self.n]).tolist(), z[self.i].tolist()
         v_tol, i_tol = self._tolerances(z)
-        want = [p.next_mode(m, on, vk, ik, 0.0 if k in forced else v_tol, 0.0 if k in forced else i_tol)
+        want = [p.timed_mode(s.time) if p.timed_mode else p.next_mode(m, on, vk, ik, 0.0 if k in forced else v_tol, 0.0 if k in forced else i_tol)
                 for k, (p, m, on, vk, ik) in enumerate(zip(s.switching, s.mode, self.on, v, i, strict=True))]
         if want != list(s.mode):
             if turn > 6:            # all at once can go round in circles; one at a time, always the first in the list, does not
@@ -279,6 +317,13 @@ class Mixed(Transient):
         s = self.system
         s.time = t
         due = self._due(t) if self.engine else frozenset()
+        self.digital = 0
+        if self.logic and self.logic.started:
+            for part, p, n in self.took:
+                part.volts = float(z[p] - z[n])
+            seen = self.logic.moves
+            self.logic.run(int(np.ceil(t / PS - 1e-3)))
+            self.digital = self.logic.moves - seen
         before, v0, i0 = s.mode, z[self.p] - z[self.n], z[self.i]
         level = np.abs(z[self.wired]).max(initial=0.0) if t > self.start else 0.0
         forced, self.crossed = getattr(self, "crossed", ()), ()
@@ -315,7 +360,7 @@ class Mixed(Transient):
         for k, (a, b) in enumerate(zip(before, s.mode, strict=True)):
             if a != b and t > self.start:
                 self.changes.append(Change(t, s.switching[k].path, a, b, float(v0[k]), float(i0[k]), float(v1[k]), float(i1[k])))
-        if jumped:
+        if jumped or self.digital:
             self.emit(t, z[:-1], self._slope_at(t, z, used, True), True)
         self._mark(t, z)
         return z, used, charge, jumped
@@ -356,6 +401,7 @@ class Mixed(Transient):
         for part, mode, vk, ik in zip(s.switching, s.mode, v, i, strict=True):
             e = part.edge(mode, vk, ik)
             out.append(1.0 if e is None else e)
+        out += [1.0 if e is None else e for e in (p.edge(0, float(z[a] - z[b]), 0.0) for p, a, b in self.took if not p.modes)]
         out += [1.0 if row is None else (z[row] - 0.5 if on else 0.5 - z[row]) for row, on in zip(self.gates, self.on, strict=True)]
         return np.array(out)
 
@@ -390,10 +436,11 @@ class Mixed(Transient):
     def _watch(self, t, end, z, used, charge, rate, history, fresh, found):
         s = self.system
         count = len(s.switching)
-        if not count and not (self.engine and self.engine.crossing):
+        others = len(self.took) - sum(1 for p, *_ in self.took if p.modes)
+        if not count and not others and not (self.engine and self.engine.crossing):
             return end, found, False
         v_tol, i_tol = self._tolerances(z)
-        tolerance = np.array([i_tol if m else v_tol for m in s.mode] + [1e-12] * count)
+        tolerance = np.array([i_tol if m and not by else v_tol for m, by in zip(s.mode, self.volts, strict=True)] + [1e-12] * (count + others))
         start_edges = self._edges(z, t)
 
         def look(zz, at):

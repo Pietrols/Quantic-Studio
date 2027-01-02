@@ -27,7 +27,9 @@ class Signals:
         n = self.engine.size
         inputs, outputs = [], []
         self.lines = []
-        for item, part in zip(ir["parts"], system.parts, strict=True):
+        items = {item["path"]: item for item in ir["parts"]}
+        for part in system.parts:
+            item = items[part.path]
             index = system.index[part.path]
             inputs += [index[k] for k in part.inputs]
             outputs += [index[k] for k in part.outputs]

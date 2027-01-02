@@ -199,4 +199,5 @@ def test_torques_of_a_small_swing():
     jw = 2j * math.pi * np.array([0.5, 3.0])
     assert abs(c["J.i"] - jw * 0.01 * c["J.shaft"]).max() < 1e-12 and abs(c["f.i"] - 0.02 * c["J.shaft"]).max() < 1e-12
     assert abs(c["k.i"] - c["J2.i"]).max() < 1e-12 and abs(c["J.i"] + c["f.i"] + c["k.i"] - 0.1 * c["M.i"]).max() < 1e-12
-    assert [n for n, k in REGISTRY.items() if getattr(k, "terminals", None) and getattr(k, "current", None) is Part.current] == ["ground"]
+    carry = [n for n, k in REGISTRY.items() if {"electrical", "rotational"} & set((getattr(k, "terminals", None) or {}).values())]
+    assert [n for n in carry if getattr(REGISTRY[n], "current", None) is Part.current] == ["ground"]

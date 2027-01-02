@@ -218,6 +218,67 @@ def converter(args):
     return 0
 
 
+def firmware(args):
+    """A HEX or ELF file as the lines that go into the field `program` of a microcontroller."""
+    from .digital.avr.files import FileFault, as_lines, read
+    try:
+        lines = as_lines(Path(args.file).read_bytes())
+        image, eeprom, elf = read("\n".join(lines))
+    except (OSError, FileFault, UnicodeDecodeError) as exc:
+        print(f"{args.file} cannot be used: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(lines, indent=1))
+    print(f"{len(image)} bytes of program, {len(eeprom)} of EEPROM" + (", with debug information" if elf and "." + "debug_info" in elf.sections else ""), file=sys.stderr)
+    return 0
+
+
+def debug(args):
+    """A debugger in the terminal. Commands come from the keyboard or, with --commands, from the line."""
+    from .digital.avr.debugger import Debugger
+    from .errors import CircuitError
+    try:
+        model = json.loads(Path(args.model).read_text(encoding="utf-8"))
+        d = Debugger(model, args.out, args.part)
+    except (OSError, ValueError, CircuitError) as exc:
+        print(exc.message if isinstance(exc, CircuitError) else f"{args.model} cannot be read: {exc}", file=sys.stderr)
+        return 2
+    say = {"run": d.run, "step": d.step, "line": d.step_line, "over": lambda: d.step_line(False), "finish": d.finish}
+    given = [c.strip() for c in args.commands.split(";")] if args.commands is not None else None
+    print("commands: break PLACE, clear [PLACE], run, step, line, over, finish, vars, globals, regs, stack, mem ADDRESS COUNT, quit")
+    while True:
+        try:
+            text = (given.pop(0) if given else "quit") if given is not None else input("> ").strip()
+        except EOFError:
+            text = "quit"
+        word, _, rest = text.partition(" ")
+        try:
+            if word in say:
+                s = say[word]()
+                print(f"{s.reason} at {s.time_s:.9g} s, {s.cycles} cycles, address {s.address:#06x}" + (f", {s.function}, {s.file}:{s.line}" if s.file else "") + (f": {s.message}" if s.message else ""))
+            elif word == "break":
+                print(*(f"{a:#06x} {f}:{n}" if f else f"{a:#06x}" for a, f, n in d.break_at(int(rest, 0) if rest[:1].isdigit() else rest)), sep="\n")
+            elif word == "clear":
+                d.clear(rest or None)
+            elif word in ("vars", "globals", "regs"):
+                for name, value in {"vars": d.variables, "globals": d.globals, "regs": d.registers}[word]().items():
+                    print(f"{name} = {value}")
+            elif word == "stack":
+                print(*(f"{f or '?'} {file or ''}:{line or ''} {a:#06x}" for f, file, line, a in d.stack()), sep="\n")
+            elif word == "mem":
+                at, _, count = rest.partition(" ")
+                print(d.memory(int(at, 0), int(count or "16", 0)).hex(" "))
+            elif word == "quit":
+                break
+            elif word:
+                print(f"unknown command {word!r}")
+        except CircuitError as exc:
+            print(exc.message)
+        except ValueError:
+            print(f"cannot read {rest!r}")
+    d.close()
+    return 0
+
+
 def script(args):
     """Runs a program of the command window: text to the terminal, plots as SVG files."""
     from .errors import CircuitError
@@ -305,6 +366,15 @@ def main(argv=None):
     p.add_argument("--averaged", action="store_true", help="mean values over a switching period instead of switches")
     p.add_argument("--name", help="ID of the subsystem")
     p.set_defaults(call=converter)
+    p = commands.add_parser("firmware", help="turn a HEX or ELF file into the lines of the field program")
+    p.add_argument("file")
+    p.set_defaults(call=firmware)
+    p = commands.add_parser("debug", help="run a model with a microcontroller step by step")
+    p.add_argument("model")
+    p.add_argument("--part", help="ID of the microcontroller when there are several")
+    p.add_argument("--commands", help="commands separated by ; instead of the keyboard")
+    p.add_argument("--out", default="debug-run", help="folder for what is recorded")
+    p.set_defaults(call=debug)
     p = commands.add_parser("script", help="run a program of the command window")
     p.add_argument("program")
     p.add_argument("--model", action="append", metavar="[NAME=]FILE", help="a drawn model that the program may use")

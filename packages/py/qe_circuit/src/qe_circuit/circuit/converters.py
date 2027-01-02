@@ -19,10 +19,10 @@ class Sheet:
     """Collects the parts of one subsystem. Ends are written 'part.port'."""
 
     def __init__(self, parameters):
-        self.parameters, self.elements, self.lines, self.nodes = parameters, [], [], []
+        self.parameters, self.elements, self.lines, self.nodes, self.logic = parameters, [], [], [], []
 
-    def add(self, name, kind, **fields):
-        self.elements.append({"id": name, "type": kind, "parameters": fields})
+    def add(self, name, element, **fields):
+        self.elements.append({"id": name, "type": element, "parameters": fields})
         return name
 
     def ports(self, inputs="", terminals="", outputs=""):
@@ -30,8 +30,13 @@ class Sheet:
             self.add(n, "inport")
         for n in terminals.split():
             self.add(n, "connector")
+
         for n in outputs.split():
             self.add(n, "outport")
+
+    def logic_ports(self, terminals):
+        for n in terminals.split():
+            self.add(n, "connector", kind="digital")
 
     def line(self, start, *ends):
         self.lines.append((start, ends))
@@ -39,13 +44,18 @@ class Sheet:
     def node(self, ends):
         self.nodes.append(ends.split())
 
+    def wire(self, ends):
+        """A digital node."""
+        self.logic.append(ends.split())
+
     def system(self, name):
         def end(text, port):
             a, _, b = text.partition(".")
             return {"element": a, "port": b or port}
         return {"id": name, "parameters": [{"name": n, "value": v, "unit": u} for n, (v, u) in self.parameters.items()], "elements": self.elements,
                 "lines": [{"id": f"l{k}", "from": end(a, "out"), "to": [end(b, "in") for b in ends]} for k, (a, ends) in enumerate(self.lines, 1)],
-                "nodes": [{"id": f"n{k}", "kind": "electrical", "terminals": [end(e, "t") for e in ends]} for k, ends in enumerate(self.nodes, 1)]}
+                "nodes": [{"id": f"n{k}", "kind": "electrical", "terminals": [end(e, "t") for e in ends]} for k, ends in enumerate(self.nodes, 1)]
+                + [{"id": f"d{k}", "kind": "digital", "terminals": [end(e, "t") for e in ends]} for k, ends in enumerate(self.logic, 1)]}
 
 
 # ---- direct to direct: one switch, one diode, one coil ------------------------------------------------------------------------------------
@@ -132,6 +142,30 @@ def h_bridge(kind, averaged):
     return s
 
 
+def motor_driver(kind, averaged):
+    """Full bridge with logic inputs: in1 and in2 different turn the motor one way or the other, equal ones brake it, enable low lets it run free."""
+    if averaged:
+        raise CircuitError("CONVERTER", "The motor driver has no averaged form; its inputs are levels. Use h_bridge with a reference instead", "converter", "averaged", "converter")
+    s = Sheet(dict(RESISTANCES))
+    s.logic_ports("in1 in2 enable")
+    s.ports("", "plus minus a b")
+    legs(s, "ab", False)
+    s.add("not1", "not_gate")
+    s.add("not2", "not_gate")
+    gates = {"a_up": "in1.t", "a_low": "not1.out", "b_up": "in2.t", "b_low": "not2.out"}          # each output follows its input, so equal ones short the motor
+    feeds = {"in1.t": ["not1.in1"], "in2.t": ["not2.in1"], "not1.out": [], "not2.out": [], "enable.t": []}
+    for name, source in gates.items():
+        s.add(f"{name}_and", "and_gate", inputs=2)
+        s.add(f"{name}_gate", "logic_to_signal", unknown=0)
+        feeds[source].append(f"{name}_and.in1")
+        feeds["enable.t"].append(f"{name}_and.in2")
+        s.wire(f"{name}_and.out {name}_gate.d")
+        s.line(f"{name}_gate.out", f"{name}.gate")
+    for source, ends in feeds.items():
+        s.wire(" ".join([source, *ends]))
+    return s
+
+
 def inverter(method):
     def make(kind, averaged):
         s = Sheet({"f": (1e4, "hertz"), **RESISTANCES})
@@ -209,7 +243,8 @@ def rectifier(phases, controlled):
 
 KINDS = {
     "buck": (chopper, "Step-down converter"), "boost": (chopper, "Step-up converter"), "buck_boost": (chopper, "Inverting step-down and step-up converter"),
-    "h_bridge": (h_bridge, "Full bridge"), "inverter_sine": (inverter("sine"), "Three-phase inverter, sine modulation"),
+    "h_bridge": (h_bridge, "Full bridge"), "motor_driver": (motor_driver, "Full bridge for a motor, with logic inputs"),
+    "inverter_sine": (inverter("sine"), "Three-phase inverter, sine modulation"),
     "inverter_space_vector": (inverter("space_vector"), "Three-phase inverter, space-vector modulation"),
     "diode_bridge": (rectifier(1, False), "Diode bridge, one phase"), "diode_bridge_three_phase": (rectifier(3, False), "Diode bridge, three phases"),
     "thyristor_bridge": (rectifier(1, True), "Thyristor bridge, one phase"), "thyristor_bridge_three_phase": (rectifier(3, True), "Thyristor bridge, three phases"),

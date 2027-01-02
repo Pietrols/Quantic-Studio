@@ -58,9 +58,14 @@ never means the same as another product. No commercial program was run.
 | Saturation and iron losses of machines | missing | specification of batch 4, section 5 |
 | Category of a part is a label, the model decides the engine | supported | 6.27 |
 | Comparison with ngspice on the same netlist | supported | 6.24: 20 netlists, answers of ngspice-42 stored |
-| Nine drive levels of a logic pin | planned | 6.35 |
-| Logic families as thresholds, resistances and edge times | planned | 6.37 |
-| Firmware loaded before reset, clock and pins as run inputs | planned | 6.39 |
+| Nine drive levels of a logic pin | supported | 6.35: eight; the ninth, "does not matter", is never a level of a node |
+| Conflicts, swallowed pulses, setup and hold violations and endless loops named | supported | 6.35, 6.36 |
+| Logic families as thresholds, resistances and edge times | limited | 6.37: one family built in, others from the user's data sheet |
+| Firmware loaded before reset, clock and pins as run inputs | supported | 6.39: the program is a field of the model and part of its hash |
+| Every instruction compared with an independent simulator | supported | 6.39 |
+| Unmodelled peripherals reported when a program uses them | supported | 6.40 |
+| Source level debugger that stops the circuit too | supported | 6.42: DWARF 4 of avr-gcc tested |
+| Other processors, code in assembler or C compiled here | missing | one device; compile outside and load HEX or ELF |
 | Subsystems that run on a condition, with a declared rule for their states | supported | 6.14 |
 | Dead time that keeps jumps | supported | 6.14 |
 | Linear model between two lines of a drawing, with the blocks that have none named | supported | 6.18 |
